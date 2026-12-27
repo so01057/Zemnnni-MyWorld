@@ -14,6 +14,7 @@
  *        503 REVIEW030(서버에 검색 키 없음)이면 직접 넣기만 보이고, 502 REVIEW031·429 REVIEW032·그 밖의 오류면 다시 찾으라고 안내한다(둘 다 장소 없이도 저장된다).
  *        찾는 동안 버튼은 disabled 대신 aria-disabled로 막아 포커스를 지키고, 끝나면 알림 칸으로 읽힌 뒤 포커스를 남은 버튼·주소 칸으로 돌린다.
  *        이름을 바꿔 지도 링크가 빠졌거나 공유 글이 적은 칸을 바꿨으면 안내 곁에 "지도 링크 되돌리기"나 "붙여 넣기 전으로"를 둔다(place.js undoManualPlace, T-128b).
+ *        onRemove가 다음 장소를 돌려주면 "지우기"는 그곳을 올리고(note로 알림, T-128c) 포커스는 그 장소의 "지우기"로 간다.
  *        listed면 vlog의 간 곳 한 칸이다(PlaceList). 제목과 지우기는 목록이 그리고, 장소를 고르면 카드만 남기고 접는다("바꾸기"·"고치기"로 편다).
  *        결과 글은 React 글로만 넣는다(태그가 있어도 글로 보인다). 지도 링크는 http·https일 때만 새 탭으로 연다.
  */
@@ -25,7 +26,7 @@ import {
   joinLines, manualFromPlace, manualNotice, manualPlaceErrors, manualPlaceName, manualPlaceValue, nameEnterAction, parseShareText, placeQuery, placeResults, placeView, searchFailure, searchOutcome,
   LINK_RESTORED_TEXT, NAME_LINK_LOST_TEXT, PASTE_UNDONE_TEXT, undoManualPlace, usesManualText,
 } from '../lib/place.js';
-import { PLACE_WHAT } from '../lib/vlog.js';
+import { NEXT_PLACE_TEXT, PLACE_WHAT } from '../lib/vlog.js';
 
 /* 맛집 리뷰는 위의 가게 이름을 따라가고, vlog의 간 곳은 따라갈 이름이 없다 */
 const STORE_TEXTS = {
@@ -76,7 +77,7 @@ function ManualField({ id, label, error, hint, count, limit, notes = [], ...inpu
   );
 }
 
-export function PlacePicker({ idBase, reviews, storeName, value, onChange, readOnly, mode, onModeChange, manual, onManualChange, errors, onErrors, listed = false, autoFocus = false }) {
+export function PlacePicker({ idBase, reviews, storeName, value, onChange, readOnly, mode, onModeChange, manual, onManualChange, errors, onErrors, listed = false, autoFocus = false, onRemove, note = '' }) {
   const texts = listed ? LISTED_TEXTS : STORE_TEXTS;
   const [state, setState] = useState({ phase: 'idle', results: [], message: '', query: '' }); /* phase: idle | searching | results | failed */
   const [unavailable, setUnavailable] = useState(searchUnavailable);
@@ -160,7 +161,13 @@ export function PlacePicker({ idBase, reviews, storeName, value, onChange, readO
     const next = editManualPlace(manual, change, storeName);
     if (!linkLost || next.undo?.kind !== 'name') setStatus('');
     onManualChange(next);
-    clearFieldErrors();
+    /* 바르게 채운 칸의 오류만 지운다 */
+    const found = manualPlaceErrors(next, storeName, texts.what);
+    onErrors(({ placeName, placeAddress, ...rest }) => ({
+      ...rest,
+      ...(placeName && found.placeName ? { placeName: found.placeName } : {}),
+      ...(placeAddress && found.placeAddress ? { placeAddress: found.placeAddress } : {}),
+    }));
     return next;
   };
 
@@ -299,6 +306,17 @@ export function PlacePicker({ idBase, reviews, storeName, value, onChange, readO
 
   const clear = () => {
     seq.current += 1;
+    const next = onRemove?.();
+    if (next) {
+      focusNext.current = next.place ? 'clear' : next.mode === 'manual' ? 'address' : 'find';
+      setState({ phase: 'idle', results: [], message: '', query: '' });
+      setJustPicked('');
+      setRequery(false);
+      setEdited(null);
+      clearFieldErrors();
+      announce(`장소를 지웠어요. ${NEXT_PLACE_TEXT}`);
+      return;
+    }
     focusNext.current = way === 'manual' ? 'address' : 'find';
     setState({ phase: 'idle', results: [], message: '', query: '' });
     setStatus('장소를 지웠어요.');
@@ -367,6 +385,7 @@ export function PlacePicker({ idBase, reviews, storeName, value, onChange, readO
                  onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); search(); } }} />
         </div>
       )}
+      {note && <p className="small place-notice">{note}</p>}
       {value ? (
         <>
           {justPicked === value.name && <p className="muted small place-picked">장소를 골랐어요: {justPicked}</p>}

@@ -285,6 +285,12 @@ const VLOG_REFUSED = [
   ...NEW_VLOG, ...VLOG_BASICS, ...ADD_MANUAL_PLACE(1, '가상 책방', '지어낸로 1'), ...ADD_MANUAL_PLACE(2, '가상 카페', '지어낸로 2'), { click: '저장' }, { wait: 1200 },
   { css: 'button[aria-label="1번째 장소 가상 책방 지우기"]' }, { wait: 200 }, { css: TYPE_RADIO('맛집 리뷰') }, { wait: 200 }, { fill: [MENU_NAME(1), '가상 국수'] }, { click: '저장' }, { wait: 800 },
 ];
+/* 간 곳 셋을 넣은 vlog에서 맛집 리뷰로 바꿔 첫 곳을 지우면 다음 곳이 올라오고 알린다(T-128c) */
+const VLOG_THREE_TO_REVIEW = [
+  ...NEW_VLOG, ...ADD_MANUAL_PLACE(1, '가상 책방', '지어낸로 1'), { press: 'Enter' }, { wait: 200 }, ...ADD_MANUAL_PLACE(2, '가상 카페', '지어낸로 2'), { press: 'Enter' }, { wait: 200 },
+  ...ADD_MANUAL_PLACE(3, '가상 공원', '지어낸로 3'), { press: 'Enter' }, { wait: 200 }, { css: TYPE_RADIO('맛집 리뷰') }, { wait: 200 },
+];
+const REMOVE_HEAD = [{ css: '.place-picker button:text-is("지우기")' }, { wait: 300 }];
 const MENU_PRICE = (n) => `input[aria-label="메뉴 ${n}번째 줄 가격 (선택)"]`;
 
 const draftFulfill = (draft) => [
@@ -2030,6 +2036,18 @@ const APPS = {
           ...ADD_MANUAL_PLACE(1, '가상 책방', '지어낸로 1'), { css: '.post-type [role="radio"]:has-text("맛집 리뷰")' }, { wait: 200 }, { valueIs: [MENU_NAME(1), '가상 국수'] }, { valueIs: ['input[required]', '가상 국수집'] },
           { css: '.post-type [role="radio"]:has-text("vlog")' }, { wait: 200 }, { valueIs: [inPlace(1, 'input[id$="placeName"]'), '가상 책방'] }],
       },
+      /* 지운 자리에 올라온 곳은 알리고 포커스는 그 "지우기"로. vlog에 다녀와도 같고 안내는 사라진다(T-128c) */
+      {
+        name: 'vlog-remove-head', only: 'mobile', expectText: 'vlog에 적은 다음 장소예요.',
+        actions: [...VLOG_THREE_TO_REVIEW, ...REMOVE_HEAD, { css: '.place-card:has-text("가상 카페")' }, { focusedOn: '.place-picker button:text-is("지우기")' }],
+      },
+      {
+        name: 'vlog-remove-all', only: 'mobile', expectText: '0/10곳', noText: ['vlog에 적은 다음 장소예요.', '번째 장소'],
+        actions: [...VLOG_THREE_TO_REVIEW, ...REMOVE_HEAD, { css: TYPE_RADIO('vlog') }, { wait: 200 }, { css: TYPE_RADIO('맛집 리뷰') }, { wait: 200 }, { css: '.place-card:has-text("가상 카페")' },
+          ...REMOVE_HEAD, ...REMOVE_HEAD, { css: TYPE_RADIO('vlog') }, { wait: 200 }],
+      },
+      /* 바르게 채운 칸의 오류만 바로 사라진다 */
+      { name: 'vlog-error-clears', only: 'mobile', noText: ['주제를 적어 주세요.'], expectText: '그날 있었던 일을 한 줄 이상 적어 주세요.', actions: [...NEW_VLOG, { click: '저장' }, { wait: 300 }, { fill: ['input[required]', VLOG_TOPIC] }, { wait: 200 }] },
       /* 한 장소의 되돌리기는 다른 장소를 건드리지 않고, 장소 칸을 더해도 남는다 */
       {
         name: 'vlog-undo-one-place', only: 'mobile', expectText: '3/10곳', noText: [PASTE_UNDO_LINE],

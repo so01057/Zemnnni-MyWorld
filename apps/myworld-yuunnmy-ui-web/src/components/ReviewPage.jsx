@@ -16,13 +16,14 @@
  *        만드는 중·사진 올리는 중이면 막고 이유를 보인다. 초안 목록 줄마다 DRAFT 버전이면 "이 초안 지우기"(확인 창, 지우면 목록을 다시 읽는다).
  *        맨 위에서 글 종류(맛집 리뷰·vlog)를 고른다(T-128b, lib/vlog.js). 초안이 생긴 뒤에는 글로만 보인다. vlog는 주제 → 간 곳 → 사진 →
  *        그날 있었던 일 → 컨셉 → 메뉴(접어 둠) → 추가 요청 → 협찬 코드(접어 둠) 순서다. 종류를 오가도 적은 것은 남고, 보내는 것은 고른 종류의 칸뿐이다.
+ *        장소는 한 목록이고 맛집 리뷰는 첫 번째 곳을 보여 준다. 그 곳을 지우면 다음 곳이 올라오고 그렇다고 알린다(T-128c). 화면의 오류는 그 칸을 바르게 채우면 바로 사라진다.
  */
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
 import { ProgressBar, SegmentedControl } from '@myworld/ui-common';
 import { DRAFT_STATUS_LABELS, errorText, statusLabel } from '../lib/messages.js';
 import {
-  LIMITS, clearUndo, createBody, extraRequestLength, createReviewLoader, draftPath, firstErrorField, formAfterSave, formFromReview, formWhenSame, isLocked, isTouched, keepUnsent, keptPlaceText, lockedNotice, parkedForms, patchBody, resolveConceptId, reviewPath, settleUndo, validateForm,
+  LIMITS, clearUndo, createBody, extraRequestLength, createReviewLoader, draftPath, firstErrorField, formAfterSave, formFromReview, formWhenSame, isLocked, isTouched, keepUnsent, keptPlaceText, lockedNotice, parkedForms, patchBody, resolveConceptId, reviewPath, settleErrors, settleUndo, validateForm,
 } from '../lib/review.js';
 import { summary } from '../lib/uploadQueue.js';
 import { keepFocusClear } from '../lib/scrollPadding.js';
@@ -47,7 +48,7 @@ import {
 import { useDraftPolling } from './useDraftPolling.js';
 import { useUploads } from './useUploads.js';
 import { usesManualText } from '../lib/place.js';
-import { DAY_WHAT, POST_TYPES, isVlog, postTypeLabel, switchPostType } from '../lib/vlog.js';
+import { DAY_WHAT, NEXT_PLACE_TEXT, POST_TYPES, afterHeadRemoved, editHead, headSlot, isVlog, postTypeLabel, switchPostType } from '../lib/vlog.js';
 import { cleanMenus } from '../lib/menus.js';
 
 const NEW_QUEUE = 'new';
@@ -165,7 +166,7 @@ export function SponsorField({ fid, form, setForm, errors, review, templates, re
   );
 }
 
-function StoreCard({ fid, base, reviews, form, setForm, errors, setErrors, placeMode, setPlaceMode, readOnly, savedLocation, review, templates }) {
+function StoreCard({ fid, base, reviews, form, setForm, errors, setErrors, onMode, moved, setMoved, readOnly, savedLocation, review, templates }) {
   const described = (name) => (errors[name] ? `${fid(name)}-error` : `${fid(name)}-hint`);
   const text = (name, label, hint, extra = {}) => (
     <Field id={fid(name)} label={label} hint={hint} error={errors[name]} count={form[name].length} limit={LIMITS[name]}>
@@ -174,16 +175,26 @@ function StoreCard({ fid, base, reviews, form, setForm, errors, setErrors, place
              onChange={(e) => setForm((f) => ({ ...f, [name]: e.target.value }))} {...extra} />
     </Field>
   );
+  const head = headSlot(form);
+  const changeHead = (patch) => { setMoved(false); setForm((f) => editHead(f, patch)); };
+  /* 지운 자리에 올라온 곳. 올라올 곳이 없으면 null이고 지우기는 PlacePicker가 하던 대로 한다 */
+  const removeHead = () => {
+    const rest = afterHeadRemoved(form.places);
+    setMoved(rest.length > 0);
+    if (!rest.length) return null;
+    setForm((f) => ({ ...f, places: afterHeadRemoved(f.places) }));
+    return rest[0];
+  };
   return (
     <section className="card" aria-labelledby={fid('store-title')}>
       <h2 className="section-title" id={fid('store-title')}>가게</h2>
       <fieldset className="form-grid" disabled={readOnly}>
         {text('storeName', '가게 이름 (필수)', '', { required: true, autoComplete: 'off', enterKeyHint: 'next' })}
       </fieldset>
-      <PlacePicker idBase={base} reviews={reviews} storeName={form.storeName} value={form.place} readOnly={readOnly}
-                   onChange={(place) => setForm((f) => ({ ...f, place }))}
-                   mode={placeMode} onModeChange={setPlaceMode} manual={form.manualPlace} errors={errors} onErrors={setErrors}
-                   onManualChange={(manualPlace) => setForm((f) => ({ ...f, manualPlace }))} />
+      <PlacePicker idBase={base} reviews={reviews} storeName={form.storeName} value={head.place} readOnly={readOnly}
+                   onChange={(place) => changeHead({ place })} onRemove={removeHead} note={moved ? NEXT_PLACE_TEXT : ''}
+                   mode={head.mode} onModeChange={onMode} manual={head.manualPlace} errors={errors} onErrors={setErrors}
+                   onManualChange={(manualPlace) => changeHead({ manualPlace })} />
       <fieldset className="form-grid store-more" disabled={readOnly}>
         {text('category', '카테고리', '블로그 카테고리. 비슷한 과거 글을 고를 때 써요.', { autoComplete: 'off', enterKeyHint: 'next' })}
         <OldLocation fid={fid} saved={savedLocation} value={form.location} readOnly={readOnly}
@@ -256,7 +267,7 @@ function FoldCard({ title, titleId, note, open, onToggle, children }) {
   );
 }
 
-function DraftSection({ review, drafts, poll, error, locked, finished, onDelete, deletedText }) {
+function DraftSection({ review, vlog, drafts, poll, error, locked, finished, onDelete, deletedText }) {
   const drafting = review.draftingYn === 'Y';
   const doneNow = !drafting && finished && Boolean(review.latestDraftVersion);
   let announce = '';
@@ -281,7 +292,7 @@ function DraftSection({ review, drafts, poll, error, locked, finished, onDelete,
       {deletedText && <Notice tone="info">{deletedText}</Notice>}
       {review.draftError && !drafting && <Notice>초안을 만들지 못했어요: {review.draftError}</Notice>}
       {drafts && drafts.length === 0 && !drafting && (
-        <p className="muted">{locked ? '초안이 없어요.' : `아직 초안이 없어요. ${isVlog(review) ? `${DAY_WHAT}과 사진을` : '메뉴·포인트와 사진을'} 넣은 뒤 아래 "초안 만들기"를 눌러 주세요.`}</p>
+        <p className="muted">{locked ? '초안이 없어요.' : `아직 초안이 없어요. ${vlog ? `${DAY_WHAT}과 사진을` : '메뉴·포인트와 사진을'} 넣은 뒤 아래 "초안 만들기"를 눌러 주세요.`}</p>
       )}
       {drafts && drafts.length > 0 && (
         <ul className="draft-list">
@@ -382,14 +393,13 @@ export function ReviewPage({ reviews, accessToken, reviewId }) {
     return next ? { ...r, ...next, photos: next.photos ?? r?.photos } : next;
   }), []);
   const [drafts, setDrafts] = useState(null);
-  const [form, setForm] = useState(() => parkedForms.get(reviewId) ?? { ...formFromReview(null), ...(isNew ? {} : { visited: [] }) });
+  const [form, setForm] = useState(() => parkedForms.get(reviewId) ?? { ...formFromReview(null) });
   useEffect(() => { parkedForms.delete(reviewId); }, [reviewId]);
   /* 사람이 고친 것은 이 길로: 장소의 "되돌리기"가 함께 맞춰진다 */
   const editForm = useCallback((change) => setForm((cur) => settleUndo(cur, change(cur))), []);
   const vlog = isVlog(form);
   const [folds, setFolds] = useState({ menus: false, sponsor: false }); /* vlog에서 편 카드 */
   const [errors, setErrors] = useState({});
-  const [placeMode, setPlaceMode] = useState('search'); /* 장소를 넣는 길: search | manual */
   const [loadError, setLoadError] = useState(null);
   const [saveError, setSaveError] = useState(null);
   const [draftError, setDraftError] = useState(null);
@@ -402,6 +412,13 @@ export function ReviewPage({ reviews, accessToken, reviewId }) {
   const sponsorTemplates = useSponsorTemplates(reviews);
   const upload = useUploads(queueId);
   const sum = summary(upload.queue);
+  /* 바르게 채운 칸의 오류는 바로 지운다. 새 오류는 저장할 때만 띄운다 */
+  const lastForm = useRef(form);
+  useEffect(() => {
+    const prev = lastForm.current;
+    lastForm.current = form;
+    if (prev !== form) setErrors((e) => settleErrors(e, prev, form, { concepts: concepts.list ?? [] }));
+  }, [form, concepts.list]);
   const formRef = useRef(null);
   /* 키보드 포커스가 위 머리와 아래 고정 바에 가려지지 않게 한다(읽기 전용 화면에는 바가 없다) */
   const [actionBar, setActionBar] = useState(null);
@@ -441,11 +458,13 @@ export function ReviewPage({ reviews, accessToken, reviewId }) {
 
   /* 초안이 있으면 글 종류가 굳는다. 다른 곳에서 초안이 생겼으면(409) 고르던 종류를 서버 것으로 되돌린다 */
   const typeFixed = !isNew && Boolean(readOnly || drafting || review?.latestDraftVersion || drafts?.length);
+  const [movedUp, setMovedUp] = useState(false); /* 맛집 리뷰에서 지운 자리에 다음 곳이 올라왔다는 안내 */
+  /* 장소를 넣는 길만 바꾸는 것은 고친 것이 아니라 editForm을 거치지 않는다 */
+  const setHeadMode = useCallback((mode) => setForm((f) => editHead(f, { mode })), []);
   const turnTo = (postType) => {
-    const next = switchPostType(form, postType, placeMode);
-    setForm(clearUndo(next.form));
-    setPlaceMode(next.placeMode);
+    setForm(clearUndo(switchPostType(form, postType)));
     setErrors({});
+    setMovedUp(false);
   };
   useEffect(() => {
     if (typeFixed && isVlog(form) !== isVlog(review)) turnTo(formFromReview(review).postType);
@@ -547,12 +566,12 @@ export function ReviewPage({ reviews, accessToken, reviewId }) {
 
   /* 검사. 문제가 있으면 첫 칸으로 포커스를 옮기고 false */
   const check = () => {
-    const found = validateForm(form, { concepts: concepts.list ?? [], placeMode });
+    const found = validateForm(form, { concepts: concepts.list ?? [] });
     setErrors(found);
     /* 직접 넣기 글을 저장할 때는(고른 장소 없이 검색 길에 있어도) 그 칸이 보이게 한 뒤 포커스 */
     if (vlog) {
       flushSync(() => setForm((f) => ({ ...f, places: f.places.map((slot) => (usesManualText(slot, slot.mode) ? { ...slot, mode: 'manual' } : slot)) })));
-    } else if (usesManualText(form, placeMode)) flushSync(() => setPlaceMode('manual'));
+    } else if (usesManualText(headSlot(form), headSlot(form).mode)) flushSync(() => setHeadMode('manual'));
     return !focusError(found);
   };
 
@@ -574,30 +593,34 @@ export function ReviewPage({ reviews, accessToken, reviewId }) {
         setDraftError({ local: true, message: '사진을 한 장 이상 골라 주세요. 초안은 사진을 보며 써요.' });
         return null;
       }
-      const created = await reviews.create(createBody(form, placeMode));
-      parkedForms.set(created.reviewId, formAfterSave(created, form, placeMode));
+      const created = await reviews.create(createBody(form));
+      parkedForms.set(created.reviewId, formAfterSave(created, form));
       uploads.move(NEW_QUEUE, created.reviewId);
       if (thenDraft) uploads.setAutoDraft(created.reviewId, true);
       navigate(reviewPath(created.reviewId), { replace: true, force: true });
       return null;
     }
-    const body = patchBody(review, form, placeMode);
-    const kept = keptPlaceText(review, form, placeMode);
+    const body = patchBody(review, form);
+    const kept = keptPlaceText(review, form);
+    /* 저장하는 동안 고른 카드가 바뀌어도 보낸 것을 기준으로 맞춘다 */
+    const sent = (cur) => (isVlog(cur) || !form.places.length ? cur : editHead(cur, { place: headSlot(form).place }));
     const said = (text) => [text, kept].filter(Boolean).join(' ');
     if (!body) {
-      setForm((cur) => formWhenSame(review, cur, placeMode));
+      setMovedUp(false);
+      setForm((cur) => formWhenSame(review, cur));
       return said(SAVE_MESSAGES.same);
     }
     const next = await reviews.update(reviewId, body);
+    setMovedUp(false);
     if (!body.menus) {
       setReview(next);
-      setForm((cur) => formAfterSave(next, { ...cur, place: form.place }, placeMode));
+      setForm((cur) => formAfterSave(next, sent(cur)));
       return said(SAVE_MESSAGES.saved);
     }
     /* 메뉴에서 빠진 이름을 고른 사진은 서버가 지정을 푼다. PATCH 응답에는 사진이 없어 바로 맞춘 뒤 서버 목록을 다시 읽는다 */
     const before = review.photos ?? [];
     setReview({ ...next, photos: photosAfterMenus(before, next.menus) });
-    setForm((cur) => formAfterSave(next, { ...cur, place: form.place }, placeMode));
+    setForm((cur) => formAfterSave(next, sent(cur)));
     await reloadReview();
     return said(SAVE_MESSAGES[clearedPhotoCount(before, photosAfterMenus(before, next.menus)) > 0 ? 'saved-menus-cleared' : 'saved']);
   };
@@ -727,7 +750,7 @@ export function ReviewPage({ reviews, accessToken, reviewId }) {
                   menusDirty={!!review && !sameMenus(form.menus, menusFromReview(review.menus))} />
   );
   const draftCard = !isNew && (
-    <DraftSection review={review} drafts={drafts} poll={poll} error={null} locked={readOnly} finished={finished}
+    <DraftSection review={review} vlog={vlog} drafts={drafts} poll={poll} error={null} locked={readOnly} finished={finished}
                   onDelete={(d) => { setDraftDeleted(''); setDeletingDraft(d); }} deletedText={draftDeleted} />
   );
   const menuCount = cleanMenus(form.menus).length;
@@ -798,7 +821,7 @@ export function ReviewPage({ reviews, accessToken, reviewId }) {
       ) : (
         <>
           <form {...formProps} className="stack">
-            <StoreCard fid={fid} base={base} reviews={reviews} form={form} setForm={editForm} errors={errors} setErrors={setErrors} placeMode={placeMode} setPlaceMode={setPlaceMode} readOnly={readOnly} savedLocation={review?.location} review={review} templates={sponsorTemplates} />
+            <StoreCard fid={fid} base={base} reviews={reviews} form={form} setForm={editForm} errors={errors} setErrors={setErrors} onMode={setHeadMode} moved={movedUp} setMoved={setMovedUp} readOnly={readOnly} savedLocation={review?.location} review={review} templates={sponsorTemplates} />
             <section className="card" aria-labelledby={fid('menus-label')}>
               <h2 className="section-title" id={fid('menus-label')}>시킨 메뉴{readOnly ? '' : ' (필수)'}</h2>
               {menusEditor}
