@@ -55,7 +55,7 @@
 - V11 전에 이미 갱신으로 바뀐 토큰은 거기서 나온 토큰의 부모를 모르므로 이어 가지 않는다.
 - 로그: `[RefreshTokenService] 답을 받지 못한 갱신을 이어 감. userId: …`(INFO)와 `[RefreshTokenService] 이어 가면서 버린 토큰이 들어옴. userId: …`(WARN) 한 줄씩이고 토큰은 적지 않는다.
 - 테스트: `RefreshTokenResumeTest`(이어 가는 조건과 기간, 버린 토큰, 번갈아 갱신, 만료, 동시 갱신, 로그아웃), `RefreshTokenTransactionTest`, `RefreshTokenRevocationTest`.
-- 로그아웃은 그 사용자의 살아 있는 refresh 토큰을 모두 끊는다(`AuthService.logout` → `revokeAllForUser`). 전체 끊기는 방금 갱신으로 바뀌었거나 방금 이어 가 유예 중이던 옛 토큰의 `rotated_dt`와 `resumed_dt`도 비운다. 그래서 전체 끊기 뒤에는 그 전에 나간 토큰이 어느 것이든 바로 401이고, 그 뒤에 새로 로그인해 받은 토큰은 이 거절에 영향받지 않는다.
+- 로그아웃은 그 사용자의 살아 있는 refresh 토큰을 모두 끊는다(`AuthService.logout` → `revokeAllForUser`). 전체 끊기는 만료되지 않은 토큰만 끊고, 이미 만료된 토큰은 그대로 둔다(만료로 거절된다). 전체 끊기는 방금 갱신으로 바뀌었거나 방금 이어 가 유예 중이던 옛 토큰의 `rotated_dt`와 `resumed_dt`도 비운다. 그래서 전체 끊기 뒤에는 그 전에 나간 토큰이 어느 것이든 바로 401이고, 그 뒤에 새로 로그인해 받은 토큰은 이 거절에 영향받지 않는다.
 - 한 사용자의 갱신과 전체 끊기는 그 사용자 행(`auth_users`)을 잠가 차례로 처리한다. 같은 쿠키로 갱신과 로그아웃이 겹쳐도 로그아웃이 끝나면 그 갱신이 내준 refresh 토큰까지 끊겨 있다. 같은 쿠키로 겹친 갱신 둘은 차례로 처리되고 둘 다 새 토큰을 받는다(유예). 요청 하나는 어느 길에서든 DB 커넥션을 하나만 쓴다. 잠금을 기다리는 시간은 5초까지이고 넘기면 503 `AUTH048`이다(아래 "요청 값 검사와 잠금 대기 제한"). 로그아웃·전체 끊기로 끊긴 토큰처럼 다시 들어와도 바뀔 것이 없는 토큰은 잠그지 않고 거절한다.
 - 끊는 것은 refresh 토큰이다. 이미 나간 access token은 gateway의 로그아웃 시각 검사(`auth:logout:{userId}`)에 걸리지 않으면 만료(기본 60분)까지 쓸 수 있다. 로그아웃하면 요청에 실린 access token의 사용자와 refresh 쿠키의 사용자가 모두 끝나고(gateway는 `POST /api/v1/auth/logout`에 실려 온 access token이 만료·서명 오류·로그아웃 시각 검사에 걸려도 401로 끝내지 않고 사용자 헤더 없이 auth로 넘긴다. 다른 경로는 로그아웃 시각 검사에 걸리면 공개 경로라도 401이다, T-94a), 쿠키만으로 처리한 로그아웃도 로그아웃 시각을 적는다(T-94b). refresh 쿠키는 살아 있는 값(지금 갱신에 쓰면 새 토큰을 받는 값, 이어 갈 수 있는 옛 토큰도 든다. `RefreshTokenService.statusOf`)과 이어 가면서 버린 값만 받는다. 그 밖에 끊긴 쿠키, 만료된 쿠키, 모르는 값으로는 아무것도 바뀌지 않고 응답은 같다. 로그아웃 시각보다 뒤에 발급된 access token은 이 검사를 지난다.
 - V8 전에 있던 행은 `rotated_dt`가 NULL이라 유예가 없다. 끊긴 채 다시 들어오면 401 `AUTH003`이다.
@@ -388,8 +388,33 @@ auth와 gateway가 로그아웃 시각(`auth:logout:{userId}`, TTL은 토큰 최
   ```
 - 알아 둘 것: 로컬 디스크 저장소(`LocalDiskStorageClient`, `STORAGE_ENDPOINT`가 비었을 때)는 파일 삭제가 입출력 오류로 실패해도 예외를 던지지 않고 예외 종류만 적은 경고 로그(`[LocalDiskStorageClient] 파일 삭제 실패 - 원인: <예외 종류>`)를 남긴다. 그때는 배치가 줄을 지우므로 파일이 남을 수 있고, 연달아 실패한 것으로 세지도 않는다. S3 호환 저장소(`S3StorageClient`)는 닿지 못하면 예외를 던져 줄이 남는다.
 
+## 리프레시 토큰 정리 배치 (`RefreshTokenCleanupScheduler`, T-135)
+
+매일 `auth_refresh_token`에서 더는 쓰이지 않는 행을 지운다.
+
+- 도는 시각: 매일 한국 시각 04:20(`cron = "0 20 4 * * *"`, `zone = "Asia/Seoul"`).
+- 지우는 것
+  - 만료(`expires_dt`)된 지 7일이 넘은 행. 절대 만료(`absolute_expires_dt`)는 보지 않는다. 만료된 토큰은 어떤 상태든 먼저 만료로 거절되어 이어 가기와 버린 토큰의 판정에 쓰이지 않는다. 7일은 서버의 시계 차이와 문제를 되짚어 볼 때를 위한 여유다.
+  - 탈퇴가 끝난 사용자의 행. 만료와 상관없이 지운다. 탈퇴는 `auth_users.status = 'DELETED'`로 안다. 탈퇴 트랜잭션(`UserWithdrawalService.withdraw`)이 토큰을 지우고 이 값을 함께 커밋하므로, 진행 중인 탈퇴는 배치에 보이지 않는다. 탈퇴와 갱신이 겹쳐 남은 행이 여기서 사라진다. 정지된 사용자의 행은 지우지 않는다.
+- 만료 전의 행은 끊겼거나(`revoked_yn`) 버린 것(`discarded_dt`)이라도 남긴다. 버린 토큰이 다시 들어온 것을 알아보는 데 필요하다.
+- 지워진 토큰이 다시 들어오면 없는 토큰과 같은 401 `AUTH003`이다(지워지기 전에는 만료로 401 `AUTH005`).
+- `parent_id`와 `replaced_by_id`에는 외래 키가 없다. 부모 행이 먼저 지워져도 남은 토큰의 갱신, 이어 가기, 로그아웃은 그대로다.
+- 한 번에 1,000행씩 묶음마다 트랜잭션을 나눠 지우고, 한 회차에 10만 행까지 지운다. 나머지는 다음 날 지운다.
+- 탈퇴한 사용자의 행은 갱신·전체 끊기와 같이 그 사용자 행을 잠근 뒤 지운다. 만료된 행을 지울 때는 토큰 행만 잠근다. 다른 트랜잭션이 잠근 행은 건너뛰고(`FOR UPDATE SKIP LOCKED`) 다음 회차에 지우므로, 두 서버가 함께 돌아도 서로 기다리지 않는다.
+- 하루에 한 번이라 `expires_dt` 인덱스는 두지 않는다.
+- 실패하면 그 회차를 끝내고 다음 날 다시 한다. 앞서 지운 묶음은 지워진 채로 남는다.
+- 로그(돌 때마다 한 줄, 0건이어도 남긴다):
+
+  | 때 | 줄 |
+  |---|---|
+  | 끝났을 때 | `[RefreshTokenCleanupScheduler] 리프레시 토큰 정리 끝 - 지움: N건, 걸린 시간: Nms` |
+  | 실패했을 때(ERROR) | `[RefreshTokenCleanupScheduler] 리프레시 토큰 정리 실패, 다음 날 다시 함 - 지움: N건, 걸린 시간: Nms, 원인: <예외 종류>` |
+
+- 테스트: `RefreshTokenCleanupSchedulerTest`, 실제 PostgreSQL은 `RefreshTokenCleanupPostgresTest`(두 서버, 행 100만 개). 전체 끊기·갱신·탈퇴와 겹치는 시험(`RefreshTokenCleanupOverlapTest`)은 두 곳에서 모두 돈다.
+
 ## 이력
 
+- 2026-12-27 T-135: 만료된 지 7일이 넘은 refresh 토큰과 탈퇴한 사용자의 refresh 토큰을 매일 04:20에 지움(`RefreshTokenCleanupScheduler`). 전체 끊기는 만료되지 않은 토큰만 끊음. 마이그레이션, gateway, `application*.yml`, k8s는 그대로.
 - 2026-12-27 T-134: 답을 받지 못한 갱신을 이어 감(`RefreshTokenService`). V11(`auth_refresh_token`의 `parent_id`, `resumed_dt`, `discarded_dt`). 로그인 아이디 인덱스를 더함(V11, `idx_auth_users_login_id_lower`). gateway, `application*.yml`, k8s는 그대로.
 - 2026-12-27 T-113: 한 아이디로 로그인을 15분 안에 20번 틀리면 잠시 받지 않음(`LoginAttemptLimiter`, 429 `AUTH050`, `Retry-After`). 본인 탈퇴의 비밀번호 확인도 함께 센다. auth의 `application.yml`에서 SQL 로그를 기본으로 끔(`AUTH_SQL_LOG=true`로 켠다). 마이그레이션, gateway, k8s는 그대로.
 - 2026-12-27 T-132: gateway가 Redis 연결이 끊긴 것을 더 빨리 알아챔(`GatewayRedisConfig`). 응답, 기다리는 시간, `application*.yml`, k8s는 그대로.

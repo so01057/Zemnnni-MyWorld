@@ -262,13 +262,13 @@ public class RefreshTokenService {
             return true;
         }
         return !isInGrace(state.getRotatedDt(), now) && !isInGrace(state.getResumedDt(), now)
-                && !refreshTokenRepository.existsByUserIdAndRevokedYn(state.getUserId(), YnUtils.N);
+                && !hasLiveToken(state.getUserId(), now);
     }
 
     /* 재사용 감지 때의 전체 끊기. 갱신과 같은 트랜잭션, 같은 커넥션에서 한다. 살아 있는 토큰이 없으면 아무것도 쓰지 않는다 */
     private void revokeAfterReuse(final String userId, final boolean locked) {
         if (!locked) {
-            if (!refreshTokenRepository.existsByUserIdAndRevokedYn(userId, YnUtils.N)) {
+            if (!hasLiveToken(userId, LocalDateTime.now(clock))) {
                 log.debug("[RefreshTokenService] 폐기된 리프레시 토큰 재사용 - 이미 전체 무효화됨. userId: {}", userId);
                 return;
             }
@@ -278,15 +278,22 @@ public class RefreshTokenService {
         log.warn("[RefreshTokenService] 폐기된 리프레시 토큰 재사용 감지 - 전체 무효화. userId: {}", userId);
     }
 
-    /* 사용자 행 잠금을 이미 쥔 쪽에서 부른다 */
+    /* 끊기지도 만료되지도 않은 토큰이 있는지 */
+    private boolean hasLiveToken(final String userId, final LocalDateTime now) {
+        return refreshTokenRepository.existsByUserIdAndRevokedYnAndExpiresDtGreaterThanEqual(userId, YnUtils.N, now);
+    }
+
+    /* 사용자 행 잠금을 이미 쥔 쪽에서 부른다. 만료된 토큰은 끊지 않아도 만료로 거절되고, 정리 배치(RefreshTokenCleanupScheduler)가 지운다 */
     private void revokeAll(final String userId) {
-        final List<RefreshToken> active = refreshTokenRepository.findAllByUserIdAndRevokedYn(userId, YnUtils.N);
+        final LocalDateTime now = LocalDateTime.now(clock);
+        final List<RefreshToken> active = refreshTokenRepository.findAllByUserIdAndRevokedYn(userId, YnUtils.N).stream()
+                .filter(token -> !token.getExpiresDt().isBefore(now)).toList();
         for (RefreshToken token : active) {
             token.setRevokedYn(YnUtils.Y);
         }
         refreshTokenRepository.saveAll(active);
 
-        final LocalDateTime cutoff = graceCutoff(LocalDateTime.now(clock));
+        final LocalDateTime cutoff = graceCutoff(now);
         final List<RefreshToken> inGrace = new ArrayList<>(refreshTokenRepository.findAllByUserIdAndRotatedDtAfter(userId, cutoff));
         inGrace.addAll(refreshTokenRepository.findAllByUserIdAndResumedDtAfter(userId, cutoff));
         for (RefreshToken token : inGrace) {
