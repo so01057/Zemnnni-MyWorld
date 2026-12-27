@@ -76,7 +76,7 @@ func (m *memStore) DueUsers(ctx context.Context, before time.Time) ([]string, er
 	return out, nil
 }
 
-func (m *memStore) Since(_ context.Context, keyID, _ string) (last, whole *time.Time, err error) {
+func (m *memStore) Since(_ context.Context, keyID, accountRef string, goneSince time.Time) (last, whole *time.Time, missing bool, err error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	if at, ok := m.syncs[keyID]; ok {
@@ -85,7 +85,14 @@ func (m *memStore) Since(_ context.Context, keyID, _ string) (last, whole *time.
 			whole = &w
 		}
 	}
-	return last, whole, nil
+	for _, k := range m.keys {
+		for _, r := range m.rows {
+			if k.ID == keyID && r.UserID == k.UserID && r.AccountRef == accountRef && r.Missed != nil && (!r.Gone || !r.Missed.Before(goneSince)) {
+				missing = true
+			}
+		}
+	}
+	return last, whole, missing, nil
 }
 
 func (m *memStore) Stored(_ context.Context, userID string, txKeys []string) (int, error) {

@@ -30,6 +30,9 @@ const (
 	collectLimit = 3 * time.Minute
 	/* a later collection reads this many days before the last one again: Toss may list a line late */
 	overlapDays = 7
+	/* a gone line has the whole history read for this many days after it was first missing. A line
+	Toss really deleted never comes back, so without an end its account would be read whole every day */
+	missedDays = 14
 	/* lines on a page: the most Toss gives */
 	pageLines = 100
 	/* pages one collection of one account reads at most */
@@ -80,7 +83,7 @@ type Toss interface {
 type Store interface {
 	Due(ctx context.Context, userID string, before time.Time) ([]string, error)
 	DueUsers(ctx context.Context, before time.Time) ([]string, error)
-	Since(ctx context.Context, keyID, accountRef string) (last, whole *time.Time, err error)
+	Since(ctx context.Context, keyID, accountRef string, goneSince time.Time) (last, whole *time.Time, missing bool, err error)
 	Stored(ctx context.Context, userID string, txKeys []string) (int, error)
 	CollectedAt(ctx context.Context, userID string) (*time.Time, error)
 	Save(ctx context.Context, b Batch) (added int, err error)
@@ -245,21 +248,22 @@ func (s *Service) collect(ctx context.Context, userID string, due []string) bool
 
 // collectKey reads the dividends of the key's account and brings the stored ones in line: the
 // whole history the first time and once a week (Toss sets no lower bound on the date when from is
-// left out), else only from overlapDays before the last complete collection. A cancellation not
-// stored yet has the whole history read too, since the dividend it undoes may be of any day.
-// Nothing is stored unless every page came.
+// left out), else only from overlapDays before the last complete collection. While a line of the
+// account is missing (see Since and missedDays) the whole history is read too, so one Toss left
+// out for a moment counts again the next day. A cancellation not stored yet does the same, since
+// the dividend it undoes may be of any day. Nothing is stored unless every page came.
 func (s *Service) collectKey(ctx context.Context, k broker.Key) (added int, complete bool, err error) {
 	started := s.now()
 	seq, ref, err := s.toss.AccountRef(ctx, k.AppKey, k.AppSecret, k.AccountNo)
 	if err != nil {
 		return 0, false, err
 	}
-	last, whole, err := s.store.Since(ctx, k.ID, ref)
+	last, whole, missing, err := s.store.Since(ctx, k.ID, ref, started.UTC().AddDate(0, 0, -missedDays))
 	if err != nil {
 		return 0, false, err
 	}
 	from := ""
-	if last != nil && whole != nil && !whole.Before(LastWeekly(started)) {
+	if last != nil && whole != nil && !missing && !whole.Before(LastWeekly(started)) {
 		from = last.In(kst).AddDate(0, 0, -overlapDays).Format(time.DateOnly)
 	}
 	rows, complete, err := s.readSince(ctx, k, seq, ref, from)

@@ -32,11 +32,48 @@ func withBook(t *testing.T, test func(b *book)) {
 func (b *book) read(lines ...broker.Transaction) {
 	b.t.Helper()
 	time.Sleep(2 * time.Hour)
+	b.collect(lines...)
+}
+
+/* readAt is read at a time of January 2000 in KST, "02 07:30" for the first Sunday's daily one */
+func (b *book) readAt(when string, lines ...broker.Transaction) {
+	b.t.Helper()
+	at, err := time.ParseInLocation("2006-01-02 15:04", "2000-01-"+when, kst)
+	if err != nil {
+		b.t.Fatal(err)
+	}
+	time.Sleep(time.Until(at))
+	calls := len(b.toss.queries())
+	b.collect(lines...)
+	if len(b.toss.queries()) == calls {
+		b.t.Fatalf("%s: nothing was read", when)
+	}
+}
+
+/* collect has Toss list these lines and opens the screen now */
+func (b *book) collect(lines ...broker.Transaction) {
+	b.t.Helper()
 	b.toss.mu.Lock()
 	b.toss.lines["a"] = lines
 	b.toss.mu.Unlock()
 	if _, err := b.svc.List(context.Background(), alice, "", ""); err != nil {
 		b.t.Fatal(err)
+	}
+}
+
+/* nextDay is read a day after the time before */
+func (b *book) nextDay(lines ...broker.Transaction) {
+	b.t.Helper()
+	time.Sleep(22 * time.Hour)
+	b.read(lines...)
+}
+
+/* from compares the first day the last reading asked for, "" for the whole history */
+func (b *book) from(when, want string) {
+	b.t.Helper()
+	queries := b.toss.queries()
+	if got := queries[len(queries)-1].From; got != want {
+		b.t.Errorf("%s: read from %q, want %q", when, got, want)
 	}
 }
 
@@ -129,7 +166,7 @@ func TestALineIsGoneOnlyWhenItIsMissingTwice(t *testing.T) {
 			b.want("back", "107", "100 12-30", "7 12-28")
 		}
 		b.read(c)
-		b.read(c)
+		b.nextDay(c)
 		b.want("missing twice", "7", "7 12-28")
 		b.read(a, c)
 		b.want("back after it was gone", "107", "100 12-30", "7 12-28")
@@ -168,20 +205,20 @@ func (b *book) round(lines ...broker.Transaction) {
 func TestALineLeftOutForAMomentStaysThoughTwoKeysReadIt(t *testing.T) {
 	recent, old, other := won("12-30", "100"), won("06-01", "40"), won("12-28", "7")
 	all := []string{"100 12-30", "7 12-28", "40 06-01"}
-	t.Run("gone an hour after it was first missing", func(t *testing.T) {
+	t.Run("gone twenty hours after it was first missing", func(t *testing.T) {
 		b, clock := twoKeys(t)
 		b.round(recent, other, old)
 		b.want("first", "147", all...)
 		*clock = clock.AddDate(0, 0, 7)
 		b.round(other)
 		b.want("both keys came without them", "147", all...)
-		*clock = clock.Add(time.Hour - time.Second)
+		*clock = clock.Add(20*time.Hour - time.Second)
 		b.round(other)
-		b.want("registered again within the hour", "147", all...)
-		/* the reading before did not start the hour anew */
+		b.want("registered again within the twenty hours", "147", all...)
+		/* the reading before did not start the twenty hours anew */
 		*clock = clock.Add(time.Second)
 		b.round(other)
-		b.want("an hour after", "7", "7 12-28")
+		b.want("twenty hours after", "7", "7 12-28")
 		b.round(recent, other, old)
 		b.want("back after they were gone", "147", all...)
 	})
@@ -190,16 +227,16 @@ func TestALineLeftOutForAMomentStaysThoughTwoKeysReadIt(t *testing.T) {
 		b.round(recent, other, old)
 		*clock = clock.Add(2 * time.Hour)
 		b.round(other)
-		*clock = clock.Add(30 * time.Minute)
+		*clock = clock.Add(10 * time.Hour)
 		b.round(recent, other, old)
 		b.want("back", "147", all...)
-		/* missing anew: the hour is counted from here */
-		*clock = clock.Add(45 * time.Minute)
+		/* missing anew: the twenty hours are counted from here */
+		*clock = clock.Add(11 * time.Hour)
 		b.round(other)
 		b.want("missing anew", "147", all...)
-		*clock = clock.Add(59 * time.Minute)
+		*clock = clock.Add(20*time.Hour - time.Minute)
 		b.round(other)
-		b.want("not yet an hour", "147", all...)
+		b.want("not yet twenty hours", "147", all...)
 	})
 	t.Run("an amended line goes at once", func(t *testing.T) {
 		b, clock := twoKeys(t)
@@ -239,9 +276,9 @@ func TestALineLeftOutForAMomentStaysThoughTwoServersReadAtOnce(t *testing.T) {
 		*clock = clock.Add(2 * time.Hour)
 		both()
 		b.want("missing from four readings at once", "147", "100 12-30", "7 12-28", "40 06-01")
-		*clock = clock.Add(time.Hour)
+		*clock = clock.Add(20 * time.Hour)
 		both()
-		b.want("an hour after", "7", "7 12-28")
+		b.want("twenty hours after", "7", "7 12-28")
 	})
 }
 
@@ -251,12 +288,12 @@ func TestAReadingThatDoesNotEndTakesNothingAway(t *testing.T) {
 		b.read(a, c)
 		b.toss.loop = true
 		for range 3 {
-			b.read()
+			b.nextDay()
 		}
 		b.want("a cursor that goes in circles", "107", "100 12-30", "7 12-28")
 		b.toss.loop, b.toss.fail = false, &broker.APIError{Kind: broker.FailUnavailable}
 		for range 3 {
-			b.read()
+			b.nextDay()
 		}
 		b.want("an error", "107", "100 12-30", "7 12-28")
 		/* a new line an unfinished reading brought still takes the place of the old one later */
@@ -274,7 +311,8 @@ func TestTheFirstDayOfAReadingIsNotCompared(t *testing.T) {
 		edge, inside := won("12-25", "100"), won("12-26", "40")
 		b.read(edge, inside)
 		b.read()
-		b.read()
+		/* a line is missing, so this one is from the start: the first that can miss the edge */
+		b.nextDay()
 		b.want("missing twice", "100", "100 12-25")
 	})
 }
@@ -363,6 +401,169 @@ func TestTheSundayReadingFillsInWhatIsMissing(t *testing.T) {
 		queries = b.toss.queries()
 		if last := queries[len(queries)-1]; last.From != "1999-12-26" {
 			b.t.Errorf("after the Sunday reading the next one starts at %q", last.From)
+		}
+	})
+}
+
+/* leftOut runs test with a line from long ago and one of the last week, and what is listed with it */
+func leftOut(t *testing.T, test func(b *book, line, other broker.Transaction, all []string)) {
+	t.Helper()
+	other := won("12-28", "7")
+	t.Run("from long ago", func(t *testing.T) {
+		withBook(t, func(b *book) { test(b, won("06-01", "100"), other, []string{"7 12-28", "100 06-01"}) })
+	})
+	t.Run("of the last week", func(t *testing.T) {
+		withBook(t, func(b *book) { test(b, won("12-30", "100"), other, []string{"100 12-30", "7 12-28"}) })
+	})
+}
+
+func TestTheReadingsOfOneDayCountALineMissingOnce(t *testing.T) {
+	/* the daily reading of Sunday and the screens opened after it all come without the line */
+	sunday := func(b *book, line, other broker.Transaction, all []string) {
+		b.t.Helper()
+		b.readAt("01 10:00", other, line)
+		for _, when := range []string{"02 07:30", "02 09:00", "02 10:30", "02 12:00"} {
+			b.readAt(when, other)
+			b.want(when, "107", all...)
+		}
+	}
+	t.Run("listed again that day", func(t *testing.T) {
+		leftOut(t, func(b *book, line, other broker.Transaction, all []string) {
+			sunday(b, line, other, all)
+			b.readAt("02 14:00", other, line)
+			b.want("back", "107", all...)
+			/* a day after it was first missing, but it was back in between */
+			b.readAt("03 07:30", other)
+			b.want("missing anew", "107", all...)
+		})
+	})
+	t.Run("missing the next day too", func(t *testing.T) {
+		leftOut(t, func(b *book, line, other broker.Transaction, all []string) {
+			sunday(b, line, other, all)
+			b.readAt("03 07:30", other)
+			b.want("gone", "7", "7 12-28")
+		})
+	})
+}
+
+func TestALineFirstMissingInTheAfternoonStaysTheNextMorning(t *testing.T) {
+	leftOut(t, func(b *book, line, other broker.Transaction, all []string) {
+		b.readAt("01 10:00", other, line)
+		/* the daily reading of Sunday did not run, so this one is from the start */
+		b.readAt("02 14:00", other)
+		b.from("Sunday afternoon", "")
+		b.want("first missing", "107", all...)
+		b.readAt("03 07:30", other)
+		b.want("the next morning", "107", all...)
+		b.readAt("04 07:30", other)
+		b.want("the morning after", "7", "7 12-28")
+	})
+}
+
+func TestAWeekdayReadFromTheStartCountsALineMissingOnce(t *testing.T) {
+	withBook(t, func(b *book) {
+		other, old, gone := won("12-28", "7"), won("06-01", "100"), won("05-01", "40")
+		b.readAt("01 10:00", other, old, gone)
+		for _, when := range []string{"02 07:30", "03 07:30", "04 07:30"} {
+			b.readAt(when, other, old)
+		}
+		b.want("another line is gone", "107", "7 12-28", "100 06-01")
+		for _, when := range []string{"05 07:30", "05 09:00", "05 12:30", "05 20:00"} {
+			b.readAt(when, other)
+			b.from(when, "")
+			b.want(when, "107", "7 12-28", "100 06-01")
+		}
+		b.readAt("06 07:30", other, old)
+		b.want("back on Thursday", "107", "7 12-28", "100 06-01")
+	})
+}
+
+func TestAnOldLineLeftOutOnASundayIsBackOnMonday(t *testing.T) {
+	withBook(t, func(b *book) {
+		other, old := won("12-28", "7"), won("06-01", "100")
+		b.read(other, old)
+		b.sunday()
+		b.read(other)
+		b.want("left out on Sunday", "107", "7 12-28", "100 06-01")
+		b.nextDay(other, old)
+		b.from("Monday", "")
+		b.want("back on Monday", "107", "7 12-28", "100 06-01")
+		/* nothing is missing any more */
+		b.nextDay(other, old)
+		b.from("Tuesday", "1999-12-27")
+	})
+}
+
+func TestAnOldLineThatWasGoneIsBackDaysLater(t *testing.T) {
+	withBook(t, func(b *book) {
+		other, old := won("12-28", "7"), won("06-01", "100")
+		b.read(other, old)
+		b.sunday()
+		b.read(other)
+		b.nextDay(other)
+		b.want("missing twice", "7", "7 12-28")
+		for range 2 {
+			b.nextDay(other)
+			b.from("while it is gone", "")
+		}
+		b.nextDay(other, old)
+		b.want("back on Thursday", "107", "7 12-28", "100 06-01")
+		b.nextDay(other, old)
+		b.from("Friday", "1999-12-30")
+	})
+}
+
+func TestAnOldLineWithAnotherPayDateCountsTwiceForADay(t *testing.T) {
+	withBook(t, func(b *book) {
+		other, moved := won("12-28", "7"), won("06-02", "100")
+		b.read(other, won("06-01", "100"))
+		b.sunday()
+		b.read(other, moved)
+		b.want("moved on Sunday", "207", "7 12-28", "100 06-02", "100 06-01")
+		b.nextDay(other, moved)
+		b.want("on Monday", "107", "7 12-28", "100 06-02")
+	})
+}
+
+func TestALineGoneForTwoWeeksIsLookedForOnSundaysOnly(t *testing.T) {
+	withBook(t, func(b *book) {
+		other, gone := won("12-28", "7"), won("12-30", "100")
+		b.read(gone, other)
+		b.sunday()
+		b.read(gone, other)
+		b.nextDay(other)
+		b.from("the Monday it is first missing", "1999-12-26")
+		for range missedDays {
+			b.nextDay(other)
+			b.from("within the two weeks", "")
+		}
+		b.want("gone", "7", "7 12-28")
+		b.nextDay(gone, other)
+		b.from("after them", "2000-01-10")
+		b.want("not seen", "7", "7 12-28")
+		b.sunday()
+		b.read(gone, other)
+		b.from("Sunday", "")
+		b.want("back on Sunday", "107", "100 12-30", "7 12-28")
+	})
+}
+
+func TestALineMissingInOneAccountHasOnlyThatOneReadWhole(t *testing.T) {
+	withBook(t, func(b *book) {
+		b.store.keys = append(b.store.keys, broker.Key{ID: "key-c", UserID: alice, BrokerCode: broker.Toss, AppKey: "c", AppSecret: "s"})
+		b.toss.lines["c"] = []broker.Transaction{won("05-01", "40")}
+		other, old := won("12-28", "7"), won("06-01", "100")
+		b.read(other, old)
+		b.sunday()
+		b.read(other)
+		b.want("left out in one", "147", "7 12-28", "100 06-01", "40 05-01")
+		for _, day := range []string{"1999-12-26", "1999-12-27"} {
+			calls := len(b.toss.queries())
+			b.nextDay(other)
+			if q := b.toss.queries()[calls:]; len(q) != 2 || q[0].From != "" || q[1].From != day {
+				b.t.Errorf("want the first account read whole and the second from %s: %+v", day, q)
+			}
+			b.want("gone in one", "47", "7 12-28", "40 05-01")
 		}
 	})
 }
