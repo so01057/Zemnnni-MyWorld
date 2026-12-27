@@ -91,7 +91,7 @@ func TestQuarterShareWrittenByHandIsWorthAQuarterOfThePrice(t *testing.T) {
 	amount(t, "totalPurchase", "315000", res.TotalPurchase)
 	amount(t, "totalProfit", "77500", res.TotalProfit)
 	amount(t, "domesticEvaluationKrw", "17500", res.DomesticEvaluationKrw)
-	amount(t, "foreignEvaluationUsd", "300", res.ForeignEvaluationUsd)
+	known(t, "foreignEvaluationUsd", "300", res.ForeignEvaluationUsd)
 	amount(t, "weight of the quarter share", "4.46", kr.Weight)
 	amount(t, "weight of the foreign shares", "95.54", us.Weight)
 	raw, _ := json.Marshal(res)

@@ -3,6 +3,8 @@ package holding
 import (
 	"context"
 	"log/slog"
+	"maps"
+	"slices"
 	"sync"
 	"time"
 
@@ -27,7 +29,7 @@ const (
 	priceTTL = 10 * time.Second
 	/* the last price that came stands in this long when a newer one does not come */
 	priceKeep = 3 * time.Minute
-	/* one dashboard waits this long for all of its quotes together */
+	/* one dashboard waits this long for all of its quotes together, Toss's share included */
 	priceWait = 5 * time.Second
 	/* one quote call; it may outlive the dashboard that asked and still fills the cache */
 	priceTimeout = 8 * time.Second
@@ -87,11 +89,15 @@ type slots struct {
 // within priceKeep, or none, and the call goes on to fill the cache for the next round. For a
 // stock whose call another user's runner makes it waits priceJoinWait from the start of that
 // call only: a slow stock holds back the user who asked it first, not everyone who has it too.
+//
+// What a user's own Toss key gives (live) goes to that user only and never into the cache here.
 type Prices struct {
 	quotes Quoter
-	now    func() time.Time
-	wait   time.Duration
-	join   time.Duration
+	/* live is the prices of the user's Toss key, asked first; nil without */
+	live LivePrices
+	now  func() time.Time
+	wait time.Duration
+	join time.Duration
 	/* one place per quote call under way, over all users */
 	atOnce chan struct{}
 
@@ -106,8 +112,38 @@ func NewPrices(quotes Quoter) *Prices {
 		cache: map[string]known{}, flights: map[string]*flight{}, users: map[string]*slots{}}
 }
 
-// Get returns a price for every code within priceWait. A stock without one has a nil Current.
-func (p *Prices) Get(ctx context.Context, userID string, codes []string) map[string]Price {
+// LivePrices is the prices the user's Toss key gives, by stock code → currency it trades in
+// (market.Prices). It waits market.PricesWait at most.
+type LivePrices interface {
+	Get(ctx context.Context, userID string, want map[string]string) map[string]jv.Decimal
+}
+
+// Get returns a price for every stock of want (stock code → currency) within priceWait: the one of
+// the user's Toss key, and for the stocks Toss gave none for the one of the shared quotes, in what
+// is left of that time. A stock without one has a nil Current.
+func (p *Prices) Get(ctx context.Context, userID string, want map[string]string) map[string]Price {
+	timer := time.NewTimer(p.wait)
+	defer timer.Stop()
+	out := make(map[string]Price, len(want))
+	if p.live != nil && len(want) > 0 {
+		for code, price := range p.live.Get(ctx, userID, want) {
+			out[code] = Price{Current: &price, Currency: want[code]}
+		}
+	}
+	codes := make([]string, 0, len(want))
+	for code := range want {
+		if _, has := out[code]; !has {
+			codes = append(codes, code)
+		}
+	}
+	/* in one order always, so that the slots of the user go to the same stocks first */
+	slices.Sort(codes)
+	maps.Copy(out, p.shared(ctx, userID, codes, timer.C))
+	return out
+}
+
+// shared is the prices from the quotes every user shares, waiting until deadline fires.
+func (p *Prices) shared(ctx context.Context, userID string, codes []string, deadline <-chan time.Time) map[string]Price {
 	out := make(map[string]Price, len(codes))
 	var pending []string
 	var waits []*flight
@@ -131,10 +167,8 @@ func (p *Prices) Get(ctx context.Context, userID string, codes []string) map[str
 		return out
 	}
 
-	timer := time.NewTimer(p.wait)
-	defer timer.Stop()
 	for _, f := range waits {
-		if !p.await(ctx, userID, f, timer.C) {
+		if !p.await(ctx, userID, f, deadline) {
 			break
 		}
 	}

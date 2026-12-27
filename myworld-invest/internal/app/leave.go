@@ -10,8 +10,8 @@ import (
 
 // Leave removes a withdrawn user: the rows (RemoveUser), and then what this process still held
 // for the user's broker keys, which the rows alone would leave behind: the tokens, account lists
-// and last answers of the broker clients, and the collection the user's dashboard streams
-// shared. The keys are read before the rows go, since nothing names the pairs afterwards. A
+// and last answers of the broker clients, the prices asked with the keys, and the collection the
+// user's dashboard streams shared. The keys are read before the rows go, since nothing names the pairs afterwards. A
 // second run finds no keys and only deletes again.
 func Leave(ctx context.Context, pool *pgxpool.Pool, s *Services, userID string) error {
 	forget, err := s.Keys.Leaving(ctx, userID)
@@ -22,7 +22,7 @@ func Leave(ctx context.Context, pool *pgxpool.Pool, s *Services, userID string) 
 		return err
 	}
 	forget()
-	s.Dashboard.KeysChanged(userID)
+	s.KeysChanged(userID)
 	return nil
 }
 

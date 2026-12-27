@@ -237,7 +237,7 @@ func TestStreamEndsAtItsLifeAndTheQuoteConnectionCloses(t *testing.T) {
 		t.Fatalf("the stream ended after %s, want about its life (400ms)", took)
 	}
 	text := string(body)
-	if !strings.HasPrefix(text, "event:dashboard\n") {
+	if !strings.HasPrefix(text, ":\n\nevent:dashboard\n") && !strings.HasPrefix(text, ":\n\n:\n\n") {
 		t.Fatalf("the stream did not start with a round: %.80q", text)
 	}
 	if !strings.Contains(text, "\n\n:\n\n") {
@@ -247,56 +247,182 @@ func TestStreamEndsAtItsLifeAndTheQuoteConnectionCloses(t *testing.T) {
 	soon(t, "no quote connection left", func() bool { return s.toss.up() == 0 })
 }
 
+/*
+countedFeed is a quote feed without a network that counts a connection from the moment the hub asks
+for it until the hub's Close of it has returned, so it sees every moment the hub holds two. The
+server at the other end cannot tell that: it notices a close some time after the client is done
+with it, when the client may have connected again.
+*/
+type countedFeed struct {
+	mu                sync.Mutex
+	total, open, peak int
+	/* leaving is how many connections are inside Close */
+	leaving int
+}
+
+const (
+	connecting = time.Millisecond
+	closing    = 15 * time.Millisecond
+)
+
+func (f *countedFeed) Broker() string { return broker.Toss }
+
+func (f *countedFeed) Connect(ctx context.Context, _ quote.Credential) (quote.Conn, error) {
+	f.mu.Lock()
+	f.total++
+	f.open++
+	f.peak = max(f.peak, f.open)
+	f.mu.Unlock()
+	c := &countedConn{feed: f, closed: make(chan struct{})}
+	select {
+	case <-time.After(connecting):
+		return c, nil
+	case <-ctx.Done():
+		_ = c.Close()
+		return nil, ctx.Err()
+	}
+}
+
+func (f *countedFeed) counts() (total, open, peak int) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.total, f.open, f.peak
+}
+
+type countedConn struct {
+	feed   *countedFeed
+	closed chan struct{}
+	once   sync.Once
+}
+
+func (c *countedConn) Declare(context.Context, []quote.Stock) error { return nil }
+func (c *countedConn) Ping(context.Context) error                   { return nil }
+
+func (c *countedConn) Recv(ctx context.Context) (quote.Frame, error) {
+	select {
+	case <-c.closed:
+	case <-ctx.Done():
+	}
+	return quote.Frame{}, errors.New("closed")
+}
+
+func (c *countedConn) Close() error {
+	c.once.Do(func() {
+		c.feed.mu.Lock()
+		c.feed.leaving++
+		c.feed.mu.Unlock()
+		time.Sleep(closing)
+		c.feed.mu.Lock()
+		c.feed.leaving--
+		c.feed.open--
+		c.feed.mu.Unlock()
+		close(c.closed)
+	})
+	return nil
+}
+
+/* countedStreams is newStreams over a countedFeed. */
+func countedStreams(t *testing.T, linger time.Duration) (*streams, *countedFeed) {
+	feed := &countedFeed{}
+	hub := quote.NewHub(feed, quote.Options{Enabled: true, Linger: linger})
+	t.Cleanup(hub.Close)
+	keys, clients := holdings()
+	s := &streams{h: NewHandler(NewService(keys, clients), hub, nil)}
+	r := chi.NewRouter()
+	r.Use(authheader.Optional)
+	s.h.Routes(r)
+	s.router = r
+	return s, feed
+}
+
+/*
+Every wait here is for something to happen, or a pause whose length does not decide the result, so
+a busy machine cannot fail it. (synctest would do too, but with Go 1.26.0 its fake timers crash the
+race detector now and then.)
+*/
 func TestStreamsOfOneUserShareOneQuoteConnection(t *testing.T) {
-	s := newStreams(t)
+	captureLog(t)
 	type stream struct {
 		cancel context.CancelFunc
 		done   <-chan struct{}
 	}
-	open := func() stream {
-		ctx, cancel := context.WithCancel(context.Background())
-		return stream{cancel: cancel, done: s.open(ctx, newClient(t))}
+	opener := func(t *testing.T, s *streams) func() stream {
+		return func() stream {
+			ctx, cancel := context.WithCancel(context.Background())
+			return stream{cancel: cancel, done: s.open(ctx, newClient(t))}
+		}
 	}
-	closeAll := func(list ...stream) {
+	closeAll := func(t *testing.T, list ...stream) {
 		for _, x := range list {
 			x.cancel()
 			within(t, x.done, "the stream to end")
 		}
 	}
-
-	tabs := []stream{open(), open(), open()}
-	soon(t, "the quote connection", func() bool { return s.toss.up() == 1 })
-	closeAll(tabs[0], tabs[1])
-	time.Sleep(3 * linger)
-	if total, up, _ := s.toss.counts(); total != 1 || up != 1 {
-		t.Fatalf("with one of three streams left: %d connections made, %d up, want 1 and 1", total, up)
+	up := func(feed *countedFeed, want int) func() bool {
+		return func() bool { _, open, _ := feed.counts(); return open == want }
+	}
+	one := func(t *testing.T, feed *countedFeed, when string) {
+		t.Helper()
+		if total, open, _ := feed.counts(); total != 1 || open != 1 {
+			t.Fatalf("%s: %d connections made, %d up, want 1 and 1", when, total, open)
+		}
 	}
 
-	/* a screen that connects again right after its stream ended takes the same connection */
-	closeAll(tabs[2])
-	again := open()
-	time.Sleep(3 * linger)
-	if total, up, _ := s.toss.counts(); total != 1 || up != 1 {
-		t.Fatalf("after connecting again: %d connections made, %d up, want 1 and 1", total, up)
-	}
-	closeAll(again)
-	soon(t, "no quote connection left", func() bool { return s.toss.up() == 0 })
+	t.Run("one of three streams keeps it", func(t *testing.T) {
+		s, feed := countedStreams(t, time.Millisecond)
+		open := opener(t, s)
+		tabs := []stream{open(), open(), open()}
+		soon(t, "the quote connection", up(feed, 1))
+		closeAll(t, tabs[0], tabs[1])
+		time.Sleep(30 * time.Millisecond)
+		one(t, feed, "with one of three streams left")
+		closeAll(t, tabs[2])
+		soon(t, "no quote connection left", up(feed, 0))
+	})
 
-	/* streams opened and closed over and over: never two connections at once, none left */
-	for i := range 30 {
-		a, b := open(), open()
-		time.Sleep(time.Duration(i%4) * linger / 2)
-		closeAll(a, b)
-		time.Sleep(time.Duration(i%3) * linger)
-	}
-	soon(t, "no quote connection left", func() bool { return s.toss.up() == 0 })
-	total, _, peak := s.toss.counts()
-	if total < 3 {
-		t.Fatalf("%d connections made: the streams never outlived the wait, so nothing was tested", total)
-	}
-	if peak != 1 {
-		t.Fatalf("%d quote connections of one user were up at once, want 1", peak)
-	}
+	t.Run("a screen that connects again right after its stream ended takes the same one", func(t *testing.T) {
+		s, feed := countedStreams(t, time.Hour)
+		open := opener(t, s)
+		first := open()
+		soon(t, "the quote connection", up(feed, 1))
+		closeAll(t, first)
+		again := open()
+		time.Sleep(30 * time.Millisecond)
+		one(t, feed, "after connecting again")
+		closeAll(t, again)
+	})
+
+	t.Run("streams opened and closed over and over never hold two", func(t *testing.T) {
+		s, feed := countedStreams(t, time.Millisecond)
+		open := opener(t, s)
+		for i := range 40 {
+			a, b := open(), open()
+			soon(t, "a quote connection", up(feed, 1))
+			if i%4 > 0 {
+				/* long enough for a connection of these streams, if they did not wait for the old one */
+				time.Sleep(time.Duration(i%4) * 3 * time.Millisecond)
+			}
+			closeAll(t, a, b)
+			if i%5 == 0 {
+				soon(t, "no quote connection left", up(feed, 0))
+				continue
+			}
+			/* the next streams come while the old connection is closing */
+			soon(t, "the connection to close", func() bool {
+				feed.mu.Lock()
+				defer feed.mu.Unlock()
+				return feed.leaving > 0 || feed.open == 0
+			})
+		}
+		soon(t, "no quote connection left", up(feed, 0))
+		total, _, peak := feed.counts()
+		if total < 8 {
+			t.Fatalf("%d connections made, want one at least after each time all were gone", total)
+		}
+		if peak != 1 {
+			t.Fatalf("%d quote connections of one user were up at once, want 1", peak)
+		}
+	})
 }
 
 /* written keeps what a stream wrote and when. */

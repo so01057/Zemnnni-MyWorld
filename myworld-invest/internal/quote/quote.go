@@ -134,7 +134,8 @@ type Options struct {
 	// connection stayed up for Stable.
 	MinBackoff, MaxBackoff, Stable time.Duration
 	// Ping is how often the keep-alive goes out, and Idle how long the connection may stay
-	// silent (no answer to it, no data) before it counts as dead.
+	// silent (no answer to it, no data) before it counts as dead. The broker answers a keep-alive
+	// at once, so Idle needs to be only a little longer than Ping: by default idleAfterPing.
 	Ping, Idle time.Duration
 	// Handshake bounds one Connect, and each Declare and Ping after that.
 	Handshake time.Duration
@@ -146,7 +147,13 @@ type Options struct {
 	// Linger is how long a user's connection stays up after their last stream closed. A stream
 	// opened within it takes the connection over.
 	Linger time.Duration
+	// OnQuote, when set, is told every quote of a user's connection before their streams are. It
+	// must not block.
+	OnQuote func(userID string, q Quote)
 }
+
+// idleAfterPing is how long the answer to a keep-alive may take.
+const idleAfterPing = 15 * time.Second
 
 func (o Options) withDefaults() Options {
 	def := func(d *time.Duration, v time.Duration) {
@@ -158,7 +165,7 @@ func (o Options) withDefaults() Options {
 	def(&o.MaxBackoff, 60*time.Second)
 	def(&o.Stable, 60*time.Second)
 	def(&o.Ping, 60*time.Second)
-	def(&o.Idle, 150*time.Second)
+	def(&o.Idle, o.Ping+idleAfterPing)
 	def(&o.Handshake, 10*time.Second)
 	def(&o.Every, time.Second)
 	def(&o.Declare, time.Second)
@@ -483,6 +490,9 @@ func (s *session) setLive(v bool) {
 
 // publish hands a quote to every stream of the user.
 func (s *session) publish(q Quote) {
+	if s.hub.opt.OnQuote != nil {
+		s.hub.opt.OnQuote(s.userID, q)
+	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	for sub := range s.subs {

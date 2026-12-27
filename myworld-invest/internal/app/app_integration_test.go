@@ -864,7 +864,7 @@ func TestIntegrationManualHoldingFractionalQuantity(t *testing.T) {
 	}
 }
 
-/* streamRound opens the dashboard stream as u and returns its first n events. */
+/* streamRound opens the dashboard stream as u and returns its first n events, without comment lines. */
 func streamRound(t *testing.T, base string, u authheader.User, n int) string {
 	t.Helper()
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
@@ -881,15 +881,16 @@ func streamRound(t *testing.T, base string, u authheader.User, n int) string {
 		t.Fatalf("stream status %d %s", resp.StatusCode, resp.Header.Get("Content-Type"))
 	}
 	var got bytes.Buffer
+	events := func() string { return strings.ReplaceAll(got.String(), ":\n\n", "") }
 	buf := make([]byte, 4096)
-	for strings.Count(got.String(), "\n\n") < n {
+	for strings.Count(events(), "\n\n") < n {
 		k, err := resp.Body.Read(buf)
 		got.Write(buf[:k])
 		if err != nil {
 			t.Fatalf("stream ended after %q: %v", got.String(), err)
 		}
 	}
-	return got.String()
+	return events()
 }
 
 /*

@@ -92,6 +92,18 @@ func amount(t *testing.T, name, want string, got jv.Decimal) {
 	}
 }
 
+/* known is amount for a figure that may be null, written "null". */
+func known(t *testing.T, name, want string, got *jv.Decimal) {
+	t.Helper()
+	if got == nil || want == "null" {
+		if got != nil || want != "null" {
+			t.Errorf("%s = %v, want %s", name, got, want)
+		}
+		return
+	}
+	amount(t, name, want, *got)
+}
+
 // Java: DashboardServiceTest.noKeys
 func TestNoKeysGivesEmptyDashboardWithoutCallingBrokers(t *testing.T) {
 	clients := &countingClients{Clients: broker.NewClients()}
@@ -142,9 +154,9 @@ func TestAggregatesBrokersAndSkipsFailingOne(t *testing.T) {
 	amount(t, "totalProfitRate", "0", res.TotalProfitRate)
 	amount(t, "domesticProfitKrw", "100000", res.DomesticProfitKrw)
 	amount(t, "domesticProfitRate", "20", res.DomesticProfitRate)
-	amount(t, "foreignProfitKrw", "-100000", res.ForeignProfitKrw)
-	amount(t, "foreignProfitRate", "-20", res.ForeignProfitRate)
-	amount(t, "usdKrwRate", "1333.33", res.UsdKrwRate)
+	known(t, "foreignProfitKrw", "-100000", res.ForeignProfitKrw)
+	known(t, "foreignProfitRate", "-20", res.ForeignProfitRate)
+	known(t, "usdKrwRate", "1333.33", res.UsdKrwRate)
 
 	if len(res.Positions) != 2 || res.Positions[0].StockCode != "005930" || res.Positions[1].StockCode != "AAPL" {
 		t.Fatalf("positions = %+v", res.Positions)
@@ -284,13 +296,13 @@ func TestEveryKeyFailingGivesEmptyDashboardWithFailures(t *testing.T) {
 func TestStreamRoundSendsErrorEvents(t *testing.T) {
 	ctx := context.Background()
 	kis := &fakeClient{code: "KIS", bal: broker.Balance{TotalEvaluationAmount: n("1000")}}
-	ok := NewHandler(NewService(fakeKeys{key("k1", "KIS", "메인", true)}, broker.NewClients(kis)), nil, nil).round(ctx, "u1")
+	ok := NewHandler(NewService(fakeKeys{key("k1", "KIS", "메인", true)}, broker.NewClients(kis)), nil, nil).round(ctx, "u1").events
 	if got := string(ok); !strings.HasPrefix(got, "event:dashboard\ndata:{") || strings.Contains(got, "event:error") {
 		t.Fatalf("ok round = %q", got)
 	}
 
 	allFailed := splitKeys{skipped: []broker.Key{key("k1", "TOSS", "", false)}}
-	got := string(NewHandler(NewService(allFailed, broker.NewClients()), nil, nil).round(ctx, "u1"))
+	got := string(NewHandler(NewService(allFailed, broker.NewClients()), nil, nil).round(ctx, "u1").events)
 	parts := strings.SplitAfter(got, "\n\n")
 	if len(parts) != 3 || !strings.HasPrefix(parts[0], "event:dashboard\n") || !strings.Contains(parts[0], `"reason":"DECRYPT_FAILED"`) ||
 		parts[1] != "event:error\ndata:{\"code\":\"ALL_BROKERS_FAILED\",\"message\":\""+allBrokersFailed.Message+"\"}\n\n" {
@@ -298,14 +310,14 @@ func TestStreamRoundSendsErrorEvents(t *testing.T) {
 	}
 
 	broken := splitKeys{err: errors.New("db down")}
-	got = string(NewHandler(NewService(broken, broker.NewClients()), nil, nil).round(ctx, "u1"))
+	got = string(NewHandler(NewService(broken, broker.NewClients()), nil, nil).round(ctx, "u1").events)
 	if got != "event:error\ndata:{\"code\":\"DASHBOARD_FAILED\",\"message\":\""+dashboardFailed.Message+"\"}\n\n" {
 		t.Fatalf("failed round = %q", got)
 	}
 
 	gone, cancel := context.WithCancel(ctx)
 	cancel()
-	if out := NewHandler(NewService(broken, broker.NewClients()), nil, nil).round(gone, "u1"); out != nil {
+	if out := NewHandler(NewService(broken, broker.NewClients()), nil, nil).round(gone, "u1").events; out != nil {
 		t.Fatalf("gone round = %q", out)
 	}
 }

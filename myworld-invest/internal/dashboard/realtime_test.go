@@ -165,6 +165,11 @@ func TestStreamSendsQuotesBetweenRoundsAndSaysRealtime(t *testing.T) {
 				event = nil
 				continue
 			}
+			if sc.Text() == ":" {
+				/* a comment line and the empty one that ends it */
+				sc.Scan()
+				continue
+			}
 			event = append(event, sc.Text())
 		}
 	}()
@@ -191,7 +196,7 @@ func TestStreamSendsQuotesBetweenRoundsAndSaysRealtime(t *testing.T) {
 		}
 		time.Sleep(2 * time.Millisecond)
 	}
-	if round := string(h.round(context.Background(), "u1")); !strings.Contains(round, `"realtime":true`) {
+	if round := string(h.round(context.Background(), "u1").events); !strings.Contains(round, `"realtime":true`) {
 		t.Fatalf("round while live = %q", round)
 	}
 	/* the one-off GET never does */
@@ -208,7 +213,7 @@ func TestStreamWithoutRealtimeStillSendsRounds(t *testing.T) {
 	keys, clients := holdings()
 	for name, hub := range map[string]*quote.Hub{"nil hub": nil, "disabled hub": quote.NewHub(&feed{conns: make(chan *feedConn, 1)}, quote.Options{})} {
 		h := NewHandler(NewService(keys, clients), hub, nil)
-		round := string(h.round(context.Background(), "u1"))
+		round := string(h.round(context.Background(), "u1").events)
 		if !strings.HasPrefix(round, "event:dashboard\n") || !strings.Contains(round, `"realtime":false`) {
 			t.Fatalf("%s: round = %q", name, round)
 		}

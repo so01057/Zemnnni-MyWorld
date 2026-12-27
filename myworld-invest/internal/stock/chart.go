@@ -9,6 +9,7 @@ import (
 	"github.com/so01057/Zemnnni-MyWorld/myworld-invest/internal/broker"
 	"github.com/so01057/Zemnnni-MyWorld/myworld-invest/internal/httpx"
 	"github.com/so01057/Zemnnni-MyWorld/myworld-invest/internal/jv"
+	"github.com/so01057/Zemnnni-MyWorld/myworld-invest/internal/market"
 )
 
 // Chart is StockChartResponse.
@@ -35,27 +36,26 @@ type MasterFinder interface {
 	Find(ctx context.Context, code string) (*Master, error)
 }
 
-// TossKeys gives the user's decrypted keys (to find a Toss key for official candles). Keys that
-// do not decrypt come back as skipped and are not used.
-type TossKeys interface {
-	Decrypted(ctx context.Context, userID string) (keys []broker.Key, skipped []broker.Key, err error)
-}
-
 // Candles is the Toss candle API.
 type Candles interface {
+	// FetchWeek is the last five trading days in bars of 15 minutes.
+	FetchWeek(ctx context.Context, appKey, appSecret, symbol, country string) []broker.Candle
 	FetchCandles(ctx context.Context, appKey, appSecret, symbol, interval string, targetCount int, intraday bool, country string) []broker.Candle
 }
 
-// ChartService is StockChartService: the user's Toss key first (not for 1W, which Toss has no
-// interval for), Yahoo Finance otherwise or when Toss gave nothing.
+// tossChartWait is how long a chart waits for Toss before it is asked at Yahoo.
+const tossChartWait = 10 * time.Second
+
+// ChartService is StockChartService: the user's Toss key first, Yahoo Finance otherwise or when
+// Toss gave nothing.
 type ChartService struct {
 	masters MasterFinder
-	keys    TossKeys
+	keys    market.Keys
 	toss    Candles
 	yahoo   string
 }
 
-func NewChartService(masters MasterFinder, keys TossKeys, toss Candles, yahooURL string) *ChartService {
+func NewChartService(masters MasterFinder, keys market.Keys, toss Candles, yahooURL string) *ChartService {
 	return &ChartService{masters: masters, keys: keys, toss: toss, yahoo: yahooURL}
 }
 
@@ -85,29 +85,13 @@ func (s *ChartService) Get(ctx context.Context, userID, code, period string) (Ch
 	if is(country, "KR") {
 		currency = "KRW"
 	}
-	if userID != "" && period != "1W" {
-		if key := s.tossKey(ctx, userID); key != nil {
-			if c := s.fromToss(ctx, *key, code, period, country, name, currency); c != nil {
-				return *c, nil
-			}
-			slog.InfoContext(ctx, "[StockChartService] 토스 캔들 비어있음 → Yahoo 폴백", "stockCode", code, "period", period)
+	if key, ok := market.TossKey(ctx, s.keys, userID); ok {
+		if c := s.fromToss(ctx, key, code, period, country, name, currency); c != nil {
+			return *c, nil
 		}
+		slog.InfoContext(ctx, "[StockChartService] 토스 캔들 비어있음 → Yahoo 폴백", "stockCode", code, "period", period)
 	}
 	return s.fromYahoo(ctx, code, period, country, name, currency)
-}
-
-func (s *ChartService) tossKey(ctx context.Context, userID string) *broker.Key {
-	keys, _, err := s.keys.Decrypted(ctx, userID)
-	if err != nil {
-		slog.WarnContext(ctx, "[StockChartService] 토스 키 조회 실패", "userId", userID, "err", err)
-		return nil
-	}
-	for _, k := range keys {
-		if k.BrokerCode == broker.Toss {
-			return &k
-		}
-	}
-	return nil
 }
 
 func (s *ChartService) fromToss(ctx context.Context, key broker.Key, code, period string, country, name *string, currency string) *Chart {
@@ -116,7 +100,7 @@ func (s *ChartService) fromToss(ctx context.Context, key broker.Key, code, perio
 	if intraday {
 		interval = "1m"
 	}
-	count := map[string]int{"1D": 400, "1M": 25, "3M": 70, "6M": 140, "1Y": 260}[period]
+	count := map[string]int{"1D": 400, "1M": 25, "3M": 70, "1Y": 260}[period]
 	if count == 0 {
 		count = 25
 	}
@@ -124,7 +108,14 @@ func (s *ChartService) fromToss(ctx context.Context, key broker.Key, code, perio
 	if country != nil {
 		ctry = *country
 	}
-	got := s.toss.FetchCandles(ctx, key.AppKey, key.AppSecret, code, interval, count, intraday, ctry)
+	tctx, cancel := context.WithTimeout(ctx, tossChartWait)
+	defer cancel()
+	var got []broker.Candle
+	if period == "1W" {
+		got = s.toss.FetchWeek(tctx, key.AppKey, key.AppSecret, code, ctry)
+	} else {
+		got = s.toss.FetchCandles(tctx, key.AppKey, key.AppSecret, code, interval, count, intraday, ctry)
+	}
 	if len(got) == 0 {
 		return nil
 	}
@@ -149,8 +140,6 @@ func (s *ChartService) fromYahoo(ctx context.Context, code, period string, count
 		interval, rng, intraday = "15m", "5d", true
 	case "3M":
 		rng = "3mo"
-	case "6M":
-		rng = "6mo"
 	case "1Y":
 		rng = "1y"
 	}

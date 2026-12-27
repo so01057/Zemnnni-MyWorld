@@ -19,6 +19,7 @@ import {
 import { BROKER_COLORS, BROKER_LABELS, brokerColor } from './dashboard/brokers.js';
 import BrokerBadge from './dashboard/BrokerBadge.jsx';
 import DashboardNotices from './dashboard/DashboardNotices.jsx';
+import DividendCalculator from './dashboard/DividendCalculator.jsx';
 import StartGuide from './dashboard/StartGuide.jsx';
 import BrokerKeyDialog from './keys/BrokerKeyDialog.jsx';
 import ManualHoldingsDialog from './holdings/ManualHoldingsDialog.jsx';
@@ -30,13 +31,6 @@ const AUTH_UI_URL    = import.meta.env.VITE_AUTH_UI_URL  ?? 'http://localhost:51
 const TOSS_DEV_URL    = 'https://developers.tossinvest.com';
 
 const CHART_COLORS  = ['#3172E0','#2F9E44','#E03131','#6741D9','#E67700','#0CA678','#F06595','#74C0FC','#A9E34B','#FFD43B'];
-
-const FREQ_OPTIONS = [
-    { value: 'ANNUAL',    label: '연 1회',    factor: 1  },
-    { value: 'SEMI',      label: '연 2회',    factor: 2  },
-    { value: 'QUARTERLY', label: '분기(4회)', factor: 4  },
-    { value: 'MONTHLY',   label: '월배당',    factor: 12 },
-];
 
 /* ── 숫자 포매터 (축약 없이 전체 표기) ── */
 const fmt    = (n) => Math.round(n ?? 0).toLocaleString('ko-KR');
@@ -434,125 +428,6 @@ function TransactionList({ transactions }) {
                     })}
                 </tbody>
             </table>
-        </div>
-    );
-}
-
-/* ── 배당 계산기 ── */
-function DividendCalculator({ positions, dividendData, onDividendChange, usdKrwRate }) {
-    const rows = positions.filter(p => parseFloat(p.quantity) > 0);
-
-    const totals = rows.reduce((acc, p) => {
-        const key    = `${p.stockCode}_${p.keyId}`;
-        const d      = dividendData[key];
-        const dpsVal = parseFloat(d?.dps);
-        if (!dpsVal || dpsVal <= 0) return acc;
-        const freq   = FREQ_OPTIONS.find(f => f.value === (d.frequency ?? 'QUARTERLY'))?.factor ?? 4;
-        const native = dpsVal * freq * parseFloat(p.quantity);
-        const krw    = p.currency === 'USD' ? native * parseFloat(usdKrwRate ?? 1300) : native;
-        return { annual: acc.annual + krw, count: acc.count + 1 };
-    }, { annual: 0, count: 0 });
-
-    const handleChange = (key, field, value) => {
-        const next = { ...dividendData, [key]: { ...(dividendData[key] ?? { dps: '', frequency: 'QUARTERLY' }), [field]: value } };
-        onDividendChange(next);
-        writeStored('investDividend', JSON.stringify(next));
-    };
-
-    if (rows.length === 0) return <div className="empty-table">보유 종목이 없습니다.</div>;
-
-    return (
-        <div className="dividend-wrap">
-            {totals.annual > 0 && (
-                <div className="dividend-summary">
-                    <div className="dividend-summary-item">
-                        <div className="dividend-summary-label">예상 연간 배당</div>
-                        <div className="dividend-summary-value">{fmt(totals.annual)}원</div>
-                    </div>
-                    <div className="dividend-summary-divider" />
-                    <div className="dividend-summary-item">
-                        <div className="dividend-summary-label">월평균 환산</div>
-                        <div className="dividend-summary-value">{fmt(totals.annual / 12)}원 / 월</div>
-                    </div>
-                    <div className="dividend-summary-divider" />
-                    <div className="dividend-summary-item">
-                        <div className="dividend-summary-label">배당 설정 종목</div>
-                        <div className="dividend-summary-value">{totals.count}개</div>
-                    </div>
-                </div>
-            )}
-            <div className="dividend-table-wrap">
-                <table className="data-table">
-                    <thead>
-                        <tr>
-                            <th style={{ textAlign: 'left' }}>종목</th>
-                            <th>수량</th>
-                            <th style={{ textAlign: 'left', paddingLeft: 12 }}>주당 배당금 (DPS)</th>
-                            <th style={{ textAlign: 'left', paddingLeft: 8 }}>지급 주기</th>
-                            <th>예상 연간 배당</th>
-                        </tr>
-                    </thead>
-                    <tbody>
-                        {rows.map((p, i) => {
-                            const key    = `${p.stockCode}_${p.keyId}`;
-                            const d      = dividendData[key] ?? { dps: '', frequency: 'QUARTERLY' };
-                            const isUs   = p.currency === 'USD';
-                            const dpsVal = parseFloat(d.dps);
-                            const freq   = FREQ_OPTIONS.find(f => f.value === (d.frequency ?? 'QUARTERLY'))?.factor ?? 4;
-                            const annualNative = dpsVal > 0 ? dpsVal * freq * parseFloat(p.quantity) : 0;
-                            const annualKrw    = isUs ? annualNative * parseFloat(usdKrwRate ?? 1300) : annualNative;
-                            return (
-                                <tr key={i}>
-                                    <td>
-                                        <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-                                            <span className={`pos-mkt-badge ${isUs ? 'us' : 'kr'}`}>{isUs ? '해외' : '국내'}</span>
-                                            <div>
-                                                <div className="stock-name">{p.stockName || p.stockCode}</div>
-                                                <div className="stock-code">{p.stockCode}</div>
-                                            </div>
-                                        </div>
-                                    </td>
-                                    <td>{fmt(p.quantity)}주</td>
-                                    <td style={{ textAlign: 'left', paddingLeft: 12 }}>
-                                        <div className="dividend-input-wrap">
-                                            <span className="dividend-currency">{isUs ? '$' : '₩'}</span>
-                                            <input
-                                                type="number"
-                                                className="dividend-input"
-                                                min="0"
-                                                step={isUs ? '0.01' : '1'}
-                                                placeholder="0"
-                                                value={d.dps}
-                                                onChange={e => handleChange(key, 'dps', e.target.value)}
-                                            />
-                                        </div>
-                                    </td>
-                                    <td style={{ textAlign: 'left', paddingLeft: 8 }}>
-                                        <select
-                                            className="dividend-freq-select"
-                                            value={d.frequency ?? 'QUARTERLY'}
-                                            onChange={e => handleChange(key, 'frequency', e.target.value)}
-                                        >
-                                            {FREQ_OPTIONS.map(f => (
-                                                <option key={f.value} value={f.value}>{f.label}</option>
-                                            ))}
-                                        </select>
-                                    </td>
-                                    <td style={{ fontFamily: 'monospace', color: annualNative > 0 ? 'var(--color-text-1)' : 'var(--color-text-3)' }}>
-                                        {annualNative > 0 ? (
-                                            <div>
-                                                <div>{isUs ? `$${fmtDec(annualNative)}` : `${fmt(annualNative)}원`}</div>
-                                                {isUs && <div style={{ fontSize: '0.72rem', color: 'var(--color-text-3)' }}>≈{fmt(annualKrw)}원</div>}
-                                            </div>
-                                        ) : '—'}
-                                    </td>
-                                </tr>
-                            );
-                        })}
-                    </tbody>
-                </table>
-            </div>
-            <div className="dividend-notice">주당 배당금(DPS)은 직접 입력이 필요합니다. 입력값은 브라우저에 저장됩니다.</div>
         </div>
     );
 }

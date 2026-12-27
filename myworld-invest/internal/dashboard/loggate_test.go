@@ -207,7 +207,7 @@ func TestStreamAllFailedLineIsLoggedOnceAMinute(t *testing.T) {
 	h.svc.shared.every = -1
 	round := func(user string) {
 		t.Helper()
-		out := string(h.round(context.Background(), user))
+		out := string(h.round(context.Background(), user).events)
 		if failing := toss.fail != nil; strings.Contains(out, "event:error\ndata:{\"code\":\"ALL_BROKERS_FAILED\"") != failing {
 			t.Fatalf("round = %q", out)
 		}

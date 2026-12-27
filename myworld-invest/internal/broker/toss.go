@@ -10,6 +10,7 @@ import (
 	"math"
 	"net/http"
 	"strconv"
+	"strings"
 	"sync"
 	"time"
 
@@ -893,19 +894,18 @@ func parseTossBalance(raw map[string]any, rate jv.Decimal) (b Balance, foreign b
 		if pl != nil {
 			profitRate, profitAmt = jv.ToDecimal(pl["rate"]).Mul(hundred), jv.ToDecimal(pl["amount"])
 		}
-		var evalKrw jv.Decimal
+		/* nil, not zero, for a foreign stock without a rate: its worth in won is not known */
+		var evalKrw *jv.Decimal
 		if cur == USD {
 			foreign = true
-			evalKrw = jv.Zero()
-			purchaseKrw := jv.Zero()
-			if hasRate {
-				evalKrw, purchaseKrw = toKrw(evalAmt, rate), toKrw(purchaseAmt, rate)
-			}
 			forEvalUsd = forEvalUsd.Add(evalAmt)
-			forEvalKrw = forEvalKrw.Add(evalKrw)
-			forPurchaseKrw = forPurchaseKrw.Add(purchaseKrw)
+			if hasRate {
+				evalKrw = dec(toKrw(evalAmt, rate))
+				forEvalKrw = forEvalKrw.Add(*evalKrw)
+				forPurchaseKrw = forPurchaseKrw.Add(toKrw(purchaseAmt, rate))
+			}
 		} else {
-			evalKrw = evalAmt
+			evalKrw = dec(evalAmt)
 			domEval = domEval.Add(evalAmt)
 			domPurchase = domPurchase.Add(purchaseAmt)
 		}
@@ -918,7 +918,7 @@ func parseTossBalance(raw map[string]any, rate jv.Decimal) (b Balance, foreign b
 			AvgPrice:            dec(jv.ToDecimal(item["averagePurchasePrice"])),
 			CurrentPrice:        dec(jv.ToDecimal(item["lastPrice"])),
 			EvaluationAmount:    dec(evalAmt),
-			EvaluationAmountKrw: dec(evalKrw),
+			EvaluationAmountKrw: evalKrw,
 			ProfitAmount:        dec(profitAmt),
 			ProfitRate:          dec(profitRate),
 		})
@@ -1020,14 +1020,17 @@ func (c *TossClient) candles(ctx context.Context, id pairID, token, symbol, inte
 	var before *string
 	for guard := 0; len(acc) < targetCount && guard < 8; guard++ {
 		want := targetCount - len(acc)
-		if want > 200 {
-			want = 200
-		}
-		q := []string{"symbol", symbol, "interval", interval, "count", strconv.Itoa(want), "adjusted", "true"}
 		if before != nil {
-			q = append(q, "before", *before)
+			/* before includes the bar it names, which the page before may have ended with */
+			want++
 		}
-		resp, err := c.call(ctx, id, groupChart, get, c.base+"/api/v1/candles?"+jv.Query(q...), nil, headers(tossJSON, bearer(token))...)
+		want = min(want, 200)
+		q := []string{"symbol", symbol, "interval", interval, "count", strconv.Itoa(want), "adjusted", "true"}
+		query := jv.Query(q...)
+		if before != nil {
+			query += beforeParam(*before)
+		}
+		resp, err := c.call(ctx, id, groupChart, get, c.base+"/api/v1/candles?"+query, nil, headers(tossJSON, bearer(token))...)
 		if err != nil {
 			e := classify(Toss, stepCandles, err)
 			if len(acc) == 0 && rejected(e) {
@@ -1041,16 +1044,26 @@ func (c *TossClient) candles(ctx context.Context, id pairID, token, symbol, inte
 			break
 		}
 		page, next, ok := tossCandles(resp, zone, layout)
+		if n := len(acc); n > 0 && len(page) > 0 && page[0].Date == acc[n-1].Date {
+			page = page[1:]
+		}
 		acc = append(acc, page...)
 		if !ok || next == nil {
 			break
 		}
 		before = next
 	}
+	acc = acc[:min(len(acc), targetCount)]
 	for i, j := 0, len(acc)-1; i < j; i, j = i+1, j-1 {
 		acc[i], acc[j] = acc[j], acc[i]
 	}
 	return acc, nil
+}
+
+// beforeParam is the before of a candle query. The "+" of its time zone goes as %2B, as Toss asks:
+// a bare one reads as a space, and the page is refused.
+func beforeParam(before string) string {
+	return "&" + strings.ReplaceAll(jv.Query("before", before), "+", "%2B")
 }
 
 // tossCandles reads one page. ok is false when the page ended the loop (no result or candles).

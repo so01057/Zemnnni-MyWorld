@@ -88,25 +88,6 @@ func TestParseNasdaq(t *testing.T) {
 	}
 }
 
-func TestKrMarketState(t *testing.T) {
-	kst := time.FixedZone("KST", 9*3600)
-	for at, want := range map[time.Time]string{
-		time.Date(2026, 12, 12, 10, 0, 0, 0, kst):       "CLOSED",
-		time.Date(2026, 12, 11, 8, 59, 59, 0, kst):      "PRE",
-		time.Date(2026, 12, 11, 9, 0, 0, 0, kst):        "REGULAR",
-		time.Date(2026, 12, 11, 15, 30, 0, 0, kst):      "REGULAR",
-		time.Date(2026, 12, 11, 15, 30, 0, 1000, kst):   "POST",
-		time.Date(2026, 12, 11, 0, 30, 0, 0, time.UTC):  "REGULAR",
-		time.Date(2026, 12, 10, 23, 30, 0, 0, time.UTC): "PRE",
-		time.Date(2026, 12, 13, 15, 30, 0, 0, time.UTC): "PRE",
-		time.Date(2026, 12, 12, 15, 30, 0, 0, time.UTC): "CLOSED",
-	} {
-		if got := KrMarketState(at); got != want {
-			t.Errorf("%v = %s, want %s", at, got, want)
-		}
-	}
-}
-
 type masters map[string]*Master
 
 func (m masters) Find(_ context.Context, code string) (*Master, error) { return m[code], nil }
@@ -124,6 +105,10 @@ func (noKeys) Decrypted(context.Context, string) ([]broker.Key, []broker.Key, er
 type noCandles struct{}
 
 func (noCandles) FetchCandles(context.Context, string, string, string, string, int, bool, string) []broker.Candle {
+	return nil
+}
+
+func (noCandles) FetchWeek(context.Context, string, string, string, string) []broker.Candle {
 	return nil
 }
 
@@ -215,7 +200,7 @@ func TestDetailAndQuote(t *testing.T) {
 		`"currentPrice":75500,"prevClosePrice":74000,"priceChange":1500,"priceChangeRate":2.027000,"openPrice":74500,` +
 		`"highPrice":76000,"lowPrice":74100,"weekHigh52":88800.0,"weekLow52":49900.5,"volume":1234567,"tradingAmount":93212345679,` +
 		`"eps":null,"bps":52000.5,"per":null,"pbr":1.45,"dividendPerShare":1444,"dividendYield":1.912600,` +
-		`"sharesOutstanding":5969782550,"marketCap":450718582525000}`
+		`"sharesOutstanding":5969782550,"marketCap":450718582525000,"warnings":[]}`
 	if string(raw) != want {
 		t.Fatalf("detail =\n%s\nwant\n%s", raw, want)
 	}
@@ -243,23 +228,5 @@ func TestResolveZone(t *testing.T) {
 	}
 	if ResolveZone(nil).String() != "Asia/Seoul" {
 		t.Error("nil")
-	}
-}
-
-type someKeys struct{ ok, skipped []broker.Key }
-
-func (k someKeys) Decrypted(context.Context, string) ([]broker.Key, []broker.Key, error) {
-	return k.ok, k.skipped, nil
-}
-
-func TestTossKeyIgnoresKeysThatDidNotDecrypt(t *testing.T) {
-	keys := someKeys{ok: []broker.Key{{ID: "k1", BrokerCode: broker.KIS}, {ID: "k2", BrokerCode: broker.Toss, AppKey: "a"}},
-		skipped: []broker.Key{{ID: "k0", BrokerCode: broker.Toss}}}
-	got := NewChartService(masters{}, keys, noCandles{}, "").tossKey(context.Background(), "u1")
-	if got == nil || got.ID != "k2" {
-		t.Fatalf("toss key = %+v", got)
-	}
-	if NewChartService(masters{}, someKeys{skipped: keys.skipped}, noCandles{}, "").tossKey(context.Background(), "u1") != nil {
-		t.Fatal("a key that did not decrypt must not be used")
 	}
 }

@@ -118,7 +118,7 @@ func TestUserWithOldKeysOnlyGetsAnEmptyDashboardNotAFailure(t *testing.T) {
 		t.Fatalf("a blank nickname shows the broker code: %+v", res.FailedBrokers[1])
 	}
 
-	round := string(NewHandler(svc, nil, nil).round(context.Background(), "u1"))
+	round := string(NewHandler(svc, nil, nil).round(context.Background(), "u1").events)
 	if !strings.HasPrefix(round, "event:dashboard\n") || !strings.Contains(round, `"reason":"UNSUPPORTED_BROKER"`) ||
 		strings.Contains(round, "event:error") {
 		t.Fatalf("round = %q", round)

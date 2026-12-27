@@ -97,6 +97,17 @@ func TestParsersMatchJavaGolden(t *testing.T) {
 	if len(gotLines) != len(wantLines) {
 		t.Fatalf("got %d lines, want %d:\n%s", len(gotLines), len(wantLines), b.String())
 	}
+	/* on purpose not like Java: without a rate the won amount of a foreign stock is null, not 0 */
+	noRate := false
+	for i, line := range wantLines {
+		if strings.HasPrefix(line, "BAL ") {
+			noRate = strings.HasPrefix(line, "BAL toss rate=0|")
+		}
+		if f := strings.Split(line, "|"); noRate && f[0] == "POS" && f[4] == USD {
+			f[9] = "null"
+			wantLines[i] = strings.Join(f, "|")
+		}
+	}
 	for i := range wantLines {
 		if gotLines[i] != wantLines[i] {
 			t.Errorf("line %d\n got: %s\nwant: %s", i+1, gotLines[i], wantLines[i])

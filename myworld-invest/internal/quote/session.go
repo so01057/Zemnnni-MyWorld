@@ -81,7 +81,8 @@ func (s *session) serve(ctx context.Context, cred Credential) (*Failure, time.Ti
 	since := time.Now()
 
 	/* The reader has its own context: a connection that is closed on purpose should get its
-	   goodbye from Close, not be torn down by a cancelled read. So Close runs before stop. */
+	   goodbye from Close, not be torn down by a cancelled read. So Close runs before stop. Only a
+	   silent connection is torn down first (see idle below): nobody would answer the goodbye. */
 	rctx, stop := context.WithCancel(context.Background())
 	defer func() {
 		_ = conn.Close()
@@ -155,6 +156,7 @@ func (s *session) serve(ctx context.Context, cred Credential) (*Failure, time.Ti
 		case err := <-lost:
 			return failure(err, kindDropped), since
 		case <-idle.C:
+			stop()
 			return &Failure{Kind: kindIdle}, since
 		case <-ping.C:
 			wctx, cancel := context.WithTimeout(ctx, opt.Handshake)

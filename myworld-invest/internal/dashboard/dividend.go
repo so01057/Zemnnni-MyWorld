@@ -52,8 +52,8 @@ func (s *Service) fillDividends(res *Response) {
 		case p.Currency == broker.KRW:
 			krw := annual.SetScale(0)
 			p.AnnualDividendKrw = &krw
-		case p.Currency == broker.USD && res.UsdKrwRate.Sign() > 0:
-			krw := annual.Mul(res.UsdKrwRate).SetScale(0)
+		case p.Currency == broker.USD && jv.OrZero(res.UsdKrwRate).Sign() > 0:
+			krw := annual.Mul(*res.UsdKrwRate).SetScale(0)
 			p.AnnualDividendKrw = &krw
 		}
 	}

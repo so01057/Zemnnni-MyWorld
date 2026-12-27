@@ -112,7 +112,7 @@ func (s *Service) Shared(ctx context.Context, userID, feedBroker string) (Respon
 			if r.err != nil {
 				return
 			}
-			r.res = merge(r.got, manual)
+			r.res = merge(s.withRate(cctx, r.got, manual), manual)
 			s.fillDividends(&r.res)
 			r.target, r.feedKey = targetOf(r.res, r.got.keys, feedBroker)
 		}(r)
@@ -134,7 +134,9 @@ func (s *Service) Shared(ctx context.Context, userID, feedBroker string) (Respon
 		}
 		target.Credential = cred
 	}
-	return r.res, target, nil
+	res := r.res
+	res.MarketState = s.marketState()
+	return res, target, nil
 }
 
 // settle drops a collection that ended after the user's keys changed (redo): the streams that
