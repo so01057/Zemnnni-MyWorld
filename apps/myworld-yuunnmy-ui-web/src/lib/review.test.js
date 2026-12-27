@@ -258,19 +258,20 @@ test('협찬 템플릿(T-40de): 폼 ↔ 본문, 확정 전 PATCH는 바뀐 칸�
   const merged = '<a href="https://sponsor.example.test/c/FAKE1"><img src="https://img.example.test/t.php?code=FAKE1"></a>';
   const byTemplate = { ...review, sponsorCode: merged, sponsorTemplateId: 't1', sponsorCodeValue: 'FAKE1', sponsorTemplateName: '지어낸 체험단' };
   const form = formFromReview(byTemplate);
-  assert.deepEqual([form.sponsorMode, form.sponsorTemplateId, form.sponsorCodeValue], ['template', 't1', 'FAKE1']);
+  assert.deepEqual([form.sponsorMode, form.sponsorTemplateId], ['template', 't1']);
   assert.equal(patchBody(byTemplate, form), null);
-  assert.deepEqual(patchBody(byTemplate, { ...form, sponsorCodeValue: 'FAKE2', storeName: form.storeName }), { sponsorTemplateId: 't1', sponsorCodeValue: 'FAKE2' });
+  assert.deepEqual(patchBody(byTemplate, { ...form, sponsorTemplateId: 't2' }), { sponsorTemplateId: 't2' });
+  /* 옛 리뷰에서 다른 칸만 고치면 협찬 칸은 담지 않는다 */
+  assert.deepEqual(patchBody(byTemplate, { ...form, extraRequest: '지어낸 요청' }), { extraRequest: '지어낸 요청' });
   assert.deepEqual(patchBody(byTemplate, { ...form, sponsorMode: 'none' }), { sponsorCode: null });
   assert.deepEqual(patchBody(byTemplate, { ...form, category: '바뀐 맛집' }), { category: '바뀐 맛집' });
-  const created = createBody({ ...formFromReview(null), storeName: '지어낸 국수', menus: [{ name: '지어낸 국수', price: '' }], sponsorMode: 'template', sponsorTemplateId: 't1', sponsorCodeValue: 'FAKE1' });
+  const created = createBody({ ...formFromReview(null), storeName: '지어낸 국수', menus: [{ name: '지어낸 국수', price: '' }], sponsorMode: 'template', sponsorTemplateId: 't1' });
   assert.equal(created.sponsorTemplateId, 't1');
-  assert.equal(created.sponsorCodeValue, 'FAKE1');
+  assert.equal('sponsorCodeValue' in created, false);
   assert.equal('sponsorCode' in created, false);
-  assert.match(validateForm({ ...form, sponsorCodeValue: '' }).sponsorCodeValue, /코드 값/);
-  assert.equal(firstErrorField({ menus: 'x', sponsorCodeValue: 'y' }), 'sponsorCodeValue');
-  assert.equal(firstErrorField({ sponsorCodeValue: 'y', sponsorTemplateId: 'z' }), 'sponsorTemplateId');
-  assert.equal(firstErrorField({ category: 'x', sponsorCodeValue: 'y' }), 'category');
+  assert.equal(firstErrorField({ menus: 'x', sponsorTemplateId: 'y' }), 'sponsorTemplateId');
+  assert.equal(firstErrorField({ sponsorCode: 'y', sponsorTemplateId: 'z' }), 'sponsorTemplateId');
+  assert.equal(firstErrorField({ category: 'x', sponsorTemplateId: 'y' }), 'category');
 });
 
 test('확정 뒤 상태(CONFIRMED·SAVED·PUBLISHED)는 모두 잠기고 안내가 있다', () => {

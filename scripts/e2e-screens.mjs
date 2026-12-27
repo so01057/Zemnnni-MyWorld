@@ -748,6 +748,48 @@ const ADMIN_CONCEPTS_FULFILL = [{
 }];
 
 /*
+ * 협찬 템플릿(T-139b)의 지어낸 값. 관리자 목록에는 {{code}}가 있어 꺼진 옛 템플릿 하나가 섞여 있다.
+ * HTML은 글자로만 보여야 하므로 주소에 /fake-sponsor-code/ 를 넣어 noRequest 로 잡는다
+ */
+const FAKE_TEMPLATE_HTML = '<a href="https://sponsor.example.test/fake-sponsor-code/campaign"><img src="https://sponsor.example.test/fake-sponsor-code/traffic.png"></a>';
+const FAKE_OLD_TEMPLATE_HTML = '<a href="https://sponsor.example.test/fake-sponsor-code/c/{{code}}"><img src="https://sponsor.example.test/fake-sponsor-code/t.png?code={{code}}"></a>';
+const FAKE_TEMPLATE = (n, name, useYn, html) => ({
+  templateId: `01JFAKETEMPLATE0000000000${n}`, name, html, codeHint: null, useYn, sortOrder: 0, createdAt: '2026-12-22T10:00:00+09:00', modifiedAt: null,
+});
+const ADMIN_TEMPLATE_LIST = /\/api\/v1\/yuunnmy\/review\/admin\/sponsor-templates$/;
+const ADMIN_TEMPLATES_FULFILL = [{
+  match: ADMIN_TEMPLATE_LIST, method: 'GET',
+  data: [FAKE_TEMPLATE(1, '지어낸 체험단', 'Y', FAKE_TEMPLATE_HTML), FAKE_TEMPLATE(2, '지어낸 리뷰단', 'Y', FAKE_TEMPLATE_HTML), FAKE_TEMPLATE(3, '지어낸 옛 체험단', 'N', FAKE_OLD_TEMPLATE_HTML)],
+}];
+/* 서버가 {{code}}가 든 HTML을 받지 않을 때(400 errors.html)의 지어낸 응답 */
+const TEMPLATE_400_FULFILL = [...ADMIN_TEMPLATES_FULFILL, {
+  match: ADMIN_TEMPLATE_LIST, method: 'POST',
+  respond: (route) => route.fulfill({ status: 400, contentType: 'application/problem+json', body: JSON.stringify({ status: 400, code: 'COMMON400', detail: '요청 값이 올바르지 않습니다.', errors: { html: '{{code}} 없이 사이트에서 받은 HTML을 그대로 넣어 주세요.' } }) }),
+}];
+const templateChoices = (list) => [{ match: /\/api\/v1\/yuunnmy\/review\/sponsor-templates$/, method: 'GET', data: list }];
+const TEMPLATE_CHOICES_FULFILL = templateChoices([
+  { templateId: '01JFAKETEMPLATE00000000001', name: '지어낸 체험단', codeHint: null, sortOrder: 0 },
+  { templateId: '01JFAKETEMPLATE00000000002', name: '지어낸 리뷰단', codeHint: null, sortOrder: 0 },
+]);
+/* 코드 값이 있는 옛 리뷰(템플릿은 꺼져 목록에 없다). 실제 리뷰 응답에 협찬 칸만 덮는다 */
+const OLD_TEMPLATE_REVIEW_FULFILL = [{
+  match: /\/api\/v1\/yuunnmy\/review\/reviews\/[^/]+$/, method: 'GET',
+  respond: async (route) => {
+    const res = await route.fetch();
+    const json = await res.json();
+    const review = json && typeof json === 'object' && 'data' in json ? json.data : json;
+    if (review && typeof review === 'object') {
+      Object.assign(review, { sponsoredYn: 'Y', sponsorCode: FAKE_SPONSOR_CODE, sponsorCodeValue: 'FAKE1', sponsorTemplateId: '01JFAKETEMPLATE00000000003', sponsorTemplateName: '지어낸 옛 체험단' });
+    }
+    return route.fulfill({ response: res, json });
+  },
+}];
+const SPONSOR_SELECT = 'select[id$="-sponsorTemplateId"]';
+const NEW_TEMPLATE = [{ click: '+ 새 템플릿' }, { wait: 300 }, { fill: ['input[id$="-name"]', '지어낸 새 체험단'] }];
+const PICK_SITE = [{ click: '가상 국수집' }, { wait: 800 }, { select: [SPONSOR_SELECT, '지어낸 체험단'] }, { wait: 300 }, { focus: SPONSOR_SELECT }];
+const PICKED_TEXT = '이 사이트의 협찬 코드가 글 맨 위에 들어가요.';
+
+/*
  * 협찬은 리뷰의 협찬 코드 하나다(T-40bo). 화면은 협찬처 API(/review/sponsors, /review/admin/sponsors, 배너)를 부르지 않는다.
  * 예전 서버가 남긴 초안의 협찬처 배너 블록(코드 없는 sponsorBanner)은 화면이 그리지 않으므로 배너 요청도 없다
  */
@@ -2396,6 +2438,37 @@ const APPS = {
       /* 컨셉 관리(지어낸 목록: 쓰는 중 3개·보관 1개, 프롬프트에 태그·script). 프롬프트는 글로 보인다 */
       { name: 'concept-admin', path: '/admin/concepts', user: 'admin', fulfill: ADMIN_CONCEPTS_FULFILL, expectText: '<b>태그</b>', actions: [{ click: '프롬프트 보기' }, { wait: 200 }] },
       { name: 'concept-admin-edit', path: '/admin/concepts', user: 'admin', only: 'mobile', fulfill: ADMIN_CONCEPTS_FULFILL, expectText: '3번째 버전이 새로 생기고', actions: [{ click: '고치기' }, { wait: 300 }] },
+      /* 협찬 템플릿 관리(T-139b): 사이트 이름과 HTML 두 칸, {{code}}의 서버 오류, {{code}}가 있어 꺼진 옛 템플릿. HTML 속 주소는 부르지 않는다 */
+      {
+        name: 'sponsor-admin-form', path: '/admin/sponsor-templates', user: 'admin', fulfill: ADMIN_TEMPLATES_FULFILL, noRequest: SPONSOR_CODE_REQUEST,
+        expectText: '사이트에서 받은 HTML을 그대로 붙여 넣어 주세요.', noText: ['코드 찾는 법', '되돌리기', '작은 숫자가 위에'],
+        actions: [...NEW_TEMPLATE, { fill: ['textarea[id$="-html"]', FAKE_TEMPLATE_HTML] }],
+      },
+      {
+        name: 'sponsor-admin-form-360', path: '/admin/sponsor-templates', user: 'admin', only: 'mobile', width: 360, fulfill: ADMIN_TEMPLATES_FULFILL, noRequest: SPONSOR_CODE_REQUEST,
+        expectText: '사이트에서 받은 HTML을 그대로 붙여 넣어 주세요.', actions: [...NEW_TEMPLATE, { fill: ['textarea[id$="-html"]', FAKE_TEMPLATE_HTML] }],
+      },
+      {
+        name: 'sponsor-admin-error', path: '/admin/sponsor-templates', user: 'admin', only: 'mobile', fulfill: TEMPLATE_400_FULFILL, noRequest: SPONSOR_CODE_REQUEST,
+        expectText: '{{code}} 없이 사이트에서 받은 HTML을 그대로 넣어 주세요.',
+        actions: [...NEW_TEMPLATE, { fill: ['textarea[id$="-html"]', FAKE_OLD_TEMPLATE_HTML] }, { click: '등록' }, { wait: 500 }],
+      },
+      {
+        name: 'sponsor-admin-off', path: '/admin/sponsor-templates', user: 'admin', only: 'mobile', fulfill: ADMIN_TEMPLATES_FULFILL, noRequest: SPONSOR_CODE_REQUEST,
+        expectText: '{{code}}가 있어 껐어요. 받은 HTML 그대로 새로 등록해 주세요.', actions: [{ click: '꺼진 템플릿 1개' }, { wait: 300 }],
+      },
+      /* 리뷰의 협찬 고르기(T-139b): 사이트를 고르면 칸이 더 없다. 코드 값이 있는 옛 리뷰는 이름(꺼짐)으로, 템플릿이 없으면 붙여 넣기 칸만 */
+      { name: 'review-sponsor-pick', seed: true, fulfill: TEMPLATE_CHOICES_FULFILL, expectText: PICKED_TEXT, noText: ['코드 값'], actions: PICK_SITE },
+      { name: 'review-sponsor-pick-360', seed: true, only: 'mobile', width: 360, fulfill: TEMPLATE_CHOICES_FULFILL, expectText: PICKED_TEXT, actions: PICK_SITE },
+      {
+        name: 'review-sponsor-old', seed: true, only: 'mobile', fulfill: [...TEMPLATE_CHOICES_FULFILL, ...OLD_TEMPLATE_REVIEW_FULFILL], noRequest: SPONSOR_CODE_REQUEST,
+        expectText: PICKED_TEXT, noText: ['코드 값'],
+        actions: [{ click: '가상 국수집' }, { wait: 800 }, { selected: [SPONSOR_SELECT, '지어낸 옛 체험단 (꺼짐)'] }, { focus: SPONSOR_SELECT }],
+      },
+      {
+        name: 'review-sponsor-no-template', seed: true, only: 'mobile', fulfill: templateChoices([]), expectText: '협찬 코드(있으면 붙여 넣기)',
+        actions: [{ click: '가상 국수집' }, { wait: 800 }, { focus: 'textarea.sponsor-code-input' }],
+      },
       /* 말투 가이드(지어낸 버전 3개, 생성 실행 도는 중 2/4, 마지막 수집 결과). 내용은 마크다운 원문을 글로 */
       { name: 'style-guide-admin', path: '/admin/style-guide', user: 'admin', fulfill: ADMIN_STYLE_GUIDE_FULFILL, expectText: '묶음 요약 2/4', actions: [{ click: '내용 보기' }, { wait: 500 }] },
       /*
@@ -2893,7 +2966,7 @@ const VARIANTS = [
   { name: 'mobile-dark', viewport: { width: 390, height: 844 }, dark: true, mobile: true },
 ];
 
-/* 장면을 찍을 변형. login 장면은 훅 순서와 이동만 보므로 하나면 된다 */
+/* 장면을 찍을 변형(width 가 있는 장면은 폰 변형의 폭만 바꾼다). login 장면은 훅 순서와 이동만 보므로 하나면 된다 */
 const variantsOf = (scene) => VARIANTS.filter((v) => (scene.login ? v.name === 'desktop-light' : scene.only !== 'mobile' || v.mobile));
 
 /* 화면에서 바로 잴 수 있는 것: 가로 넘침, 24px 미만 터치 대상(WCAG 2.2 2.5.8) */
@@ -3318,7 +3391,7 @@ async function runApp(browser, job, outDir, onlyPath, summary) {
         let stop = false;
         try {
           context = await newGuardedContext(browser, {
-            viewport: v.viewport, colorScheme: v.dark ? 'dark' : 'light',
+            viewport: scene.width && v.mobile ? { ...v.viewport, width: scene.width } : v.viewport, colorScheme: v.dark ? 'dark' : 'light',
             isMobile: !!v.mobile, hasTouch: !!v.mobile, deviceScaleFactor: v.mobile ? 2 : 1, locale: 'ko-KR', timezoneId: 'Asia/Seoul',
           }, prodRequests);
           /* plan index.html 이 동기로 읽는 카카오 SDK. CI에서 응답이 늦으면 첫 화면이 통째로 멈춘다. 앱은 window.Kakao 가 없으면 공유만 건너뛴다 */
