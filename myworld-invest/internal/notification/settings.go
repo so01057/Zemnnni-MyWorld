@@ -85,7 +85,7 @@ func (s *SettingService) Settings(ctx context.Context, userID string) ([]Setting
 	}
 	out := make([]SettingResponse, 0, len(list))
 	for _, x := range list {
-		stocks, err := s.WatchList(ctx, x.ID)
+		stocks, err := s.stocksOf(ctx, x.ID)
 		if err != nil {
 			return nil, err
 		}
@@ -141,7 +141,7 @@ func (s *SettingService) Update(ctx context.Context, userID, id string, in Setti
 	if err != nil {
 		return SettingResponse{}, err
 	}
-	stocks, err := s.WatchList(ctx, id)
+	stocks, err := s.stocksOf(ctx, id)
 	if err != nil {
 		return SettingResponse{}, err
 	}
@@ -180,8 +180,8 @@ func (s *SettingService) Owned(ctx context.Context, userID, id string) (*Setting
 	return x, nil
 }
 
-// WatchList lists a setting's stocks. Like the Java service it does not check the owner.
-func (s *SettingService) WatchList(ctx context.Context, settingID string) ([]WatchResponse, error) {
+// stocksOf is the stocks part of a SettingResponse. The caller has loaded the setting as the user's.
+func (s *SettingService) stocksOf(ctx context.Context, settingID string) ([]WatchResponse, error) {
 	list, err := s.repo.WatchList(ctx, settingID)
 	if err != nil {
 		return nil, err

@@ -12,6 +12,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/go-chi/chi/v5"
+	"github.com/so01057/Zemnnni-MyWorld/go-common/authheader"
 	"golang.org/x/text/encoding/korean"
 
 	"github.com/so01057/Zemnnni-MyWorld/myworld-invest/internal/broker"
@@ -419,5 +421,44 @@ func TestResolveZone(t *testing.T) {
 	}
 	if ResolveZone(nil).String() != "Asia/Seoul" {
 		t.Error("nil")
+	}
+}
+
+func TestManualSyncIsForAdmins(t *testing.T) {
+	asked := make(chan string, 6)
+	lists := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		asked <- r.URL.Path
+		w.WriteHeader(http.StatusServiceUnavailable)
+	}))
+	defer lists.Close()
+	r := chi.NewRouter()
+	r.Use(authheader.Optional)
+	NewHandler(context.Background(), NewSyncer(nil, lists.URL, lists.URL), nil, nil).Routes(r)
+	post := func(role string) (int, string) {
+		req := httptest.NewRequest(http.MethodPost, "/api/v1/invest/stocks/sync", nil)
+		if role != "" {
+			req.Header.Set(authheader.HeaderUserID, "01TESTUSER0000000000000000")
+			req.Header.Set(authheader.HeaderUserRole, role)
+		}
+		w := httptest.NewRecorder()
+		r.ServeHTTP(w, req)
+		return w.Code, w.Body.String()
+	}
+	if code, body := post(""); code != http.StatusUnauthorized || !strings.Contains(body, `"COMMON401"`) {
+		t.Fatalf("anonymous: %d %s", code, body)
+	}
+	if code, body := post(authheader.RoleUser); code != http.StatusForbidden || !strings.Contains(body, `"COMMON403"`) {
+		t.Fatalf("user: %d %s", code, body)
+	}
+	if code, body := post(authheader.RoleAdmin); code != http.StatusOK {
+		t.Fatalf("admin: %d %s", code, body)
+	}
+	/* the admin's request asks for the three lists */
+	for range 3 {
+		select {
+		case <-asked:
+		case <-time.After(10 * time.Second):
+			t.Fatal("the sync did not ask for its lists")
+		}
 	}
 }
