@@ -8,14 +8,14 @@
  * 받는 것:
  *   initialRows             처음 줄
  *   lost                    창을 연 때의 캘린더가 목록에서 없어졌는지. 그러면 남은 장을 보내지 않는다
- *   sendRow(row, isStopped) 한 장을 보낸다. 결과는 { status, message, unsure, halt }이고, halt(글)가 있으면 남은 장을 보내지 않고 그 글을 보인다
+ *   sendRow(row, isStopped) 한 장을 보낸다. 결과는 { status, message, unsure, unknown, busy, halt }이고, halt(글)가 있으면 남은 장을 보내지 않고 그 글을 보인다
  *   orderOf(rows)           보낼 줄을 보낼 순서로
  *   noticeOf(rows)          창을 닫을 때 앨범에 보일 안내
  *   onUploaded(count)       한 번 보내기가 끝났고 올라간 장(count)이 있거나, 저장됐는지 모르게 끝난 장이 있을 때. 창은 아직 열려 있을 수 있다
  *   onClose(notice)         창을 닫을 때
  */
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { blockRows, canSend, patchRow } from './albumUpload.js';
+import { blockRows, canSend, hasFailure, patchRow, skipRows, stoppedWhileBusy } from './albumUpload.js';
 import { focusLost } from './eventFocus.js';
 import { useBackClose } from './useBackClose.js';
 
@@ -72,9 +72,9 @@ export function useUploadRun({ initialRows, lost, sendRow, orderOf, noticeOf, on
     for (const [i, row] of targets.entries()) {
       if (stopped.current || lostRef.current) break;
       setProgress({ at: i + 1, total: targets.length });
-      commit(patchRow(latest.current, row.id, { status: 'sending', message: '' }));
+      commit(patchRow(latest.current, row.id, { status: 'sending', message: '', unknown: false }));
       const { halt, unsure: maybeSaved, ...result } = await sendRow(row, () => stopped.current || lostRef.current);
-      commit(patchRow(latest.current, row.id, result));
+      commit(patchRow(latest.current, row.id, stopped.current && !lostRef.current ? stoppedWhileBusy(result) : result));
       if (result.status === 'done') uploaded += 1;
       if (maybeSaved) unsure = true;
       if (halt) {
@@ -83,11 +83,15 @@ export function useUploadRun({ initialRows, lost, sendRow, orderOf, noticeOf, on
         break;
       }
     }
+    const wasStopped = stopped.current;
+    if (wasStopped) commit(skipRows(latest.current));
+    stopped.current = false;
     runningRef.current = false;
     setProgress(null);
     setAsking(false);
+    setStopping(false);
     if (uploaded > 0 || unsure) onUploaded(uploaded);
-    if (stopped.current || !latest.current.some(canSend)) onClose(noticeOf(latest.current));
+    if (wasStopped ? !hasFailure(latest.current) : !latest.current.some(canSend)) onClose(noticeOf(latest.current));
   };
 
   const sendRef = useRef(send);

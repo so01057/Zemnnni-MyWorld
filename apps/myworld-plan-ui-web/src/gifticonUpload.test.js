@@ -61,6 +61,6 @@ test('시간 제한에 걸리면 사진과 같은 문구이고 다음 장은 보
 test('한도에 닿은 뒤 남은 장은 올리지 못한 것으로 남는다', () => {
   const rows = blockRows(patchRow(patchRow(rowsOf(), 1, { status: 'done' }), 0, { status: 'failed', message: '' }), [2]);
   assert.deepEqual(rows.map((r) => r.status), ['failed', 'done', 'failed']);
-  assert.equal(resultText(rows), '3장 중 1장 올렸어요. 2장은 올리지 못했어요.');
+  assert.equal(resultText(rows), '1장을 올렸어요. 2장을 올리지 못했어요.');
   assert.equal(uploadNotice(rows, '기프티콘').text, '기프티콘 1장을 올렸어요. 2장은 올리지 않았어요.');
 });

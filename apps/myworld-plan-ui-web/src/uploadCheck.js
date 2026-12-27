@@ -5,6 +5,7 @@
  * @설명 : 저장됐는지 알 수 없게 끝난 올리기(시간 초과, 네트워크 오류, 502·503·504) 뒤에 목록을 다시 읽어 가리는 규칙.
  *        사진 목록에는 파일 이름이 없어 "올리기 전에 없던 사진, 내가 올렸고, 크기(바이트)가 같은 것"이 하나일 때만 올라간 것으로 센다.
  *        서버는 보낸 파일을 그대로 저장한다. 기프티콘 목록에는 올린 사람의 id와 크기가 없어 가리지 않고 "올라갔을 수도 있어요"로 남긴다.
+ *        올라갔는지 알 수 없는 장은 결과의 unknown으로 알려 올리지 못한 장과 따로 센다.
  *        올리기 창(또는 고른 파일 묶음) 하나에 하나를 만들어 다시 시도까지 함께 쓴다.
  */
 import { sendPhoto } from './albumUpload.js';
@@ -42,6 +43,8 @@ export function createUploadCheck({ userId = '' } = {}) {
   const knownOf = new Map(); /* listKey → 올리기 전 id들(Set) 또는 null */
   const open = new Map(); /* listKey/크기 → 못 가린 채 실패한 uploadKey들. 같은 크기의 다른 장이 그 사진을 제 것으로 세지 않게 한다 */
   const timedOutFiles = new WeakSet();
+  const unknownKeys = new Set(); /* 알 수 없게 끝난 적이 있는 uploadKey들. 다시 보낸 답이 거절이어도 먼저 보낸 것은 모른다 */
+  const hold = (slot, uploadKey) => open.set(slot, (open.get(slot) ?? new Set()).add(uploadKey));
 
   const snapshot = async (listKey, list) => {
     if (knownOf.has(listKey)) return;
@@ -59,7 +62,7 @@ export function createUploadCheck({ userId = '' } = {}) {
       open.delete(slot);
       return found;
     }
-    open.set(slot, (open.get(slot) ?? new Set()).add(row.uploadKey));
+    hold(slot, row.uploadKey);
     return found.verdict === 'none' ? found : { verdict: 'unsure' };
   };
 
@@ -70,33 +73,41 @@ export function createUploadCheck({ userId = '' } = {}) {
      *   listKey       사진 목록을 가리키는 값. 없으면(기프티콘) 가리지 않는다
      *   post(signal)  한 장을 보내고 저장된 것을 돌려준다
      *   sender        sendPhoto 또는 sendGifticon
-     * 결과는 sender의 것에 더해, 알 수 없는 실패였으면 unsure, 목록을 다시 읽었으면 list, 저장한 답을 받았으면 saved.
+     * 결과는 sender의 것에 더해, 알 수 없는 실패였으면 unsure, 목록을 다시 읽었으면 list, 저장한 답을 받았으면 saved,
+     * 올라갔는지 끝내 알 수 없으면 unknown. 올리기 전 목록을 읽는 사이 그만두면 보내지 않고 'ready'다.
      */
     async send(row, { listKey, list, post, sender = sendPhoto, ...options }) {
       if (listKey) await snapshot(listKey, list);
+      if (options.isStopped()) return { status: 'ready', message: '' };
       let saved;
       const result = await sender(async (signal) => { saved = await post(signal); }, options);
       if (result.status === 'done') {
         if (saved?.id) knownOf.get(listKey)?.add(saved.id);
         return { ...result, saved };
       }
-      if (!result.timedOut && !result.unsure) return result;
+      if (!result.timedOut && !result.unsure) return unknownKeys.has(row.uploadKey) ? { ...result, unknown: true } : result;
 
       const slowAgain = result.timedOut && timedOutFiles.has(row.file);
       if (result.timedOut) timedOutFiles.add(row.file);
-      const failed = slowAgain && result.status === 'failed' ? { ...result, message: SLOW_TWICE_MESSAGE } : result;
+      const failed = slowAgain ? { ...result, message: SLOW_TWICE_MESSAGE } : result;
+      const unknown = (extra) => {
+        unknownKeys.add(row.uploadKey);
+        return { ...failed, ...extra, unsure: true, unknown: true };
+      };
 
       let photos;
       try {
         photos = await readWithin(list);
       } catch {
-        return { ...failed, unsure: true };
+        if (listKey) hold(`${listKey}/${row.file.size}`, row.uploadKey);
+        /* 시간 초과의 글은 "올리지 못했어요"라 알 수 없는 장에는 쓰지 않는다 */
+        return unknown(failed.timedOut ? { message: UNSURE_MESSAGE } : {});
       }
       const { verdict } = judge(row, listKey, photos);
       const read = listKey ? { list: photos } : {};
       if (verdict === 'found') return { status: 'done', message: '', unsure: true, ...read };
-      const message = verdict === 'unsure' && !slowAgain && failed.status === 'failed' ? UNSURE_MESSAGE : failed.message;
-      return { ...failed, message, unsure: true, ...read };
+      if (verdict === 'unsure') return unknown({ message: UNSURE_MESSAGE, ...read });
+      return { ...failed, unsure: true, ...read };
     },
   };
 }

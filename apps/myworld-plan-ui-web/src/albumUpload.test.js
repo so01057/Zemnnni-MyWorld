@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   BUSY_CODE, BUSY_MESSAGE, BUSY_WAIT_MS, SEND_LIMIT_MS, TIMEOUT_MESSAGE, makeRows, patchRow, resultText, sendOrder, sendPhoto, setAllDays, setDay,
-  uploadBody, uploadNotice,
+  uploadBody, uploadNotice, blockRows, hasFailure, skipRows, stoppedWhileBusy, canSend,
 } from './albumUpload.js';
 
 const file = (name, type = 'image/jpeg', size = 10) => ({ name, type, size });
@@ -141,11 +141,11 @@ test('여러 장 가운데 한 장만 걸리면 그 장만 실패하고, 다시 
   assert.equal(new Set(sentKeys).size, 3);
 });
 
-test('사람이 그만둔 뒤 끊긴 장에는 문구를 달지 않는다. 저장됐을 수 있다는 것은 알린다', async (t) => {
+test('사람이 그만둔 뒤 끊긴 장도 시간 초과로 끝난다. 저장됐을 수 있다는 것은 알린다', async (t) => {
   t.mock.timers.enable({ apis: ['setTimeout'] });
   const sending = sendPhoto(noAnswer, options(() => true));
   t.mock.timers.tick(SEND_LIMIT_MS);
-  assert.deepEqual(await sending, { status: 'ready', message: '', timedOut: true });
+  assert.deepEqual(await sending, { status: 'failed', message: TIMEOUT_MESSAGE, timedOut: true });
 });
 
 test('서버가 408로 답해도 같은 문구다', async () => {
@@ -158,13 +158,47 @@ test('다른 실패는 스스로 다시 보내지 않는다', async () => {
 });
 
 test('기다리는 사이 그만두면 다시 보내지 않고 보내지 않은 것으로 둔다', async () => {
-  assert.deepEqual(await run([BUSY_CODE, null], () => true), { result: { status: 'ready', message: '' }, sent: 1, waits: [BUSY_WAIT_MS] });
+  assert.deepEqual(await run([BUSY_CODE, null], () => true), { result: { status: 'ready', message: '', busy: true }, sent: 1, waits: [BUSY_WAIT_MS] });
 });
 
 test('끝난 뒤 남은 것이 있을 때의 글: 한 장도 올리지 못했으면 올린 장수를 말하지 않는다', () => {
   const failed = patchRow(rowsOf(), 0, { status: 'failed' });
   assert.equal(resultText(failed.slice(0, 1)), '1장을 올리지 못했어요.');
-  assert.equal(resultText(patchRow(failed, 1, { status: 'done' })), '4장 중 1장 올렸어요. 3장은 올리지 못했어요.');
+  assert.equal(resultText(patchRow(failed, 1, { status: 'done' })), '1장을 올렸어요. 2장을 올리지 못했어요.');
+});
+
+test('결과 줄은 올린 것, 올리지 못한 것, 알 수 없는 것, 보내지 않은 것을 있는 것만 차례로 센다', () => {
+  const rows = makeRows([file('a'), file('b'), file('c'), file('d'), file('e')], [], TODAY);
+  const mixed = [
+    { status: 'done' }, { status: 'done' }, { status: 'failed' }, { status: 'failed', unknown: true }, { status: 'skipped' },
+  ].reduce((all, patch, id) => patchRow(all, id, patch), rows);
+  assert.equal(resultText(mixed), '2장을 올렸어요. 1장을 올리지 못했어요. 1장은 올라갔는지 알 수 없어요. 목록을 확인해 주세요. 1장은 올리지 않았어요.');
+  assert.equal(resultText([mixed[3]]), '1장은 올라갔는지 알 수 없어요. 목록을 확인해 주세요.');
+  assert.equal(uploadNotice(mixed).text, '사진 2장을 올렸어요. 1장은 올라갔는지 알 수 없어요. 목록을 확인해 주세요. 2장은 올리지 않았어요.');
+});
+
+test('그만둔 뒤: 보내지 않은 장은 다시 시도에 섞이지 않고, 실패나 알 수 없는 장이 있을 때만 창이 남는다', () => {
+  const rows = makeRows([file('a'), file('b'), file('c')], [], TODAY);
+  const after = (patch) => skipRows(patchRow(rows, 0, patch));
+  assert.equal(hasFailure(after({ status: 'done' })), false, '마지막 장이 올라갔다');
+  assert.equal(hasFailure(after({ status: 'failed' })), true, '마지막 장이 실패했다');
+  assert.equal(hasFailure(after({ status: 'failed', unknown: true })), true, '마지막 장을 알 수 없다');
+  assert.equal(hasFailure(skipRows(rows)), false, '보내기 전에 그만두었다');
+  assert.deepEqual(after({ status: 'failed' }).map((r) => r.status), ['failed', 'skipped', 'skipped']);
+  assert.deepEqual(sendOrder(after({ status: 'failed', unknown: true })).map((r) => r.id), [0]);
+  assert.deepEqual(after({ status: 'failed' }).filter(canSend).map((r) => r.id), [0]);
+});
+
+test('남은 장을 막아도 전에 알 수 없게 끝난 장은 그 글을 둔다', () => {
+  const rows = patchRow(makeRows([file('a'), file('b')], [], TODAY), 0, { status: 'failed', unknown: true, message: '까닭' });
+  assert.deepEqual(blockRows(rows, [0, 1]).map((r) => [r.status, r.message]), [['failed', '까닭'], ['failed', '']]);
+});
+
+test('자리를 기다리다 그만둔 장은 실패로, 시간을 넘긴 장은 그만두었어도 시간 초과로 끝난다', async () => {
+  const busy = await sendPhoto(async () => { throw Object.assign(new Error('fake'), { status: 503, code: BUSY_CODE }); }, { wait: async () => {}, isStopped: () => true, messageOf: (e) => e.message });
+  assert.deepEqual(stoppedWhileBusy(busy), { status: 'failed', message: BUSY_MESSAGE });
+  const slow = await sendPhoto(async () => { throw Object.assign(new Error('fake'), { status: 408 }); }, { wait: async () => {}, isStopped: () => true, messageOf: (e) => e.message });
+  assert.deepEqual([slow.status, slow.message], ['failed', TIMEOUT_MESSAGE]);
 });
 
 test('창을 닫은 뒤의 안내: 올린 장수와 올리지 않은 장수. 한 장도 올리지 않았으면 없다', () => {

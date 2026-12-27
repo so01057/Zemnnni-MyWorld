@@ -40,7 +40,7 @@ const UploadRow = memo(function UploadRow({ row, running, lost, onDay, onRetry }
       <div className="album-upload-info">
         <p className="album-upload-name">{row.file.name}</p>
         {row.status !== 'invalid' && (
-          <DatePicker mode="date" aria-label={`${name} 날짜`} aria-describedby={undated ? undatedId : undefined} selected={date} disabled={running || lost || row.status === 'done'} onChange={(d) => d && onDay(row.id, dayKeyOf(d))} />
+          <DatePicker mode="date" aria-label={`${name} 날짜`} aria-describedby={undated ? undatedId : undefined} selected={date} disabled={running || lost || row.status === 'done' || row.status === 'skipped'} onChange={(d) => d && onDay(row.id, dayKeyOf(d))} />
         )}
         {undated && <p className="album-upload-state" id={undatedId}>찍은 날짜 없음</p>}
         <UploadState row={row} name={name} running={running} lost={lost} onRetry={onRetry} />

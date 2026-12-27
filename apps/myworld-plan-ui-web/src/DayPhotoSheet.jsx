@@ -6,7 +6,7 @@
  */
 import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { lostNotice } from './album.js';
-import { patchRow, uploadBody, wait } from './albumUpload.js';
+import { hasFailure, patchRow, skipRows, stoppedWhileBusy, uploadBody, wait } from './albumUpload.js';
 import AlbumWarning from './AlbumWarning.jsx';
 import { useKnownCalendar } from './useKnownCalendar.js';
 import {
@@ -113,6 +113,16 @@ export function DayPhotoSheet({ date, calendars, api, accessToken, gatewayUrl, m
 
   useEffect(() => () => clearTimeout(actionTimer.current), []);
 
+  /*
+   * 올리기가 끝나면 "그만두기"와 묻는 창이 사라진다. 그 화면이 그려진 뒤에 봐야 포커스가 빠진 것을 안다.
+   * 파일 선택 창이 닫히며 빠진 포커스도 함께 "사진 올리기"로 되돌린다
+   */
+  const wasUploading = useRef(false);
+  useEffect(() => {
+    if (wasUploading.current && !uploading && !boxRef.current?.contains(document.activeElement)) uploadButtonRef.current?.focus();
+    wasUploading.current = uploading;
+  }, [uploading]);
+
   /* 대표로·삭제 진행 안내를 바꾼다. 완료 문구는 잠시 보인 뒤 지운다 */
   const showAction = (kind, phase) => {
     clearTimeout(actionTimer.current);
@@ -176,7 +186,7 @@ export function DayPhotoSheet({ date, calendars, api, accessToken, gatewayUrl, m
     for (const [i, row] of targets.entries()) {
       if (stopped.current) break;
       if (row.status === 'invalid') continue;
-      rows = patchRow(rows, row.id, { status: 'sending', message: '' });
+      rows = patchRow(rows, row.id, { status: 'sending', message: '', unknown: false });
       setUpload({ rows, progress: { at: i + 1, total: targets.length } });
       const { saved, list, unsure: maybeSaved, timedOut, ...result } = lostRef.current ? { status: 'ready' } : await checkRef.current.send(row, {
         listKey: path,
@@ -184,8 +194,9 @@ export function DayPhotoSheet({ date, calendars, api, accessToken, gatewayUrl, m
         post: (signal) => api(path, { method: 'POST', body: uploadBody(row), signal }),
         wait, isStopped: () => lostRef.current || stopped.current, messageOf: errorMessage,
       });
-      /* 'ready'는 캘린더가 없어지거나 사람이 그만두어 올리지 않은 것이다 */
-      rows = patchRow(rows, row.id, result.status === 'ready' ? { status: 'failed', message: lostNotice(target.calendarName, '올리지 않았어요').text } : result);
+      /* 캘린더가 없어져 올리지 않은 장은 까닭을 남긴다. 사람이 그만두어 보내지 않은 장은 'ready'로 둔다 */
+      if (result.status === 'ready' && lostRef.current) rows = patchRow(rows, row.id, { status: 'failed', message: lostNotice(target.calendarName, '올리지 않았어요').text });
+      else rows = patchRow(rows, row.id, stoppedWhileBusy(result));
       if (maybeSaved) unsure = true;
       if (saved) setPhotosOf(calendarId, (photos) => applyUploadedPhoto(photos, saved));
       /* 답을 못 받아 다시 읽은 목록. 보낸 캘린더의 자리에만 넣는다 */
@@ -194,14 +205,19 @@ export function DayPhotoSheet({ date, calendars, api, accessToken, gatewayUrl, m
     }
     if (uploaded > 0 || unsure) afterChange(calendarId);
     if (stopped.current) {
-      onClose();
-      return;
+      rows = skipRows(rows);
+      if (!hasFailure(rows)) {
+        onClose();
+        return;
+      }
+      /* 결과와 "다시 시도"는 목록 화면에 있다 */
+      setViewing(null);
+      stopped.current = false;
+      setStopping(false);
     }
     setAsking(false);
     setUpload({ rows, progress: null });
     setBusy(false);
-    /* 파일 선택 창이 닫히며 포커스가 빠졌으면 올리기 버튼으로 되돌린다 */
-    if (!boxRef.current?.contains(document.activeElement)) uploadButtonRef.current?.focus();
   };
 
   const uploadFiles = (fileList) => {
@@ -366,7 +382,7 @@ export function DayPhotoSheet({ date, calendars, api, accessToken, gatewayUrl, m
           * 원본 보기에서 지운 뒤 목록으로 돌아와도 완료 문구가 aria-live로 읽힌다
           */}
         <div className="day-photo-upload-status" role="status" aria-live="polite">
-          {!viewPhoto && upload && <p className="day-photo-upload-progress">{stopping ? '보내던 한 장을 마치고 닫을게요…' : dayUploadText(upload)}</p>}
+          {!viewPhoto && upload && <p className="day-photo-upload-progress">{stopping ? '보내던 한 장을 마치고 그만둘게요…' : dayUploadText(upload)}</p>}
           {actionText && <p className="day-photo-upload-progress">{actionText}</p>}
         </div>
         {!viewPhoto && upload && failedRows(upload.rows).length > 0 && (

@@ -27,7 +27,7 @@ const focusExpiry = (row) => document.getElementById(expiryId(row.id))?.querySel
 
 const UploadRow = memo(function UploadRow({ row, running, lost, onPatch, onRetry }) {
   const name = `${row.id + 1}번째 기프티콘`;
-  const disabled = running || lost || row.status === 'done';
+  const disabled = running || lost || row.status === 'done' || row.status === 'skipped';
   return (
     <li className="album-upload-row">
       <UploadPreview file={row.file} className="gifticon-upload-preview" />

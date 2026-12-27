@@ -26,6 +26,6 @@ export const failedRows = (rows) => rows.filter((r) => r.status === 'failed' || 
 export function dayUploadText({ rows, progress }) {
   if (progress) return `올리는 중 ${progress.at}/${progress.total}`;
   /* 실패가 있으면 이 한 줄이 그것까지 말한다. 실패 목록은 읽어 주는 자리 밖에 있다 */
-  if (failedRows(rows).length > 0) return resultText(rows);
+  if (failedRows(rows).length > 0 || rows.some((r) => r.status === 'skipped')) return resultText(rows);
   return `${rows.length}/${rows.length}장 올렸어요`;
 }

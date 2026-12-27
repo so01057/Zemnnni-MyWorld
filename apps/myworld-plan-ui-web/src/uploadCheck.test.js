@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { TIMEOUT_MESSAGE } from './albumUpload.js';
+import { BUSY_CODE, BUSY_MESSAGE, TIMEOUT_MESSAGE } from './albumUpload.js';
 import { FULL_CODE } from './gifticon.js';
 import { sendGifticon } from './gifticonUpload.js';
 import { createUploadCheck, findSaved, READ_LIMIT_MS, SLOW_TWICE_MESSAGE, UNSURE_MESSAGE } from './uploadCheck.js';
@@ -71,7 +71,53 @@ test('목록에 없으면 처음 실패를 그대로, 가릴 수 없으면 "올�
 
 test('목록을 다시 읽는 것도 실패하면 처음 실패를 그대로 보인다', async () => {
   const result = await send(checkOf(), server([[], new Error('fake')]), lost);
-  assert.deepEqual([result.status, result.message, result.list], ['failed', '서버에 연결할 수 없습니다.', undefined]);
+  assert.deepEqual([result.status, result.message, result.list, result.unknown], ['failed', '서버에 연결할 수 없습니다.', undefined, true]);
+});
+
+test('알 수 없는 장에는 "올리지 못했어요" 글을 쓰지 않는다. 목록에 없으면 알 수 없음이 아니다', async () => {
+  const slow = () => { throw error(408); };
+  const blind = await send(checkOf(), server([[], new Error('fake')]), slow);
+  assert.deepEqual([blind.message, blind.unknown], [UNSURE_MESSAGE, true]);
+  const two = await send(checkOf(), server([[], [photo('a'), photo('b')]]), slow);
+  assert.deepEqual([two.message, two.unknown], [UNSURE_MESSAGE, true]);
+  const check = checkOf();
+  const same = row();
+  await send(check, server([[], [photo('a'), photo('b')]]), slow, same);
+  assert.equal((await send(check, server([[photo('a'), photo('b')]]), slow, same)).message, UNSURE_MESSAGE, '두 번째 시간 초과');
+  const none = await send(checkOf(), server([[], []]), lost);
+  assert.equal(none.unknown, undefined);
+});
+
+test('알 수 없던 장을 다시 보낸 답이 거절이어도 여전히 알 수 없다. 다른 장은 아니다', async () => {
+  const check = checkOf();
+  const s = server([[], new Error('fake')]);
+  await send(check, s, lost);
+  const busy = () => { throw error(503, BUSY_CODE); };
+  const again = await send(check, s, busy);
+  assert.deepEqual([again.status, again.message, again.unknown], ['failed', BUSY_MESSAGE, true]);
+  assert.equal((await send(check, s, busy, row('fake-key-9'))).unknown, undefined);
+});
+
+test('크기가 같은 두 파일 가운데 하나만 저장되면 다른 하나를 올라간 것으로 세지 않는다', async () => {
+  const a = row('fake-key-a');
+  const b = row('fake-key-b');
+  /* 앞 장이 저장됐는데 다시 읽기가 실패했고, 뒤 장은 저장되지 않았다 */
+  const blind = checkOf();
+  const s = server([[], new Error('fake'), [photo('of-a')]]);
+  assert.equal((await send(blind, s, lost, a)).unknown, true);
+  const second = await send(blind, s, lost, b);
+  assert.deepEqual([second.status, second.unknown], ['failed', true]);
+  /* 앞 장은 저장되지 않았고 뒤 장만 저장됐다 */
+  const late = checkOf();
+  const t = server([[], [], [photo('of-b')]]);
+  await send(late, t, lost, a);
+  assert.equal((await send(late, t, lost, b)).status, 'failed');
+});
+
+test('올리기 전 목록을 읽는 사이 그만두면 보내지 않는다', async () => {
+  let posted = 0;
+  const result = await send(checkOf(), server([[]]), () => { posted += 1; }, row(), { isStopped: () => true });
+  assert.deepEqual([result.status, result.busy, posted], ['ready', undefined, 0]);
 });
 
 test('답이 없는 목록 읽기는 기다리다 그만둔다', async (t) => {

@@ -23,9 +23,17 @@ test('다시 시도: 같은 캘린더면 같은 값, 캘린더를 바꿨으면 �
 test('진행과 결과의 글: 다시 시도로 올라간 장은 실패에서 빠진다', () => {
   let rows = patchRow(patchRow(rowsOf(), 0, { status: 'done' }), 1, { status: 'failed', message: '까닭' });
   assert.equal(dayUploadText({ rows, progress: { at: 2, total: 3 } }), '올리는 중 2/3');
-  assert.equal(dayUploadText({ rows, progress: null }), '3장 중 1장 올렸어요. 2장은 올리지 못했어요.');
+  assert.equal(dayUploadText({ rows, progress: null }), '1장을 올렸어요. 2장을 올리지 못했어요.');
   rows = patchRow(rows, 1, { status: 'done', message: '' });
-  assert.equal(dayUploadText({ rows, progress: null }), '3장 중 2장 올렸어요. 1장은 올리지 못했어요.');
+  assert.equal(dayUploadText({ rows, progress: null }), '2장을 올렸어요. 1장을 올리지 못했어요.');
   assert.equal(dayUploadText({ rows: rows.slice(0, 2), progress: null }), '2/2장 올렸어요');
   assert.deepEqual(failedRows(rows).map((r) => r.id), [2]);
+});
+
+test('알 수 없는 장과 그만두어 보내지 않은 장을 따로 말한다. 다시 시도로 올라가도 보내지 않은 장은 남는다', () => {
+  let rows = patchRow(patchRow(makeDayRows([file('a'), file('b')], 'CAL1'), 0, { status: 'failed', unknown: true }), 1, { status: 'skipped' });
+  assert.equal(dayUploadText({ rows, progress: null }), '1장은 올라갔는지 알 수 없어요. 목록을 확인해 주세요. 1장은 올리지 않았어요.');
+  assert.deepEqual(failedRows(rows).map((r) => r.id), [0]);
+  rows = patchRow(rows, 0, { status: 'done', unknown: false });
+  assert.equal(dayUploadText({ rows, progress: null }), '1장을 올렸어요. 1장은 올리지 않았어요.');
 });
