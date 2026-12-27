@@ -23,7 +23,7 @@ import { flushSync } from 'react-dom';
 import { ProgressBar, SegmentedControl } from '@myworld/ui-common';
 import { DRAFT_STATUS_LABELS, errorText, statusLabel } from '../lib/messages.js';
 import {
-  LIMITS, SLOW_DRAFT_TEXT, checkTurn, clearUndo, createBody, extraRequestLength, createReviewLoader, draftPath, firstErrorField, formAfterSave, formFromReview, formWhenSame, isLocked, isTouched, keepUnsent, keptPlaceText, lockedNotice, parkedForms, patchBody, placesNote, resolveConceptId, reviewPath, settleErrors, settleUndo, validateForm, withSavedPlaces,
+  LIMITS, SLOW_DRAFT_TEXT, checkTurn, clearUndo, createBody, extraRequestLength, createReviewLoader, draftPath, firstErrorField, formAfterSave, formFromReview, formWhenSame, isLocked, isTouched, isTypeTaken, keepUnsent, keptPlaceText, lockedNotice, parkedForms, patchBody, placesNote, resolveConceptId, reviewPath, settleErrors, settleUndo, validateForm, withSavedPlaces,
 } from '../lib/review.js';
 import { summary } from '../lib/uploadQueue.js';
 import { keepFocusClear } from '../lib/scrollPadding.js';
@@ -361,6 +361,7 @@ function ExtraRequestCard({ fid, form, setForm, error, readOnly }) {
 
 /* 저장이 막힌 까닭이 이미 장소 칸 아래에 보이면 아래 바에서는 되풀이하지 않고 그곳을 가리킨다 */
 const SEE_PLACE_NOTE_TEXT = '저장하지 않았어요. 장소 칸의 안내를 확인해 주세요.';
+const TYPE_TAKEN_TEXT = '다른 곳에서 초안이 생겨 글 종류를 바꿀 수 없어요. 저장하지 않았어요.';
 const placesChangedText = (note) => `다른 곳에서 저장된 장소가 바뀌어 아직 저장하지 않았어요. ${note ? '장소 칸의 안내를 보고' : '화면의 장소를 확인하고'} 다시 눌러 주세요.`;
 
 function useConcepts(reviews) {
@@ -404,7 +405,7 @@ export function ReviewPage({ reviews, accessToken, reviewId }) {
     return next ? { ...r, ...next, photos: next.photos ?? r?.photos } : next;
   }), []);
   const [drafts, setDrafts] = useState(null);
-  const [form, setForm] = useState(() => parkedForms.get(reviewId) ?? { ...formFromReview(null) });
+  const [form, setForm] = useState(() => parkedForms.get(reviewId)?.form ?? { ...formFromReview(null) });
   useEffect(() => { parkedForms.delete(reviewId); }, [reviewId]);
   /* 사람이 고친 것은 이 길로: 장소의 "되돌리기"가 함께 맞춰진다 */
   const editForm = useCallback((change) => setForm((cur) => settleUndo(cur, change(cur))), []);
@@ -476,7 +477,7 @@ export function ReviewPage({ reviews, accessToken, reviewId }) {
   const [movedUp, setMovedUp] = useState(false); /* 맛집 리뷰에서 지운 자리에 다음 곳이 올라왔다는 안내 */
   /* 장소를 넣는 길만 바꾸는 것은 고친 것이 아니라 editForm을 거치지 않는다 */
   const setHeadMode = useCallback((mode) => setForm((f) => editHead(f, { mode })), []);
-  const [lostQuery, setLostQuery] = useState(false); /* 종류를 바꾸며 검색어만 적은 칸이 빠졌다는 안내 */
+  const [lostQuery, setLostQuery] = useState(() => Boolean(parkedForms.get(reviewId)?.lostQuery)); /* 종류를 바꾸거나 vlog를 저장하며 검색어만 적은 칸이 빠졌다는 안내 */
   const [say, setSay] = useState(null); /* 장소 묶음의 알림 칸이 한 번 읽을 { text } */
   const setHeadQuery = useCallback((query) => setForm((f) => editHead(f, { query })), []);
   const turnTo = (postType) => {
@@ -623,13 +624,20 @@ export function ReviewPage({ reviews, accessToken, reviewId }) {
     setDraftError(null);
     setMessage('');
     if (!check()) return null;
+    /* vlog는 저장하면 검색어만 적은 칸이 빠진다. 맛집 리뷰의 칸은 남는다 */
+    const lost = vlog && hasUnpickedQuery(form.places);
+    const settleNotices = () => {
+      setMovedUp(false);
+      setLostQuery(lost);
+      setSay(lost ? { text: UNPICKED_QUERY_TEXT } : null);
+    };
     if (isNew) {
       if (thenDraft && sum.waiting === 0) {
         setDraftError({ local: true, message: '사진을 한 장 이상 골라 주세요. 초안은 사진을 보며 써요.' });
         return null;
       }
       const created = await reviews.create(createBody(form));
-      parkedForms.set(created.reviewId, formAfterSave(created, form));
+      parkedForms.set(created.reviewId, { form: formAfterSave(created, form), lostQuery: lost });
       uploads.move(NEW_QUEUE, created.reviewId);
       if (thenDraft) uploads.setAutoDraft(created.reviewId, true);
       navigate(reviewPath(created.reviewId), { replace: true, force: true });
@@ -639,7 +647,8 @@ export function ReviewPage({ reviews, accessToken, reviewId }) {
     let now = review;
     const turn = await checkTurn(review, form, async () => { now = await rereadPlaces(); return now; });
     if (turn === 'refused') setSaveError({ code: 'REVIEW047' });
-    if (turn === 'changed') setMessage(placesChangedText(placesNote(now, form)));
+    if (turn === 'fixed') setSaveError({ local: true, message: TYPE_TAKEN_TEXT });
+    if (turn === 'changed') setSaveError({ local: true, message: placesChangedText(placesNote(now, form)) });
     if (turn !== 'send') return null;
     const body = patchBody(review, form);
     const kept = keptPlaceText(review, form);
@@ -647,16 +656,12 @@ export function ReviewPage({ reviews, accessToken, reviewId }) {
     const sent = (cur) => (isVlog(cur) || !form.places.length ? cur : editHead(cur, { place: headSlot(form).place }));
     const said = (text) => [text, kept].filter(Boolean).join(' ');
     if (!body) {
-      setMovedUp(false);
-      setLostQuery(false);
-      setSay(null);
+      settleNotices();
       setForm((cur) => formWhenSame(review, cur));
       return said(SAVE_MESSAGES.same);
     }
     const next = await reviews.update(reviewId, body);
-    setMovedUp(false);
-    setLostQuery(false);
-    setSay(null);
+    settleNotices();
     if (!body.menus) {
       setReview(next);
       setForm((cur) => formAfterSave(next, sent(cur)));
@@ -672,8 +677,8 @@ export function ReviewPage({ reviews, accessToken, reviewId }) {
 
   const onSaveFailed = async (err) => {
     /* 다른 곳에서 장소가 늘어 거절됐으면 "사라져요"를 "바꿀 수 없어요"로 바꾼 뒤 알린다. 다시 읽지 못하면 받은 까닭만 알린다 */
-    if (err?.code === 'REVIEW047') await rereadPlaces().catch(() => undefined);
-    setSaveError(err);
+    const now = err?.code === 'REVIEW047' ? await rereadPlaces().catch(() => undefined) : undefined;
+    setSaveError(now && isTypeTaken(now, form) ? { local: true, message: TYPE_TAKEN_TEXT } : err);
     showServerErrors(err);
     /* 다른 곳에서 초안이 생겨 글 종류를 바꿀 수 없으면 화면도 그 상태로 */
     if (err?.code === 'REVIEW046') loader.reloadReview().catch(() => undefined);
@@ -897,7 +902,7 @@ export function ReviewPage({ reviews, accessToken, reviewId }) {
         <div className="action-bar" ref={setActionBar} role="region" aria-label="저장과 초안 만들기">
           {(saveError || draftError || message) && (
             <div className="action-bar-message">
-              {saveError && <Notice>{errorText(saveError) === placesNote(review, form) ? SEE_PLACE_NOTE_TEXT : errorText(saveError)}</Notice>}
+              {saveError && <Notice>{saveError.local ? saveError.message : errorText(saveError) === placesNote(review, form) ? SEE_PLACE_NOTE_TEXT : errorText(saveError)}</Notice>}
               {draftError && <Notice>{draftError.local ? draftError.message : errorText(draftError, 'draft')}</Notice>}
               {message && !saveError && !draftError && <p className="saved" role="status">{message}</p>}
             </div>

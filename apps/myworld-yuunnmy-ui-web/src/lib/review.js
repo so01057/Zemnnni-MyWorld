@@ -125,18 +125,24 @@ export function withSavedPlaces(review, fresh) {
   return { ...review, postType: fresh.postType ?? POST_REVIEW, places: fresh.places ?? null, place: fresh.place ?? null, status, draftingYn, draftError, latestDraftVersion };
 }
 
+/* 다시 읽어 보니 다른 곳에서 초안이 생겨, 화면에서 고른 글 종류로는 바꿀 수 없게 됐는가(REVIEW046) */
+export const isTypeTaken = (review, form) => isVlog(review) !== isVlog(form) && (review.draftingYn === 'Y' || Boolean(review.latestDraftVersion));
+
 /*
  * 저장을 보내도 되는가. 거절될 저장이면 보내기 전에 다른 탭에서 장소를 줄였는지 다시 읽는다(reread는 새 리뷰를 돌려준다. 실패는 그대로 던진다).
  *   'send'    보낸다
+ *   'fixed'   그사이 초안이 생겨 글 종류가 굳었다. 화면도 저장된 종류로 돌아가므로 보내지 않는다
  *   'refused' 다시 읽어도 두 곳 이상이라 보내지 않는다
  *   'changed' 한 곳 이하로 줄었다. 사라질 곳을 먼저 알려야 하므로 이번에는 보내지 않는다. 다음에 누르면 'send'다
  */
 export async function checkTurn(review, form, reread) {
   if (!isTurnRefused(review, form)) return 'send';
-  return isTurnRefused(await reread(), form) ? 'refused' : 'changed';
+  const now = await reread();
+  if (isTypeTaken(now, form)) return 'fixed';
+  return isTurnRefused(now, form) ? 'refused' : 'changed';
 }
 
-/* 새 리뷰를 만들면 화면이 새로 열린다. 만든 뒤의 폼(보내지 않은 것까지)을 그 리뷰 화면으로 넘긴다 */
+/* 새 리뷰를 만들면 화면이 새로 열린다. 만든 뒤의 폼(보내지 않은 것까지)과 검색어만 적은 칸이 빠졌는지를 { form, lostQuery }로 그 화면에 넘긴다 */
 export const parkedForms = new Map();
 
 /* 새 글에 적거나 고른 것이 있는가. 글 종류만 바꾼 것과 빈 장소 칸은 치지 않는다 */

@@ -332,6 +332,18 @@ test('다른 탭에서 장소를 줄였으면 이번에는 보내지 않고 사�
   assert.equal('points' in body, false, '고치지 않은 칸은 보내지 않아 다른 탭에서 고친 글이 남는다');
 });
 
+test('다시 읽는 사이 다른 곳에서 초안이 생겼으면 장소 수와 상관없이 글 종류가 굳었다고 알린다', async () => {
+  const saved = { postType: POST_VLOG, storeName: '지어낸 산책', points: ['지어낸 일'], places: three, place: null };
+  const form = turn(formFromReview(saved), POST_REVIEW);
+  const after = (server) => checkTurn(saved, form, async () => withSavedPlaces(saved, { ...saved, ...server }));
+  assert.equal(await after({ draftingYn: 'Y' }), 'fixed');
+  assert.equal(await after({ draftingYn: 'N', latestDraftVersion: 1 }), 'fixed');
+  assert.equal(await after({ draftingYn: 'Y', places: three.slice(0, 1) }), 'fixed');
+  assert.equal(await after({ draftingYn: 'N', latestDraftVersion: null }), 'refused');
+  /* 종류까지 맛집 리뷰로 바뀐 뒤 초안이 생겼으면 화면과 같은 종류다 */
+  assert.equal(await after({ postType: POST_REVIEW, places: null, place: three[0], latestDraftVersion: 1 }), 'changed');
+});
+
 test('다시 읽기에 실패하면 보내지 않고 그 오류를 그대로 넘긴다', async () => {
   const saved = { postType: POST_VLOG, storeName: '지어낸 산책', points: ['지어낸 일'], places: three };
   const form = turn(formFromReview(saved), POST_REVIEW);
