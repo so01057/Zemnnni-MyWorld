@@ -10,11 +10,12 @@ import re
 import time
 from dataclasses import dataclass
 from pathlib import Path
+from urllib.parse import parse_qs, urlsplit
 
 from playwright.sync_api import Error as PlaywrightError
 
 from autopost import guard
-from autopost.blocks import (GROUP_NAMES, PlaceStage, closest_place, pick_place, place_add_failed_reason,
+from autopost.blocks import (GROUP_NAMES, PlaceStage, closest_place, distance_m, pick_place, place_add_failed_reason,
                              place_candidate_shapes, place_not_found_reason, place_queries, place_results_related)
 from autopost.config import EditorConfig
 from autopost.diagnose import SNAPSHOT_JS, describe
@@ -287,31 +288,49 @@ SELECT_LAST_PARAGRAPH_JS = """
 }
 """
 
-# 본문에서 줄들이 lines와 같은 이어진 문단(한 컴포넌트 안, 맨 뒤 것)을 처음부터 끝까지 고른다. 네이버는 <br>로 이은 한 문단을
-# 두 문단으로 나누기도 해서 문단 수는 보지 않는다. 없으면 고르지 않고 false.
-SELECT_LINES_JS = r"""
+# 본문에서 줄들이 lines와 같은 이어진 문단(한 컴포넌트 안, 맨 뒤 것)에 0부터 번호 표시를 달고 문단 수를 돌려준다. 네이버는
+# <br>로 이은 한 문단을 두 문단으로 나누기도 해서 문단 수는 보지 않는다. 없으면 0.
+MARK_LINES_JS = r"""
 (cfg) => {
+  const MARK = 'data-autopost-remove';
+  document.querySelectorAll('[' + MARK + ']').forEach((e) => e.removeAttribute(MARK));
   const linesOf = (p) => p.innerText.replace(/\u200b/g, '').split('\n').map((l) => l.replace(/\s+/g, ' ').trim()).filter(Boolean);
   const want = cfg.lines.join('\n');
   for (const c of [...document.querySelectorAll(cfg.component)].reverse()) {
     const ps = [...c.querySelectorAll(cfg.paragraph)];
     for (let last = ps.length - 1; last >= 0; last--) {
-      if (!linesOf(ps[last]).length) continue;
       let got = [];
       for (let first = last; first >= 0 && got.length < cfg.lines.length; first--) {
-        got = [...linesOf(ps[first]), ...got];
-        if (!linesOf(ps[first]).length || got.join('\n') !== want) continue;
-        const range = document.createRange();
-        range.setStart(ps[first], 0);
-        range.setEnd(ps[last], ps[last].childNodes.length);
-        const sel = getSelection();
-        sel.removeAllRanges();
-        sel.addRange(range);
-        return true;
+        const lines = linesOf(ps[first]);
+        if (!lines.length) break;
+        got = [...lines, ...got];
+        if (got.join('\n') !== want) continue;
+        ps.slice(first, last + 1).forEach((p, n) => p.setAttribute(MARK, String(n)));
+        return last - first + 1;
       }
     }
   }
-  return false;
+  return 0;
+}
+"""
+
+# 이름 100자와 주소 200자가 접히는 줄 수보다 넉넉한 되풀이 한도.
+REMOVE_LINES_MAX = 20
+
+# 문단의 첫 글자 줄 한가운데(문단 왼쪽 위에서 잰 자리). 글이 없으면 null.
+TEXT_POINT_JS = """
+(p) => {
+  p.scrollIntoView({block: 'center'});
+  let text = null;
+  const walker = document.createTreeWalker(p, NodeFilter.SHOW_TEXT);
+  for (let t = walker.nextNode(); t && !text; t = walker.nextNode()) {
+    if (!t.textContent.replace(/[\\s\\u200b]/g, '')) continue;
+    const range = document.createRange();
+    range.selectNodeContents(t);
+    text = [...range.getClientRects()].find((r) => r.width > 0 && r.height > 0);
+  }
+  const box = p.getBoundingClientRect();
+  return text ? {x: text.left + text.width / 2 - box.left, y: text.top + text.height / 2 - box.top} : null;
 }
 """
 
@@ -361,8 +380,48 @@ PLACE_RESULTS_JS = """
 """
 
 
+# 장소 창 지도(네이버 지도 JS)의 객체는 공개된 길이 없어 지도 요소의 React 안쪽(감싼 컴포넌트의 state.map)에서 꺼낸다
+# (2026-12-28 확인). 찾으면 가장 크게 확대해 그 좌표로 옮기고 지금 한가운데 [경도, 위도]를, 못 찾으면 null을 돌려준다.
+MOVE_MAP_JS = """
+(cfg) => {
+  const isMap = (o) => {
+    try { return !!o && ['getCenter', 'setCenter', 'setZoom'].every((n) => typeof o[n] === 'function'); }
+    catch (e) { return false; }
+  };
+  const host = document.querySelector(cfg.map);
+  const key = host && Object.keys(host).find((k) => /^__react(Fiber|InternalInstance)/.test(k));
+  let map = null;
+  for (let f = key ? host[key] : null, depth = 0; f && depth < 40 && !map; f = f.return, depth++) {
+    const owner = f.stateNode;
+    if (owner && !(owner instanceof Node)) map = [owner.state && owner.state.map, owner.map].find(isMap) || null;
+  }
+  if (!map || !window.naver || !window.naver.maps) return null;
+  map.setZoom(cfg.zoom, false);
+  map.setCenter(new window.naver.maps.LatLng(cfg.lat, cfg.lng));
+  const now = map.getCenter();
+  return [now.lng(), now.lat()];
+}
+"""
+
+PIN_ZOOM = 19
+PIN_SETTLE_MS = 600
+PIN_LIMIT_M = 20
+PIN_MAP_STEP = "지도 객체 찾기"
+
 PLACE_OPEN_SETTLE_MS = 500
 PLACE_CLOSE_WAIT_MS = 2_000
+
+
+def _lookup_point(url: str, path: str) -> tuple[float, float] | None:
+    """핀을 놓을 때 네이버가 보내는 주소 조회 요청이면 그 좌표 (경도, 위도), 아니면 None."""
+    parts = urlsplit(url)
+    if not parts.path.endswith(path):
+        return None
+    query = parse_qs(parts.query)
+    try:
+        return float(query["longitude"][0]), float(query["latitude"][0])
+    except (KeyError, ValueError):
+        return None
 
 
 def _place_items(state: dict) -> list[tuple[str, str]]:
@@ -381,10 +440,25 @@ class PlaceSearch:
 
 @dataclass(frozen=True)
 class PlaceInsert:
-    """장소 넣기 결과. reason이 있으면 넣지 않고 창을 닫았다. stages는 검색 단계마다 결과 수·첫 결과 이름."""
+    """장소 넣기 결과. reason이 있으면 넣지 않고 창을 닫았다. stages는 검색 단계마다 결과 수·첫 결과 이름.
+    listed는 이름과 주소가 맞는 곳을 찾았는지(찾고도 못 넣었을 수 있다)."""
 
     reason: str | None
     stages: list[PlaceStage]
+    listed: bool = True
+
+
+@dataclass(frozen=True)
+class PinInsert:
+    """핀 넣기 결과. 끝까지 갔으면 step은 None, 아니면 멈춘 단계 이름. 좌표와 주소는 담지 않는다."""
+
+    step: str | None = None
+    error: str | None = None
+
+    @property
+    def map_missing(self) -> bool:
+        return self.step == PIN_MAP_STEP
+
 
 # 문단 안에서 다른 요소에 가리지 않은 점. 네이버는 캐럿을 SVG로 문단 위에 그려서, 가운데 정렬 빈 문단의 한가운데를
 # 누르면 캐럿이 클릭을 가로챈다(Playwright가 누를 수 있을 때까지 기다리다 시간이 지남). 오른쪽 끝부터 찾는다.
@@ -842,7 +916,94 @@ class EditorPage:
                     return PlaceInsert(place_add_failed_reason(stages), stages)
                 return PlaceInsert(None, stages)
         self._cancel_place()
-        return PlaceInsert(place_not_found_reason(stages), stages)
+        return PlaceInsert(place_not_found_reason(stages), stages, listed=False)
+
+    def insert_pin(self, name: str, point: tuple[float, float], limit_ms: float) -> PinInsert:
+        """장소 창의 "지도에 직접 표시"로 point(경도, 위도)에 핀을 놓고 이름을 붙여 넣는다. 네이버가 핀 자리로 보내는 주소
+        조회의 좌표가 PIN_LIMIT_M 안이고 이름 칸의 값이 name과 같을 때만 추가를 누른다. 장소 등록·제보 단추는 누르지 않는다.
+        limit_ms가 지나거나 어느 단계든 실패하면 그 단계 이름을 돌려준다(창은 부른 쪽이 닫는다)."""
+        cfg = self.config
+        deadline = time.monotonic() + limit_ms / 1000
+        looked_up: list[tuple[float, float]] = []
+
+        def left_ms() -> float:
+            left = (deadline - time.monotonic()) * 1000
+            if left <= 0:
+                raise EditorError("핀을 놓는 시간이 지남")
+            self.page.set_default_timeout(min(left, cfg.actionTimeoutMs))
+            return left
+
+        def wait(done, why: str) -> None:
+            while not done():
+                if time.monotonic() >= deadline:
+                    raise EditorError(why)
+                self.page.wait_for_timeout(100)
+            left_ms()
+
+        def on_request(request) -> None:
+            spot = _lookup_point(request.url, cfg.pinLookupPath)
+            if spot is not None:
+                looked_up.append(spot)
+
+        step = "장소 창 열기"
+        self.page.on("request", on_request)
+        try:
+            guard.click(self.frame.locator(cfg.placeButton).first, "장소 버튼")
+            if self._wait_for(cfg.placeSearchInput, min(left_ms(), cfg.placeTimeoutMs)) is None:
+                raise EditorError("장소 검색 칸을 찾지 못했습니다.")
+            frame = self._frame_with(cfg.placeSearchInput)
+            self.page.wait_for_timeout(PLACE_OPEN_SETTLE_MS)
+            left_ms()
+
+            step = "지도에 직접 표시 켜기"
+            toggle = frame.locator(cfg.pinToggle).first
+            guard.click(frame.locator(cfg.pinToggleLabel).first, "지도에 직접 표시")
+            wait(toggle.is_checked, "지도에 직접 표시가 켜지지 않음")
+
+            # 켜면 지도가 기본 자리로 돌아간다. 옮긴 뒤 다시 불러 그대로인지 보고, 돌아갔으면 또 옮긴다.
+            step = PIN_MAP_STEP
+            where = {"map": cfg.pinMap, "zoom": PIN_ZOOM, "lng": point[0], "lat": point[1]}
+            self.page.wait_for_timeout(PIN_SETTLE_MS)
+            if frame.evaluate(MOVE_MAP_JS, where) is None:
+                raise EditorError("지도 객체를 찾지 못함")
+            step = "지도 옮기기"
+            self.page.wait_for_timeout(PIN_SETTLE_MS)
+            center = frame.evaluate(MOVE_MAP_JS, where)
+            if center is None or distance_m(point, (center[0], center[1])) > PIN_LIMIT_M:
+                raise EditorError("지도가 좌표로 옮겨지지 않음")
+            self.page.wait_for_timeout(PIN_SETTLE_MS // 2)
+            left_ms()
+
+            step = "핀 자리 확인"
+            looked_up.clear()
+            guard.click(frame.locator(cfg.pinMap).first, "지도 한가운데")
+            wait(lambda: bool(looked_up), "주소 조회를 보지 못함")
+            name_box = frame.locator(cfg.pinName).first
+            name_box.wait_for()
+            left_ms()
+
+            step = "이름 넣기"
+            guard.fill(name_box, "위치명 칸", name)
+            if name_box.input_value() != name:
+                raise EditorError("이름 칸의 값이 다름")
+
+            step = "핀 자리 확인"
+            if distance_m(point, looked_up[-1]) > PIN_LIMIT_M:
+                raise EditorError(f"핀이 {PIN_LIMIT_M}m 넘게 어긋남")
+
+            step = "추가"
+            left_ms()
+            guard.click(frame.locator(cfg.pinAddButton).first, "핀 추가 버튼")
+            confirm = frame.locator(cfg.placeConfirmButton).first
+            wait(confirm.is_enabled, "추가한 뒤 확인 버튼이 켜지지 않음")
+            step = "확인"
+            guard.click(confirm, "장소 확인 버튼")
+            return PinInsert()
+        except (PlaywrightError, EditorError) as e:
+            return PinInsert(step, str(e))
+        finally:
+            self.page.remove_listener("request", on_request)
+            self.page.set_default_timeout(cfg.actionTimeoutMs)
 
     def _frame_with(self, selector: str):
         for f in self._live_frames():
@@ -1030,13 +1191,30 @@ class EditorPage:
 
     def remove_lines(self, lines: list[str]) -> bool:
         """본문에서 줄들이 lines와 같은 마지막 문단(들)의 글만 지운다. 빈 문단은 남는다(그 자리에서 더 지우면 앞의 사진이나
-        지도가 지워질 수 있음). 글을 찾지 못했으면 False이고 아무것도 지우지 않는다."""
-        if not lines or not self.frame.evaluate(SELECT_LINES_JS, {"component": self.config.component,
-                                                                  "paragraph": self.config.paragraph, "lines": lines}):
-            return False
-        guard.press(self.page, self.focus_frames(), "Delete")
+        지도가 지워질 수 있음). 글을 찾지 못했으면 False이고 아무것도 지우지 않는다. 지워졌는지는 부른 쪽이 본문으로 본다.
+
+        네이버는 스크립트로 만든 선택(Range)을 지우지 않는다(2026-12-28 확인). 사람처럼 세 번 눌러 고르고 Delete를 친다. 그러면
+        보이는 한 줄만 골라져서 문단이 빌 때까지 되풀이한다. 빈 문단은 우리 글의 앞 문단에만 합친다."""
+        count = self.frame.evaluate(MARK_LINES_JS, {"component": self.config.component,
+                                                    "paragraph": self.config.paragraph, "lines": lines}) if lines else 0
+        for n in reversed(range(count)):
+            paragraph = self.frame.locator(f"[data-autopost-remove='{n}']").first
+            for _ in range(REMOVE_LINES_MAX):
+                point = paragraph.evaluate(TEXT_POINT_JS)
+                if point is None:
+                    break
+                guard.guard(paragraph, "지울 문단")
+                paragraph.click(position=point, click_count=3)
+                self.page.wait_for_timeout(100)
+                guard.press(self.page, self.focus_frames(), "Delete")
+                self.page.wait_for_timeout(200)
+            else:
+                return False
+            if n > 0:
+                guard.press(self.page, self.focus_frames(), "Backspace")
+                self.page.wait_for_timeout(200)
         self.settle()
-        return True
+        return count > 0
 
     def click_save(self) -> None:
         """임시저장 버튼을 찾아 누른다. 어느 프레임에도 없으면 EditorError."""

@@ -6,6 +6,7 @@
 from __future__ import annotations
 
 import html as html_lib
+import math
 import re
 from dataclasses import dataclass, field
 from html.parser import HTMLParser
@@ -324,6 +325,39 @@ def place_queries(name: str, address: str) -> list[tuple[str, str]]:
         if query and query not in (q for _, q in out):
             out.append((label, query))
     return out
+
+
+_COORDINATE = re.compile(r"-?[0-9]+(?:\.[0-9]+)?")
+# 한국 범위. 이 밖이거나 값이 틀리면 지도에 핀을 놓지 않는다.
+_LONGITUDES, _LATITUDES = (124.0, 132.0), (33.0, 39.0)
+
+
+def _degrees(value: object, limits: tuple[float, float]) -> float | None:
+    """경위도 하나. 소수("127.1054328")나 10^7을 곱한 정수("1271054328")를 읽고, 숫자가 아니거나 limits 밖이면 None."""
+    text = str(value if value is not None else "").strip()
+    if not _COORDINATE.fullmatch(text):
+        return None
+    number = float(text)
+    if abs(number) > 180:
+        number /= 1e7
+    return number if limits[0] <= number <= limits[1] else None
+
+
+def place_point(block: dict) -> tuple[float, float] | None:
+    """장소 블록의 좌표 (경도, 위도). 하나라도 쓸 수 없으면 None."""
+    lng, lat = _degrees(block.get("mapx"), _LONGITUDES), _degrees(block.get("mapy"), _LATITUDES)
+    return None if lng is None or lat is None else (lng, lat)
+
+
+def distance_m(a: tuple[float, float], b: tuple[float, float]) -> float:
+    """가까운 두 (경도, 위도) 사이 거리(m)."""
+    east = (b[0] - a[0]) * math.cos(math.radians((a[1] + b[1]) / 2))
+    return math.hypot(east, b[1] - a[1]) * 111_195
+
+
+def place_address_block(address: str) -> dict:
+    """핀으로 넣은 지도 바로 아래의 주소 한 줄(가운데 정렬)."""
+    return {"type": "text", "html": f"<p style=\"text-align:center\">{escape(address)}</p>"}
 
 
 def place_text_block(name: str, address: str) -> dict:

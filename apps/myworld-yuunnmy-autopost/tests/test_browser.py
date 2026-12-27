@@ -5,11 +5,11 @@ from __future__ import annotations
 import pytest
 
 from autopost import guard
-from autopost.editor import EditorPage
+from autopost.editor import EditorPage, PinInsert
 from autopost.flow import GUARD_STOPPED, Job, Progress
 from autopost.paths import AppPaths
 from autopost.guard import PublishRefused
-from autopost.poster import PLACE_AS_NAME, PLACE_AS_TEXT, PLACE_TWICE, PLACE_WINDOW_OPEN
+from autopost.poster import PLACE_AS_NAME, PLACE_AS_PIN, PLACE_AS_TEXT, PLACE_TWICE, PLACE_WINDOW_OPEN
 from autopost.worker import Options, Worker
 from conftest import needs_chrome
 from fake_server import sample_review
@@ -300,10 +300,12 @@ def body_lines(worker) -> list[str]:
         "ps => ps.flatMap(p => p.innerText.split('\\n')).map(s => s.trim()).filter(Boolean)")
 
 
-def test_map_that_comes_after_text_replaces_that_text(make_worker, server):
-    """지도가 기다리는 시간보다 늦게 나타나면 대신 넣은 이름과 주소만 지운다."""
+@pytest.mark.parametrize("floor", ["", ", " + "지어낸 상가 안쪽 " * 20 + "2층"])
+def test_map_that_comes_after_text_replaces_that_text(make_worker, server, floor):
+    """지도가 기다리는 시간보다 늦게 나타나면 대신 넣은 이름과 주소만 지운다. 줄이 접히는 긴 주소도 다 지운다."""
     server.editor_options = {"placeDrawAfterPastes": 1}
-    worker, report = run_review(make_worker, server, place_review(LISTED), placeTimeoutMs=1000)
+    place = {**LISTED, "address": LISTED["address"] + floor}
+    worker, report = run_review(make_worker, server, place_review(place), placeTimeoutMs=1000)
     rr = report.reviews[0]
     assert place_texts(worker) == [LISTED["name"]]
     assert body_lines(worker) == ["앞 글입니다.", "뒤 글입니다."]
@@ -332,6 +334,119 @@ def test_place_window_that_never_closes_is_shown_as_a_warning(make_worker, serve
     rr = report.reviews[0]
     assert body_lines(worker) == ["앞 글입니다.", UNLISTED["name"], UNLISTED["address"], "뒤 글입니다."]
     assert rr.warnings == [PLACE_WINDOW_OPEN] and rr.notices == [PLACE_AS_TEXT], report.render()
+
+
+PINNED = {"name": "지어낸 골목 끝 <국수> & 집", "address": "어딘가시 지어낸로 9, 2층", "mapx": "126.9783882", "mapy": "37.5666103"}
+
+
+def maps(worker) -> list[tuple[str, float | None, float | None]]:
+    """본문 지도마다 이름과 핀 좌표(검색으로 넣은 지도는 None)."""
+    frame = worker.session.naver_page().frame_locator("#mainFrame")
+    found = frame.locator(".se-placesMap").evaluate_all(
+        "els => els.map(e => [e.innerText.trim(), e.dataset.lng, e.dataset.lat])")
+    return [(name, lng and round(float(lng), 5), lat and round(float(lat), 5)) for name, lng, lat in found]
+
+
+def alignments(worker) -> list[str]:
+    """지도 안 글을 뺀 본문 문단마다 정렬."""
+    frame = worker.session.naver_page().frame_locator("#mainFrame")
+    return frame.locator(".se-component:not(.se-documentTitle):not(.se-placesMap) .se-text-paragraph").evaluate_all(
+        "ps => ps.filter(p => p.innerText.trim()).map(p => getComputedStyle(p).textAlign)")
+
+
+def methods_of(report, name_index: int = 0) -> list[str]:
+    places = [b for b in report.reviews[0].blocks if b.type == "place"]
+    return [a.method for a in places[name_index].attempts]
+
+
+@pytest.mark.parametrize("coordinates", [{}, {"mapx": "1269783882", "mapy": "375666103"}])
+def test_unlisted_place_with_coordinates_goes_in_as_a_pin(make_worker, server, coordinates):
+    """이름 검색에 없고 좌표가 있으면 핀으로 넣고, 지도 바로 아래에 주소를 가운데 정렬 한 줄로 둔다."""
+    worker, report = run_review(make_worker, server, place_review({**PINNED, **coordinates}))
+    rr = report.reviews[0]
+    assert maps(worker) == [(PINNED["name"], 126.97839, 37.56661)], report.render()
+    assert body_lines(worker) == ["앞 글입니다.", PINNED["address"], "뒤 글입니다."]
+    assert editor_types(worker) == ["se-text", "se-placesMap", "se-text"]
+    assert [a == "center" for a in alignments(worker)] == [False, True, False]
+    assert rr.order_kept and rr.shown_reason() == PLACE_AS_PIN and not rr.warnings, report.render()
+    assert server.published == 0
+    text = report.path.read_text(encoding="utf-8")
+    assert PINNED["address"] not in text and "126.97" not in text and "37.56" not in text
+
+
+def test_pin_without_address_has_no_line_below(make_worker, server):
+    worker, report = run_review(make_worker, server, place_review({**PINNED, "address": ""}))
+    assert [m[0] for m in maps(worker)] == [PINNED["name"]]
+    assert body_lines(worker) == ["앞 글입니다.", "뒤 글입니다."]
+    assert report.reviews[0].shown_reason() == PLACE_AS_PIN
+
+
+@pytest.mark.parametrize("options,step", [
+    ({"pinShiftM": 25}, "'핀 자리 확인'에서 멈춤: 핀이 20m 넘게 어긋남"),
+    ({"pinLookup": False}, "'핀 자리 확인'에서 멈춤: 주소 조회를 보지 못함"),
+    ({"pinAdd": False}, "'추가'에서 멈춤: 추가한 뒤 확인 버튼이 켜지지 않음"),
+])
+def test_pin_that_cannot_be_confirmed_goes_in_as_text(make_worker, server, options, step):
+    server.editor_options = options
+    worker, report = run_review(make_worker, server, place_review(PINNED), pinTimeoutMs=5000)
+    rr = report.reviews[0]
+    assert maps(worker) == [] and step in report.render(), report.render()
+    assert body_lines(worker) == ["앞 글입니다.", PINNED["name"], PINNED["address"], "뒤 글입니다."]
+    assert rr.order_kept and rr.shown_reason() == PLACE_AS_TEXT and not rr.warnings
+    popup = worker.session.naver_page().frame_locator("#mainFrame").locator(".se-place-popup")
+    assert popup.count() == 0
+
+
+def test_pin_is_not_tried_again_when_the_map_object_is_missing(make_worker, server):
+    server.editor_options = {"pinMap": False}
+    other = {**PINNED, "name": "세상에 없는 둘째 가게"}
+    worker, report = run_review(make_worker, server, place_review(PINNED, other))
+    assert maps(worker) == [] and "'지도 객체 찾기'에서 멈춤" in report.render()
+    assert "PLACE_PIN" in methods_of(report, 0) and "PLACE_PIN" not in methods_of(report, 1)
+    assert body_lines(worker) == ["앞 글입니다.", PINNED["name"], PINNED["address"], other["name"], other["address"], "뒤 글입니다."]
+
+
+@pytest.mark.parametrize("raises", [True, False])
+def test_error_after_the_pin_is_in_adds_only_the_address(make_worker, server, monkeypatch, raises):
+    from playwright.sync_api import Error as PlaywrightError
+
+    real = EditorPage.insert_pin
+
+    def pin_then_fail(self, *args):
+        assert real(self, *args).step is None
+        if raises:
+            raise PlaywrightError("Target closed")
+        return PinInsert("확인", "Locator.click: Timeout 10000ms exceeded.")
+
+    monkeypatch.setattr(EditorPage, "insert_pin", pin_then_fail)
+    worker, report = run_review(make_worker, server, place_review(PINNED))
+    assert [m[0] for m in maps(worker)] == [PINNED["name"]]
+    assert body_lines(worker) == ["앞 글입니다.", PINNED["address"], "뒤 글입니다."]
+    assert report.reviews[0].order_kept and report.reviews[0].shown_reason() == PLACE_AS_PIN, report.render()
+
+
+def test_late_pin_map_keeps_the_address_line_below_it(make_worker, server):
+    server.editor_options = {"placeDrawAfterPastes": 1}
+    worker, report = run_review(make_worker, server, place_review(PINNED), placeTimeoutMs=1500)
+    rr = report.reviews[0]
+    assert [m[0] for m in maps(worker)] == [PINNED["name"]]
+    assert body_lines(worker) == ["앞 글입니다.", PINNED["address"], "뒤 글입니다."]
+    assert editor_types(worker) == ["se-text", "se-placesMap", "se-text"]
+    assert rr.order_kept and rr.shown_reason() == PLACE_AS_PIN, report.render()
+
+
+def test_several_places_mix_listed_pinned_and_text(make_worker, server):
+    """vlog처럼 장소가 여럿이면 저마다 맞는 방법으로 차례대로 들어간다. 이름 검색에서 찾으면 좌표가 있어도 핀을 쓰지 않는다."""
+    second = {**PINNED, "name": "세상에 없는 둘째 가게", "address": "어딘가시 지어낸로 10", "mapx": "129.0750223", "mapy": "35.1798159"}
+    listed = {**LISTED, "mapx": "126.9783882", "mapy": "37.5666103"}
+    worker, report = run_review(make_worker, server, place_review(PINNED, listed, UNLISTED, second))
+    rr = report.reviews[0]
+    assert maps(worker) == [(PINNED["name"], 126.97839, 37.56661), (LISTED["name"], None, None),
+                            (second["name"], 129.07502, 35.17982)], report.render()
+    assert body_lines(worker) == ["앞 글입니다.", PINNED["address"], UNLISTED["name"], UNLISTED["address"],
+                                  second["address"], "뒤 글입니다."]
+    assert methods_of(report, 1) == ["PLACE_SEARCH"] and "PLACE_PIN" not in methods_of(report, 2)
+    assert rr.order_kept and rr.notices == [PLACE_AS_PIN, PLACE_AS_TEXT] and not rr.warnings
 
 
 def test_error_after_the_map_is_in_does_not_add_text(make_worker, server, monkeypatch):
