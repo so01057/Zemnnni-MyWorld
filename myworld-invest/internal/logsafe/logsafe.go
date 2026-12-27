@@ -17,6 +17,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/puddle/v2"
+	"github.com/oklog/ulid/v2"
 
 	"github.com/so01057/Zemnnni-MyWorld/myworld-invest/internal/crypto"
 )
@@ -103,10 +104,11 @@ func Country(p *string) string {
 	return "other"
 }
 
-// Number is an id a caller wrote in an address, kept only when it is a number; anything else is
-// "other", since it could say anything.
-func Number(raw string) string {
-	if raw == "" || len(raw) > 20 || strings.Trim(raw, "0123456789") != "" {
+// ULID is an id a caller wrote in an address, kept only when it is a ULID in its canonical
+// upper-case form; anything else is "other", since it could say anything.
+func ULID(raw string) string {
+	id, err := ulid.ParseStrict(raw)
+	if err != nil || id.String() != raw {
 		return "other"
 	}
 	return raw

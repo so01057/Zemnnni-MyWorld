@@ -6,9 +6,12 @@ import (
 	"fmt"
 	"net/textproto"
 	"net/url"
+	"strings"
 	"testing"
 
 	"github.com/jackc/pgx/v5/pgconn"
+
+	"github.com/so01057/Zemnnni-MyWorld/go-common/ids"
 )
 
 type status struct{ error }
@@ -44,15 +47,15 @@ func TestCountryKeepsOnlyTheKnownOnes(t *testing.T) {
 	}
 }
 
-func TestNumberKeepsOnlyDigits(t *testing.T) {
-	for want, raw := range map[string]string{"42": "42", "other": "zq-held-value"} {
-		if got := Number(raw); got != want {
-			t.Errorf("Number = %s, want %s", got, want)
-		}
+func TestULIDKeepsOnlyAULID(t *testing.T) {
+	id := ids.NewULID()
+	if got := ULID(id); got != id {
+		t.Errorf("ULID(%q) = %s", id, got)
 	}
-	for _, raw := range []string{"", "12a", "-1", "1 2", "123456789012345678901"} {
-		if got := Number(raw); got != "other" {
-			t.Errorf("Number(%q) = %s", raw, got)
+	for _, raw := range []string{"", "005930", "0101N0", "AAPL", "42", strings.ToLower(id), id[:25], id + "0",
+		id[:25] + "U", "Z" + id[1:], strings.Repeat("zq-held-value ", 10)} {
+		if got := ULID(raw); got != "other" {
+			t.Errorf("ULID(%q) = %s", raw, got)
 		}
 	}
 }
