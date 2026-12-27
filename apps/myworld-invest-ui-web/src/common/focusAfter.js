@@ -51,6 +51,23 @@ export function focusContentIfLost(main, doc = globalThis.document) {
   main?.focus({ preventScroll: true });
 }
 
+/*
+ * 두 창을 닫은 뒤 포커스가 돌아간 자리(연 버튼)를 지켜본다. 닫는 순간에 이미 없으면 바로, 닫은 뒤 화면이 바뀌며
+ * 사라지면(키 목록이 늦게 와 안내 화면이 대시보드로 바뀐 때) 그때 focusContentIfLost로 옮긴다.
+ * 그 자리가 남아 있는데 사용자가 다른 곳으로 옮겼으면 끝낸다.
+ */
+export function followOpener(findMain, doc = globalThis.document) {
+  focusContentIfLost(findMain(), doc);
+  let spot = doc?.activeElement ?? null;
+  return () => {
+    if (!spot) return true;
+    if (spot.isConnected !== false) return doc?.activeElement !== spot;
+    focusContentIfLost(findMain(), doc);
+    spot = doc?.activeElement ?? null;
+    return false;
+  };
+}
+
 /* 다음 그리기 뒤에 할 포커스 옮기기를 맡아 둔다. 돌려준 함수에 위의 함수를 넘긴다 */
 export function usePendingFocus() {
   const pending = useRef(null);

@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-    DIVIDEND_KEY, INTERVAL_KEY, STEALTH_KEY, claimDividends, claimOwnDividends, loadDividends, loadInterval, loadStealth, saveUserValue,
+    DIVIDEND_KEY, INTERVAL_KEY, STEALTH_KEY, claimDividends, claimOwnDividends, loadDividends, loadInterval, loadStealth, saveDividendEdits, saveUserValue,
 } from './userPrefs.js';
 
 function fakeStorage(initial = {}) {
@@ -136,4 +136,14 @@ test('옛 줄이 모두 내 것이어도, 내 자리에 남은 것을 확인하�
         assert.deepEqual(claimDividends(key, ['key-a'], [], storage), JSON.parse(old));
         assert.deepEqual([...storage.data], [[DIVIDEND_KEY, old]]);
     }
+});
+
+test('고친 칸을 저장할 때 화면에 보이던 옛 값이 저장된 값을 덮지 않는다', () => {
+    const key = userKey(DIVIDEND_KEY, 'user-a');
+    const storage = fakeStorage({ [key]: JSON.stringify({ '000001_key-a': ENTRY_B, '000002_key-a': ENTRY_B }) });
+    const shown = { '000001_key-a': ENTRY_A, '000002_key-a': ENTRY_A };
+    const { rows } = saveDividendEdits(key, shown, { '000001_key-a': { dps: '7' } }, storage);
+    const expected = { '000001_key-a': { ...ENTRY_B, dps: '7' }, '000002_key-a': ENTRY_B };
+    assert.deepEqual(rows, expected);
+    assert.deepEqual(loadDividends(key, storage), expected);
 });

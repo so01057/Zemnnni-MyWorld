@@ -5,7 +5,7 @@
  * @설명 : myworld 투자 관리 대시보드 — SSE 실시간 스트림 + 애니메이션
  */
 import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
-import { AppHeader, LoginRequired, OnboardingGuide, IconUploader, ThemeColorPicker, ThemeModeControl, decodeJwtPayload, errorMessage, redirectToLogin, userStorageKey, useAccentColor, useAuthSession, useThemePreference, WithdrawalDialog, darkenHex, resolveAccentColor } from '@myworld/ui-common';
+import { AppHeader, LoginRequired, OnboardingGuide, IconUploader, TableWrap, ThemeColorPicker, ThemeModeControl, decodeJwtPayload, errorMessage, redirectToLogin, userStorageKey, useAccentColor, useAuthSession, useThemePreference, WithdrawalDialog, darkenHex, resolveAccentColor } from '@myworld/ui-common';
 import { DASHBOARD_STREAM_PATH, createInvestApi } from './api/investApi.js';
 import { openDashboardStream } from './dashboard/dashboardStream.js';
 import { STREAM_STATUS, nextStreamAnnouncement, streamIdleTimeoutMs } from './dashboard/streamStatus.js';
@@ -13,31 +13,33 @@ import { REASON_DECRYPT_FAILED, errorNoticeLayout, failedBrokersOf, parseStreamE
 import { DIVIDEND_KEY, INTERVAL_KEY, STEALTH_KEY, loadInterval, loadStealth, saveUserValue } from './userPrefs.js';
 import { useDividends } from './useDividends.js';
 import {
-    canOrder, comparePositions, dashboardScreen, failedBrokerActions, filteredSummary, hasValue, krwText, manualGroupsOf,
-    moneyText, numberText, percentText, signedMoneyText, tone,
-    NO_VALUE, PENDING_LABEL, foreignCards, transactionDisplay,
+    DEFAULT_SORT, colorPnl, dashboardScreen, failedBrokerActions, filteredSummary, hasValue, krwText, manualGroupsOf,
+    moneyText, numberText, percentText, sharesText, signedMoneyText, tone,
+    PENDING_LABEL, positionKey, positionWeightText, transactionDisplay,
 } from './dashboard/positionDisplay.js';
-import { BROKER_COLORS, BROKER_LABELS, brokerColor } from './dashboard/brokers.js';
+import { BROKER_LABELS, brokerColor } from './dashboard/brokers.js';
 import BrokerBadge from './dashboard/BrokerBadge.jsx';
-import DashboardNotices from './dashboard/DashboardNotices.jsx';
+import DashboardSummary from './dashboard/DashboardSummary.jsx';
+import { enterDetail, leaveDetail } from './dashboard/detailFocus.js';
 import DividendCalculator from './dashboard/DividendCalculator.jsx';
+import Holdings from './dashboard/Holdings.jsx';
+import MarketBadge from './dashboard/MarketBadge.jsx';
+import PortfolioCharts from './dashboard/PortfolioCharts.jsx';
+import { stealthTotals } from './dashboard/summary.js';
 import StartGuide from './dashboard/StartGuide.jsx';
 import BrokerKeyDialog from './keys/BrokerKeyDialog.jsx';
 import ManualHoldingsDialog from './holdings/ManualHoldingsDialog.jsx';
-import { focusContentIfLost } from './common/focusAfter.js';
+import { followOpener, usePendingFocus } from './common/focusAfter.js';
 import { INVEST_TOUR_STEPS } from './tour/tourSteps.js';
 
 const GATEWAY_URL    = import.meta.env.VITE_GATEWAY_URL  ?? 'http://localhost:8080';
 const AUTH_UI_URL    = import.meta.env.VITE_AUTH_UI_URL  ?? 'http://localhost:5173';
 const TOSS_DEV_URL    = 'https://developers.tossinvest.com';
 
-const CHART_COLORS  = ['#3172E0','#2F9E44','#E03131','#6741D9','#E67700','#0CA678','#F06595','#74C0FC','#A9E34B','#FFD43B'];
-
 /* ── 숫자 포매터 (축약 없이 전체 표기) ── */
 const fmt    = (n) => Math.round(n ?? 0).toLocaleString('ko-KR');
 const fmtDec = (n, d = 2) => (n ?? 0).toLocaleString('en-US', { minimumFractionDigits: d, maximumFractionDigits: d });
 const fmtPct = (n) => `${(n ?? 0) >= 0 ? '+' : ''}${(n ?? 0).toFixed(2)}%`;
-const colorPnl = (n) => n > 0 ? 'var(--color-up)' : n < 0 ? 'var(--color-down)' : 'var(--color-text-2)';
 
 /* 조 / 억 단위로 축약 (시가총액 등) */
 const formatLargeKRW = (n) => {
@@ -46,72 +48,6 @@ const formatLargeKRW = (n) => {
     if (v >= 100_000_000)       return `${(v / 100_000_000).toFixed(0)}억`;
     return `${v.toLocaleString('ko-KR')}원`;
 };
-
-/* ── 숫자 카운트업 애니메이션 훅 ── */
-function useAnimatedNumber(target, duration = 650) {
-    const [value, setValue] = useState(target);
-    const animRef = useRef({ raf: null, current: target });
-
-    useEffect(() => {
-        const startVal = animRef.current.current;
-        const endVal   = typeof target === 'number' && isFinite(target) ? target : 0;
-        if (Math.abs(startVal - endVal) < 0.001) return;
-
-        if (animRef.current.raf) cancelAnimationFrame(animRef.current.raf);
-        const t0 = performance.now();
-
-        const tick = (now) => {
-            const p    = Math.min((now - t0) / duration, 1);
-            const ease = 1 - Math.pow(1 - p, 3); /* ease-out cubic */
-            const cur  = startVal + (endVal - startVal) * ease;
-            animRef.current.current = cur;
-            setValue(cur);
-            if (p < 1) animRef.current.raf = requestAnimationFrame(tick);
-            else { animRef.current.current = endVal; setValue(endVal); }
-        };
-        animRef.current.raf = requestAnimationFrame(tick);
-
-        return () => { if (animRef.current.raf) cancelAnimationFrame(animRef.current.raf); };
-    }, [target]);
-
-    return value;
-}
-
-/* ── SVG 도넛 차트 ── */
-function DonutChart({ data, size = 180, animKey }) {
-    const cx = size / 2, cy = size / 2, r = size * 0.38, innerR = size * 0.22;
-    const filtered = data.filter(d => d.pct > 0.1);
-    let cumPct = 0;
-    const slices = filtered.map((d, i) => {
-        const start = cumPct / 100 * Math.PI * 2 - Math.PI / 2;
-        cumPct += d.pct;
-        const end   = cumPct / 100 * Math.PI * 2 - Math.PI / 2;
-        const x1 = cx + r * Math.cos(start), y1 = cy + r * Math.sin(start);
-        const x2 = cx + r * Math.cos(end),   y2 = cy + r * Math.sin(end);
-        const ix1 = cx + innerR * Math.cos(start), iy1 = cy + innerR * Math.sin(start);
-        const ix2 = cx + innerR * Math.cos(end),   iy2 = cy + innerR * Math.sin(end);
-        const large = (end - start) > Math.PI ? 1 : 0;
-        const path = `M ${x1} ${y1} A ${r} ${r} 0 ${large} 1 ${x2} ${y2} L ${ix2} ${iy2} A ${innerR} ${innerR} 0 ${large} 0 ${ix1} ${iy1} Z`;
-        return <path key={i} d={path} fill={d.color ?? CHART_COLORS[i % CHART_COLORS.length]} stroke="var(--color-bg-surface)" strokeWidth="2" />;
-    });
-    return (
-        <svg key={animKey} className="chart-refresh" width={size} height={size} viewBox={`0 0 ${size} ${size}`}>
-            {filtered.length === 0
-                ? <circle cx={cx} cy={cy} r={r} fill="var(--color-bg-alt)" />
-                : slices}
-            <circle cx={cx} cy={cy} r={innerR - 1} fill="var(--color-bg-surface)" />
-        </svg>
-    );
-}
-
-/* ── 수평 막대 ── */
-function HBar({ pct, color }) {
-    return (
-        <div style={{ background: 'var(--color-bg-alt)', borderRadius: 4, height: 6, overflow: 'hidden', flex: 1 }}>
-            <div style={{ width: `${Math.max(0, Math.min(100, pct))}%`, height: '100%', background: color, borderRadius: 4, transition: 'width 0.6s ease' }} />
-        </div>
-    );
-}
 
 /* ── 필터 바 ── */
 function FilterBar({ filterMarket, filterAccount, onMarketChange, onAccountChange, keys, manualGroups, filteredKpi }) {
@@ -137,6 +73,8 @@ function FilterBar({ filterMarket, filterAccount, onMarketChange, onAccountChang
                     ].map(m => (
                         <button
                             key={m.value}
+                            type="button"
+                            aria-pressed={filterMarket === m.value}
                             className={`filter-chip${filterMarket === m.value ? ' active' : ''}`}
                             onClick={() => onMarketChange(m.value)}
                         >{m.label}</button>
@@ -145,6 +83,7 @@ function FilterBar({ filterMarket, filterAccount, onMarketChange, onAccountChang
                 {accounts.length > 1 && (
                     <select
                         className="filter-select"
+                        aria-label="계좌 고르기"
                         value={filterAccount}
                         onChange={e => onAccountChange(e.target.value)}
                     >
@@ -157,7 +96,7 @@ function FilterBar({ filterMarket, filterAccount, onMarketChange, onAccountChang
                     </select>
                 )}
                 {isFiltered && (
-                    <button className="filter-clear-btn" onClick={() => { onMarketChange('ALL'); onAccountChange('ALL'); }}>
+                    <button type="button" className="filter-clear-btn" onClick={() => { onMarketChange('ALL'); onAccountChange('ALL'); }}>
                         필터 초기화
                     </button>
                 )}
@@ -189,27 +128,6 @@ function FilterBar({ filterMarket, filterAccount, onMarketChange, onAccountChang
                     </span>
                 </div>
             )}
-        </div>
-    );
-}
-
-/* ── KPI 카드 (숫자 카운트업 애니메이션) ── */
-function KpiCard({ label, amount, suffix = '원', prefix = '', decimals = 0, sign = false, sub, subColor }) {
-    const num      = typeof amount === 'number' && isFinite(amount) ? amount : 0;
-    const animated = useAnimatedNumber(num);
-    const abs      = Math.abs(animated);
-    const formatted = decimals > 0
-        ? abs.toLocaleString('ko-KR', { minimumFractionDigits: decimals, maximumFractionDigits: decimals })
-        : Math.round(abs).toLocaleString('ko-KR');
-    const signStr = sign ? (animated >= 0 ? '+' : '-') : (animated < 0 ? '-' : '');
-    /* 값이 없는 카드(amount가 null)는 0이 아니라 "-"로 보인다 */
-    const missing = amount === null;
-
-    return (
-        <div className="kpi-card">
-            <div className="kpi-label">{label}</div>
-            <div className="kpi-value">{missing ? NO_VALUE : <>{prefix}{signStr}{formatted}{suffix}</>}</div>
-            {sub && <div className="kpi-sub" style={{ color: subColor }}>{sub}</div>}
         </div>
     );
 }
@@ -255,157 +173,24 @@ function FailedBrokersNotice({ failedBrokers, title, onManageKeys, onManual }) {
     );
 }
 
-/* ── 보유 종목 테이블 ── */
-function PositionsTable({ positions, onRowClick }) {
-    const [sort, setSort] = useState({ key: 'evaluationAmountKrw', dir: -1 });
-    const sorted = useMemo(() => [...positions].sort((a, b) => comparePositions(a, b, sort.key, sort.dir)), [positions, sort]);
-    const toggleSort = key => setSort(s => ({ key, dir: s.key === key ? -s.dir : -1 }));
-    const arrow = key => sort.key === key ? (sort.dir === -1 ? ' ↓' : ' ↑') : '';
-
-    if (positions.length === 0) return <div className="empty-table">보유 종목이 없습니다.</div>;
-    return (
-        <div className="table-wrap">
-            <table className="data-table">
-                <thead>
-                    <tr>
-                        <th>종목명</th>
-                        <th onClick={() => toggleSort('quantity')} style={{ cursor: 'pointer' }}>수량{arrow('quantity')}</th>
-                        <th onClick={() => toggleSort('avgPrice')} style={{ cursor: 'pointer' }}>평균단가{arrow('avgPrice')}</th>
-                        <th onClick={() => toggleSort('currentPrice')} style={{ cursor: 'pointer' }}>현재가{arrow('currentPrice')}</th>
-                        <th onClick={() => toggleSort('evaluationAmountKrw')} style={{ cursor: 'pointer' }}>평가금액{arrow('evaluationAmountKrw')}</th>
-                        <th onClick={() => toggleSort('profitAmount')} style={{ cursor: 'pointer' }}>평가손익{arrow('profitAmount')}</th>
-                        <th onClick={() => toggleSort('profitRate')} style={{ cursor: 'pointer' }}>수익률{arrow('profitRate')}</th>
-                        <th>비중</th>
-                        <th>계좌</th>
-                    </tr>
-                </thead>
-                <tbody>
-                    {sorted.map((p, i) => {
-                        const isUs = p.currency === 'USD';
-                        return (
-                            <tr key={i}
-                                className={onRowClick ? 'clickable-row' : ''}
-                                onClick={onRowClick ? () => onRowClick(p) : undefined}
-                            >
-                                <td>
-                                    <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-                                        <span style={{ fontSize: '0.65rem', fontWeight: 600, padding: '1px 5px', borderRadius: 3, background: isUs ? '#1971C2' : '#2F9E44', color: '#fff', flexShrink: 0 }}>
-                                            {isUs ? '해외' : '국내'}
-                                        </span>
-                                        <div>
-                                            <div className="stock-name">{p.stockName || p.stockCode}</div>
-                                            <div className="stock-code">{p.stockCode}</div>
-                                        </div>
-                                    </div>
-                                </td>
-                                <td>{fmt(p.quantity)}</td>
-                                <td style={{ fontFamily: 'monospace' }}>{moneyText(p.avgPrice, p.currency)}</td>
-                                <td style={{ fontFamily: 'monospace' }}>{moneyText(p.currentPrice, p.currency)}</td>
-                                <td>
-                                    <div style={{ fontFamily: 'monospace' }}>{moneyText(p.evaluationAmount, p.currency)}</div>
-                                    {isUs && <div style={{ fontSize: '0.72rem', color: 'var(--color-text-2)', marginTop: 2 }}>≈ {krwText(p.evaluationAmountKrw)}</div>}
-                                </td>
-                                <td style={{ color: colorPnl(tone(p.profitAmount)), fontFamily: 'monospace' }}>
-                                    {signedMoneyText(p.profitAmount, p.currency)}
-                                </td>
-                                <td style={{ color: colorPnl(tone(p.profitRate)) }}>{percentText(p.profitRate)}</td>
-                                <td>
-                                    <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-                                        <HBar pct={parseFloat(p.weight)} color={CHART_COLORS[i % CHART_COLORS.length]} />
-                                        <span style={{ fontSize: '0.75rem', minWidth: 38 }}>{parseFloat(p.weight).toFixed(1)}%</span>
-                                    </div>
-                                </td>
-                                <td>
-                                    <div className="broker-cell">
-                                        <BrokerBadge brokerCode={p.brokerCode} small />
-                                        <span className="broker-cell-name">{p.accountNickname}</span>
-                                    </div>
-                                </td>
-                            </tr>
-                        );
-                    })}
-                </tbody>
-            </table>
-        </div>
-    );
-}
-
-/* ── 포지션 카드 그리드 뷰 ── */
-function PositionCards({ positions, onCardClick }) {
-    if (positions.length === 0) return <div className="empty-table">보유 종목이 없습니다.</div>;
-    return (
-        <div className="position-cards">
-            {positions.map((p, i) => {
-                const isUs    = p.currency === 'USD';
-                const pnlColor = colorPnl(tone(p.profitRate));
-                return (
-                    <div
-                        key={i}
-                        className="position-card"
-                        onClick={() => onCardClick?.(p)}
-                        style={{ cursor: onCardClick ? 'pointer' : 'default' }}
-                    >
-                        <div className="position-card-top">
-                            <div className="position-card-name-wrap">
-                                <span className={`pos-mkt-badge ${isUs ? 'us' : 'kr'}`}>{isUs ? '해외' : '국내'}</span>
-                                <div className="position-card-name">{p.stockName || p.stockCode}</div>
-                                <div className="position-card-code">{p.stockCode}</div>
-                            </div>
-                            <div className="position-card-rate" style={{ color: pnlColor }}>{percentText(p.profitRate)}</div>
-                        </div>
-                        <div className="position-card-price-row">
-                            <span className="position-card-price">
-                                {moneyText(p.currentPrice, p.currency)}
-                            </span>
-                            <span className="position-card-pnl" style={{ color: pnlColor }}>
-                                {signedMoneyText(p.profitAmount, p.currency)}
-                            </span>
-                        </div>
-                        <div className="position-card-eval">
-                            <span>평가</span>
-                            <span style={{ fontWeight: 600 }}>
-                                {moneyText(p.evaluationAmount, p.currency)}
-                            </span>
-                            {isUs && <span className="position-card-krw">≈{krwText(p.evaluationAmountKrw)}</span>}
-                        </div>
-                        <div className="position-card-weight-row">
-                            <HBar pct={parseFloat(p.weight)} color={CHART_COLORS[i % CHART_COLORS.length]} />
-                            <span className="position-card-weight-label">{parseFloat(p.weight).toFixed(1)}%</span>
-                        </div>
-                        <div className="position-card-footer">
-                            <BrokerBadge brokerCode={p.brokerCode} small />
-                            {p.accountNickname && (
-                                <span className="position-card-account">{p.accountNickname}</span>
-                            )}
-                        </div>
-                    </div>
-                );
-            })}
-        </div>
-    );
-}
-
 /* ── 거래내역 ── */
 function TransactionList({ transactions }) {
     if (transactions.length === 0) return <div className="empty-table">최근 거래내역이 없습니다.</div>;
     return (
-        <div className="table-wrap">
+        <TableWrap label="거래내역 표" stickyFirst={false}>
             <table className="data-table">
                 <thead>
                     <tr><th>날짜</th><th>종목</th><th>구분</th><th>수량</th><th>단가</th><th>금액</th><th>증권사</th></tr>
                 </thead>
                 <tbody>
                     {transactions.map((t, i) => {
-                        const isUs = t.currency === 'USD';
                         const shown = transactionDisplay(t);
                         return (
                             <tr key={i}>
                                 <td>{t.tradeDate}</td>
                                 <td>
                                     <div style={{ display: 'flex', alignItems: 'center', gap: 5 }}>
-                                        <span style={{ fontSize: '0.62rem', fontWeight: 600, padding: '1px 4px', borderRadius: 3, background: isUs ? '#1971C2' : '#2F9E44', color: '#fff', flexShrink: 0 }}>
-                                            {isUs ? '해외' : '국내'}
-                                        </span>
+                                        <MarketBadge currency={t.currency} />
                                         {t.stockName || t.stockCode}
                                     </div>
                                 </td>
@@ -415,7 +200,7 @@ function TransactionList({ transactions }) {
                                         {shown.pending && <span className="trade-pending">{PENDING_LABEL}</span>}
                                     </span>
                                 </td>
-                                <td>{fmt(t.quantity)}</td>
+                                <td>{sharesText(t.quantity)}</td>
                                 <td style={{ fontFamily: 'monospace' }}>{shown.price}</td>
                                 <td style={{ fontFamily: 'monospace' }}>{shown.amount}</td>
                                 <td>
@@ -429,57 +214,7 @@ function TransactionList({ transactions }) {
                     })}
                 </tbody>
             </table>
-        </div>
-    );
-}
-
-/* ── 포트폴리오 파이차트 패널 ── */
-function PiePanel({ positions, chartKey }) {
-    const krPct = positions.filter(p => p.currency !== 'USD').reduce((s, p) => s + parseFloat(p.weight), 0);
-    const usPct = positions.filter(p => p.currency === 'USD').reduce((s, p)  => s + parseFloat(p.weight), 0);
-    const regionData = [
-        ...(krPct > 0.1 ? [{ label: '국내', pct: krPct, color: '#2F9E44' }] : []),
-        ...(usPct > 0.1 ? [{ label: '해외', pct: usPct, color: '#1971C2' }] : []),
-    ];
-
-    const top5     = positions.filter(p => parseFloat(p.weight) > 0.1).slice(0, 5);
-    const restPct  = positions.filter(p => parseFloat(p.weight) > 0.1).slice(5).reduce((s, p) => s + parseFloat(p.weight), 0);
-    const stockData = [...top5.map(p => ({ label: p.stockName || p.stockCode, pct: parseFloat(p.weight) })),
-        ...(restPct > 0 ? [{ label: '기타', pct: restPct }] : [])];
-
-    return (
-        <div style={{ display: 'flex', gap: 24, flexWrap: 'wrap' }}>
-            {regionData.length > 0 && (
-                <div className="pie-panel">
-                    <div style={{ fontSize: '0.75rem', color: 'var(--color-text-2)', marginBottom: 8, textAlign: 'center' }}>국내 / 해외</div>
-                    <DonutChart data={regionData} size={140} animKey={chartKey} />
-                    <div className="pie-legend">
-                        {regionData.map((d, i) => (
-                            <div key={i} className="legend-row">
-                                <span className="legend-dot" style={{ background: d.color }} />
-                                <span className="legend-name">{d.label}</span>
-                                <span className="legend-pct">{d.pct.toFixed(1)}%</span>
-                            </div>
-                        ))}
-                    </div>
-                </div>
-            )}
-            {stockData.length > 0 && (
-                <div className="pie-panel">
-                    <div style={{ fontSize: '0.75rem', color: 'var(--color-text-2)', marginBottom: 8, textAlign: 'center' }}>종목별</div>
-                    <DonutChart data={stockData} size={140} animKey={chartKey} />
-                    <div className="pie-legend">
-                        {stockData.map((d, i) => (
-                            <div key={i} className="legend-row">
-                                <span className="legend-dot" style={{ background: CHART_COLORS[i % CHART_COLORS.length] }} />
-                                <span className="legend-name">{d.label}</span>
-                                <span className="legend-pct">{d.pct.toFixed(1)}%</span>
-                            </div>
-                        ))}
-                    </div>
-                </div>
-            )}
-        </div>
+        </TableWrap>
     );
 }
 
@@ -565,31 +300,6 @@ function SettingsModal({ interval, themeMode, onIntervalChange, onThemeModeChang
                     </div>
                 </div>
             </div>
-        </div>
-    );
-}
-
-/* ── 계좌별 자산 패널 ── */
-function BrokerPanel({ brokerAssets }) {
-    return (
-        <div className="broker-panel">
-            {brokerAssets.map((b, i) => (
-                <div key={b.keyId ?? i} className="broker-row">
-                    <div style={{ display: 'flex', flexDirection: 'column', gap: 2, minWidth: 0, flexShrink: 0, width: 130 }}>
-                        <span style={{ alignSelf: 'flex-start' }}><BrokerBadge brokerCode={b.brokerCode} /></span>
-                        <span style={{ fontSize: '0.76rem', color: 'var(--color-text-2)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', paddingLeft: 2 }}>
-                            {b.accountNickname}
-                        </span>
-                    </div>
-                    <div style={{ flex: 1, display: 'flex', flexDirection: 'column', gap: 4 }}>
-                        <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.8rem', color: 'var(--color-text-2)' }}>
-                            <span>평가 {fmt(b.evaluationAmount)}원</span>
-                            <span>{parseFloat(b.weight).toFixed(1)}%</span>
-                        </div>
-                        <HBar pct={parseFloat(b.weight)} color={brokerColor(b.brokerCode)} />
-                    </div>
-                </div>
-            ))}
         </div>
     );
 }
@@ -923,7 +633,6 @@ function StockDetailPage({ stockCode, stockItem, position, investApi, hasTossKey
     const [detail, setDetail]               = useState(null);
     const [detailLoading, setDetailLoading] = useState(false);
     const [livePrice, setLivePrice]         = useState(null);
-    const [orderModal, setOrderModal]       = useState(null);
 
     const country    = detail?.country ?? stockItem?.country ?? (position?.currency === 'USD' ? 'US' : 'KR');
     const isUs       = country !== 'KR';
@@ -1015,12 +724,12 @@ function StockDetailPage({ stockCode, stockItem, position, investApi, hasTossKey
                 <div className="stock-page-hero-left">
                     <span className="stock-page-flag">{isUs ? '🇺🇸' : '🇰🇷'}</span>
                     <div>
-                        <div className="stock-page-stock-name">{stockName}</div>
+                        <h2 className="stock-page-stock-name" tabIndex={-1}>{stockName}</h2>
                         <div className="stock-page-stock-meta">
                             <span className="stock-chart-code-label">{stockCode}</span>
                             {market && <span className={`stock-mkt-badge ${mktBadgeClass(market)}`}>{market}</span>}
                             {position && (
-                                <span className="broker-tag" style={{ '--broker-color': BROKER_COLORS[position.brokerCode] ?? '#868E96' }}>
+                                <span className="broker-tag" style={{ '--broker-color': brokerColor(position.brokerCode) }}>
                                     <span className="broker-tag-dot" />
                                     {BROKER_LABELS[position.brokerCode] ?? position.brokerCode}
                                     {position.accountNickname && <span className="broker-tag-account">· {position.accountNickname}</span>}
@@ -1154,7 +863,7 @@ function StockDetailPage({ stockCode, stockItem, position, investApi, hasTossKey
                         <div className="card">
                             <div className="card-title">내 보유 현황</div>
                             <div className="stock-pos-grid">
-                                <div className="stock-pos-item"><span className="stock-pos-label">보유 수량</span><span className="stock-pos-value">{fmt(position.quantity)}주</span></div>
+                                <div className="stock-pos-item"><span className="stock-pos-label">보유 수량</span><span className="stock-pos-value">{sharesText(position.quantity)}주</span></div>
                                 <div className="stock-pos-item"><span className="stock-pos-label">평균 단가</span><span className="stock-pos-value">{moneyText(position.avgPrice, position.currency)}</span></div>
                                 <div className="stock-pos-item"><span className="stock-pos-label">현재가</span><span className="stock-pos-value">{moneyText(position.currentPrice, position.currency)}</span></div>
                                 <div className="stock-pos-item">
@@ -1171,188 +880,10 @@ function StockDetailPage({ stockCode, stockItem, position, investApi, hasTossKey
                                         <div style={{ fontSize:'0.8rem' }}>{percentText(position.profitRate)}</div>
                                     </span>
                                 </div>
-                                <div className="stock-pos-item"><span className="stock-pos-label">포트 비중</span><span className="stock-pos-value">{parseFloat(position.weight).toFixed(1)}%</span></div>
-                            </div>
-                            {/* 주문은 증권사 키로만 낸다. 직접 입력 줄에는 주문 버튼이 없다 */}
-                            {canOrder(position) && (
-                                <div className="stock-page-order-bar">
-                                    <button className="order-bar-btn buy"  onClick={() => setOrderModal('BUY')}>매수</button>
-                                    <button className="order-bar-btn sell" onClick={() => setOrderModal('SELL')}>매도</button>
-                                </div>
-                            )}
-                        </div>
-                    )}
-                </div>
-            </div>
-
-            {orderModal && canOrder(position) && (
-                <OrderModal
-                    position={position}
-                    initialOrderType={orderModal}
-                    investApi={investApi}
-                    onClose={() => setOrderModal(null)}
-                />
-            )}
-        </div>
-    );
-}
-
-/* ── 주문 모달 ── */
-function OrderModal({ position, initialOrderType = 'BUY', investApi, onClose }) {
-    const [orderType, setOrderType] = useState(initialOrderType);
-    const [priceType, setPriceType] = useState('LIMIT');
-    const [quantity,  setQuantity]  = useState('');
-    const [price,     setPrice]     = useState(position.currentPrice ? String(Math.round(position.currentPrice)) : '');
-    const [submitting, setSubmitting] = useState(false);
-    const [result,    setResult]    = useState(null); /* { status, orderId, message } */
-
-    const isUs     = position.currency === 'USD';
-    const total    = (parseFloat(quantity) || 0) * (parseFloat(price) || 0);
-    const isBuy    = orderType === 'BUY';
-
-    useEffect(() => {
-        const handler = (e) => { if (e.key === 'Escape') onClose(); };
-        document.addEventListener('keydown', handler);
-        return () => document.removeEventListener('keydown', handler);
-    }, [onClose]);
-
-    const handleSubmit = async () => {
-        if (!quantity || parseFloat(quantity) <= 0) return;
-        if (priceType === 'LIMIT' && (!price || parseFloat(price) <= 0)) return;
-        setSubmitting(true);
-        setResult(null);
-        try {
-            setResult(await investApi.placeOrder({
-                brokerKeyId: position.keyId,
-                stockCode:   position.stockCode,
-                orderType,
-                priceType,
-                quantity:    parseInt(quantity, 10),
-                price:       priceType === 'MARKET' ? 0 : parseFloat(price),
-            }));
-        } catch (err) {
-            setResult({ status: 'FAILED', message: errorMessage(err, '주문 실패') });
-        } finally {
-            setSubmitting(false);
-        }
-    };
-
-    return (
-        <div className="modal-backdrop" onClick={onClose}>
-            <div className="modal order-modal" onClick={e => e.stopPropagation()}>
-
-                <div className="modal-header">
-                    <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                        <span style={{ fontSize: '1.1rem' }}>{isUs ? '🇺🇸' : '🇰🇷'}</span>
-                        <div>
-                            <div style={{ fontWeight: 700 }}>{position.stockName || position.stockCode}</div>
-                            <div style={{ fontSize: '0.78rem', color: 'var(--color-text-3)', marginTop: 2 }}>
-                                {position.stockCode}
-                                {position.currentPrice > 0 && (
-                                    <span style={{ marginLeft: 8 }}>
-                                        현재가 {isUs ? `$${fmtDec(position.currentPrice)}` : `${fmt(position.currentPrice)}원`}
-                                    </span>
-                                )}
+                                <div className="stock-pos-item"><span className="stock-pos-label">포트 비중</span><span className="stock-pos-value">{positionWeightText(position)}</span></div>
                             </div>
                         </div>
-                    </div>
-                    <button className="btn-icon" onClick={onClose}>✕</button>
-                </div>
-
-                <div className="modal-body">
-                    {/* 매수/매도 탭 */}
-                    <div className="order-type-tabs">
-                        <button
-                            className={`order-type-tab buy ${orderType === 'BUY' ? 'active' : ''}`}
-                            onClick={() => { setOrderType('BUY'); setResult(null); }}
-                        >매수</button>
-                        <button
-                            className={`order-type-tab sell ${orderType === 'SELL' ? 'active' : ''}`}
-                            onClick={() => { setOrderType('SELL'); setResult(null); }}
-                        >매도</button>
-                    </div>
-
-                    {/* 가격 유형 */}
-                    <div className="form-group">
-                        <label className="form-label">주문 유형</label>
-                        <div className="order-price-type-row">
-                            {['LIMIT', 'MARKET'].map(t => (
-                                <button
-                                    key={t}
-                                    className={`order-price-type-btn ${priceType === t ? 'active' : ''}`}
-                                    onClick={() => setPriceType(t)}
-                                >
-                                    {t === 'LIMIT' ? '지정가' : '시장가'}
-                                </button>
-                            ))}
-                        </div>
-                    </div>
-
-                    {/* 가격 입력 (지정가만) */}
-                    {priceType === 'LIMIT' && (
-                        <div className="form-group">
-                            <label className="form-label">주문 가격 {isUs ? '(USD)' : '(원)'}</label>
-                            <input
-                                className="form-input"
-                                type="number"
-                                min="0"
-                                step={isUs ? '0.01' : '1'}
-                                value={price}
-                                onChange={e => setPrice(e.target.value)}
-                                placeholder={isUs ? '0.00' : '0'}
-                            />
-                        </div>
                     )}
-
-                    {/* 수량 입력 */}
-                    <div className="form-group">
-                        <label className="form-label">수량 (주)</label>
-                        <input
-                            className="form-input"
-                            type="number"
-                            min="1"
-                            step="1"
-                            value={quantity}
-                            onChange={e => setQuantity(e.target.value)}
-                            placeholder="0"
-                        />
-                    </div>
-
-                    {/* 주문 총액 */}
-                    {priceType === 'LIMIT' && parseFloat(quantity) > 0 && parseFloat(price) > 0 && (
-                        <div className="order-total-row">
-                            <span className="order-total-label">주문 총액</span>
-                            <span className="order-total-value">
-                                {isUs ? `$${fmtDec(total)}` : `${fmt(total)}원`}
-                            </span>
-                        </div>
-                    )}
-
-                    {/* 결과 */}
-                    {result && (
-                        <div className={`order-result ${result.status === 'FAILED' ? 'error' : 'success'}`}
-                             role={result.status === 'FAILED' ? 'alert' : 'status'}>
-                            <p className="order-result-msg">
-                                {result.status === 'FAILED' && <ErrorNoticeIcon />}
-                                {result.status === 'MOCK' && <span className="order-mock-badge">모의</span>}
-                                <span>{result.message}</span>
-                            </p>
-                            {result.orderId && (
-                                <div className="order-result-id">주문번호: {result.orderId}</div>
-                            )}
-                        </div>
-                    )}
-                </div>
-
-                <div className="modal-footer">
-                    <button className="btn-secondary" onClick={onClose}>닫기</button>
-                    <button
-                        className={`order-submit-btn ${isBuy ? 'buy' : 'sell'}`}
-                        onClick={handleSubmit}
-                        disabled={submitting || !quantity || parseFloat(quantity) <= 0 || (priceType === 'LIMIT' && (!price || parseFloat(price) <= 0))}
-                    >
-                        {submitting ? '처리 중...' : isBuy ? '매수 주문' : '매도 주문'}
-                    </button>
                 </div>
             </div>
         </div>
@@ -1386,9 +917,7 @@ function StealthView({ dashboard, stealthTab, onTabChange, onExit }) {
         ? '=VLOOKUP(A3,자산기준표!$A:$I,6,FALSE)'
         : '=IFERROR(INDEX(원장!$F:$F,MATCH(A3&B3,원장!$A:$A&원장!$B:$B,0)),"")';
 
-    const totalAsset  = d?.totalEvaluation ?? 0;
-    const totalProfit = d?.totalProfit ?? 0;
-    const profitRate  = d?.totalProfitRate ?? 0;
+    const totals      = stealthTotals(d);
     const dataRows    = stealthTab === 'assets' ? positions : transactions;
 
     return (
@@ -1479,7 +1008,7 @@ function StealthView({ dashboard, stealthTab, onTabChange, onExit }) {
                                     <td style={cs(true)}>{numberText(p.evaluationAmountKrw)}</td>
                                     <td style={cs(true, pnlFg)}>{hasValue(p.profitAmount) && p.profitAmount >= 0 ? '+' : ''}{numberText(p.profitAmount)}</td>
                                     <td style={cs(true, rateFg)}>{percentText(p.profitRate)}</td>
-                                    <td style={cs(true)}>{parseFloat(p.weight).toFixed(1)}%</td>
+                                    <td style={cs(true)}>{positionWeightText(p)}</td>
                                 </tr>
                             );
                         })}
@@ -1526,10 +1055,11 @@ function StealthView({ dashboard, stealthTab, onTabChange, onExit }) {
                         }}>{tab.label}</button>
                     ))}
                 </div>
-                <div style={{ background: '#217346', color: '#fff', padding: '2px 12px', fontSize: '11px', display: 'flex', gap: 24 }}>
+                <div style={{ background: '#217346', color: '#fff', padding: '2px 12px', fontSize: '11px', display: 'flex', flexWrap: 'wrap', gap: '0 24px' }}>
                     <span>준비</span>
-                    <span>합계: {fmt(totalAsset)}원</span>
-                    <span>손익: {totalProfit >= 0 ? '+' : ''}{fmt(totalProfit)}원 ({fmtPct(profitRate)})</span>
+                    <span>합계: {totals.total}</span>
+                    <span>손익: {totals.profit} ({totals.rate})</span>
+                    {totals.note && <span>{totals.note}</span>}
                     <span style={{ marginLeft: 'auto' }}>보기: 100%</span>
                 </div>
             </div>
@@ -1995,9 +1525,11 @@ export default function App() {
     const [stealthTab, setStealthTab]     = useState('assets');
     const [showStockSearch, setShowStockSearch] = useState(false);
     const [stockDetailCtx, setStockDetailCtx]   = useState(null); /* null | { stockCode, stockItem?, position? } */
+    const detailOriginRef = useRef(null); /* 상세를 연 자리 { key(종목 검색이면 null), scrollY } */
+    const searchButtonRef = useRef(null);
     const [filterMarket, setFilterMarket]       = useState('ALL');
     const [filterAccount, setFilterAccount]     = useState('ALL');
-    const [positionView, setPositionView]       = useState('table');
+    const [holdingsSort, setHoldingsSort]       = useState(DEFAULT_SORT);
     const [showNotifModal, setShowNotifModal]   = useState(false);
     const [kakaoConnectMsg, setKakaoConnectMsg] = useState('');
     /* 옛 배당 값을 옮길 때 내 것을 가리는 keyId. 키 목록을 받기 전에는 비어 있어 옮기지 않는다 */
@@ -2098,7 +1630,7 @@ export default function App() {
         } catch { /* ignore */ }
     }, [accessToken, investApi]);
 
-    /* ── 수동 새로고침 (버튼 전용) ── */
+    /* ── 한 번 다시 읽기: 키나 직접 입력을 바꾼 뒤 스트림의 다음 회차를 기다리지 않는다 ── */
     const fetchDashboard = useCallback(async () => {
         if (!accessToken) return;
         setLoading(true);
@@ -2230,11 +1762,13 @@ export default function App() {
         return filteredSummary(filteredPositions, dashboard?.usdKrwRate);
     }, [filteredPositions, filterMarket, filterAccount, dashboard]);
 
-    /* 두 창이 모두 닫힌 뒤. Dialog가 연 자리로 돌려보내지 못한 경우(연 버튼이 사라짐)만 본문으로 옮긴다 */
+    /* 두 창이 모두 닫힌 뒤. 연 버튼이 닫을 때 이미 없거나 닫은 뒤에 사라지면 본문 제목으로 옮긴다 */
+    const setPendingFocus = usePendingFocus();
     const managing = showModal || showManual;
     const wasManaging = useRef(false);
     useEffect(() => {
-        if (wasManaging.current && !managing) focusContentIfLost(mainRef.current);
+        if (wasManaging.current && !managing) setPendingFocus(followOpener(() => mainRef.current));
+        if (managing) setPendingFocus(null);
         wasManaging.current = managing;
     }, [managing]);
 
@@ -2249,7 +1783,6 @@ export default function App() {
 
     /* ── 대시보드 ── */
     const d          = dashboard;
-    const foreign    = foreignCards(dashboard);
     /* 키가 없어도 직접 입력이 있으면 대시보드를 보인다. 둘 다 없을 때만 안내 화면이다 */
     const screen     = dashboardScreen(d);
     const showDash   = screen === 'dashboard';
@@ -2257,6 +1790,16 @@ export default function App() {
     const errorNotice = errorNoticeLayout(streamError, failedBrokersOf(d), showDash);
     const openKeys   = () => { setShowManual(false); setShowModal(true); };
     const openManual = () => { setShowModal(false); setShowManual(true); };
+    /* 상세에서 다시 종목을 검색해 옮겨 가도, 닫으면 처음 떠난 자리로 돌아간다 */
+    const openDetail = (ctx) => {
+        if (!stockDetailCtx) detailOriginRef.current = { key: ctx.position ? positionKey(ctx.position) : null, scrollY: window.scrollY };
+        setStockDetailCtx(ctx);
+        setPendingFocus(enterDetail(() => mainRef.current));
+    };
+    const closeDetail = () => {
+        setStockDetailCtx(null);
+        setPendingFocus(leaveDetail(() => mainRef.current, detailOriginRef.current, () => searchButtonRef.current));
+    };
     /* 키나 직접 입력을 바꾼 뒤: 키 목록과 대시보드를 바로 다시 읽는다(스트림의 다음 회차를 기다리지 않는다) */
     const reloadAfterChange = () => { fetchKeys(); fetchDashboard(); };
 
@@ -2289,7 +1832,6 @@ export default function App() {
             <AppHeader
                 logo="I" logoIconUrl={logoIconUrl} serviceName="Invest" activeService="invest"
                 moreActions={[
-                    { key: 'refresh', label: '새로고침', onClick: fetchDashboard, disabled: loading },
                     { key: 'broker-keys', label: 'API 키 관리', onClick: openKeys, dataTour: 'broker-keys' },
                     { key: 'manual-holdings', label: '보유 종목 직접 입력', onClick: openManual, dataTour: 'manual-holdings' },
                     { key: 'notif', label: '알림 설정', onClick: () => setShowNotifModal(true), dataTour: 'notif-btn' },
@@ -2300,10 +1842,7 @@ export default function App() {
                     { key: 'withdraw', label: '회원 탈퇴', onClick: () => setShowWithdrawal(true) },
                 ]}
                 moreChildren={(
-                    <>
-                        <ThemeModeControl mode={themeMode} onChange={setThemeMode} />
-                        <ThemeColorPicker accentColor={accentColor} onChange={handleChangeAccentColor} />
-                    </>
+                    <ThemeColorPicker accentColor={accentColor} onChange={handleChangeAccentColor} />
                 )}
             >
                 {sseStatus === STREAM_STATUS.CONNECTED && (
@@ -2318,7 +1857,7 @@ export default function App() {
                 {lastUpdated && (
                     <span className="last-updated">{lastUpdated.toLocaleTimeString('ko-KR', { hour: '2-digit', minute: '2-digit', second: '2-digit' })}</span>
                 )}
-                <button className="btn-primary" data-tour="stock-search" onClick={() => setShowStockSearch(true)}>종목검색</button>
+                <button ref={searchButtonRef} className="btn-primary" data-tour="stock-search" onClick={() => setShowStockSearch(true)}>종목검색</button>
                 <OnboardingGuide steps={INVEST_TOUR_STEPS} />
             </AppHeader>
             {showWithdrawal && (
@@ -2344,7 +1883,7 @@ export default function App() {
                         investApi={investApi}
                         hasTossKey={hasTossKey}
                         onRegisterKey={openKeys}
-                        onBack={() => setStockDetailCtx(null)}
+                        onBack={closeDetail}
                     />
                 )}
 
@@ -2383,89 +1922,7 @@ export default function App() {
                                 </div>
                             </div>
                         )}
-                        {/* KPI — 전체 합계 */}
-                        <section className="kpi-row kpi-row-3" data-tour="kpi-row">
-                            <KpiCard
-                                label="총 자산"
-                                amount={d.totalEvaluation}
-                                suffix="원"
-                                sub={`${d.positions?.length ?? 0}개 종목 보유`}
-                            />
-                            <KpiCard
-                                label="총 평가손익"
-                                amount={d.totalProfit}
-                                suffix="원"
-                                sign
-                                sub={fmtPct(d.totalProfitRate)}
-                                subColor={colorPnl(d.totalProfit)}
-                            />
-                            <KpiCard
-                                label="수익률"
-                                amount={d.totalProfitRate}
-                                suffix="%"
-                                decimals={2}
-                                sign
-                                subColor={colorPnl(d.totalProfitRate)}
-                                sub={`매입금액 ${fmt(d.totalPurchase)}원`}
-                            />
-                        </section>
-
-                        {/* 합계 가까이의 안내: 조금 전 값, 환율 없음, 첫 계좌 */}
-                        <DashboardNotices dashboard={d} keys={keys} onManageKeys={openKeys} />
-
-                        {/* KPI — 국내 / 해외 분리 */}
-                        {(parseFloat(d.domesticEvaluationKrw) > 0 || parseFloat(d.foreignEvaluationKrw) > 0) && (
-                            <section className="kpi-row">
-                                <KpiCard
-                                    label="국내 주식"
-                                    amount={d.domesticEvaluationKrw}
-                                    suffix="원"
-                                    sub={`손익 ${d.domesticProfitKrw >= 0 ? '+' : ''}${fmt(d.domesticProfitKrw)}원 (${fmtPct(d.domesticProfitRate)})`}
-                                    subColor={colorPnl(d.domesticProfitKrw)}
-                                />
-                                <KpiCard
-                                    label="해외 주식 (달러)"
-                                    amount={foreign.evaluation.amount}
-                                    prefix="$"
-                                    suffix=""
-                                    decimals={2}
-                                    sub={foreign.evaluation.sub}
-                                />
-                                <KpiCard
-                                    label="해외 주식 손익"
-                                    amount={foreign.profit.amount}
-                                    suffix="원"
-                                    sign
-                                    sub={foreign.profit.sub}
-                                    subColor={colorPnl(foreign.profit.tone)}
-                                />
-                                {/* 환율은 토스 계좌가 준다. 받지 못했으면 0원으로 보이지 않게 카드를 두지 않는다 */}
-                                {parseFloat(d.usdKrwRate) > 0 && (
-                                    <KpiCard
-                                        label="적용 환율"
-                                        amount={d.usdKrwRate}
-                                        suffix="원"
-                                        sub="1달러 기준 · 토스 결제환율"
-                                    />
-                                )}
-                            </section>
-                        )}
-
-                        {/* 차트 */}
-                        <section className="chart-row">
-                            <div className="card">
-                                <div className="card-title">포트폴리오 구성</div>
-                                {d.positions?.length > 0
-                                    ? <PiePanel positions={d.positions} chartKey={chartKey} />
-                                    : <div className="empty-table">보유 종목이 없습니다.</div>}
-                            </div>
-                            <div className="card">
-                                <div className="card-title">증권사별 자산</div>
-                                {d.brokerAssets?.length > 0
-                                    ? <BrokerPanel brokerAssets={d.brokerAssets} />
-                                    : <div className="empty-table">연결된 계좌가 없습니다.</div>}
-                            </div>
-                        </section>
+                        <DashboardSummary dashboard={d} keys={keys} onManageKeys={openKeys} />
 
                         {/* 필터 바 */}
                         <div data-tour="filter-bar">
@@ -2481,42 +1938,24 @@ export default function App() {
                         </div>
 
                         {/* 탭 테이블 */}
-                        <section className="card">
+                        <section className="card" aria-label="보유 종목과 거래">
                             <div className="tab-bar">
-                                <button className={`tab ${activeTab === 'positions' ? 'active' : ''}`} onClick={() => setActiveTab('positions')}>
+                                <button type="button" aria-pressed={activeTab === 'positions'} className={`tab ${activeTab === 'positions' ? 'active' : ''}`} onClick={() => setActiveTab('positions')}>
                                     보유 종목 <span className="badge">{filteredPositions.length}</span>
                                 </button>
-                                <button className={`tab ${activeTab === 'transactions' ? 'active' : ''}`} onClick={() => setActiveTab('transactions')}>
+                                <button type="button" aria-pressed={activeTab === 'transactions'} className={`tab ${activeTab === 'transactions' ? 'active' : ''}`} onClick={() => setActiveTab('transactions')}>
                                     거래내역 <span className="badge">{d.transactions?.length ?? 0}</span>
                                 </button>
-                                <button className={`tab ${activeTab === 'dividend' ? 'active' : ''}`} onClick={() => setActiveTab('dividend')}>
+                                <button type="button" aria-pressed={activeTab === 'dividend'} className={`tab ${activeTab === 'dividend' ? 'active' : ''}`} onClick={() => setActiveTab('dividend')}>
                                     배당 계획
                                 </button>
-                                {activeTab === 'positions' && (
-                                    <div className="view-toggle">
-                                        <button
-                                            className={`view-toggle-btn${positionView === 'table' ? ' active' : ''}`}
-                                            onClick={() => setPositionView('table')}
-                                            title="테이블 뷰"
-                                        >☰</button>
-                                        <button
-                                            className={`view-toggle-btn${positionView === 'card' ? ' active' : ''}`}
-                                            onClick={() => setPositionView('card')}
-                                            title="카드 뷰"
-                                        >▦</button>
-                                    </div>
-                                )}
                             </div>
-                            {activeTab === 'positions' && positionView === 'table' && (
-                                <PositionsTable
+                            {activeTab === 'positions' && (
+                                <Holdings
                                     positions={filteredPositions}
-                                    onRowClick={(p) => setStockDetailCtx({ stockCode: p.stockCode, position: p })}
-                                />
-                            )}
-                            {activeTab === 'positions' && positionView === 'card' && (
-                                <PositionCards
-                                    positions={filteredPositions}
-                                    onCardClick={(p) => setStockDetailCtx({ stockCode: p.stockCode, position: p })}
+                                    sort={holdingsSort}
+                                    onSort={setHoldingsSort}
+                                    onOpen={(p) => openDetail({ stockCode: p.stockCode, position: p })}
                                 />
                             )}
                             {activeTab === 'transactions' && <TransactionList transactions={d.transactions ?? []} />}
@@ -2529,6 +1968,8 @@ export default function App() {
                                 />
                             )}
                         </section>
+
+                        <PortfolioCharts positions={d.positions} brokerAssets={d.brokerAssets} chartKey={chartKey} />
                     </>
                 )}
             </main>
@@ -2576,7 +2017,7 @@ export default function App() {
                     investApi={investApi}
                     onClose={() => setShowStockSearch(false)}
                     onNavigate={(item) => {
-                        setStockDetailCtx({ stockCode: item.stockCode, stockItem: item });
+                        openDetail({ stockCode: item.stockCode, stockItem: item });
                         setShowStockSearch(false);
                     }}
                 />
