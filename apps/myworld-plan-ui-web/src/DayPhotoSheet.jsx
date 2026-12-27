@@ -18,6 +18,7 @@ import { createUploadCheck } from './uploadCheck.js';
 import { tabFromResult, UnreadNotice, UploadStopDialog } from './UploadDialog.jsx';
 import { useBackClose } from './useBackClose.js';
 import { useHeldEscape } from './useHeldEscape.js';
+import { useKeepResultFocus } from './useKeepResultFocus.js';
 import {
   AuthorizedImage, closeUnlessBusy, errorMessage, returnFocusTarget, trapTabIn, useBackdropPress, useModalEscape, useModalLayer,
 } from '@myworld/ui-common';
@@ -71,6 +72,7 @@ export function DayPhotoSheet({ date, calendars, api, accessToken, gatewayUrl, m
   const fileRef = useRef(null);
   const uploadButtonRef = useRef(null);
   const statusRef = useRef(null);
+  useKeepResultFocus(statusRef);
   const thumbRefs = useRef(new Map());
   const lastViewedId = useRef(null);
   const historyOpen = useRef(false);

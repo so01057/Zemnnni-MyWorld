@@ -5,6 +5,7 @@
  * @설명 : 앨범의 올리기 창(사진, 기프티콘)이 함께 쓰는 보내기. 한 장이 끝난 뒤 다음 장을 보내고, 올리는 중에 닫으려 하면 묻는다.
  *        나가는 것이 없을 때(다음 날짜의 올리기 전 목록을 읽는 동안) 그만두면 묻지 않고 바로 그만두고, 창에 결과를 남긴다.
  *        결과가 나오면 포커스는 단추가 아니라 결과 안내로 간다. 이어 누른 Enter가 창을 닫거나 다시 올리지 않게 한다.
+ *        이어 누른 것이 빈 곳에 떨어져도 그 포커스는 남는다(useKeepResultFocus.js).
  *        줄(row)의 상태와 글은 albumUpload.js, 창의 모양은 UploadDialog가 맡는다.
  *
  * 받는 것:
@@ -22,6 +23,7 @@ import { blockRows, canSend, cancelRows, countOf, hasFailure, patchRow, skipRows
 import { focusLost } from './eventFocus.js';
 import { useBackClose } from './useBackClose.js';
 import { useHeldEscape } from './useHeldEscape.js';
+import { useKeepResultFocus } from './useKeepResultFocus.js';
 
 export function useUploadRun({ initialRows, lost, sendRow, reread, orderOf, noticeOf, onUploaded, onClose }) {
   const [rows, setRows] = useState(initialRows);
@@ -42,6 +44,7 @@ export function useUploadRun({ initialRows, lost, sendRow, reread, orderOf, noti
   const resultRef = useRef(null);
   const running = progress !== null;
   useHeldEscape();
+  useKeepResultFocus(resultRef);
 
   const commit = useCallback((next) => { latest.current = next; setRows(next); }, []);
   const update = useCallback((change) => commit(change(latest.current)), [commit]);
