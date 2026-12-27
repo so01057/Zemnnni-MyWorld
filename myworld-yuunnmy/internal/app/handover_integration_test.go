@@ -6,6 +6,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/so01057/Zemnnni-MyWorld/myworld-yuunnmy/internal/review/blocks"
@@ -229,6 +230,94 @@ func TestHandoverOfThreeIntegration(t *testing.T) {
 	secondEnds()
 	eventually(t, "closing the dead server's draft", func() bool { return drafting() == "N" })
 	if got := outboxRows(t, ctx, pool); len(got) != 1 || got[0].Type != "review.draft.failed" || got[0].Path != "/reviews/"+orphan {
+		t.Fatalf("a dead server's draft = %+v", got)
+	}
+}
+
+/* queryHook is a pgx tracer that calls itself with each statement right before it is sent, on the goroutine that sends it. */
+type queryHook func(sql string)
+
+func (h queryHook) TraceQueryStart(ctx context.Context, _ *pgx.Conn, data pgx.TraceQueryStartData) context.Context {
+	h(data.SQL)
+	return ctx
+}
+
+func (queryHook) TraceQueryEnd(context.Context, *pgx.Conn, pgx.TraceQueryEndData) {}
+
+/*
+TestHandoverLooksTwiceIntegration: a live server's lock session is broken when the next server first looks, and is
+back before it looks again. The next server must not close the live server's draft. The lock comes
+back right before the second look is sent, so the order holds on a slow machine too. When the live
+server dies after all, its draft is closed with one failure notification.
+*/
+func TestHandoverLooksTwiceIntegration(t *testing.T) {
+	ctx := context.Background()
+	pool := freshDatabase(t, ctx, itAdminURL(t), "myworld_yuunnmy_handover_twice_it")
+	if on, err := Prepare(ctx, pool, true); err != nil || !on {
+		t.Fatalf("migrate: %v, %v", on, err)
+	}
+	const owner, live = "user-handover-test", "01JITHANDOVER0000000000021"
+	repo := reviews.NewRepository(pool).Notifying(true)
+	if err := repo.CreateReview(ctx, reviews.Review{ReviewID: live, OwnerUserID: owner, Status: reviews.StatusUploaded,
+		StoreName: "지어낸 가게", SponsoredYn: "N"}, "it"); err != nil {
+		t.Fatal(err)
+	}
+	if err := repo.StartDrafting(ctx, live, owner); err != nil {
+		t.Fatal(err)
+	}
+	drafting := func() string {
+		t.Helper()
+		var yn string
+		if err := pool.QueryRow(ctx, `SELECT drafting_yn FROM yu_review WHERE review_id = $1`, live).Scan(&yn); err != nil {
+			t.Fatal(err)
+		}
+		return yn
+	}
+
+	/* back is the live server's new lock session; it holds nothing until the next server's second look. */
+	c, err := pool.Acquire(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	back := c.Hijack()
+	defer func() { _ = back.PgConn().Conn().Close() }()
+	looks := 0
+	watched := pool.Config()
+	watched.ConnConfig.Tracer = queryHook(func(sql string) {
+		if !strings.Contains(sql, "pg_try_advisory_lock(") {
+			return
+		}
+		if looks++; looks != 2 {
+			return
+		}
+		var got bool
+		if err := back.QueryRow(ctx, `SELECT pg_try_advisory_lock_shared(hashtext($1))`, aliveLock).Scan(&got); err != nil || !got {
+			t.Errorf("the live server's lock = %v, %v", got, err)
+		}
+	})
+	own, err := pgxpool.NewWithConfig(ctx, watched)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer own.Close()
+
+	logs := captureLogs(t)
+	afterNow()
+	next := takeOver(own, true, itPacing)
+	defer next()
+	eventually(t, "the next server's second look", func() bool {
+		return strings.Contains(logs(), "앞 서버가 아직 일하고 있어") || drafting() == "N"
+	})
+	if drafting() != "Y" {
+		t.Fatal("closed the draft of a live server that was only seen gone once")
+	}
+	if got := outboxRows(t, ctx, pool); len(got) != 0 {
+		t.Fatalf("a live server's draft = %+v", got)
+	}
+
+	_ = back.PgConn().Conn().Close()
+	eventually(t, "closing the dead server's draft", func() bool { return drafting() == "N" })
+	if got := outboxRows(t, ctx, pool); len(got) != 1 || got[0].Type != "review.draft.failed" || got[0].Path != "/reviews/"+live {
 		t.Fatalf("a dead server's draft = %+v", got)
 	}
 }

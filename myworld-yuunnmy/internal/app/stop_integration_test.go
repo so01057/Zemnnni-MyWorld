@@ -308,6 +308,31 @@ func TestStopCutsLateDraftsIntegration(t *testing.T) {
 	}
 }
 
+/*
+TestStopCancelsLateDraftsIntegration: the server itself cancels a draft that outlasts the wait and writes
+down that it failed. No other server runs, so nobody else could have closed the draft. Claude never
+answers, so without the cancel the draft would last past every limit of the stop.
+*/
+func TestStopCancelsLateDraftsIntegration(t *testing.T) {
+	ctx := context.Background()
+	pool, files := stopDatabase(t, ctx, "myworld_yuunnmy_stop_cancel_it"), t.TempDir()
+	logs := captureLogs(t)
+	only := startServer(t, pool, files)
+	id := readyReview(t, ctx, only)
+	startDraft(t, ctx, only, id)
+	only.signal(itCut)
+	only.stopped(t)
+	if got := logs(); !strings.Contains(got, "남은 작업을 취소한다") || strings.Contains(got, "실패를 남기지 못했다") {
+		t.Fatalf("the draft must be cancelled and end within the limit: %s", got)
+	}
+	if drafting, draftError, drafts := draftState(t, ctx, pool, id); drafting != "N" || draftError == "" || drafts != 0 {
+		t.Fatalf("a cancelled draft: drafting %s, error %q, %d versions", drafting, draftError, drafts)
+	}
+	if got := outboxRows(t, ctx, pool); len(got) != 1 || got[0].Type != "review.draft.failed" || got[0].Path != "/reviews/"+id {
+		t.Fatalf("a cancelled draft = %+v", got)
+	}
+}
+
 /* stuckProxy stands between a pool and Postgres. Once stuck, connections stay open and nothing comes through. */
 type stuckProxy struct {
 	net.Listener
