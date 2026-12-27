@@ -61,7 +61,7 @@ async function run(answers, isStopped = () => false) {
   let sent = 0;
   const result = await sendPhoto(async () => {
     const code = answers[sent++];
-    if (code) throw Object.assign(new Error(`${code} 까닭`), { code });
+    if (code) throw Object.assign(new Error(`${code} 까닭`), { code, status: 400 });
   }, { wait: async (ms) => { waits.push(ms); }, isStopped, messageOf: (e) => e.message });
   return { result, sent, waits };
 }

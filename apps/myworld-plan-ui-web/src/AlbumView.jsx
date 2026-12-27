@@ -113,7 +113,7 @@ function CheckIcon() {
   );
 }
 
-export default function AlbumView({ calendars, calendarPick, noCalendars, api, accessToken, gatewayUrl, onChanged, onGoToDay }) {
+export default function AlbumView({ calendars, calendarPick, noCalendars, api, accessToken, gatewayUrl, myUserId, onChanged, onGoToDay }) {
   const [selected, setSelected] = useState(null); /* null이면 고르는 중이 아니다. 고르는 중이면 고른 id의 Set */
   const [notice, setNotice] = useState(null); /* { warn, text } */
   const [viewingId, setViewingId] = useState(null);
@@ -367,7 +367,7 @@ export default function AlbumView({ calendars, calendarPick, noCalendars, api, a
       )}
       {upload && (
         <AlbumUpload
-          initialRows={upload.rows} calendar={upload.calendar} lost={isGone(calendars, upload.calendar.id)} api={api}
+          initialRows={upload.rows} calendar={upload.calendar} lost={isGone(calendars, upload.calendar.id)} api={api} myUserId={myUserId}
           onUploaded={afterUpload} onClose={(result) => { setUpload(null); setNotice(result); }}
         />
       )}

@@ -42,7 +42,7 @@ const send = async (codes) => {
   let sent = 0;
   const result = await sendGifticon(async () => {
     const code = codes[sent++];
-    if (code) throw Object.assign(new Error(`${code} 까닭`), { code });
+    if (code) throw Object.assign(new Error(`${code} 까닭`), { code, status: 409 });
   }, { wait: async (ms) => { waits.push(ms); }, isStopped: () => false, messageOf: (e) => e.message });
   return { result, waits };
 };

@@ -679,7 +679,7 @@ span.day-photo-original { aspect-ratio: 4 / 3; }
 /* 사진 올리기 줄, 진행·실패 안내, 사진별 대표로·삭제 */
 .day-photo-upload { display: flex; align-items: center; gap: 8px; margin-bottom: 12px; }
 .day-photo-upload .day-photo-upload-target { flex: 1; min-width: 0; width: auto; }
-.day-photo-upload .btn-primary { flex-shrink: 0; }
+.day-photo-upload .btn-primary, .day-photo-upload-stop { flex-shrink: 0; }
 .day-photo-sheet button[aria-disabled="true"], .day-photo-sheet select[aria-disabled="true"] { opacity: 0.55; cursor: not-allowed; }
 /* 처리 중인 사진 창의 ✕. PlanModal(ui-common Dialog)은 공통 CSS가 같은 모양으로 칠한다 */
 .modal-overlay button[aria-disabled="true"] { opacity: 0.55; cursor: not-allowed; }
@@ -687,7 +687,7 @@ span.day-photo-original { aspect-ratio: 4 / 3; }
 /* 안내가 없을 때도 aria-live 자리는 남겨 두되 틈을 만들지 않는다 */
 .day-photo-upload-status:empty { margin: 0; }
 .day-photo-upload-progress { margin: 0; font-size: 0.85rem; font-weight: 600; color: var(--color-text-2); }
-.day-photo-upload-failures { list-style: none; margin: 4px 0 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.day-photo-upload-failures { list-style: none; margin: -8px 0 12px; padding: 0; display: flex; flex-direction: column; gap: 6px; }
 /* 올리기·동작 실패 안내: 공통 경고색(앰버)과 ! 아이콘 */
 .day-photo-error {
   display: flex; align-items: flex-start; gap: 6px;
@@ -1378,7 +1378,7 @@ span.photo-viewer-img { display: flex; background: transparent; border: none; co
   .plan-view-tab { margin-right: 10px; white-space: nowrap; }
   .calendar-view-switch { margin: 0 0 3px auto; padding: 0; }
   .album-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 3px; }
-  .album-toolbar > button, .album-calendar, .album-month-btn, .album-upload-row button.btn-secondary, .day-photo-upload-failures button, .gifticon-expiry-row .btn-ghost { min-height: 44px; }
+  .album-toolbar > button, .album-calendar, .album-month-btn, .album-upload-row button.btn-secondary, .day-photo-upload-failures button, .day-photo-upload-stop, .gifticon-expiry-row .btn-ghost { min-height: 44px; }
   .gifticon-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
   .album-month-btn { border-radius: 22px; }
   .calendar-view-switch .mw-segmented-option { min-width: 44px; padding: 0 8px; }

@@ -2627,6 +2627,7 @@ export default function App() {
           api={api}
           accessToken={accessToken}
           gatewayUrl={GATEWAY_URL}
+          myUserId={myUserId}
           onClose={() => setPhotoSheetDay(null)}
           onChanged={(calendarId) => refreshDayCover(calendarId, photoSheetDay)}
         />

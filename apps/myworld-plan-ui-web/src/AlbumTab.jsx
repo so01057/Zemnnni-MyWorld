@@ -8,7 +8,7 @@
  * Props:
  *   calendars, visibleIds     /calendars 순서의 캘린더와 달력에 보이는 캘린더
  *   loading, failed, onRetry  캘린더 목록을 받는 중인지, 못 받았는지
- *   myUserId                  기프티콘을 내가 표시했는지 다른 멤버가 표시했는지 가를 때 쓴다
+ *   myUserId                  기프티콘을 내가 표시했는지, 답을 못 받은 사진을 내가 올렸는지 가를 때 쓴다
  *   onChanged()               사진을 올리거나 지운 뒤. 부모가 월 칸 대표를 다시 받는다
  *   onGoToDay(calendarId, 'YYYY-MM-DD')
  */
@@ -58,7 +58,7 @@ export default function AlbumTab({ calendars, visibleIds, loading, failed, onRet
   return (
     <>
       {calendars.length > 0 && <SegmentedControl className="album-kind" label="앨범에서 볼 것" options={ALBUM_KINDS} value={kind} onChange={pickKind} />}
-      {kind === 'gifticon' ? <GifticonView {...shared} myUserId={myUserId} /> : <AlbumView {...shared} onChanged={onChanged} onGoToDay={onGoToDay} />}
+      {kind === 'gifticon' ? <GifticonView {...shared} myUserId={myUserId} /> : <AlbumView {...shared} myUserId={myUserId} onChanged={onChanged} onGoToDay={onGoToDay} />}
     </>
   );
 }

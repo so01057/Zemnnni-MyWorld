@@ -22,6 +22,8 @@ export const BUSY_MESSAGE = '지금 올리는 사람이 많아요. 잠시 뒤 �
 export const SEND_LIMIT_MS = 140000;
 export const TIMEOUT_MESSAGE = '연결이 느려 올리지 못했어요. 다시 시도해 주세요.';
 const TIMEOUT_STATUS = 408;
+/* 서버 앞단이 답 대신 주는 상태. 요청은 서버에 닿아 저장됐을 수 있다 */
+const GATEWAY_STATUSES = [502, 503, 504];
 
 /* takenDays: 파일과 같은 순서의 찍은 날짜. 모르면 null */
 export function makeRows(files, takenDays, today) {
@@ -79,7 +81,8 @@ async function sendWithin(send) {
  * 다른 실패는 다시 보내지 않는다. 제한 시간은 보낼 때마다 새로 세므로 차례를 기다린 시간은 들지 않는다.
  * send(signal)은 signal이 끊기면 요청을 끊는다. messageOf(e)는 실패를 사람에게 보일 글로 바꾼다.
  * 결과: { status: 'done' | 'failed' | 'ready', message, timedOut } - 'ready'는 사람이 그만두어 올리지 않은 것이다.
- *       timedOut은 시간 제한에 걸렸을 때만 있다. 서버에는 저장됐을 수 있어 부르는 쪽이 목록을 다시 받는다
+ *       timedOut은 시간 제한에 걸렸을 때, unsure는 네트워크 오류·502·503·504로 끝났을 때만 있다.
+ *       둘 다 서버에는 저장됐을 수 있어 uploadCheck.js가 목록을 다시 읽는다
  */
 export async function sendPhoto(send, { wait, isStopped, messageOf }) {
   for (let retries = 0; ; retries++) {
@@ -88,7 +91,11 @@ export async function sendPhoto(send, { wait, isStopped, messageOf }) {
       return { status: 'done', message: '' };
     } catch (e) {
       if (e.status === TIMEOUT_STATUS) return { ...(isStopped() ? { status: 'ready', message: '' } : { status: 'failed', message: TIMEOUT_MESSAGE }), timedOut: true };
-      if (e.code !== BUSY_CODE) return { status: 'failed', message: messageOf(e) };
+      if (e.code !== BUSY_CODE) {
+        /* 상태가 없는 것은 네트워크 오류나 끊긴 답이다 */
+        const unsure = !e.status || GATEWAY_STATUSES.includes(e.status);
+        return { status: 'failed', message: messageOf(e), ...(unsure && { unsure: true }) };
+      }
       if (retries === BUSY_RETRIES) return { status: 'failed', message: BUSY_MESSAGE };
     }
     await wait(BUSY_WAIT_MS);

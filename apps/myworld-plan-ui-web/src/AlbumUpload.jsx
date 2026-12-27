@@ -7,6 +7,7 @@
  *
  * Props:
  *   initialRows      readRows(files)의 결과
+ *   myUserId         답을 못 받은 사진이 저장됐는지 가릴 때 쓴다
  *   calendar         올릴 캘린더. 창을 연 때의 것이고, 떠 있는 동안 바뀌지 않는다
  *   lost             그 캘린더가 목록에서 없어졌는지. 그러면 남은 것을 보내지 않고 알린다
  *   onUploaded()     한 번 보내기가 끝나 목록을 다시 받을 때(useUploadRun). 창은 아직 열려 있을 수 있다
@@ -14,9 +15,10 @@
  */
 import { memo, useCallback, useId, useMemo, useState } from 'react';
 import { DatePicker, errorMessage } from '@myworld/ui-common';
-import { canSend, makeRows, sendOrder, sendPhoto, setAllDays, setDay, uploadBody, uploadNotice, wait } from './albumUpload.js';
+import { canSend, makeRows, sendOrder, setAllDays, setDay, uploadBody, uploadNotice, wait } from './albumUpload.js';
 import { HEAD_BYTES, takenDay } from './takenDate.js';
 import UploadDialog, { UploadPreview, UploadState } from './UploadDialog.jsx';
+import { createUploadCheck } from './uploadCheck.js';
 import { useUploadRun } from './useUploadRun.js';
 import { dayKeyOf, dayToDate } from './weekLayout.js';
 
@@ -47,16 +49,23 @@ const UploadRow = memo(function UploadRow({ row, running, lost, onDay, onRetry }
   );
 });
 
-export default function AlbumUpload({ initialRows, calendar, lost, api, onUploaded, onClose }) {
+export default function AlbumUpload({ initialRows, calendar, lost, api, myUserId, onUploaded, onClose }) {
+  const [check] = useState(() => createUploadCheck({ userId: myUserId }));
   const allLabelId = useId();
   const [allDay, setAllDay] = useState(null);
   const allDate = useMemo(() => (allDay ? dayToDate(allDay) : null), [allDay]);
   const run = useUploadRun({
     initialRows, lost, orderOf: sendOrder, noticeOf: uploadNotice, onUploaded, onClose,
-    sendRow: (row, isStopped) => sendPhoto(
-      (signal) => api(`/calendars/${calendar.id}/days/${row.day}/photos`, { method: 'POST', body: uploadBody(row), signal }),
-      { wait, isStopped, messageOf: errorMessage },
-    ),
+    sendRow: async (row, isStopped) => {
+      const path = `/calendars/${calendar.id}/days/${row.day}/photos`;
+      const { saved, list, ...result } = await check.send(row, {
+        listKey: path,
+        list: (signal) => api(path, { signal }),
+        post: (signal) => api(path, { method: 'POST', body: uploadBody(row), signal }),
+        wait, isStopped, messageOf: errorMessage,
+      });
+      return result;
+    },
   });
   const { rows, running, update } = run;
 
