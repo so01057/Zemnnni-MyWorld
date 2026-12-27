@@ -431,7 +431,7 @@ var (
 	markedNumber = regexp.MustCompile(`^(?:지하|산)[0-9]+(?:-[0-9]+)?`)
 	/* numberMark is a word that says nothing without the name before it: 지하 or 산, a number on it or not. */
 	numberMark = regexp.MustCompile(`^(?:지하|산)(?:[0-9]|$)`)
-	/* hillName is a neighbourhood called 산 and a number ("산2동"), a name of its own unlike the lot number "산12-3". */
+	/* hillName is a neighbourhood called 산 and a number ("산2동") or a name that starts with one ("산2동로"), unlike the lot number "산12-3". */
 	hillName = regexp.MustCompile(`^산[0-9]+동`)
 )
 
@@ -447,7 +447,7 @@ func numberedPart(a string) string {
 	for i, word := range w {
 		for _, number := range []*regexp.Regexp{gluedNumber, markedNumber} {
 			m := number.FindString(word)
-			if m == "" {
+			if m == "" || number == markedNumber && hillName.MatchString(word) {
 				continue
 			}
 			after := strings.Join(append([]string{word[len(m):]}, w[i+1:]...), " ")
