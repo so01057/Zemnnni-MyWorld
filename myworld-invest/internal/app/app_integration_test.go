@@ -27,6 +27,7 @@ import (
 	"github.com/so01057/Zemnnni-MyWorld/myworld-invest/internal/holding"
 	"github.com/so01057/Zemnnni-MyWorld/myworld-invest/internal/jv"
 	"github.com/so01057/Zemnnni-MyWorld/myworld-invest/internal/platform"
+	"github.com/so01057/Zemnnni-MyWorld/myworld-invest/internal/stock"
 	"github.com/so01057/Zemnnni-MyWorld/myworld-invest/migrations"
 )
 
@@ -590,6 +591,39 @@ func oldBrokerKeys(t *testing.T, ctx context.Context, pool *pgxpool.Pool, base s
 	if events := streamRound(t, base, oldOnly, 1); !strings.HasPrefix(events, "event:dashboard\n") || strings.Contains(events, "event:error") ||
 		!strings.Contains(events, `"reason":"UNSUPPORTED_BROKER"`) {
 		t.Fatalf("stream with only an old key = %q", events)
+	}
+}
+
+/*
+TestIntegrationStockSearch looks for a made-up stock with a share class (ITQ.B) typed in every way.
+ITLIKE has "itq-b" in its name: it matches as typed, so it stays before what only the stored form
+finds.
+*/
+func TestIntegrationStockSearch(t *testing.T) {
+	ctx := context.Background()
+	pool := freshDatabase(t, ctx, adminURL(t), "myworld_invest_it_search")
+	if _, err := Prepare(ctx, pool); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := pool.Exec(ctx, `INSERT INTO inv_stock_master (stock_code, name_kr, name_en, country, use_yn) VALUES
+		('ITQ.A', '가', 'Made Up Class A', 'US', 'Y'), ('ITQ.B', '나', 'Made Up Class B', 'US', 'Y'),
+		('ITLIKE', '다', 'Made Up itq-b Fund', 'US', 'Y')`); err != nil {
+		t.Fatal(err)
+	}
+	search := stock.NewSyncer(stock.NewRepository(pool), "", "")
+	for q, want := range map[string]string{"itq": "ITQ.A ITQ.B ITLIKE", "ITQ.B": "ITQ.B", "itq.b": "ITQ.B", "itq/b": "ITQ.B",
+		" itq-b ": "ITLIKE ITQ.B", "itq-zz": ""} {
+		list, err := search.Search(ctx, q)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var got []string
+		for _, x := range list {
+			got = append(got, x.StockCode)
+		}
+		if strings.Join(got, " ") != want {
+			t.Errorf("search %q = %v, want %q", q, got, want)
+		}
 	}
 }
 

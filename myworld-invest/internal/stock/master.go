@@ -123,8 +123,11 @@ func (r *Repository) Find(ctx context.Context, code string) (*Master, error) {
 	return &m, err
 }
 
+// searchMax is how many stocks a search gives at most.
+const searchMax = 15
+
 // Search is the native query of StockMasterRepository.search: exact code first, then code
-// prefix, then KR before US, then by Korean name; 15 rows at most.
+// prefix, then KR before US, then by Korean name; searchMax rows at most.
 func (r *Repository) Search(ctx context.Context, q string) ([]Master, error) {
 	rows, err := r.pool.Query(ctx, `SELECT `+masterColumns+` FROM inv_stock_master
 		WHERE use_yn = 'Y'
@@ -137,7 +140,7 @@ func (r *Repository) Search(ctx context.Context, q string) ([]Master, error) {
 		       ELSE 2 END,
 		  CASE WHEN country = 'KR' THEN 0 ELSE 1 END,
 		  name_kr
-		LIMIT 15`, q)
+		LIMIT $2`, q, searchMax)
 	if err != nil {
 		return nil, err
 	}
