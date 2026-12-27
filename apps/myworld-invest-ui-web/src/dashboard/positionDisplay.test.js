@@ -5,7 +5,7 @@ import {
   ACCOUNT_FALLBACK_NOTICE, MANUAL_FX_NOTICE, STALE_NOTICE,
   comparePositions, dashboardNotices, dashboardScreen, failedBrokerActions, filteredSummary, hasAccountFallback,
   hasValue, isManual, krwText, manualGroupsOf, moneyText, numberText, percentText, signedMoneyText, staleTimeText, tone,
-  PENDING_LABEL, foreignCards, transactionDisplay,
+  PENDING_LABEL, colorPnl, transactionDisplay,
 } from './positionDisplay.js';
 import { brokerColor, brokerLabel } from './brokers.js';
 import { BROKER_KEY_TOUR_STEPS, INVEST_TOUR_STEPS } from '../tour/tourSteps.js';
@@ -47,6 +47,7 @@ test('값이 있으면 종목 통화로 적는다', () => {
   assert.equal(numberText(1234.6), '1,235');
   assert.equal(tone(null), 0);
   assert.equal(tone(-3), -3);
+  assert.deepEqual([5, -5, 0, null].map(colorPnl), ['var(--color-up)', 'var(--color-down)', 'var(--color-text-2)', 'var(--color-text-2)']);
 });
 
 test('정렬: 값이 없는 줄은 어느 방향이든 맨 아래', () => {
@@ -150,24 +151,6 @@ test('체결내역: 단가·금액이 null이면 0이 아니라 "-", 결제 전�
   /* settled 칸이 없는 옛 응답은 결제된 것으로 본다 */
   assert.equal(transactionDisplay({ currency: 'KRW', price: 1, amount: 1 }).pending, false);
   assert.equal(transactionDisplay(null).pending, false);
-});
-
-test('해외 카드: 환율이 없으면(manualFxMissing) 0이 아니라 값 없음이고 손익 색도 없다', () => {
-  const zero = { foreignEvaluationUsd: 0, foreignEvaluationKrw: 0, foreignProfitKrw: 0, foreignProfitRate: 0 };
-  assert.deepEqual(foreignCards({ ...zero, manualFxMissing: true }), {
-    evaluation: { amount: null, sub: '-' },
-    profit: { amount: null, sub: '-', tone: 0 },
-  });
-  /* 환율이 있는데 0인 것은 진짜 0이다 */
-  assert.deepEqual(foreignCards({ ...zero, manualFxMissing: false }), {
-    evaluation: { amount: 0, sub: '≈ 0원' },
-    profit: { amount: 0, sub: '+0.00%', tone: 0 },
-  });
-  /* manualFxMissing 칸이 없는 옛 응답은 값 그대로 */
-  assert.deepEqual(foreignCards({ foreignEvaluationUsd: 10, foreignEvaluationKrw: 13000, foreignProfitKrw: -1300, foreignProfitRate: -9.09 }), {
-    evaluation: { amount: 10, sub: '≈ 13,000원' },
-    profit: { amount: -1300, sub: '-9.09%', tone: -1300 },
-  });
 });
 
 test('가이드는 토스만 말하고 "토스증권 기반" 한 줄과 직접 입력 단계가 있다', () => {

@@ -36,7 +36,7 @@ export function moneyText(value, currency) {
   return currency === 'USD' ? `$${usd(n)}` : `${krw(n)}원`;
 }
 
-/* 원화 금액. 값이 없으면 "-" (환율이 없어 원화로 바꾸지 못한 해외 직접 입력 종목) */
+/* 원화 금액. 값이 없으면 "-" (환율이 없어 원화로 바꾸지 못한 해외 종목. 직접 입력이든 토스 보유분이든 같다) */
 export function krwText(value) {
   return hasValue(value) ? `${krw(Number(value))}원` : NO_VALUE;
 }
@@ -62,6 +62,13 @@ export function numberText(value) {
 
 /* 손익 색을 정할 값. 없으면 0(보통 색) */
 export const tone = (value) => (hasValue(value) ? Number(value) : 0);
+
+/* 손익 글자색. 색만으로 뜻을 전하지 않게 늘 부호가 붙은 글과 함께 쓴다 */
+export function colorPnl(value) {
+  const n = tone(value);
+  if (n > 0) return 'var(--color-up)';
+  return n < 0 ? 'var(--color-down)' : 'var(--color-text-2)';
+}
 
 /* 표 정렬. 값이 없는 줄은 오름·내림 어느 쪽이든 맨 아래에 둔다 */
 export function comparePositions(a, b, key, dir) {
@@ -163,23 +170,5 @@ export function transactionDisplay(t) {
     price: moneyText(t?.price, t?.currency),
     amount: moneyText(t?.amount, t?.currency),
     pending: t?.settled === false,
-  };
-}
-
-/*
- * 맨 위 "해외 주식 (달러)"·"해외 주식 손익" 카드에 넣을 값. 환율이 없어 해외 직접 입력 종목이 합계에서 빠졌으면
- * (manualFxMissing) 서버 합계가 0으로 와도 값이 없는 것이다: 금액은 null(카드가 "-"로 그린다),
- * 보조 줄과 수익률은 "-", 손익 색은 두지 않는다(tone 0).
- */
-export function foreignCards(dashboard) {
-  if (dashboard?.manualFxMissing === true) {
-    return {
-      evaluation: { amount: null, sub: NO_VALUE },
-      profit: { amount: null, sub: NO_VALUE, tone: 0 },
-    };
-  }
-  return {
-    evaluation: { amount: dashboard?.foreignEvaluationUsd, sub: `≈ ${krwText(dashboard?.foreignEvaluationKrw)}` },
-    profit: { amount: dashboard?.foreignProfitKrw, sub: percentText(dashboard?.foreignProfitRate), tone: tone(dashboard?.foreignProfitKrw) },
   };
 }

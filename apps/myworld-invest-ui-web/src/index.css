@@ -121,18 +121,23 @@ body {
   padding: 20px; display: flex; flex-direction: column; gap: 16px; flex: 1;
 }
 
-/* ── KPI 카드 ── */
-/* 칸과 카드에 min-width: 0을 줘야 긴 금액(nowrap)이 칸을 넓혀 화면 폭을 넘기지 않는다 */
-.kpi-row { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; min-width: 0; }
-.kpi-row.kpi-row-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-.kpi-card {
-  min-width: 0;
+/* ── 요약 한 덩어리: 총 자산과 평가손익, 국내·해외·환율 한 줄 ── */
+.summary-card {
+  min-width: 0; display: flex; flex-direction: column; gap: 12px;
   background: var(--color-bg-surface); border: 1px solid var(--color-border);
   border-radius: var(--radius-md); padding: 20px; box-shadow: var(--shadow-card);
 }
-.kpi-label { font-size: 0.78rem; font-weight: 600; color: var(--color-text-3); text-transform: uppercase; letter-spacing: 0.05em; margin-bottom: 8px; }
-.kpi-value { font-size: 1.5rem; font-weight: 700; color: var(--color-text-1); line-height: 1.2; }
-.kpi-sub { font-size: 0.78rem; color: var(--color-text-3); margin-top: 4px; overflow-wrap: anywhere; }
+.summary-main { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 12px 40px; }
+.summary-total, .summary-profit { min-width: 0; }
+.summary-label { font-size: 0.8rem; font-weight: 600; color: var(--color-text-2); line-height: 1.5; }
+/* 긴 금액은 자르지 않고 줄바꿈한다 */
+.summary-total-value, .summary-profit-value { font-weight: 700; line-height: 1.25; overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
+.summary-total-value { font-size: clamp(1.6rem, 4vw, 2.2rem); color: var(--color-text-1); }
+.summary-profit-value { font-size: clamp(1.05rem, 2.4vw, 1.3rem); }
+.summary-parts { list-style: none; display: flex; flex-wrap: wrap; gap: 2px 0; font-size: 0.84rem; color: var(--color-text-1); }
+.summary-parts li { min-width: 0; overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
+.summary-parts li:not(:last-child)::after { content: '·'; content: '·' / ''; margin: 0 8px; color: var(--color-text-3); }
+.summary-part-label { color: var(--color-text-3); }
 
 /* ── 카드 ── */
 .card {
@@ -386,12 +391,6 @@ body {
 .app-footer { border-top: 1px solid var(--color-border); padding: 16px 24px; text-align: center; font-size: 0.78rem; color: var(--color-text-3); }
 
 /* ── 애니메이션 ── */
-@keyframes kpiSlideIn {
-    from { opacity: 0; transform: translateY(-5px); }
-    to   { opacity: 1; transform: translateY(0); }
-}
-.kpi-value { animation: kpiSlideIn 0.35s ease-out; }
-
 @keyframes livePulse {
     0%, 100% { opacity: 1; transform: scale(1); }
     50%       { opacity: 0.35; transform: scale(0.8); }
@@ -406,11 +405,6 @@ body {
     to   { opacity: 1; }
 }
 .chart-refresh { animation: chartFadeIn 0.5s ease-out; }
-
-/* kpi-value 크기를 긴 숫자에 맞게 유연하게 */
-.kpi-value { font-size: clamp(1.1rem, 2.2vw, 1.5rem); font-weight: 700; color: var(--color-text-1); line-height: 1.2; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-
-
 
 
 .btn-sm  { padding: 4px 10px; font-size: 0.75rem; border-radius: var(--radius-sm); font-weight: 600; cursor: pointer; }
@@ -893,7 +887,6 @@ body {
   .stock-page-info-col > .card { flex: 1; min-width: 280px; }
 }
 @media (max-width: 900px) {
-  .kpi-row, .kpi-row.kpi-row-3 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .chart-row { grid-template-columns: 1fr; }
   .stock-detail-stats { grid-template-columns: repeat(2, 1fr); }
   .stock-page-hero { flex-direction: column; gap: 8px; }
@@ -912,10 +905,8 @@ body {
   .dash-main { padding: 12px; }
 }
 @media (max-width: 560px) {
-  .kpi-row, .kpi-row.kpi-row-3 { grid-template-columns: minmax(0, 1fr); }
-  /* 폰 폭에서는 긴 금액을 자르지 않고 줄바꿈한다 */
-  .kpi-value { font-size: 1.2rem; white-space: normal; overflow-wrap: anywhere; }
-.stock-detail-stats { grid-template-columns: 1fr 1fr; }
+  .summary-card { padding: 16px; }
+  .stock-detail-stats { grid-template-columns: 1fr 1fr; }
 }
 
 /* ==========================================================================

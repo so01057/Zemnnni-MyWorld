@@ -13,13 +13,13 @@ import { REASON_DECRYPT_FAILED, errorNoticeLayout, failedBrokersOf, parseStreamE
 import { DIVIDEND_KEY, INTERVAL_KEY, STEALTH_KEY, loadInterval, loadStealth, saveUserValue } from './userPrefs.js';
 import { useDividends } from './useDividends.js';
 import {
-    comparePositions, dashboardScreen, failedBrokerActions, filteredSummary, hasValue, krwText, manualGroupsOf,
+    colorPnl, comparePositions, dashboardScreen, failedBrokerActions, filteredSummary, hasValue, krwText, manualGroupsOf,
     moneyText, numberText, percentText, signedMoneyText, tone,
-    NO_VALUE, PENDING_LABEL, foreignCards, transactionDisplay,
+    PENDING_LABEL, transactionDisplay,
 } from './dashboard/positionDisplay.js';
 import { BROKER_COLORS, BROKER_LABELS, brokerColor } from './dashboard/brokers.js';
 import BrokerBadge from './dashboard/BrokerBadge.jsx';
-import DashboardNotices from './dashboard/DashboardNotices.jsx';
+import DashboardSummary from './dashboard/DashboardSummary.jsx';
 import DividendCalculator from './dashboard/DividendCalculator.jsx';
 import StartGuide from './dashboard/StartGuide.jsx';
 import BrokerKeyDialog from './keys/BrokerKeyDialog.jsx';
@@ -37,7 +37,6 @@ const CHART_COLORS  = ['#3172E0','#2F9E44','#E03131','#6741D9','#E67700','#0CA67
 const fmt    = (n) => Math.round(n ?? 0).toLocaleString('ko-KR');
 const fmtDec = (n, d = 2) => (n ?? 0).toLocaleString('en-US', { minimumFractionDigits: d, maximumFractionDigits: d });
 const fmtPct = (n) => `${(n ?? 0) >= 0 ? '+' : ''}${(n ?? 0).toFixed(2)}%`;
-const colorPnl = (n) => n > 0 ? 'var(--color-up)' : n < 0 ? 'var(--color-down)' : 'var(--color-text-2)';
 
 /* 조 / 억 단위로 축약 (시가총액 등) */
 const formatLargeKRW = (n) => {
@@ -46,36 +45,6 @@ const formatLargeKRW = (n) => {
     if (v >= 100_000_000)       return `${(v / 100_000_000).toFixed(0)}억`;
     return `${v.toLocaleString('ko-KR')}원`;
 };
-
-/* ── 숫자 카운트업 애니메이션 훅 ── */
-function useAnimatedNumber(target, duration = 650) {
-    const [value, setValue] = useState(target);
-    const animRef = useRef({ raf: null, current: target });
-
-    useEffect(() => {
-        const startVal = animRef.current.current;
-        const endVal   = typeof target === 'number' && isFinite(target) ? target : 0;
-        if (Math.abs(startVal - endVal) < 0.001) return;
-
-        if (animRef.current.raf) cancelAnimationFrame(animRef.current.raf);
-        const t0 = performance.now();
-
-        const tick = (now) => {
-            const p    = Math.min((now - t0) / duration, 1);
-            const ease = 1 - Math.pow(1 - p, 3); /* ease-out cubic */
-            const cur  = startVal + (endVal - startVal) * ease;
-            animRef.current.current = cur;
-            setValue(cur);
-            if (p < 1) animRef.current.raf = requestAnimationFrame(tick);
-            else { animRef.current.current = endVal; setValue(endVal); }
-        };
-        animRef.current.raf = requestAnimationFrame(tick);
-
-        return () => { if (animRef.current.raf) cancelAnimationFrame(animRef.current.raf); };
-    }, [target]);
-
-    return value;
-}
 
 /* ── SVG 도넛 차트 ── */
 function DonutChart({ data, size = 180, animKey }) {
@@ -189,27 +158,6 @@ function FilterBar({ filterMarket, filterAccount, onMarketChange, onAccountChang
                     </span>
                 </div>
             )}
-        </div>
-    );
-}
-
-/* ── KPI 카드 (숫자 카운트업 애니메이션) ── */
-function KpiCard({ label, amount, suffix = '원', prefix = '', decimals = 0, sign = false, sub, subColor }) {
-    const num      = typeof amount === 'number' && isFinite(amount) ? amount : 0;
-    const animated = useAnimatedNumber(num);
-    const abs      = Math.abs(animated);
-    const formatted = decimals > 0
-        ? abs.toLocaleString('ko-KR', { minimumFractionDigits: decimals, maximumFractionDigits: decimals })
-        : Math.round(abs).toLocaleString('ko-KR');
-    const signStr = sign ? (animated >= 0 ? '+' : '-') : (animated < 0 ? '-' : '');
-    /* 값이 없는 카드(amount가 null)는 0이 아니라 "-"로 보인다 */
-    const missing = amount === null;
-
-    return (
-        <div className="kpi-card">
-            <div className="kpi-label">{label}</div>
-            <div className="kpi-value">{missing ? NO_VALUE : <>{prefix}{signStr}{formatted}{suffix}</>}</div>
-            {sub && <div className="kpi-sub" style={{ color: subColor }}>{sub}</div>}
         </div>
     );
 }
@@ -2070,7 +2018,6 @@ export default function App() {
 
     /* ── 대시보드 ── */
     const d          = dashboard;
-    const foreign    = foreignCards(dashboard);
     /* 키가 없어도 직접 입력이 있으면 대시보드를 보인다. 둘 다 없을 때만 안내 화면이다 */
     const screen     = dashboardScreen(d);
     const showDash   = screen === 'dashboard';
@@ -2204,73 +2151,7 @@ export default function App() {
                                 </div>
                             </div>
                         )}
-                        {/* KPI — 전체 합계 */}
-                        <section className="kpi-row kpi-row-3" data-tour="kpi-row">
-                            <KpiCard
-                                label="총 자산"
-                                amount={d.totalEvaluation}
-                                suffix="원"
-                                sub={`${d.positions?.length ?? 0}개 종목 보유`}
-                            />
-                            <KpiCard
-                                label="총 평가손익"
-                                amount={d.totalProfit}
-                                suffix="원"
-                                sign
-                                sub={fmtPct(d.totalProfitRate)}
-                                subColor={colorPnl(d.totalProfit)}
-                            />
-                            <KpiCard
-                                label="수익률"
-                                amount={d.totalProfitRate}
-                                suffix="%"
-                                decimals={2}
-                                sign
-                                subColor={colorPnl(d.totalProfitRate)}
-                                sub={`매입금액 ${fmt(d.totalPurchase)}원`}
-                            />
-                        </section>
-
-                        {/* 합계 가까이의 안내: 조금 전 값, 환율 없음, 첫 계좌 */}
-                        <DashboardNotices dashboard={d} keys={keys} onManageKeys={openKeys} />
-
-                        {/* KPI — 국내 / 해외 분리 */}
-                        {(parseFloat(d.domesticEvaluationKrw) > 0 || parseFloat(d.foreignEvaluationKrw) > 0) && (
-                            <section className="kpi-row">
-                                <KpiCard
-                                    label="국내 주식"
-                                    amount={d.domesticEvaluationKrw}
-                                    suffix="원"
-                                    sub={`손익 ${d.domesticProfitKrw >= 0 ? '+' : ''}${fmt(d.domesticProfitKrw)}원 (${fmtPct(d.domesticProfitRate)})`}
-                                    subColor={colorPnl(d.domesticProfitKrw)}
-                                />
-                                <KpiCard
-                                    label="해외 주식 (달러)"
-                                    amount={foreign.evaluation.amount}
-                                    prefix="$"
-                                    suffix=""
-                                    decimals={2}
-                                    sub={foreign.evaluation.sub}
-                                />
-                                <KpiCard
-                                    label="해외 주식 손익"
-                                    amount={foreign.profit.amount}
-                                    suffix="원"
-                                    sign
-                                    sub={foreign.profit.sub}
-                                    subColor={colorPnl(foreign.profit.tone)}
-                                />
-                                {/* 환율은 토스 계좌가 준다. 받지 못했으면 0원으로 보이지 않게 카드를 두지 않는다 */}
-                                {parseFloat(d.usdKrwRate) > 0 && (
-                                    <KpiCard
-                                        label="적용 환율"
-                                        amount={d.usdKrwRate}
-                                        suffix="원"
-                                        sub="1달러 기준 · 토스 결제환율"
-                                    />
-                                )}
-                            </section>
-                        )}
+                        <DashboardSummary dashboard={d} keys={keys} onManageKeys={openKeys} />
 
                         {/* 차트 */}
                         <section className="chart-row">
