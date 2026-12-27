@@ -271,6 +271,12 @@ button { font: inherit; cursor: pointer; }
 .prose ul, .prose ol { padding-left: 1.4em; margin: 0 0 1.2em; }
 .prose li { margin: 0.3em 0; }
 .prose li > p { margin: 0; }
+/* 본문의 글자 링크는 색만으로 둘레 글자와 구별되지 않아(WCAG 1.4.1) 늘 밑줄을 긋고, hover와 포커스는 굵기로 나눈다.
+   그림을 감싼 링크와 흐름도 안 링크는 글자 링크가 아니라 뺀다 */
+.prose a:not(:has(.md-figure), .mermaid-box a) {
+  text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 3px;
+}
+.prose a:not(:has(.md-figure), .mermaid-box a):is(:hover, :focus-visible) { text-decoration-thickness: 2px; }
 .prose strong { font-weight: 700; }
 .prose hr { border: 0; border-top: 1px solid var(--color-border); margin: 2.5em 0; }
 
