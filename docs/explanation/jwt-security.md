@@ -127,10 +127,10 @@ JWT는 Stateless한 특성 때문에 생기는 여러 치명적 보안 위협이
 
 예전에는 auth-ui가 로그인 뒤 `redirect_uri?accessToken=<JWT>`로 앱에 돌려보냈다. 앱이 주소에서 토큰을 읽고 바로 지워도, 그 주소는 이미 화면 서버(nginx) 접근 로그와 브라우저 기록에 남고, 첫 JS·CSS 요청의 Referer에 실릴 수 있다. 지금 흐름은 이렇다.
 
-1. 앱(`useAuthSession`)이 토큰이 없으면 `/api/v1/auth/silent`를 한 번 부른다. 실패하면 `redirectToLogin`이 "방금 로그인 화면으로 보냄" 표시를 sessionStorage(`myworld.loginReturn`, 값 `1`)에 남기고 auth-ui로 보낸다. 표시에는 토큰이나 사용자 정보가 없다.
+1. 앱(`useAuthSession`)이 토큰이 없으면 `/api/v1/auth/silent`를 부르고, 답을 확인하지 못하면 몇 번 더 시도한다. 서버가 분명히 거절하면(408과 429를 뺀 4xx) `redirectToLogin`이 "방금 로그인 화면으로 보냄" 표시를 sessionStorage(`myworld.loginReturn`, 값 `1`)에 남기고 auth-ui로 보낸다. 답을 확인하지 못하면(5xx, 408, 429, 네트워크 오류) 보내지 않고 "연결하지 못했어요"와 "다시 시도"를 보인다. 표시에는 토큰이나 사용자 정보가 없다.
 2. auth-ui는 로그인(아이디·비밀번호, 가입 뒤 로그인, 소셜 로그인 확인·가입, 이미 로그인된 경우의 silent)이 끝나면 `redirect_uri` 그대로 돌려보낸다. 토큰은 붙이지 않는다. 로그인 응답 본문의 access token은 쓰지 않고 버린다.
 3. 앱이 다시 열리면 silent로 토큰을 받는다. 그동안 `LoginRequired`가 "로그인 확인 중…"을 보인다(0.4초 안에 끝나면 보이지 않는다).
-4. 돌아온 직후의 silent가 실패하면 로그인 화면으로 다시 보내지 않는다. `useAuthSession`의 `loginStalled`가 true가 되고 `LoginRequired`가 안내("로그인 상태를 이어 가지 못했어요", "다시 로그인해 주세요. 계속 이 화면이 나오면 브라우저가 쿠키를 막고 있는지 확인해 주세요.")와 "다시 로그인" 버튼만 보인다. 표시는 한 번 읽으면 지워지므로 자동으로 오가는 것은 많아야 한 번이다. 주소에 토큰을 다시 붙이는 대체 길은 없다.
+4. 돌아온 직후의 silent가 분명히 거절되면 로그인 화면으로 다시 보내지 않는다. `useAuthSession`의 `loginStalled`가 true가 되고 `LoginRequired`가 안내("로그인 상태를 이어 가지 못했어요", "다시 로그인해 주세요. 계속 이 화면이 나오면 브라우저가 쿠키를 막고 있는지 확인해 주세요.")와 "다시 로그인" 버튼만 보인다. 표시는 한 번 읽으면 지워지므로 자동으로 오가는 것은 많아야 한 번이다. 주소에 토큰을 다시 붙이는 대체 길은 없다.
 
 silent 로그인이 되는 조건:
 
@@ -148,8 +148,6 @@ silent 로그인이 되는 조건:
 소셜 로그인 대기 정보를 브라우저에 묶음(T-66a, 2026-12-24): 소셜 로그인 콜백 뒤 auth-ui 주소에 붙는 `oauth_pending` 토큰은 그것만으로는 쓸 수 없다. 콜백 응답이 같은 브라우저에 쿠키 `oauthPending`(`HttpOnly; Secure; Path=/api/v1/auth/oauth; Max-Age=600; SameSite=Strict`)을 내리고, 대기 정보 조회·확인·가입은 주소의 토큰과 이 쿠키가 함께 맞을 때만 된다. 그래서 주소가 화면 서버 로그나 브라우저 기록에 남거나 다른 사람에게 전달돼도 그 토큰으로 로그인하거나 남을 로그인시킬 수 없다. 틀린 쿠키·없는 쿠키는 없는 토큰과 같은 410 `AUTH018`이고, 토큰은 한 번 쓰이면 지워진다. 소셜 계정의 이메일이 기존 통합계정의 이메일과 같다는 이유만으로는 그 계정에 로그인되지도 이어지지도 않는다. T-66b(2026-12-25)부터, 지금 소셜 쪽이 그 이메일을 확인했다고 알려 주고 통합계정의 이메일도 확인된 소셜 이메일로 저장된 것(`auth_users.email_verified_yn = 'Y'`)일 때만, 사용자가 확인 화면에서 "이 계정으로 잇기"를 누른 뒤 이어지고 로그인된다. 이 확인도 같은 쿠키 묶음과 한 번 쓰임을 탄다. SameSite 값을 고른 근거와 저장소의 한계(메모리, auth 인스턴스 하나)는 [auth-gateway.md](../reference/services/auth-gateway.md) "소셜 로그인 확인 단계"에 있다. gateway는 이 세 경로(GET `oauth/pending/{token}`, POST `oauth/confirm/{token}`, POST `oauth/register`)만 토큰 없이 auth로 넘긴다(T-66, 2026-12-25). 경로 모양이 정확히 같을 때만이고 `/api/v1/auth/oauth/` 아래의 다른 경로는 로그인이 필요하다. 점 조각, 겹친 빗금, 인코딩된 빗금·점·역빗금, NUL이 든 경로는 gateway가 400으로 거절한다. gateway가 직접 쓰는 로그에 남는 주소에서는 일회용 값을 가린다.
 
 로그인 화면이 주소로 받은 값을 `location`에 넣는 곳은 둘이고 모두 `redirect.js`의 허용 목록 검사를 거친다: 로그인 뒤 돌려보내기(`goToService`)와 "돌아가기" 버튼(`backTarget`). "돌아가기"는 전에는 검사가 없었다(4.3 표 2-2). `javascript:`, `data:`, 바깥 origin, `//evil.example`, `user:pass@` 주소로 로그인 화면을 열면 버튼이 없다. 소셜 로그인 버튼은 주소의 값이 아니라 gateway 주소(`VITE_AUTH_URL`)와 정해진 provider 이름으로만 간다.
-
-알림 앱(`notify.zemnnni.com`)의 출처는 아직 gateway CORS 기본 목록에 없다([auth-gateway.md](../reference/services/auth-gateway.md)). 그 전에 운영에서 열면 silent가 실패해 위 4의 안내에서 멈춘다(끝없이 오가지 않는다).
 
 읽는 코드를 없앨 때 할 일(모든 화면이 T-58c 뒤 버전으로 배포된 다음, 따로 하는 작업):
 

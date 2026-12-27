@@ -1,5 +1,6 @@
-import { useRef } from 'react';
+import { useEffect, useRef } from 'react';
 import { rovingIndex } from './rovingIndex.js';
+import { scrollLeftToShow } from './segmentScroll.js';
 import './themeTokens.css';
 import './segmentedControl.css';
 
@@ -15,9 +16,26 @@ import './segmentedControl.css';
  * @param stretch  true면 칸을 같은 폭으로 부모 폭에 채운다
  */
 export default function SegmentedControl({ options = [], value, onChange, label, stretch = false, className = '' }) {
+  const groupRef = useRef(null);
   const buttonsRef = useRef([]);
   const selectedIndex = options.findIndex((option) => option.value === value);
   const focusIndex = selectedIndex >= 0 ? selectedIndex : 0;
+
+  /* 글자를 키우거나 폭이 좁아 묶음이 가로로 밀릴 때, 고른 칸이 보이는 자리로 온다. 페이지는 스크롤하지 않는다 */
+  useEffect(() => {
+    const group = groupRef.current;
+    const selected = buttonsRef.current[selectedIndex];
+    if (!group || !selected) return undefined;
+    const show = () => {
+      group.scrollLeft = scrollLeftToShow(group.scrollLeft, group.getBoundingClientRect(), selected.getBoundingClientRect());
+    };
+    show();
+    if (typeof ResizeObserver !== 'function') return undefined;
+    const resize = new ResizeObserver(show);
+    resize.observe(group);
+    resize.observe(selected);
+    return () => resize.disconnect();
+  }, [selectedIndex, options.length]);
 
   const onKeyDown = (event) => {
     const next = rovingIndex(event.key, selectedIndex, options.length, 'both');
@@ -29,6 +47,7 @@ export default function SegmentedControl({ options = [], value, onChange, label,
 
   return (
     <div
+      ref={groupRef}
       role="radiogroup"
       aria-label={label}
       className={`mw-segmented${stretch ? ' mw-segmented-stretch' : ''} ${className}`.trim()}

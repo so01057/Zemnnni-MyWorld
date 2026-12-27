@@ -59,8 +59,6 @@ a { color: var(--mw-color-primary-text); }
   padding: var(--space-md);
 }
 
-/* 공통 SegmentedControl의 고른 칸 글자색. 기본 파랑은 다크에서 대비가 모자란다 */
-.app-main .mw-segmented { --mw-segmented-accent: var(--mw-color-primary-text); }
 /* 글자를 키우면 칸이 글보다 좁아지지 않게 하고, 모자라면 묶음 안에서 넘긴다 */
 .app-main .mw-segmented-stretch .mw-segmented-option { min-width: max-content; }
 
