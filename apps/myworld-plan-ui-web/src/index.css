@@ -885,7 +885,8 @@ span.photo-viewer-img { display: flex; background: transparent; border: none; co
   background: var(--color-bg-surface); color: var(--color-text-1); font: inherit; text-align: left; cursor: pointer;
 }
 .gifticon-card:hover { border-color: var(--color-border-hover); }
-.gifticon-card:focus-visible { outline: 3px solid var(--color-primary); outline-offset: 2px; }
+/* 테두리와 카드 사이의 틈을 글자색으로 채워, 한 색이 바탕에 묻혀도 다른 색이 보인다 */
+.gifticon-card:focus-visible { outline: 3px solid var(--color-primary); outline-offset: 2px; box-shadow: 0 0 0 2px var(--color-text-1); }
 /* 세로로 긴 그림이 많다. 잘리지 않게 안에 맞춘다 */
 .gifticon-picture { position: relative; display: block; aspect-ratio: 3 / 4; margin-bottom: 6px; overflow: hidden; border-radius: var(--radius-sm); background: var(--photo-placeholder); }
 .gifticon-image { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; }
