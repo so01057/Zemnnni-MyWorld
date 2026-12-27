@@ -67,6 +67,7 @@ class FakeServer:
         self.latest_version: str | None = None
         self.allow_silent_without_cookie = False
         self.fail_paths: set[str] = set()
+        self.silent_retry_after: list[str | None] = []
         handler = self._handler()
         self.httpd = ThreadingHTTPServer(("127.0.0.1", 0), handler)
         self.thread = threading.Thread(target=self.httpd.serve_forever, daemon=True)
@@ -137,6 +138,10 @@ class FakeServer:
                     return self._html("<!doctype html><meta charset=utf-8><p>가짜 MyWorld 로그인 완료</p>",
                                       {"Set-Cookie": f"{MW_COOKIE}=yes; Path=/"})
                 if path == "/api/v1/auth/silent" and method == "POST":
+                    if server.silent_retry_after:
+                        value = server.silent_retry_after.pop(0)
+                        return self._send(429, b"{}", "application/problem+json",
+                                          {"Retry-After": value} if value else None)
                     if self._cookie(MW_COOKIE) or server.allow_silent_without_cookie:
                         return self._json(200, {"accessToken": TOKEN})
                     return self._problem(401, "AUTH401")

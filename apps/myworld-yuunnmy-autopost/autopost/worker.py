@@ -56,19 +56,21 @@ class Worker:
                                   self.options.api_url)
         return self.api
 
-    def myworld_logged_in(self) -> bool:
-        api = self.myworld_api()
-        return api.logged_in or api.refresh_login()
+    def myworld_logged_in(self, eager: bool = False) -> bool:
+        """silent를 부를 간격은 LoginPacer가 정한다. 자주 불러도 된다. eager면 지금 한 번 확인한다."""
+        return self.myworld_api().check_login(eager)
 
     def wait_myworld_login(self, timeout_s: float, should_stop: Callable[[], bool] = lambda: False) -> bool:
-        """사람이 MyWorld 탭에서 로그인할 때까지 기다린다."""
+        """사람이 MyWorld 탭에서 로그인할 때까지 기다린다. 처음 한 번은 바로 확인한다."""
         deadline = time.monotonic() + timeout_s
+        eager = True
         while True:
-            if self.myworld_logged_in():
+            if self.myworld_logged_in(eager):
                 return True
+            eager = False
             if time.monotonic() >= deadline or should_stop():
                 return False
-            self.session.myworld_page(self.options.base_url).wait_for_timeout(2000)
+            self.session.myworld_page(self.options.base_url).wait_for_timeout(1000)
 
     def naver_logged_in(self) -> bool:
         return self.naver is not None and self.naver.logged_in()

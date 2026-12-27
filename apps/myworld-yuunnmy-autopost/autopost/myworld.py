@@ -9,17 +9,19 @@ from __future__ import annotations
 
 import base64
 import json
+import time
 import urllib.error
 import urllib.parse
 import urllib.request
 from dataclasses import dataclass
-from typing import Any, Protocol
+from typing import Any, Callable, Protocol
 
 DEFAULT_BASE_URL = "https://yuunnmy.zemnnni.com"
 DEFAULT_API_URL = "https://api.zemnnni.com"
 REVIEW = "/api/v1/yuunnmy/review"
 SILENT = "/api/v1/auth/silent"
 LATEST_RELEASE = f"{REVIEW}/desktop-releases/latest"
+REST_S = 30.0
 
 
 def api_url_for(base_url: str) -> str:
@@ -47,6 +49,7 @@ class Response:
     status: int
     content_type: str
     body: bytes
+    retry_after: str | None = None
 
     def json(self) -> Any:
         if not self.body:
@@ -67,7 +70,8 @@ async ({url, method, token, body}) => {
   const buf = new Uint8Array(await res.arrayBuffer());
   let bin = '';
   for (let i = 0; i < buf.length; i += 0x8000) bin += String.fromCharCode.apply(null, buf.subarray(i, i + 0x8000));
-  return {status: res.status, contentType: res.headers.get('Content-Type') || '', body: btoa(bin)};
+  return {status: res.status, contentType: res.headers.get('Content-Type') || '',
+          retryAfter: res.headers.get('Retry-After'), body: btoa(bin)};
 }
 """
 
@@ -92,7 +96,8 @@ class PageTransport:
             raw = self.page.evaluate(PAGE_FETCH_JS, {"url": url, "method": method, "token": token, "body": body})
         except PlaywrightError as e:
             raise ApiError(0, None, "MyWorld에 연결하지 못했습니다.") from e
-        return Response(int(raw["status"]), str(raw["contentType"]), base64.b64decode(raw["body"]))
+        return Response(int(raw["status"]), str(raw["contentType"]), base64.b64decode(raw["body"]),
+                        raw.get("retryAfter"))
 
 
 class UrlTransport:
@@ -111,13 +116,50 @@ class UrlTransport:
             with urllib.request.urlopen(req, timeout=self.timeout) as res:
                 return Response(res.status, res.headers.get("Content-Type", ""), res.read())
         except urllib.error.HTTPError as e:
-            return Response(e.code, e.headers.get("Content-Type", ""), e.read())
+            return Response(e.code, e.headers.get("Content-Type", ""), e.read(), e.headers.get("Retry-After"))
         except (urllib.error.URLError, OSError) as e:
             raise ApiError(0, None, "MyWorld에 연결하지 못했습니다.") from e
 
 
+def retry_after_s(value: str | None) -> float:
+    """429의 Retry-After(초). 없거나 초가 아니면 REST_S."""
+    text = (value or "").strip()
+    return float(text) if text.isascii() and text.isdigit() else REST_S
+
+
+class LoginPacer:
+    """로그인을 기다리는 동안 silent를 부를 때를 정한다. 처음 SLOW_AFTER_S 동안 FAST_S마다, 그 뒤 SLOW_S마다 부르고,
+    429를 받으면 서버가 말한 만큼 쉰다. 쉬는 동안에는 사람이 앱으로 돌아와도(hurry) 부르지 않는다."""
+
+    FAST_S, SLOW_S, SLOW_AFTER_S = 5.0, 15.0, 120.0
+
+    def __init__(self, clock: Callable[[], float] = time.monotonic):
+        self.clock = clock
+        self.reset()
+
+    def reset(self) -> None:
+        self._since: float | None = None
+        self._next = self._rest_until = float("-inf")
+
+    def due(self) -> bool:
+        return self.clock() >= self._next
+
+    def hurry(self) -> None:
+        self._next = self._rest_until
+
+    def failed(self, rest_s: float = 0) -> None:
+        now = self.clock()
+        if self._since is None:
+            self._since = now
+        interval = self.FAST_S if now - self._since < self.SLOW_AFTER_S else self.SLOW_S
+        self._rest_until = now + rest_s if rest_s else float("-inf")
+        self._next = now + max(interval, rest_s)
+
+
 class MyWorldApi:
-    def __init__(self, transport: Transport, api_url: str, token: str | None = None):
+    def __init__(self, transport: Transport, api_url: str, token: str | None = None,
+                 pacer: LoginPacer | None = None):
+        self.pacer = pacer or LoginPacer()
         self.transport = transport
         self.api_url = api_url.rstrip("/")
         self._token = token
@@ -126,11 +168,20 @@ class MyWorldApi:
     def logged_in(self) -> bool:
         return bool(self._token)
 
+    def check_login(self, eager: bool = False) -> bool:
+        """로그인됐는지. 아직이면 부를 때가 됐을 때만 silent를 부른다. eager면 간격을 기다리지 않는다(429로 쉬는 때는 빼고)."""
+        if self.logged_in:
+            return True
+        if eager:
+            self.pacer.hurry()
+        return self.pacer.due() and self.refresh_login()
+
     def refresh_login(self) -> bool:
         """SSO 쿠키로 access token을 다시 받는다. 토큰은 이 객체 메모리에만 둔다."""
         try:
             res = self.transport.request("POST", self.api_url + SILENT, None, None)
         except ApiError:
+            self.pacer.failed()
             return False
         token = None
         if res.status == 200:
@@ -140,7 +191,11 @@ class MyWorldApi:
             except (ValueError, AttributeError):
                 token = None
         self._token = token or None
-        return self._token is not None
+        if self._token is None:
+            self.pacer.failed(retry_after_s(res.retry_after) if res.status == 429 else 0)
+            return False
+        self.pacer.reset()
+        return True
 
     def _call(self, method: str, path: str, body: Any = None, *, retry: bool = True) -> Response:
         url = path if path.startswith("http") else self.api_url + path

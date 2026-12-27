@@ -15,7 +15,7 @@ from playwright.sync_api import Error as PlaywrightError
 
 from autopost import guard
 from autopost.blocks import (GROUP_NAMES, PlaceStage, closest_place, pick_place, place_add_failed_reason,
-                             place_candidate_shapes, place_queries, place_results_related, place_skip_reason)
+                             place_candidate_shapes, place_not_found_reason, place_queries, place_results_related)
 from autopost.config import EditorConfig
 from autopost.diagnose import SNAPSHOT_JS, describe
 from autopost.outline import Outline
@@ -334,6 +334,7 @@ PLACE_RESULTS_JS = """
 
 
 PLACE_OPEN_SETTLE_MS = 500
+PLACE_CLOSE_WAIT_MS = 2_000
 
 
 def _place_items(state: dict) -> list[tuple[str, str]]:
@@ -511,6 +512,15 @@ class EditorPage:
                 if self.caret().at_end_text():
                     return name
         return "못 옮김"
+
+    def refocus_end(self) -> None:
+        """장소 창처럼 포커스를 가져간 창을 닫은 뒤 본문 끝을 눌러 포커스를 되돌린다. 캐럿이 끝 빈 문단에 남아 보여도
+        입력은 본문으로 가지 않을 수 있어 move_to_end_paragraph와 달리 꼭 누른다. 새 문단은 만들지 않는다."""
+        for step in (self._click_last_paragraph, self._click_end_area, self._click_below_last):
+            if step():
+                self.page.wait_for_timeout(100)
+                if self.caret().at_end_text():
+                    return
 
     def _caret_in_empty_last_paragraph(self) -> bool:
         """사진을 올린 뒤 네이버는 사진 아래 빈 글 문단을 만들고 캐럿을 거기 둔다. 그러면 누르지 않고 그대로 쓴다."""
@@ -804,7 +814,7 @@ class EditorPage:
                     return PlaceInsert(place_add_failed_reason(stages), stages)
                 return PlaceInsert(None, stages)
         self._cancel_place()
-        return PlaceInsert(place_skip_reason(stages), stages)
+        return PlaceInsert(place_not_found_reason(stages), stages)
 
     def _frame_with(self, selector: str):
         for f in self._live_frames():
@@ -897,6 +907,15 @@ class EditorPage:
         else:
             guard.press(self.page, self.focus_frames(), "Escape")
         self.page.wait_for_timeout(300)
+
+    def close_place_window(self) -> None:
+        """장소 창이 남아 있으면 닫고, 사라질 때까지 잠깐 기다린다. 그래도 남으면 EditorError. 검색 칸 선택자가 맞지 않아
+        창을 못 알아본 때도 닫도록 닫기 버튼이 보이는지도 본다."""
+        deadline = time.monotonic() + PLACE_CLOSE_WAIT_MS / 1000
+        while any(self._find_in_frames(s) is not None for s in (self.config.placeSearchInput, self.config.placeCancelButton)):
+            if time.monotonic() >= deadline:
+                raise EditorError("장소 창을 닫지 못했습니다.")
+            self._cancel_place()
 
     def cover_state(self, file_name: str) -> dict:
         return dict(self.frame.evaluate(COVER_JS, {
