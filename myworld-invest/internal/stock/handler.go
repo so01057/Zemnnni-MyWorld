@@ -28,7 +28,7 @@ func (h *Handler) Routes(r chi.Router) {
 	r.Route("/api/v1/invest/stocks", func(r chi.Router) {
 		r.Use(authheader.RequireUser)
 		r.Get("/search", h.search)
-		r.Post("/sync", h.syncAll)
+		r.With(authheader.RequireAdmin).Post("/sync", h.syncAll)
 		r.Get("/{stockCode}/detail", h.getDetail)
 		r.Get("/{stockCode}/price", h.quote)
 		r.Get("/{stockCode}/chart", h.getChart)
@@ -45,7 +45,8 @@ func (h *Handler) search(w http.ResponseWriter, r *http.Request) {
 	httpx.Reply(w, r, out, err)
 }
 
-// syncAll starts a full sync in the background and answers right away.
+// syncAll starts a full sync in the background and answers right away. No screen calls it: an
+// admin does, when the master must not wait for the weekly sync.
 func (h *Handler) syncAll(w http.ResponseWriter, r *http.Request) {
 	slog.InfoContext(r.Context(), "[StockChartController] 수동 동기화 요청", "userId", authheader.From(r.Context()).ID)
 	go h.sync.SyncAll(h.bg)

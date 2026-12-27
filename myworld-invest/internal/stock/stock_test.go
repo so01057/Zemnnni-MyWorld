@@ -12,6 +12,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/go-chi/chi/v5"
+	"github.com/so01057/Zemnnni-MyWorld/go-common/authheader"
 	"golang.org/x/text/encoding/korean"
 
 	"github.com/so01057/Zemnnni-MyWorld/myworld-invest/internal/broker"
@@ -445,5 +447,41 @@ func TestSearchAddsTheStoredFormAfterWhatWasTyped(t *testing.T) {
 	full := make([]Master, searchMax)
 	if got := addNew(full, rows("FAKE.B")); len(got) != searchMax {
 		t.Errorf("%d rows, want %d at most", len(got), searchMax)
+	}
+}
+
+func TestManualSyncIsForAdmins(t *testing.T) {
+	asked := make(chan string, 3)
+	lists := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		asked <- r.URL.Path
+		w.WriteHeader(http.StatusServiceUnavailable)
+	}))
+	defer lists.Close()
+	r := chi.NewRouter()
+	r.Use(authheader.Optional)
+	NewHandler(context.Background(), NewSyncer(nil, lists.URL, lists.URL), nil, nil).Routes(r)
+	post := func(role string) int {
+		req := httptest.NewRequest("POST", "/api/v1/invest/stocks/sync", nil)
+		if role != "" {
+			req.Header.Set(authheader.HeaderUserID, "01TESTUSER0000000000000000")
+			req.Header.Set(authheader.HeaderUserRole, role)
+		}
+		w := httptest.NewRecorder()
+		r.ServeHTTP(w, req)
+		return w.Code
+	}
+	if anon, user := post(""), post(authheader.RoleUser); anon != http.StatusUnauthorized || user != http.StatusForbidden {
+		t.Fatalf("anonymous %d, user %d", anon, user)
+	}
+	if admin := post(authheader.RoleAdmin); admin != http.StatusOK {
+		t.Fatalf("admin %d", admin)
+	}
+	/* the lists are asked for the admin's request only: three files once */
+	for range 3 {
+		select {
+		case <-asked:
+		case <-time.After(10 * time.Second):
+			t.Fatal("the sync did not ask for its lists")
+		}
 	}
 }

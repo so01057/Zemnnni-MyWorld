@@ -162,9 +162,6 @@ func TestIntegrationAPI(t *testing.T) {
 			t.Fatalf("register %s = %v", code, refused)
 		}
 	}
-	if list := call(user, "GET", "/api/v1/invest/broker-keys/supported-brokers", nil, 200)["data"].([]any); len(list) != 1 || list[0] != "TOSS" {
-		t.Fatalf("supported brokers = %v", list)
-	}
 	/* the accounts of a key come from the broker, which answers 503 here */
 	if down := call(user, "GET", "/api/v1/invest/broker-keys/"+keyID+"/accounts", nil, 502); down["code"] != "INV017" {
 		t.Fatalf("accounts with the broker down = %v", down)
@@ -250,9 +247,10 @@ func TestIntegrationAPI(t *testing.T) {
 		"stockCode": "005930", "stockName": "삼성전자", "country": "KR", "include": true}, 200)["data"].(map[string]any)
 	call(user, "POST", "/api/v1/invest/notification/settings/"+sid+"/watchlist", map[string]any{
 		"stockCode": "005930", "stockName": "삼성전자", "country": "KR", "include": false}, 200)
-	if list := call(user, "GET", "/api/v1/invest/notification/settings/"+sid+"/watchlist", nil, 200)["data"].([]any); len(list) != 1 ||
+	settings := call(user, "GET", "/api/v1/invest/notification/settings", nil, 200)["data"].([]any)
+	if list := settings[0].(map[string]any)["stocks"].([]any); len(settings) != 1 || len(list) != 1 ||
 		list[0].(map[string]any)["include"] != false {
-		t.Fatalf("watch list after upsert = %v", list)
+		t.Fatalf("settings after upsert = %v", settings)
 	}
 	call(other, "DELETE", "/api/v1/invest/notification/settings/"+sid+"/watchlist/"+watch["id"].(string), nil, 403)
 	if code := call(user, "DELETE", "/api/v1/invest/notification/settings/"+sid+"/watchlist/nope", nil, 404)["code"]; code != "INV007" {

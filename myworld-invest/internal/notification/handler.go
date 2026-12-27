@@ -39,7 +39,6 @@ func (h *Handler) Routes(r chi.Router) {
 			r.Post("/settings", h.create)
 			r.Put("/settings/{id}", h.update)
 			r.Delete("/settings/{id}", h.delete)
-			r.Get("/settings/{id}/watchlist", h.watchList)
 			r.Post("/settings/{id}/watchlist", h.addWatch)
 			r.Delete("/settings/{id}/watchlist/{stockId}", h.deleteWatch)
 			r.Post("/settings/{id}/test", h.sendTest)
@@ -111,12 +110,6 @@ func (h *Handler) update(w http.ResponseWriter, r *http.Request) {
 
 func (h *Handler) delete(w http.ResponseWriter, r *http.Request) {
 	httpx.Reply(w, r, nil, h.settings.Delete(r.Context(), userID(r), httpx.PathVar(r, "id")))
-}
-
-// watchList does not check that the setting is the caller's, as in Java.
-func (h *Handler) watchList(w http.ResponseWriter, r *http.Request) {
-	out, err := h.settings.WatchList(r.Context(), httpx.PathVar(r, "id"))
-	httpx.Reply(w, r, out, err)
 }
 
 func (h *Handler) addWatch(w http.ResponseWriter, r *http.Request) {

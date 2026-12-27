@@ -56,8 +56,12 @@ func TestRoutesAnswerLikeSpring(t *testing.T) {
 		status       int
 		contains     []string
 	}{
-		{true, "GET", "/api/v1/invest/broker-keys/supported-brokers", "", 200, []string{`"data":["TOSS"]`}},
-		{false, "GET", "/api/v1/invest/broker-keys/supported-brokers", "", 401, []string{`"code":"COMMON401"`}},
+		{false, "GET", "/api/v1/invest/broker-keys", "", 401, []string{`"code":"COMMON401"`}},
+		/* taken away: these paths only take other methods now */
+		{true, "GET", "/api/v1/invest/broker-keys/supported-brokers", "", 405, nil},
+		{true, "GET", "/api/v1/invest/notification/settings/01TESTSETTING0000000000000/watchlist", "", 405, nil},
+		{false, "POST", "/api/v1/invest/stocks/sync", "", 401, []string{`"code":"COMMON401"`}},
+		{true, "POST", "/api/v1/invest/stocks/sync", "", 403, []string{`"code":"COMMON403"`}},
 		{true, "POST", "/api/v1/invest/broker-keys", `{"brokerCode":"EBEST","appKey":"k","appSecret":"s"}`, 400,
 			[]string{`"code":"INV015"`, "지금은 토스증권 키만 등록할 수 있습니다. 다른 증권사 종목은 직접 입력해 주세요."}},
 		{true, "POST", "/api/v1/invest/broker-keys", `{"brokerCode":"KIWOOM","appKey":"k","appSecret":"s"}`, 400, []string{`"code":"INV015"`}},

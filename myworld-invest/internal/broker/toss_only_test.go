@@ -91,9 +91,6 @@ func TestRegisterTakesTossOnly(t *testing.T) {
 	if err != nil || out.BrokerCode != Toss || !out.Supported || store.inserts != 1 {
 		t.Fatalf("toss key: %+v, %v, inserts %d", out, err, store.inserts)
 	}
-	if got := svc.Supported(); len(got) != 1 || got[0] != Toss {
-		t.Fatalf("supported = %v", got)
-	}
 	_, err = svc.Register(ctx, "u1", KeyInput{BrokerCode: text("TOSS"), AppKey: text("a"), AppSecret: text("b"), Nickname: text("a\x00b")})
 	wantProblem(t, err, http.StatusBadRequest, "COMMON400", "제어 문자")
 }
