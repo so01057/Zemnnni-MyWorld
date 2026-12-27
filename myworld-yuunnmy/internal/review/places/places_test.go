@@ -59,7 +59,7 @@ func code(t *testing.T, err error) string {
 
 func TestSearchCallsNaverAndCleansTheResults(t *testing.T) {
 	f := newFake(t)
-	s := New(Config{BaseURL: f.srv.URL + "/", ClientID: testID, ClientSecret: testSecret})
+	s := New(Config{BaseURL: f.srv.URL + "/", ClientID: testID, ClientSecret: testSecret}, Config{})
 	got, err := s.Search(context.Background(), "user-1", " 지어낸 식당 ")
 	if err != nil {
 		t.Fatal(err)
@@ -98,10 +98,10 @@ func TestSearchCallsNaverAndCleansTheResults(t *testing.T) {
 func TestSearchRefusals(t *testing.T) {
 	f := newFake(t)
 	ctx := context.Background()
-	if _, err := New(Config{BaseURL: f.srv.URL, ClientID: testID}).Search(ctx, "u", "식당"); code(t, err) != "REVIEW030" {
+	if _, err := New(Config{BaseURL: f.srv.URL, ClientID: testID}, Config{}).Search(ctx, "u", "식당"); code(t, err) != "REVIEW030" {
 		t.Fatal("no keys must answer 503 REVIEW030")
 	}
-	s := New(Config{BaseURL: f.srv.URL, ClientID: testID, ClientSecret: testSecret})
+	s := New(Config{BaseURL: f.srv.URL, ClientID: testID, ClientSecret: testSecret}, Config{})
 	for _, q := range []string{"", "  ", strings.Repeat("가", MaxQuery+1), "a\nb"} {
 		if _, err := s.Search(ctx, "u", q); code(t, err) != "COMMON400" {
 			t.Fatalf("query %q must be 400", q)
@@ -135,7 +135,7 @@ func TestSearchRefusals(t *testing.T) {
 
 func TestSearchIsLimitedPerMemberAndMinute(t *testing.T) {
 	f := newFake(t)
-	s := New(Config{BaseURL: f.srv.URL, ClientID: testID, ClientSecret: testSecret})
+	s := New(Config{BaseURL: f.srv.URL, ClientID: testID, ClientSecret: testSecret}, Config{})
 	at := time.Date(2026, 12, 19, 12, 0, 0, 0, time.UTC)
 	s.now = func() time.Time { return at }
 	ctx := context.Background()
@@ -169,7 +169,7 @@ func hubFails(status int, body string) func(w http.ResponseWriter) {
 
 func TestFailedSearchesDoNotCount(t *testing.T) {
 	f := newFake(t)
-	s := New(Config{BaseURL: f.srv.URL, ClientID: testID, ClientSecret: testSecret})
+	s := New(Config{BaseURL: f.srv.URL, ClientID: testID, ClientSecret: testSecret}, Config{})
 	at := time.Date(2026, 12, 19, 12, 0, 0, 0, time.UTC)
 	s.now = func() time.Time { return at }
 	ctx := context.Background()
@@ -204,7 +204,7 @@ func TestFailureLogKeepsOnlyStatusAndErrorCode(t *testing.T) {
 	slog.SetDefault(slog.New(slog.NewTextHandler(&logs, nil)))
 	t.Cleanup(func() { slog.SetDefault(prev) })
 	f := newFake(t)
-	s := New(Config{BaseURL: f.srv.URL, ClientID: testID, ClientSecret: testSecret})
+	s := New(Config{BaseURL: f.srv.URL, ClientID: testID, ClientSecret: testSecret}, Config{})
 	ctx := context.Background()
 	f.reply = hubFails(http.StatusUnauthorized, `{"error":{"errorCode":"200","message":"Authentication Failed","details":"x"}}`)
 	_, _ = s.Search(ctx, "u", "비밀가게")
@@ -227,7 +227,7 @@ func TestFailureLogKeepsOnlyStatusAndErrorCode(t *testing.T) {
 
 func TestHandlerNeedsAMember(t *testing.T) {
 	f := newFake(t)
-	h := NewHandler(New(Config{BaseURL: f.srv.URL, ClientID: testID, ClientSecret: testSecret}), members{"user-member": true})
+	h := NewHandler(New(Config{BaseURL: f.srv.URL, ClientID: testID, ClientSecret: testSecret}, Config{}), members{"user-member": true})
 	for _, c := range []struct {
 		id   string
 		want int

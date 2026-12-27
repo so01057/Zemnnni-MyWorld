@@ -43,6 +43,9 @@ type Config struct {
 	// NaverSearch is the Naver search API the review form's store search calls. See
 	// internal/review/places.
 	NaverSearch NaverSearchConfig
+	// NaverMap is the Naver Maps API the review form's address search calls. Its keys are not the
+	// search's.
+	NaverMap NaverMapConfig
 	// WriterMaxTokens and EditorMaxTokens are the output caps of the draft writer's calls (first
 	// draft and fixes) and of the editor's review, each between MinMaxTokens and MaxMaxTokens.
 	WriterMaxTokens int
@@ -96,6 +99,14 @@ const (
 // secrets: no defaults, read only from the environment, never logged. Without them only the store
 // search is off.
 type NaverSearchConfig struct {
+	BaseURL      string
+	ClientID     string
+	ClientSecret string
+}
+
+// NaverMapConfig is the Naver Maps API (geocoding). The client id and secret are secrets as in
+// NaverSearchConfig. Without them only the address search is off.
+type NaverMapConfig struct {
 	BaseURL      string
 	ClientID     string
 	ClientSecret string
@@ -168,6 +179,11 @@ func LoadConfig() Config {
 			BaseURL:      env("YUUNNMY_NAVER_SEARCH_BASE_URL", "https://naverapihub.apigw.ntruss.com"),
 			ClientID:     strings.TrimSpace(os.Getenv("YUUNNMY_NAVER_SEARCH_CLIENT_ID")),
 			ClientSecret: strings.TrimSpace(os.Getenv("YUUNNMY_NAVER_SEARCH_CLIENT_SECRET")),
+		},
+		NaverMap: NaverMapConfig{
+			BaseURL:      env("YUUNNMY_NAVER_MAP_BASE_URL", "https://maps.apigw.ntruss.com"),
+			ClientID:     strings.TrimSpace(os.Getenv("YUUNNMY_NAVER_MAP_CLIENT_ID")),
+			ClientSecret: strings.TrimSpace(os.Getenv("YUUNNMY_NAVER_MAP_CLIENT_SECRET")),
 		},
 		Storage: StorageConfig{
 			Endpoint:  strings.TrimRight(strings.TrimSpace(os.Getenv("STORAGE_ENDPOINT")), "/"),

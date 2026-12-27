@@ -1,7 +1,9 @@
 // Package places looks a store up on the NAVER API HUB local search for the review form: the
 // owner types the store's name, picks one of the results, and the review keeps it as its place
-// (address and map coordinates). The service calls Naver itself so the search keys stay on the
-// server. With no keys the search answers 503 and nothing else of the review changes.
+// (address and map coordinates). The local search knows no addresses, so an address is looked up
+// on the Naver Maps geocoding with keys of its own (address.go). The service calls Naver itself so
+// the keys stay on the server. With no keys a search answers 503 and nothing else of the review
+// changes, the other search included.
 package places
 
 import (
@@ -31,7 +33,7 @@ import (
 const (
 	MaxQuery = 50
 	Display  = 5
-	// PerMinute is how many searches one member may make in a minute.
+	// PerMinute is how many searches one member may make in a minute, by name and by address together.
 	PerMinute = 10
 	timeout   = 5 * time.Second
 	maxBody   = 1 << 20
@@ -46,35 +48,40 @@ var (
 	ErrNaver = &response.Error{Status: http.StatusBadGateway, Code: "REVIEW031",
 		Detail: "가게 검색이 답하지 않았습니다. 잠시 뒤 다시 시도해 주세요."}
 	ErrTooMany = &response.Error{Status: http.StatusTooManyRequests, Code: "REVIEW032",
-		Detail: "가게 검색을 너무 자주 했습니다. 1분 뒤 다시 시도해 주세요."}
+		Detail: "검색을 너무 자주 했습니다. 1분 뒤 다시 시도해 주세요."}
 )
 
-// Config is the NAVER API HUB address and the keys of its application (Client ID and Client
-// Secret). The keys are secrets: no defaults, read only from the environment, never logged.
+// Config is a Naver API's address and the keys of its application (Client ID and Client Secret).
+// The keys are secrets: no defaults, read only from the environment, never logged.
 type Config struct {
 	BaseURL      string
 	ClientID     string
 	ClientSecret string
 }
 
-// Service searches with a per-member limit.
+func (c Config) trimmed() Config {
+	return Config{BaseURL: strings.TrimRight(strings.TrimSpace(c.BaseURL), "/"),
+		ClientID: strings.TrimSpace(c.ClientID), ClientSecret: strings.TrimSpace(c.ClientSecret)}
+}
+
+func (c Config) ready() bool { return c.ClientID != "" && c.ClientSecret != "" }
+
+// Service searches with a per-member limit. search is the local search, maps the geocoding.
 type Service struct {
-	cfg    Config
+	search Config
+	maps   Config
 	client *http.Client
 	now    func() time.Time
 	mu     sync.Mutex
 	calls  map[string][]time.Time
 }
 
-// New builds the search. BaseURL is https://naverapihub.apigw.ntruss.com, or a fake server in tests.
-func New(cfg Config) *Service {
-	cfg.BaseURL = strings.TrimRight(strings.TrimSpace(cfg.BaseURL), "/")
-	cfg.ClientID, cfg.ClientSecret = strings.TrimSpace(cfg.ClientID), strings.TrimSpace(cfg.ClientSecret)
-	return &Service{cfg: cfg, client: &http.Client{Timeout: timeout}, now: time.Now, calls: map[string][]time.Time{}}
+// New builds the searches. The base URLs are https://naverapihub.apigw.ntruss.com for search and
+// https://maps.apigw.ntruss.com for maps, or fake servers in tests. Each works without the other's keys.
+func New(search, maps Config) *Service {
+	return &Service{search: search.trimmed(), maps: maps.trimmed(),
+		client: &http.Client{Timeout: timeout}, now: time.Now, calls: map[string][]time.Time{}}
 }
-
-// Ready reports whether the keys are set.
-func (s *Service) Ready() bool { return s.cfg.ClientID != "" && s.cfg.ClientSecret != "" }
 
 /*
 Search looks query up for the member user: the query is 1 to MaxQuery characters on one line
@@ -84,31 +91,27 @@ the limit: a refused query or a failed call does not. It returns at most Display
 cleaned so it fits a review's place as it is.
 */
 func (s *Service) Search(ctx context.Context, user, query string) ([]blocks.Place, error) {
-	query = strings.TrimSpace(query)
-	if n := utf8.RuneCountInString(query); n == 0 || n > MaxQuery || strings.IndexFunc(query, unicode.IsControl) >= 0 {
-		return nil, &response.Error{Status: http.StatusBadRequest, Code: "COMMON400", Detail: "요청 값이 올바르지 않습니다.",
-			Fields: map[string]string{"query": fmt.Sprintf("가게 이름을 한 줄로 1자부터 %d자까지 넣어 주세요.", MaxQuery)}}
+	query, ok := oneLine(query, MaxQuery)
+	if !ok {
+		return nil, badQuery(fmt.Sprintf("가게 이름을 한 줄로 1자부터 %d자까지 넣어 주세요.", MaxQuery))
 	}
-	if !s.Ready() {
+	if !s.search.ready() {
 		return nil, ErrNoKeys
 	}
 	at, ok := s.allow(user)
 	if !ok {
 		return nil, ErrTooMany
 	}
-	items, err := s.call(ctx, query)
-	if err != nil {
+	var body struct {
+		Items []item `json:"items"`
+	}
+	if err := s.call(ctx, s.search, path, url.Values{"query": {query}, "display": {strconv.Itoa(Display)}}, &body); err != nil {
 		s.release(user, at)
-		var he *hubError
-		if errors.As(err, &he) {
-			slog.WarnContext(ctx, "[places] 네이버 지역 검색 실패", "status", he.status, "errorCode", he.code)
-		} else {
-			slog.WarnContext(ctx, "[places] 네이버 지역 검색 실패", "err", err)
-		}
+		logFailure(ctx, "[places] 네이버 지역 검색 실패", err)
 		return nil, ErrNaver
 	}
 	out := []blocks.Place{}
-	for _, it := range items {
+	for _, it := range body.Items {
 		if p, ok := it.place(); ok {
 			out = append(out, p)
 		}
@@ -117,6 +120,28 @@ func (s *Service) Search(ctx context.Context, user, query string) ([]blocks.Plac
 		}
 	}
 	return out, nil
+}
+
+/* oneLine trims query and says whether it is 1 to most characters without a line break or another control character. */
+func oneLine(query string, most int) (string, bool) {
+	query = strings.TrimSpace(query)
+	n := utf8.RuneCountInString(query)
+	return query, n > 0 && n <= most && strings.IndexFunc(query, unicode.IsControl) < 0
+}
+
+func badQuery(why string) error {
+	return &response.Error{Status: http.StatusBadRequest, Code: "COMMON400", Detail: "요청 값이 올바르지 않습니다.",
+		Fields: map[string]string{"query": why}}
+}
+
+/* logFailure keeps only the status and error code of an answer that was not 200, or why there was no answer to read. */
+func logFailure(ctx context.Context, msg string, err error) {
+	var he *hubError
+	if errors.As(err, &he) {
+		slog.WarnContext(ctx, msg, "status", he.status, "errorCode", he.code)
+		return
+	}
+	slog.WarnContext(ctx, msg, "err", err)
 }
 
 /*
@@ -171,8 +196,8 @@ func (s *Service) release(user string, at time.Time) {
 /*
 hubError is an answer that was not 200: its HTTP status and the error code in its body, when
 there is one. The search API puts it at the top ({"errorCode": "SE02", ...}), the API gateway
-under "error" ({"error": {"errorCode": "200", ...}}). Only these two go to the log, never the
-messages.
+under "error" ({"error": {"errorCode": "200", ...}}), the geocoding in "status" ({"status":
+"INVALID_REQUEST", ...}). Only these two go to the log, never the messages.
 */
 type hubError struct {
 	status int
@@ -186,6 +211,7 @@ var errorCode = regexp.MustCompile(`^[A-Za-z0-9_-]{1,20}$`)
 func readHubError(status int, r io.Reader) *hubError {
 	var body struct {
 		ErrorCode json.RawMessage `json:"errorCode"`
+		Status    json.RawMessage `json:"status"`
 		Error     struct {
 			ErrorCode json.RawMessage `json:"errorCode"`
 		} `json:"error"`
@@ -194,7 +220,7 @@ func readHubError(status int, r io.Reader) *hubError {
 	if json.NewDecoder(io.LimitReader(r, maxError)).Decode(&body) != nil {
 		return e
 	}
-	for _, raw := range []json.RawMessage{body.ErrorCode, body.Error.ErrorCode} {
+	for _, raw := range []json.RawMessage{body.ErrorCode, body.Error.ErrorCode, body.Status} {
 		c := strings.Trim(strings.TrimSpace(string(raw)), `"`)
 		if errorCode.MatchString(c) {
 			e.code = c
@@ -219,23 +245,18 @@ type item struct {
 	Mapy        string `json:"mapy"`
 }
 
-func (s *Service) call(ctx context.Context, query string) ([]item, error) {
-	q := url.Values{"query": {query}, "display": {strconv.Itoa(Display)}}
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, s.cfg.BaseURL+path+"?"+q.Encode(), nil)
+/* call asks one Naver API with its keys and reads the JSON of a 200 answer into out. */
+func (s *Service) call(ctx context.Context, cfg Config, path string, q url.Values, out any) error {
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, cfg.BaseURL+path+"?"+q.Encode(), nil)
 	if err != nil {
-		return nil, err
+		return withoutURL(err)
 	}
-	req.Header.Set("X-NCP-APIGW-API-KEY-ID", s.cfg.ClientID)
-	req.Header.Set("X-NCP-APIGW-API-KEY", s.cfg.ClientSecret)
+	req.Header.Set("X-NCP-APIGW-API-KEY-ID", cfg.ClientID)
+	req.Header.Set("X-NCP-APIGW-API-KEY", cfg.ClientSecret)
 	req.Header.Set("Accept", "application/json")
 	res, err := s.client.Do(req)
 	if err != nil {
-		/* The URL holds what the owner typed; the log keeps only why the call failed. */
-		var ue *url.Error
-		if errors.As(err, &ue) {
-			return nil, ue.Err
-		}
-		return nil, err
+		return withoutURL(err)
 	}
 	defer func(b io.Closer) {
 		if err := b.Close(); err != nil {
@@ -243,15 +264,21 @@ func (s *Service) call(ctx context.Context, query string) ([]item, error) {
 		}
 	}(res.Body)
 	if res.StatusCode != http.StatusOK {
-		return nil, readHubError(res.StatusCode, res.Body)
+		return readHubError(res.StatusCode, res.Body)
 	}
-	var body struct {
-		Items []item `json:"items"`
+	if err := json.NewDecoder(io.LimitReader(res.Body, maxBody)).Decode(out); err != nil {
+		return fmt.Errorf("답을 읽지 못함: %w", err)
 	}
-	if err := json.NewDecoder(io.LimitReader(res.Body, maxBody)).Decode(&body); err != nil {
-		return nil, fmt.Errorf("답을 읽지 못함: %w", err)
+	return nil
+}
+
+/* withoutURL drops the request URL from err: it holds what the owner typed, and the log keeps only why the call failed. */
+func withoutURL(err error) error {
+	var ue *url.Error
+	if errors.As(err, &ue) {
+		return ue.Err
 	}
-	return body.Items, nil
+	return err
 }
 
 var tags = regexp.MustCompile(`<[^>]*>`)
@@ -284,7 +311,10 @@ func (it item) place() (blocks.Place, bool) {
 	return p, true
 }
 
-func text(s string, most int) string {
+func text(s string, most int) string { return cut(clean(s), most) }
+
+/* clean decodes entities and leaves one line with single spaces. */
+func clean(s string) string {
 	s = html.UnescapeString(s)
 	s = strings.Map(func(r rune) rune {
 		if unicode.IsControl(r) {
@@ -292,7 +322,10 @@ func text(s string, most int) string {
 		}
 		return r
 	}, s)
-	s = strings.Join(strings.Fields(s), " ")
+	return strings.Join(strings.Fields(s), " ")
+}
+
+func cut(s string, most int) string {
 	if utf8.RuneCountInString(s) > most {
 		s = strings.TrimSpace(string([]rune(s)[:most]))
 	}
