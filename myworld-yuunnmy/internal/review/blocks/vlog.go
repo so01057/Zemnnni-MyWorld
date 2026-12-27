@@ -234,9 +234,10 @@ func vlogPlaces(in []Block, c Context) []Block {
 
 /*
 cardAt is where the card of place k goes in a draft that gave it none: after the last text block
-before the next places' cards that says its name, whole or short (usableShortNames), and after the
-photos right behind that text. A name inside a longer name of another place does not count
-(Mentions). It goes at the end when no text says the name, when another place has the same name (nothing tells whose
+before the next places' cards that says its name, and after the photos right behind that text. Its
+short names (usableShortNames) count only when no text block of the draft says the whole name: a short
+word said again later would draw the card there. A name inside a longer name of another place does
+not count (Mentions). It goes at the end when no text says the name, when another place has the same name (nothing tells whose
 story it is), or when the cards there are already out of order. It never goes before the card of a
 place visited earlier: when the name was last said before that card, it goes right before the next
 places' cards, or at the end without any.
@@ -254,7 +255,11 @@ func cardAt(in []Block, cards []int, k int, places []Place) int {
 			others = append(others, Menu{Name: n})
 		}
 	}
-	own := append(usableShortNames(places)[k], places[k].Name)
+	says := func(b Block, name string) bool { return b.Type == TypeText && Mentions(bodyText(b), name, others) }
+	own := []string{places[k].Name}
+	if !slices.ContainsFunc(in, func(b Block) bool { return says(b, places[k].Name) }) {
+		own = append(own, usableShortNames(places)[k]...)
+	}
 	low, high := 0, len(in)
 	for i, j := range cards {
 		if j >= 0 && j < k {
@@ -266,7 +271,7 @@ func cardAt(in []Block, cards []int, k int, places []Place) int {
 	}
 	said := -1
 	for i := range high {
-		if in[i].Type == TypeText && slices.ContainsFunc(own, func(n string) bool { return Mentions(bodyText(in[i]), n, others) }) {
+		if slices.ContainsFunc(own, func(n string) bool { return says(in[i], n) }) {
 			said = i
 		}
 	}

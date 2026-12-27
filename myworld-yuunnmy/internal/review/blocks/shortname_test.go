@@ -60,6 +60,12 @@ func TestVlogPlaceCardsByShortNames(t *testing.T) {
 			"text [가상역 광장 (남쪽)] text [가상역 (고속)]"},
 		"brackets alone":      {named("(가상)"), []Block{txt("가상"), txt("끝")}, "text text [(가상)]"},
 		"an unclosed bracket": {named("가상역 (고속"), []Block{txt("가상역"), txt("끝")}, "text text [가상역 (고속]"},
+		"the whole name, then the short word at the end": {named("가상 백화점", "허구 선착장"), []Block{txt("가상 백화점에 갔어요"), txt("허구 선착장"), txt("가상에서 돌아왔어요")},
+			"text [가상 백화점] text [허구 선착장] text"},
+		"the whole name, then the short word in the next story": {named("가상 백화점", "허구 선착장"), []Block{txt("가상 백화점"), txt("가상에서 배를 타고 허구 선착장"), txt("끝")},
+			"text [가상 백화점] text [허구 선착장] text"},
+		"another's short name hides the word": {named("가상", "가상 카페 본점"), []Block{txt("가상에 갔어요"), txt("가상 카페에 갔어요"), txt("끝")},
+			"text [가상] text [가상 카페 본점] text"},
 		"a card with a short name": {named("가상역 (고속철도)", "지어낸 식당 본점"), []Block{txt("1"), card("가상역"), txt("2"), card("지어낸 식당"), txt("3")},
 			"text [가상역 (고속철도)] text [지어낸 식당 본점] text"},
 		"a card with a short name twice": {named("가상역 (고속철도)"), []Block{card("가상역"), txt("1"), card("가상역")}, "[가상역 (고속철도)] text"},
@@ -69,6 +75,31 @@ func TestVlogPlaceCardsByShortNames(t *testing.T) {
 		if got := strings.ReplaceAll(layout(d), " ]", "]"); got != c.want {
 			t.Errorf("%s:\n got %s\nwant %s", name, got, c.want)
 		}
+	}
+}
+
+func TestAHandSaveDoesNotTakeAShortNameCard(t *testing.T) {
+	c := Context{PostType: PostVlog, Places: []Place{{Name: "가상역 (고속철도)"}}, Edited: true}
+	d, _ := Normalize(Document{Title: "t", Blocks: []Block{txt("1"), card("가상역"), txt("2")}}, c)
+	if got := layout(d); strings.Contains(got, "[") {
+		t.Errorf("got %s, want no card", got)
+	}
+}
+
+func TestVlogTagsAreNotFilledWithTheRegionsDailyBesideAPlaces(t *testing.T) {
+	f := TagFacts{Vlog: true, StoreName: "바람 부는 날", Places: []Place{{Name: "지어낸 항구", Address: "모래동 1-2"}}}
+	got := SuggestTags([]string{"지어낸항구일상"}, f)
+	if len(got) != MinTags || slices.Contains(got, "모래동일상") || !slices.Contains(got, "모래동브이로그") {
+		t.Errorf("got %v", got)
+	}
+}
+
+/* Tags the writer left out stay out even when nothing else is left to fill with. */
+func TestVlogRewrittenTagsMayEndShort(t *testing.T) {
+	f := TagFacts{Vlog: true, StoreName: "바람 부는 날"}
+	got := SuggestRewrittenTags([]string{"산책"}, FillTags(f), f)
+	if !slices.Equal(got, []string{"산책"}) {
+		t.Errorf("got %v", got)
 	}
 }
 
