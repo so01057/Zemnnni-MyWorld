@@ -25,11 +25,11 @@ export function PlaceList({ idBase, reviews, slots, onEdit, onSlotMode, onSlotQu
     (button ?? addRef.current)?.focus();
   }, [slots]);
 
-  /* 글 종류를 바꿔 이 목록이 막 그려졌으면 알림 칸이 빈 채로 놓인 뒤에 넣어야 읽힌다 */
+  /* 글 종류를 바꿔 이 목록이 막 그려졌으면 알림 칸이 빈 채로 놓인 뒤에 넣어야 읽힌다. 거두면 지운다 */
   useEffect(() => {
     if (!say) return undefined;
     const timer = setTimeout(() => setStatus(say.text), 60);
-    return () => clearTimeout(timer);
+    return () => { clearTimeout(timer); setStatus((text) => (text === say.text ? '' : text)); };
   }, [say]);
 
   if (readOnly) {

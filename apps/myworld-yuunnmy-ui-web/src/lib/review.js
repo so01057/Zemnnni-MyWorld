@@ -16,7 +16,7 @@ import { cleanMenus, menuErrors, menusFromReview, sameMenus } from './menus.js';
 import { cleanPlace, emptyManualPlace, followStoreName, manualPlaceErrors, placeToSave, placeView, samePlace, usesManualText, withoutUndo } from './place.js';
 import { cleanPoints, pointErrors, pointsFromReview, samePoints } from './points.js';
 import { sponsorCreateFields, sponsorErrors, sponsorFormFromReview, sponsorPatchFields } from './sponsors.js';
-import { DAY_WHAT, PLACE_WHAT, POST_REVIEW, droppedPlacesText, headSlot, isEmptySlot, isVlog, otherPlaceCount, placesErrors, placesToSave, samePlaces, slotField, slotToSave, slotsAfterSave, slotsFromPlaces } from './vlog.js';
+import { DAY_WHAT, PLACES_MAX, PLACE_WHAT, POST_REVIEW, droppedPlacesText, headSlot, isEmptySlot, isVlog, newSlot, otherPlaceCount, placesErrors, placesToSave, samePlaces, slotField, slotToSave, slotsAfterSave, slotsFromPlaces } from './vlog.js';
 
 export { placeToSave };
 
@@ -123,6 +123,46 @@ export const isTurnRefused = (review, form) => !isVlog(form) && isVlog(review) &
 export function withSavedPlaces(review, fresh) {
   const { status, draftingYn, draftError, latestDraftVersion } = fresh;
   return { ...review, postType: fresh.postType ?? POST_REVIEW, places: fresh.places ?? null, place: fresh.place ?? null, status, draftingYn, draftError, latestDraftVersion };
+}
+
+/* 저장된 장소를 간 순서대로. 맛집 리뷰는 한 곳이거나 없다 */
+const savedPlaces = (review) => (isVlog(review) ? review.places ?? [] : [review?.place]).map(cleanPlace).filter(Boolean);
+/* 화면의 장소. 적다 만 칸은 null이라 저장된 어느 장소와도 같지 않다(카드 위에 적다 만 글도 고친 것이다) */
+const shownPlaces = (form) => form.places.filter((slot) => !isEmptySlot(slot)).map((slot) => {
+  const storeName = isVlog(form) || slot !== form.places[0] ? '' : form.storeName;
+  const unfinished = usesManualText(slot, slot.mode) && Object.keys(manualPlaceErrors(slot.manualPlace, storeName)).length > 0;
+  return unfinished ? null : cleanPlace(placeToSave({ ...slot, storeName }, slot.mode));
+});
+
+export const PLACES_LOADED = 'loaded';
+export const PLACES_CLASH = 'clash';
+export const PLACES_NEWS_TEXT = {
+  [PLACES_LOADED]: '다른 곳에서 바뀐 장소를 불러왔어요.',
+  [PLACES_CLASH]: '다른 곳에서도 장소가 바뀌었어요. 저장하면 이 화면의 장소로 바뀌어요.',
+};
+
+/* 화면의 장소를 저장된 것으로 바꾼 폼. 글 종류와 다른 칸은 그대로다. 같은 장소의 칸은 다시 그리지 않고, 아직 비어 있는 칸은 뒤에 남긴다 */
+export function loadSavedPlaces(review, form) {
+  const left = [...form.places];
+  const places = savedPlaces(review).map((place) => {
+    const at = left.findIndex((slot) => !usesManualText(slot, slot.mode) && samePlace(slot.place, place));
+    return at < 0 ? newSlot({ place }) : left.splice(at, 1)[0];
+  });
+  return { ...form, places: [...places, ...left.filter(isEmptySlot)].slice(0, Math.max(PLACES_MAX, places.length)) };
+}
+
+/*
+ * 리뷰를 다시 읽어 저장된 장소가 달라졌을 때(before → now) 화면의 장소를 어떻게 할지. { load, news }를 돌려준다.
+ * 화면에서 고쳤는지는 before의 장소와 견준다. 글 종류만 바꾼 것은 목록이 그대로라 고친 것이 아니다.
+ *   고치지 않았으면 load가 true이고 PLACES_LOADED를 알린다
+ *   고쳤으면 화면의 장소를 두고 PLACES_CLASH를 알린다. 저장하면 다른 곳에서 바꾼 장소가 사라지기 때문이다
+ *   저장된 장소가 그대로면 news는 undefined(보이던 안내를 둔다), 화면과 같은 장소로 바뀌었으면 null(알릴 것이 없다)
+ */
+export function settlePlaces(before, now, form) {
+  const [was, saved, shown] = [savedPlaces(before), savedPlaces(now), shownPlaces(form)];
+  if (samePlaces(was, saved)) return { load: false, news: undefined };
+  if (samePlaces(shown, saved)) return { load: false, news: null };
+  return samePlaces(shown, was) ? { load: true, news: PLACES_LOADED } : { load: false, news: PLACES_CLASH };
 }
 
 /* 다시 읽어 보니 다른 곳에서 초안이 생겨, 화면에서 고른 글 종류로는 바꿀 수 없게 됐는가(REVIEW046) */
@@ -425,7 +465,7 @@ export const draftPath = (id, version) => `${reviewPath(id)}/drafts/${version}`;
  *   load          처음 열 때·다시 시도: 리뷰·초안 목록을 받고 폼도 서버 값으로 채운다
  *   reloadReview  사진을 올리거나 지운 뒤: 리뷰(사진 목록)만 다시 받는다. 저장하지 않은 폼은 건드리지 않는다
  */
-export function createReviewLoader({ reviews, reviewId, setReview, setForm, setDrafts }) {
+export function createReviewLoader({ reviews, reviewId, setReview, takeReview = setReview, setForm, setDrafts }) {
   return {
     async load() {
       const [r, d] = await Promise.all([reviews.get(reviewId), reviews.drafts(reviewId)]);
@@ -434,7 +474,7 @@ export function createReviewLoader({ reviews, reviewId, setReview, setForm, setD
       setDrafts(d ?? []);
     },
     async reloadReview() {
-      setReview(await reviews.get(reviewId));
+      takeReview(await reviews.get(reviewId));
     },
   };
 }
