@@ -34,7 +34,8 @@ export default function App() {
   useThemePreference();
 
   const urlParams   = new URLSearchParams(window.location.search);
-  const redirectUri = urlParams.get('redirect_uri');
+  /* 소셜 로그인에서 돌아온 주소에는 redirect_uri가 없어, 저장해 둔 값을 지우면서 여기와 주소로 옮긴다(dropOauthRedirect) */
+  const [redirectUri, setRedirectUri] = useState(() => urlParams.get('redirect_uri'));
   const oauthPending = urlParams.get('oauth_pending');
 
   const [view, setView]               = useState('checking'); /* checking | login | register | oauth-retry | oauth-confirm | oauth-link | oauth-register */
@@ -105,6 +106,19 @@ export default function App() {
     window.location.href = target;
   };
 
+  /* 저장해 둔 돌아갈 주소는 소셜 로그인이 이어지는 동안에만 둔다. 로그인 화면으로 돌아오면 지운다.
+     carry: 그만두거나 실패해 돌아온 것이라, 이어서 다른 방법으로 로그인해도 원래 앱으로 가게 이 탭의 주소로 옮긴다 */
+  const dropOauthRedirect = (carry) => {
+    const kept = readOauthRedirect();
+    clearOauthRedirect();
+    if (!carry || redirectUri || !safeRedirect(kept)) return;
+    const params = new URLSearchParams(window.location.search);
+    params.set('redirect_uri', kept);
+    window.history.replaceState({}, '', `${window.location.pathname}?${params}`);
+    setRedirectUri(kept);
+  };
+  const giveUpSocial = () => { goTo('login'); setPendingToken(''); dropOauthRedirect(true); };
+
   /* ── 소셜 대기 정보 조회 ──
      대기 토큰은 화면 메모리에만 둔다. 다시 확인할 수 있는 실패면 버리지 않는다. again은 "다시 확인"을 눌렀을 때다 */
   const loadPending = async (token, again = false) => {
@@ -143,10 +157,12 @@ export default function App() {
     }
 
     /* 안내 코드는 위에서 읽었다. 새로 고침 때 다시 뜨지 않게 주소에서 error만 지운다 */
-    if (urlParams.has('error')) {
+    const failedSocial = urlParams.has('error');
+    if (failedSocial) {
       window.history.replaceState({}, '', window.location.pathname + searchWithoutError(window.location.search));
     }
 
+    const showLogin = () => { dropOauthRedirect(failedSocial); setView('login'); };
     /* 기존 세션 확인 */
     fetch(`${AUTH_URL}/api/v1/auth/silent`, { method: 'POST', credentials: 'include' })
       .then(r => r.ok ? r.json() : null)
@@ -155,9 +171,9 @@ export default function App() {
           goToService();
           return;
         }
-        setView('login');
+        showLogin();
       })
-      .catch(() => setView('login'));
+      .catch(showLogin);
     // 첫 진입 때 한 번만(URL 파라미터·SSO 쿠키 확인)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -229,6 +245,7 @@ export default function App() {
     setError(message);
     setFocusTitle(focus);
     goTo('login');
+    dropOauthRedirect(true);
   };
 
   /* ── OAuth 기존 계정 로그인 확인, 같은 이메일의 계정에 잇기 확인 ──
@@ -377,7 +394,7 @@ export default function App() {
               {submitting ? '확인 중...' : '다시 확인'}
             </button>
             <p className="auth-foot auth-foot--compact">
-              <button type="button" className="auth-ghost" onClick={() => { goTo('login'); setError(''); setPendingToken(''); }}>다른 방법으로 로그인</button>
+              <button type="button" className="auth-ghost" onClick={() => { giveUpSocial(); setError(''); }}>다른 방법으로 로그인</button>
             </p>
           </div>
         )}
@@ -408,7 +425,7 @@ export default function App() {
 
             <p className="auth-foot auth-foot--compact">
               본인 계정이 아닌가요?{' '}
-              <button type="button" className="auth-ghost" onClick={() => { goTo('login'); setError(''); setPendingToken(''); }}>다른 방법으로 로그인</button>
+              <button type="button" className="auth-ghost" onClick={() => { giveUpSocial(); setError(''); }}>다른 방법으로 로그인</button>
             </p>
           </div>
         )}
@@ -436,7 +453,7 @@ export default function App() {
 
             <p className="auth-foot auth-foot--compact">
               본인 계정이 아닌가요?{' '}
-              <button type="button" className="auth-ghost" onClick={() => { goTo('login'); setError(''); setPendingToken(''); }}>잇지 않고 돌아가기</button>
+              <button type="button" className="auth-ghost" onClick={() => { giveUpSocial(); setError(''); }}>잇지 않고 돌아가기</button>
             </p>
           </div>
         )}
@@ -464,7 +481,7 @@ export default function App() {
             </button>
 
             <p className="auth-foot auth-foot--compact">
-              <button type="button" className="auth-ghost auth-ghost--muted" onClick={() => { goTo('login'); clearErrors(); }}>취소</button>
+              <button type="button" className="auth-ghost auth-ghost--muted" onClick={() => { giveUpSocial(); clearErrors(); }}>취소</button>
             </p>
           </form>
         )}

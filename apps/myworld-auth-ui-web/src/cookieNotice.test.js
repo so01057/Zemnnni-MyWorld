@@ -159,3 +159,13 @@ test('쿠키가 막혀 있으면 다른 오류가 없어도 안내가 보인다'
 test('쿠키가 막혀 멈출 때는 알림 줄의 announce로 다시 알리고 포커스를 옮긴다', () => {
   assert.match(app, /if \(cookieBlocked\) errorLine\.announce\(COOKIE_BLOCKED\);/);
 });
+
+test('돌아갈 주소는 로그인이 이어지는 동안에만 둔다: 로그인이 끝날 때와 로그인 화면으로 돌아올 때 지운다', () => {
+  const source = app.replace(/\r\n/g, '\n');
+  /* 소셜 로그인으로 이어지는 중(대기 정보 조회·확인 화면)에는 지우지 않는다 */
+  assert.equal(source.match(/clearOauthRedirect\(\)/g).length, 2, '로그인 완료와 dropOauthRedirect 두 곳뿐이다');
+  assert.match(source, /const showLogin = \(\) => \{ dropOauthRedirect\(failedSocial\); setView\('login'\); \};/);
+  assert.match(source, /goTo\('login'\);\n    dropOauthRedirect\(true\);/);
+  assert.match(source, /const giveUpSocial = \(\) => \{ goTo\('login'\); setPendingToken\(''\); dropOauthRedirect\(true\); \};/);
+  assert.equal(source.match(/giveUpSocial\(\);/g).length, 4, '소셜 화면의 그만두기 버튼 넷');
+});

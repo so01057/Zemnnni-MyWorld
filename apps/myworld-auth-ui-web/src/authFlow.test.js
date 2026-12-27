@@ -292,7 +292,7 @@ test('화면: 실패는 요청한 화면에 있을 때만 보이고, 로그인 �
     assert.match(sent, /request\.end\(\);\s*$/);
   }
   /* 화면은 goTo로만 옮긴다. 예외는 goTo 자신과 첫 세션 확인뿐이다 */
-  assert.equal([...app.matchAll(/setView\(/g)].length, 3);
+  assert.equal([...app.matchAll(/setView\(/g)].length, 2);
   assert.equal([...app.matchAll(/setSubmitting\(/g)].length, 0);
 });
 
