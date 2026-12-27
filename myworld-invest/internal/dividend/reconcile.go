@@ -8,9 +8,11 @@ import (
 )
 
 // goneAfter is how long a row must have been missing before a reading without it takes it away.
-// Readings close together (two keys of one account, a key registered again) may all come without
-// a line Toss left out for a moment.
-const goneAfter = time.Hour
+// Toss may leave a line out for some hours, and every reading of those hours comes without it: a
+// screen opened again, two keys of one account, a key registered again. So the readings of one day
+// count once. It is less than the 24 hours between two daily collections, so that one that starts
+// or ends a little earlier than the day before still counts as the second.
+const goneAfter = 20 * time.Hour
 
 // kept is a stored row with what is known of its past. PayDate is midnight UTC.
 type kept struct {

@@ -1206,23 +1206,23 @@ func TestIntegrationDividends(t *testing.T) {
 		lines  []string
 		listed int
 		net    float64
-		/* hour: an hour has gone by since a line was first missing */
-		hour bool
+		/* later: twenty hours have gone by since a line was first missing */
+		later bool
 	}{
 		{"amended", []string{cancellation, amended, twin, oldest}, 5, 846 + 2800, false},
 		{"amended back", []string{cancellation, recent, twin, oldest}, 5, 846 + 2982, false},
 		{"missing", []string{cancellation, recent, oldest}, 5, 846 + 2982, false},
-		{"missing again within the hour", []string{cancellation, recent, oldest}, 5, 846 + 2982, false},
+		{"missing again the same day", []string{cancellation, recent, oldest}, 5, 846 + 2982, false},
 		{"back", []string{cancellation, recent, twin, oldest}, 5, 846 + 2982, true},
 		{"missing anew", []string{cancellation, recent, oldest}, 5, 846 + 2982, true},
-		{"missing an hour later", []string{cancellation, recent, oldest}, 4, 2982, true},
+		{"missing twenty hours later", []string{cancellation, recent, oldest}, 4, 2982, true},
 		{"back after it was gone", []string{cancellation, recent, twin, oldest}, 5, 846 + 2982, false},
 	} {
 		toss.set("ann-app", step.lines...)
 		toss.set("two-app", step.lines...)
 		old()
-		if step.hour {
-			if _, err := pool.Exec(ctx, `UPDATE inv_dividend_receipt SET missed_dt = missed_dt - interval '1 hour'`); err != nil {
+		if step.later {
+			if _, err := pool.Exec(ctx, `UPDATE inv_dividend_receipt SET missed_dt = missed_dt - interval '20 hours'`); err != nil {
 				t.Fatal(err)
 			}
 		}
