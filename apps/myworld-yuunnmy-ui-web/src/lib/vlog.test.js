@@ -3,7 +3,8 @@ import assert from 'node:assert/strict';
 import { editManualPlace, emptyManualPlace, manualLink, undoManualPlace } from './place.js';
 import { POST_REVIEW, POST_VLOG, isEmptySlot, moveSlot, newSlot, placesErrors, placesToSave, postTypeLabel, slotField, slotsAfterSave, switchPostType as turn, afterHeadRemoved, editHead, hasUnpickedQuery, headSlot, otherPlaceCount } from './vlog.js';
 import { errorText } from './messages.js';
-import { checkTurn, createBody, firstErrorField, formAfterSave, formFromReview, formWhenSame, isTouched, keepUnsent, keptPlaceText, loadSavedPlaces, lockedNotice, patchBody, placesNote, PLACES_CLASH, PLACES_LOADED, settleErrors, settlePlaces, settleUndo, validateForm, withSavedPlaces } from './review.js';
+import { checkTurn, createBody, firstErrorField, formAfterSave, formFromReview, formWhenSame, isTouched, keepUnsent, keptPlaceText, lockedNotice, patchBody, placesNote, settleErrors, settleUndo, validateForm } from './review.js';
+import { loadClash, loadSavedPlaces, mergeAnswer, sentFields, shownClash } from './merge.js';
 
 /* 이름·주소는 지어낸 값 */
 const place = (name, roadAddress, link = '') => ({ name, category: '', address: '', roadAddress, mapx: '', mapy: '', link });
@@ -313,10 +314,12 @@ test('빈 장소 칸을 더해도 다른 장소의 되돌리기는 남고, 옮�
 
 test('다른 탭에서 장소를 줄였으면 이번에는 보내지 않고 사라질 곳을 알린 뒤, 다시 누르면 보낸다', async () => {
   const saved = { postType: POST_VLOG, storeName: '지어낸 산책', points: ['지어낸 일'], conceptId: 'c1', menus: [{ name: '가상 국수' }], places: three, place: null };
-  const form = turn(formFromReview(saved), POST_REVIEW);
+  /* 이 화면에서도 장소를 고쳐, 줄어든 뒤에도 화면의 곳들이 남는다 */
+  const opened = formFromReview(saved);
+  let form = turn({ ...opened, places: [opened.places[0], opened.places[2], opened.places[1]] }, POST_REVIEW);
   let known = saved;
   let reads = 0;
-  const reread = (server) => async () => { reads += 1; known = withSavedPlaces(known, server); return known; };
+  const reread = (server) => async () => { reads += 1; form = mergeAnswer({ review: known, form }, server).form; known = server; return known; };
   assert.equal(placesNote(known, form), errorText({ code: 'REVIEW047' }));
   /* 그대로거나 두 곳이면 안내도 그대로 */
   assert.equal(await checkTurn(known, form, reread(saved)), 'refused');
@@ -335,7 +338,7 @@ test('다른 탭에서 장소를 줄였으면 이번에는 보내지 않고 사�
 test('다시 읽는 사이 다른 곳에서 초안이 생겼으면 장소 수와 상관없이 글 종류가 굳었다고 알린다', async () => {
   const saved = { postType: POST_VLOG, storeName: '지어낸 산책', points: ['지어낸 일'], places: three, place: null };
   const form = turn(formFromReview(saved), POST_REVIEW);
-  const after = (server) => checkTurn(saved, form, async () => withSavedPlaces(saved, { ...saved, ...server }));
+  const after = (server) => checkTurn(saved, form, async () => ({ ...saved, ...server }));
   assert.equal(await after({ draftingYn: 'Y' }), 'fixed');
   assert.equal(await after({ draftingYn: 'N', latestDraftVersion: 1 }), 'fixed');
   assert.equal(await after({ draftingYn: 'Y', places: three.slice(0, 1) }), 'fixed');
@@ -355,7 +358,7 @@ test('다른 탭에서 장소가 늘어 거절되면 다시 읽은 뒤 "바꿀 �
   const form = turn({ ...formFromReview(saved), places: [...formFromReview(saved).places, newSlot({ place: three[1] })] }, POST_REVIEW);
   assert.equal(placesNote(saved, form), 'vlog에 적은 다른 장소 1곳은 맛집 리뷰로 저장하면 사라져요.');
   assert.throws(() => serverPatch({ ...saved, places: three }, patchBody(saved, form)), { code: 'REVIEW047' });
-  assert.equal(placesNote(withSavedPlaces(saved, { ...saved, places: three }), form), errorText({ code: 'REVIEW047' }));
+  assert.equal(placesNote({ ...saved, places: three }, form), errorText({ code: 'REVIEW047' }));
 });
 
 test('검색어만 적은 칸은 종류를 바꾸면 빠지고, 사라지는 장소의 수에는 들지 않는다', () => {
@@ -369,17 +372,20 @@ test('검색어만 적은 칸은 종류를 바꾸면 빠지고, 사라지는 장
   assert.equal(hasUnpickedQuery(editHead(formFromReview(null), { query: '지어낸 국수' }).places), true);
 });
 
+const PLACES_LOADED = 'loaded';
+const PLACES_CLASH = 'clash';
 /* ReviewPage의 저장 길(persist, takeReview, onSaveFailed)을 화면 없이 따라간다. server는 다른 탭과 함께 쓰는 저장된 글이다 */
 const openTab = (server) => {
-  const tab = { review: server.now, form: formFromReview(server.now), news: null, rereads: 0 };
+  const tab = { review: server.now, form: formFromReview(server.now), clash: [], news: null, rereads: 0 };
+  const take = (now, sent = null) => {
+    const got = mergeAnswer(tab, now, { sent, seen: !sent });
+    const clashed = shownClash(got.clash, now, got.form).some((it) => it.field === 'places');
+    Object.assign(tab, { review: now, form: got.form, clash: got.clash, news: clashed ? PLACES_CLASH : got.placesLoaded ? PLACES_LOADED : sent ? null : tab.news });
+  };
   const reread = async () => {
     tab.rereads += 1;
-    const now = withSavedPlaces(tab.review, server.now);
-    const { load, news } = settlePlaces(tab.review, now, tab.form);
-    tab.review = now;
-    if (load) tab.form = loadSavedPlaces(now, tab.form);
-    if (news !== undefined) tab.news = news;
-    return now;
+    take(server.now);
+    return tab.review;
   };
   tab.edit = (change) => { tab.form = { ...tab.form, places: change(tab.form.places) }; };
   tab.turn = (type) => { tab.form = turn(tab.form, type); };
@@ -389,10 +395,8 @@ const openTab = (server) => {
     const body = patchBody(tab.review, tab.form);
     if (body) {
       try { server.now = serverPatch(server.now, body); } catch { await reread(); return 'held'; }
-      tab.review = server.now;
-      tab.form = formAfterSave(server.now, tab.form);
-    }
-    tab.news = null;
+      take(server.now, { form: tab.form, fields: sentFields(body) });
+    } else tab.news = null;
     return body ? 'saved' : 'same';
   };
   return tab;
@@ -443,7 +447,7 @@ test('이 화면에서도 장소를 고쳤으면 화면의 장소를 두고 겹�
       assert.deepEqual([tab.news, shownNames(tab), savedNames(server)], [PLACES_CLASH, kept, theirs.map((p) => p.name)], name);
       tab.turn(POST_VLOG);
       assert.equal(tab.news, PLACES_CLASH, '종류를 바꿔도 남는다');
-      if (load) tab.form = loadSavedPlaces(tab.review, tab.form);
+      if (load) Object.assign(tab, loadClash(tab));
       assert.deepEqual([tab.form.postType, tab.form.points], [POST_VLOG, ['이 화면에서 고친 일']], name);
       assert.equal(await tab.save(), 'saved', name);
       assert.deepEqual([savedNames(server), tab.news], [load ? theirs.map((p) => p.name) : kept, null], name);
@@ -451,14 +455,18 @@ test('이 화면에서도 장소를 고쳤으면 화면의 장소를 두고 겹�
   }
 });
 
+const placesOf = (before, now, form) => {
+  const got = mergeAnswer({ review: before, form }, now);
+  return [got.placesLoaded, got.clash.map((it) => it.field)];
+};
 test('고친 장소가 다른 탭이 저장한 것과 같거나 저장된 장소가 그대로면 겹쳤다고 하지 않는다', () => {
   const [before, now] = [vlogSaved(three.slice(0, 1)), vlogSaved(three.slice(0, 2))];
   const same = { ...formFromReview(before), places: formFromReview(now).places };
-  assert.deepEqual(settlePlaces(before, now, same), { load: false, news: null });
+  assert.deepEqual(placesOf(before, now, same), [false, []]);
   const edited = { ...formFromReview(before), places: [newSlot({ place: extra })] };
-  assert.deepEqual(settlePlaces(before, { ...before, points: ['다른 탭에서 고친 일'] }, edited), { load: false, news: undefined });
+  assert.deepEqual(placesOf(before, { ...before, points: ['다른 탭에서 고친 일'] }, edited), [false, []]);
   /* 종류만 바뀌고 장소는 같다 */
-  assert.equal(settlePlaces(before, { ...before, postType: POST_REVIEW, places: null, place: three[0] }, formFromReview(before)).news, undefined);
+  assert.deepEqual(placesOf(before, { ...before, postType: POST_REVIEW, places: null, place: three[0] }, formFromReview(before)), [false, []]);
 });
 
 test('적다 만 칸, 지운 칸, 순서를 바꾼 것도 고친 것이라 덮어쓰지 않는다', () => {
@@ -467,7 +475,7 @@ test('적다 만 칸, 지운 칸, 순서를 바꾼 것도 고친 것이라 덮�
   for (const places of [
     [...form.places, typed('가상 책방', '')], [{ ...form.places[0], mode: 'manual', manualPlace: { ...emptyManualPlace(), name: '다른 이름', address: '', editing: true } }, form.places[1]],
     form.places.slice(1), moveSlot(form.places, 1, -1), [],
-  ]) assert.equal(settlePlaces(before, now, { ...form, places }).news, PLACES_CLASH);
+  ]) assert.deepEqual(placesOf(before, now, { ...form, places }), [false, ['places']]);
 });
 
 test('불러오기는 같은 장소의 칸을 그대로 쓰고, 검색어만 적은 칸은 뒤에 남긴다', () => {

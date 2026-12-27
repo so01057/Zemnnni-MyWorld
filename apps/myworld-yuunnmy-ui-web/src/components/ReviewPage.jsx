@@ -17,14 +17,18 @@
  *        맨 위에서 글 종류(맛집 리뷰·vlog)를 고른다(T-128b, lib/vlog.js). 초안이 생긴 뒤에는 글로만 보인다. vlog는 주제 → 간 곳 → 사진 →
  *        그날 있었던 일 → 컨셉 → 메뉴(접어 둠) → 추가 요청 → 협찬 코드(접어 둠) 순서다. 종류를 오가도 적은 것은 남고, 보내는 것은 고른 종류의 칸뿐이다.
  *        장소는 한 목록이고 맛집 리뷰는 첫 번째 곳을 보여 준다. 그 곳을 지우면 다음 곳이 올라오고 그렇다고 알린다. 저장하면 버려지는 곳이 있거나 종류를 바꿔 저장할 수 없으면 장소 칸 아래 한 줄로 알린다(T-128c). 화면의 오류는 그 칸을 바르게 채우면 바로 사라진다.
+ *        저장 답이나 다시 읽은 답은 고친 칸을 지우지 않게 맞춘다(T-128g, lib/merge.js). 저장하는 동안 고친 칸이 남으면 한 번 더 저장하라고 알리고 초안은 시작하지 않는다.
+ *        다른 곳에서도 바뀐 칸과 겹치면 맨 위 카드에 한 줄로 알리고, 그 안내를 아직 보이지 않았으면 저장을 한 번 멈춘다.
  */
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
 import { ProgressBar, SegmentedControl } from '@myworld/ui-common';
 import { DRAFT_STATUS_LABELS, errorText, statusLabel } from '../lib/messages.js';
 import {
-  LIMITS, PLACES_CLASH, PLACES_LOADED, PLACES_NEWS_TEXT, SLOW_DRAFT_TEXT, checkTurn, clearUndo, createBody, extraRequestLength, createReviewLoader, draftPath, firstErrorField, formAfterSave, formFromReview, formWhenSame, isLocked, isTouched, isTypeTaken, keepUnsent, keptPlaceText, loadSavedPlaces, lockedNotice, parkedForms, patchBody, placesNote, resolveConceptId, reviewPath, settleErrors, settlePlaces, settleUndo, validateForm, withSavedPlaces,
+  LIMITS, PLACES_LOADED_TEXT, SLOW_DRAFT_TEXT, checkTurn, clearUndo, createBody, extraRequestLength, createReviewLoader, draftPath, firstErrorField, formFromReview, formWhenSame, isLocked, isTouched, isTypeTaken, keptPlaceText, lockedNotice, parkedForms, patchBody, placesNote, resolveConceptId, reviewPath, settleErrors, settleUndo, validateForm,
 } from '../lib/review.js';
+import { FIELD_NAMES, clashText, loadClash, mergeAnswer, seeClash, sentFields, shownClash, unsavedFields } from '../lib/merge.js';
+import { createReadGate } from '../lib/readGate.js';
 import { summary } from '../lib/uploadQueue.js';
 import { keepFocusClear } from '../lib/scrollPadding.js';
 import { uploads } from '../lib/uploadStore.js';
@@ -166,18 +170,19 @@ export function SponsorField({ fid, form, setForm, errors, review, templates, re
   );
 }
 
-/* 다른 곳에서 저장된 장소가 바뀌었다는 안내(T-128d). 고친 장소와 겹치면 저장된 것을 불러오는 단추를 둔다. 읽기는 장소 묶음의 알림 칸이 한다 */
-function PlacesNews({ news, onLoad }) {
-  if (!news) return null;
+/* 다른 곳에서도 바뀐 칸과 겹친다는 안내(T-128g). 알림 칸은 늘 있어야 글이 들어올 때 읽힌다 */
+function ClashNotice({ id, text, onLoad }) {
   return (
-    <>
-      <p className="small place-notice">{PLACES_NEWS_TEXT[news]}</p>
-      {news === PLACES_CLASH && <button type="button" className="btn btn-secondary btn-small" onClick={onLoad}>저장된 장소 불러오기</button>}
-    </>
+    <div className="clash-notice">
+      <p className="visually-hidden" role="status">{text}</p>
+      {text && (
+        <Notice tone="info" quiet id={id} action={<button type="button" className="btn btn-secondary btn-small" onClick={onLoad}>저장된 내용 불러오기</button>}>{text}</Notice>
+      )}
+    </div>
   );
 }
 
-function StoreCard({ fid, base, reviews, form, setForm, errors, setErrors, onMode, onQuery, moved, setMoved, lostQuery, setLostQuery, news, onEdited, onLoad, say, readOnly, savedLocation, review, templates }) {
+function StoreCard({ fid, base, reviews, form, setForm, errors, setErrors, onMode, onQuery, moved, setMoved, lostQuery, setLostQuery, loaded, onEdited, say, readOnly, savedLocation, review, templates }) {
   const described = (name) => (errors[name] ? `${fid(name)}-error` : `${fid(name)}-hint`);
   const text = (name, label, hint, extra = {}) => (
     <Field id={fid(name)} label={label} hint={hint} error={errors[name]} count={form[name].length} limit={LIMITS[name]}>
@@ -208,10 +213,10 @@ function StoreCard({ fid, base, reviews, form, setForm, errors, setErrors, onMod
                    onChange={(place) => changeHead({ place })} onRemove={removeHead} raised={moved} say={say} query={head.query} onQueryChange={onQuery}
                    mode={head.mode} onModeChange={onMode} manual={head.manualPlace} errors={errors} onErrors={setErrors}
                    onManualChange={(manualPlace) => changeHead({ manualPlace })} />
-      {(moved || note || lostQuery || news) && (
+      {(moved || note || lostQuery || loaded) && (
         <div className="place-notes" id={fid('place-notes')}>
           {lostQuery && <p className="small place-notice">{UNPICKED_QUERY_TEXT}</p>}
-          <PlacesNews news={news} onLoad={onLoad} />
+          {loaded && <p className="small place-notice">{PLACES_LOADED_TEXT}</p>}
           {moved && <p className="small place-notice">{NEXT_PLACE_TEXT}</p>}
           {note && <p className="small place-notice">{note}</p>}
         </div>
@@ -268,7 +273,7 @@ function TopicCard({ fid, form, setForm, errors, readOnly }) {
   const id = fid('storeName');
   return (
     <section className="card" aria-labelledby={`${id}-title`}>
-      <h2 className="section-title" id={`${id}-title`}>주제{readOnly ? '' : ' (필수)'}</h2>
+      <h2 className="section-title" id={`${id}-title`} tabIndex={-1}>주제{readOnly ? '' : ' (필수)'}</h2>
       <Field id={id} label={readOnly ? '주제' : '주제 (필수)'} labelHidden hint="" error={errors.storeName} count={form.storeName.length} limit={LIMITS.storeName}>
         <input id={id} className="input" value={form.storeName} maxLength={LIMITS.storeName} readOnly={readOnly} required autoComplete="off"
                enterKeyHint="next" placeholder="예: 비 오는 날 성수 산책" aria-invalid={errors.storeName ? 'true' : undefined}
@@ -282,7 +287,7 @@ function TopicCard({ fid, form, setForm, errors, readOnly }) {
 function FoldCard({ title, titleId, note, open, onToggle, children }) {
   return (
     <details className="card fold-card" open={open} onToggle={(e) => onToggle(e.currentTarget.open)}>
-      <summary><h2 className="section-title" id={titleId}>{title}</h2>{note && <span className="muted small">{note}</span>}</summary>
+      <summary><h2 className="section-title" id={titleId} tabIndex={-1}>{title}</h2>{note && <span className="muted small">{note}</span>}</summary>
       {children}
     </details>
   );
@@ -355,7 +360,7 @@ function ExtraRequestCard({ fid, form, setForm, error, readOnly }) {
   const id = fid('extraRequest');
   return (
     <section className="card" aria-labelledby={`${id}-title`}>
-      <h2 className="section-title" id={`${id}-title`}>작가에게 추가 요청 (선택)</h2>
+      <h2 className="section-title" id={`${id}-title`} tabIndex={-1}>작가에게 추가 요청 (선택)</h2>
       <div className="field">
         <label className="visually-hidden" htmlFor={id}>작가에게 추가 요청 (선택)</label>
         <textarea id={id} className="input textarea" rows={3} value={form.extraRequest} readOnly={readOnly}
@@ -375,6 +380,7 @@ function ExtraRequestCard({ fid, form, setForm, error, readOnly }) {
 /* 저장이 막힌 까닭이 이미 장소 칸 아래에 보이면 아래 바에서는 되풀이하지 않고 그곳을 가리킨다 */
 const SEE_PLACE_NOTE_TEXT = '저장하지 않았어요. 장소 칸의 안내를 확인해 주세요.';
 const TYPE_TAKEN_TEXT = '다른 곳에서 초안이 생겨 글 종류를 바꿀 수 없어요. 저장하지 않았어요.';
+const CLASH_HELD_TEXT = '다른 곳에서도 이 글이 바뀌어 아직 저장하지 않았어요. 위쪽 안내를 보고 다시 눌러 주세요.';
 const placesChangedText = (noted) => `다른 곳에서 저장된 장소가 바뀌어 아직 저장하지 않았어요. ${noted ? '장소 칸의 안내를 보고' : '화면의 장소를 확인하고'} 다시 눌러 주세요.`;
 
 function useConcepts(reviews) {
@@ -405,8 +411,9 @@ function useSponsorTemplates(reviews) {
 const SAVE_MESSAGES = {
   saved: '저장했어요.',
   same: '바뀐 것이 없어요.',
-  'saved-menus-cleared': '저장했어요. 목록에서 빠진 메뉴를 고른 사진은 "AI가 판단"으로 돌아갔어요.',
+  left: '저장했어요. 저장하는 동안 고친 내용은 한 번 더 저장해 주세요.',
 };
+const MENUS_CLEARED_TEXT = '목록에서 빠진 메뉴를 고른 사진은 "AI가 판단"으로 돌아갔어요.';
 
 export function ReviewPage({ reviews, accessToken, reviewId }) {
   const isNew = !reviewId;
@@ -418,21 +425,22 @@ export function ReviewPage({ reviews, accessToken, reviewId }) {
     return next ? { ...r, ...next, photos: next.photos ?? r?.photos } : next;
   }), []);
   const [drafts, setDrafts] = useState(null);
-  const [form, setForm] = useState(() => parkedForms.get(reviewId)?.form ?? { ...formFromReview(null) });
+  const [parked] = useState(() => parkedForms.get(reviewId) ?? null); /* 방금 만든 새 글이면 만든 화면이 넘긴 것 */
+  const [form, setForm] = useState(() => parked?.form ?? { ...formFromReview(null) });
   useEffect(() => { parkedForms.delete(reviewId); }, [reviewId]);
   /* 사람이 고친 것은 이 길로: 장소의 "되돌리기"가 함께 맞춰진다 */
   const editForm = useCallback((change) => setForm((cur) => settleUndo(cur, change(cur))), []);
   const vlog = isVlog(form);
-  const [placesNews, setPlacesNews] = useState(null); /* 다른 곳에서 저장된 장소가 바뀌었다는 안내 { kind, seen } */
-  /* "불러왔어요"는 장소를 고치면 거둔다. 겹쳤다는 안내는 저장하거나 불러올 때까지 둔다 */
-  const placesEdited = useCallback(() => setPlacesNews((n) => (n?.kind === PLACES_LOADED ? null : n)), []);
+  const [placesLoaded, setPlacesLoaded] = useState(false); /* 다른 곳에서 바뀐 장소를 불러왔다는 안내. 장소를 고치면 거둔다 */
+  const placesEdited = useCallback(() => setPlacesLoaded(false), []);
+  const [clash, setClash] = useState([]); /* 다른 곳에서도 바뀐 칸 [{ field, seen }](lib/merge.js) */
   const [folds, setFolds] = useState({ menus: false, sponsor: false }); /* vlog에서 편 카드 */
   const [errors, setErrors] = useState({});
   const [loadError, setLoadError] = useState(null);
   const [saveError, setSaveError] = useState(null);
   const [draftError, setDraftError] = useState(null);
   const [busy, setBusy] = useState(null); /* null | 'save' | 'draft' */
-  const [message, setMessage] = useState('');
+  const [message, setMessage] = useState(parked?.message ?? '');
   const [deletingReview, setDeletingReview] = useState(false);
   const [deletingDraft, setDeletingDraft] = useState(null); /* 지울지 묻는 초안 버전 */
   const [draftDeleted, setDraftDeleted] = useState(() => peekFlash()?.text ?? ''); /* 초안 화면에서 마지막 버전을 지우고 넘어왔으면 그 알림 */
@@ -449,28 +457,43 @@ export function ReviewPage({ reviews, accessToken, reviewId }) {
   }, [form, concepts.list]);
   const formRef = useRef(null);
   /*
-   * 다시 읽은 리뷰를 받는 길. 다른 곳에서 저장된 장소가 바뀌었으면 화면의 장소도 맞추거나, 고친 장소와 겹친다고 알린다(settlePlaces).
-   * 그냥 setReview로 받으면 견줄 값만 새것이 되어, 고치지 않은 장소를 고친 것으로 보고 다음 저장이 다른 곳의 장소를 지운다.
-   * seen은 저장을 누른 답이라 안내를 바로 보여 준다는 뜻이다
+   * 새로 받은 리뷰를 받는 하나뿐인 길(저장 답, 다시 읽은 답). 고친 칸은 두고 나머지는 새 값으로 바꾼다(mergeAnswer).
+   * 그냥 setReview로 받으면 견줄 값만 새것이 되어, 고치지 않은 칸을 고친 것으로 보고 다음 저장이 다른 곳의 값을 되돌린다.
+   * sent는 저장 답일 때 보낸 것, lost는 그 저장에서 검색어만 적은 칸이 빠졌는지, seen은 겹친 안내를 바로 보여 준다는 뜻이다
    */
   const live = useRef({});
-  live.current = { review, form, news: placesNews?.kind };
-  const takeReview = useCallback((change, { seen = false } = {}) => {
-    const { review: before, form: shown, news: kept } = live.current;
-    const now = typeof change === 'function' ? change(before) : change;
-    const { load: loads, news } = settlePlaces(before, now, shown);
-    const next = loads ? loadSavedPlaces(now, shown) : shown;
-    const kind = news === undefined ? kept : news;
-    const note = placesNote(now, next);
+  live.current = { review: review ?? parked?.review ?? null, form, clash, placesLoaded, concepts: concepts.list };
+  const takeReview = useCallback((now, { sent = null, lost = false, seen = false } = {}) => {
+    const before = live.current;
+    const options = { sent, seen, concepts: before.concepts };
+    const got = mergeAnswer(before, now, options);
+    const newClash = got.clash.some((it) => it.field === 'places' && !before.clash.some((old) => old.field === 'places'));
+    const loaded = got.placesLoaded || (before.placesLoaded && !sent && !newClash);
+    const note = placesNote(now, got.form);
+    live.current = { ...before, review: now, form: got.form, clash: got.clash, placesLoaded: loaded };
     setReview(now);
-    if (loads) setForm((cur) => loadSavedPlaces(now, cur));
-    if (news !== undefined) setPlacesNews(news && { kind: news, seen });
-    if (news || note !== placesNote(before, shown)) {
-      const text = [PLACES_NEWS_TEXT[kind], note].filter(Boolean).join(' ');
+    setForm((cur) => (cur === before.form ? got.form : mergeAnswer({ ...before, form: cur }, now, options).form));
+    setClash(got.clash);
+    setPlacesLoaded(loaded);
+    if (got.turned) setErrors({});
+    /* 저장하는 동안 장소를 고쳤으면 장소 칸의 안내는 그 뒤의 것이다 */
+    const settled = (sent && !got.placesEdited) || got.turned;
+    const lostNow = settled && (sent ? lost : hasUnpickedQuery(before.form.places)) && !hasUnpickedQuery(got.form.places);
+    if (settled) {
+      setMovedUp(false);
+      setLostQuery(lostNow);
+    }
+    if (settled || got.placesLoaded || (!sent && note !== placesNote(before.review, before.form))) {
+      const text = [lostNow && UNPICKED_QUERY_TEXT, loaded && PLACES_LOADED_TEXT, note].filter(Boolean).join(' ');
       setSay(text ? { text } : null);
     }
-    return { review: now, noted: Boolean(kind || note) };
+    return { review: now, noted: Boolean(loaded || note), clashed: shownClash(got.clash, now, got.form, before.concepts).length > 0 };
   }, [setReview]);
+  /* 저장과 엇갈린 읽기의 답은 버리고, 필요했으면 저장이 끝난 뒤 다시 읽는다 */
+  const rereadRef = useRef(() => {});
+  const [gate] = useState(() => createReadGate(() => rereadRef.current()));
+  const polled = useMemo(() => ({ get: (id) => gate.read(() => reviews.get(id), { needed: false }) }), [gate, reviews]);
+  const draftDeleting = useMemo(() => ({ ...reviews, deleteDraft: (...args) => gate.read(() => reviews.deleteDraft(...args)) }), [gate, reviews]);
   /* 키보드 포커스가 위 머리와 아래 고정 바에 가려지지 않게 한다(읽기 전용 화면에는 바가 없다) */
   const [actionBar, setActionBar] = useState(null);
   useEffect(() => keepFocusClear(actionBar), [actionBar]);
@@ -478,7 +501,7 @@ export function ReviewPage({ reviews, accessToken, reviewId }) {
   const fid = (name) => `${base}-${name}`;
   /* 끝나도 화면을 옮기지 않는다. 초안 칸에 "초안 보기"를 보인다 */
   const [finished, setFinished] = useState(false);
-  const { poll, restart } = useDraftPolling(reviews, review, takeReview, () => { setMessage(''); setFinished(true); });
+  const { poll, restart } = useDraftPolling(polled, review, takeReview, () => { setMessage(''); setFinished(true); });
 
   /* 5분을 넘겼거나 끝났으면 아래 바에 남은 "만드는 중" 안내는 맞지 않는다. 초안 칸의 안내만 둔다 */
   const stale = Boolean(poll && (poll.slow || poll.outcome !== 'wait'));
@@ -486,11 +509,11 @@ export function ReviewPage({ reviews, accessToken, reviewId }) {
 
   const loader = useMemo(
     () => createReviewLoader({
-      reviews, reviewId, setReview, takeReview, setDrafts,
-      /* 서버 값으로 폼을 채울 때도 보내지 않은 글은 둔다 */
-      setForm: (next) => setForm((cur) => keepUnsent(next, cur)),
+      reviews, reviewId, setReview, takeReview, setDrafts, setForm,
+      isOpen: () => Boolean(live.current.review),
+      read: gate.read,
     }),
-    [reviews, reviewId, setReview, takeReview],
+    [reviews, reviewId, setReview, takeReview, gate],
   );
 
   const load = useCallback(async () => {
@@ -505,25 +528,26 @@ export function ReviewPage({ reviews, accessToken, reviewId }) {
 
   /* 사진을 바꾼 뒤에는 리뷰(사진 목록)만 다시 읽는다. 폼에 저장하지 않은 내용이 있을 수 있다. 실패하면 지금 목록을 둔다 */
   const reloadReview = useCallback(() => loader.reloadReview().catch(() => undefined), [loader]);
+  rereadRef.current = reloadReview;
 
   useEffect(() => { load(); }, [load]);
 
   const readOnly = isLocked(review?.status);
   const drafting = review?.draftingYn === 'Y';
-  const shownNews = readOnly ? null : placesNews?.kind;
+  const clashed = readOnly || !review ? [] : shownClash(clash, review, form, concepts.list);
 
   /* 초안이 있으면 글 종류가 굳는다. 다른 곳에서 초안이 생겼으면(409) 고르던 종류를 서버 것으로 되돌린다 */
   const typeFixed = !isNew && Boolean(readOnly || drafting || review?.latestDraftVersion || drafts?.length);
   const [movedUp, setMovedUp] = useState(false); /* 맛집 리뷰에서 지운 자리에 다음 곳이 올라왔다는 안내 */
   /* 장소를 넣는 길만 바꾸는 것은 고친 것이 아니라 editForm을 거치지 않는다 */
   const setHeadMode = useCallback((mode) => setForm((f) => editHead(f, { mode })), []);
-  const [lostQuery, setLostQuery] = useState(() => Boolean(parkedForms.get(reviewId)?.lostQuery)); /* 종류를 바꾸거나 vlog를 저장하며 검색어만 적은 칸이 빠졌다는 안내 */
+  const [lostQuery, setLostQuery] = useState(() => Boolean(parked?.lostQuery)); /* 종류를 바꾸거나 vlog를 저장하며 검색어만 적은 칸이 빠졌다는 안내 */
   const [say, setSay] = useState(() => (lostQuery ? { text: UNPICKED_QUERY_TEXT } : null)); /* 장소 묶음의 알림 칸이 한 번 읽을 { text } */
   const setHeadQuery = useCallback((query) => setForm((f) => editHead(f, { query })), []);
   const turnTo = (postType) => {
     const next = clearUndo(switchPostType(form, postType));
     const lost = hasUnpickedQuery(form.places);
-    const text = [lost && UNPICKED_QUERY_TEXT, PLACES_NEWS_TEXT[shownNews], placesNote(review, next)].filter(Boolean).join(' ');
+    const text = [lost && UNPICKED_QUERY_TEXT, placesLoaded && PLACES_LOADED_TEXT, placesNote(review, next)].filter(Boolean).join(' ');
     setForm(next);
     setErrors({});
     setMovedUp(false);
@@ -590,17 +614,17 @@ export function ReviewPage({ reviews, accessToken, reviewId }) {
     setDraftError(null);
     setBusy('draft');
     try {
-      const next = await reviews.startDraft(reviewId);
+      const next = await gate.read(() => reviews.startDraft(reviewId));
       restart();
       setFinished(false);
-      takeReview(next);
+      if (next) takeReview(next);
       setMessage(DRAFTING_TEXT);
     } catch (e) {
       setDraftError(e);
     } finally {
       setBusy(null);
     }
-  }, [reviews, reviewId, takeReview]);
+  }, [reviews, reviewId, takeReview, gate]);
 
   /* 사진이 다 올라가면 초안을 만든다(새 리뷰에서 넘어왔거나, 올리는 중에 "초안 만들기"를 눌렀을 때) */
   useEffect(() => {
@@ -646,31 +670,42 @@ export function ReviewPage({ reviews, accessToken, reviewId }) {
     focusError(err.fields, { fallback: false });
   };
 
-  const showPlaceNotes = () => document.getElementById(fid('place-notes'))?.scrollIntoView({ block: 'center' });
+  const showNotes = (name) => document.getElementById(fid(name))?.scrollIntoView({ block: 'center' });
 
-  /* 저장된 장소를 다시 읽고 바뀐 안내를 보이게 한다. 고친 글은 그대로 둔다. 다시 읽은 리뷰와 장소 안내가 있는지를 돌려준다 */
-  const rereadPlaces = async () => {
+  /* 저장하기 전이나 거절된 뒤에 리뷰를 다시 읽고 바뀐 안내를 보이게 한다. 고친 칸은 그대로 둔다. takeReview가 돌려준 것을 돌려준다 */
+  const rereadNow = async () => {
     const fresh = await reviews.get(reviewId);
     let now;
-    flushSync(() => { now = takeReview((r) => withSavedPlaces(r, fresh), { seen: true }); });
-    showPlaceNotes();
+    flushSync(() => { now = takeReview(fresh, { seen: true }); });
+    showNotes(now.clashed ? 'clash' : 'place-notes');
     return now;
   };
 
-  /* 겹친 안내의 단추: 화면의 장소만 저장된 것으로 바꾼다. 단추가 사라지므로 포커스는 장소 카드의 제목으로 */
-  const loadPlaces = () => {
-    const next = loadSavedPlaces(review, form);
+  /* 겹친 안내의 단추: 겹친 칸만 저장된 것으로 바꾼다. 단추가 사라지므로 포커스는 바꾼 첫 칸의 카드 제목으로 */
+  const loadSaved = () => {
+    const got = loadClash({ review, form, clash }, concepts.list);
+    const places = got.fields.includes('places');
     flushSync(() => {
-      setForm((cur) => loadSavedPlaces(review, cur));
+      setForm(got.form);
+      setClash(got.clash);
+      setSaveError((e) => (e?.held ? null : e));
+      if (!places) return;
       setMovedUp(false);
       setLostQuery(false);
-      setPlacesNews({ kind: PLACES_LOADED, seen: true });
-      setSay({ text: [PLACES_NEWS_TEXT[PLACES_LOADED], placesNote(review, next)].filter(Boolean).join(' ') });
+      setPlacesLoaded(true);
+      setSay({ text: [PLACES_LOADED_TEXT, placesNote(review, got.form)].filter(Boolean).join(' ') });
     });
-    document.getElementById(fid(vlog ? 'places-label' : 'store-title'))?.focus();
+    const titles = {
+      points: 'points-label', menus: 'menus-label', conceptId: 'conceptId-label', extraRequest: 'extraRequest-title',
+      ...(vlog ? { storeName: 'storeName-title', places: 'places-label', sponsor: 'sponsor-label' } : {}),
+    };
+    document.getElementById(fid(titles[got.fields[0]] ?? 'store-title'))?.focus();
   };
 
-  /* 저장: 새 리뷰는 만들고 고른 사진 줄을 그 리뷰로 넘긴다. 있는 리뷰는 바뀐 칸만 PATCH */
+  /*
+   * 저장: 새 리뷰는 만들고 고른 사진 줄을 그 리뷰로 넘긴다. 있는 리뷰는 바뀐 칸만 PATCH.
+   * 저장했으면 { text(안내), left(저장하는 동안 고쳐 아직 저장되지 않은 칸이 있는가) }, 이번에는 저장하지 않았으면 null
+   */
   const persist = async ({ thenDraft }) => {
     setSaveError(null);
     setDraftError(null);
@@ -678,77 +713,77 @@ export function ReviewPage({ reviews, accessToken, reviewId }) {
     if (!check()) return null;
     /* vlog는 저장하면 검색어만 적은 칸이 빠진다. 맛집 리뷰의 칸은 남는다 */
     const lost = vlog && hasUnpickedQuery(form.places);
-    const settleNotices = () => {
-      setMovedUp(false);
-      setLostQuery(lost);
-      setPlacesNews(null);
-      setSay(lost ? { text: UNPICKED_QUERY_TEXT } : null);
-    };
     if (isNew) {
       if (thenDraft && sum.waiting === 0) {
         setDraftError({ local: true, message: '사진을 한 장 이상 골라 주세요. 초안은 사진을 보며 써요.' });
         return null;
       }
       const created = await reviews.create(createBody(form));
-      parkedForms.set(created.reviewId, { form: formAfterSave(created, form), lostQuery: lost });
+      const { form: now, concepts: list } = live.current;
+      const got = mergeAnswer({ review: null, form: now }, created, { sent: { form, fields: FIELD_NAMES }, concepts: list });
+      const left = unsavedFields(created, got.form, list).length > 0;
+      parkedForms.set(created.reviewId, { review: created, form: got.form, lostQuery: lost && !hasUnpickedQuery(got.form.places), message: left ? SAVE_MESSAGES.left : '' });
       uploads.move(NEW_QUEUE, created.reviewId);
-      if (thenDraft) uploads.setAutoDraft(created.reviewId, true);
+      if (thenDraft && !left) uploads.setAutoDraft(created.reviewId, true);
       navigate(reviewPath(created.reviewId), { replace: true, force: true });
       return null;
     }
-    /* 사진이나 초안 때문에 다시 읽다가 겹쳤으면 장소 칸의 안내를 아직 못 봤을 수 있다. 보여 준 뒤 다시 누를 때 저장한다 */
-    if (placesNews?.kind === PLACES_CLASH && !placesNews.seen) {
-      setPlacesNews({ ...placesNews, seen: true });
-      setSaveError({ local: true, message: placesChangedText(true) });
-      showPlaceNotes();
+    /* 사진이나 초안 때문에 다시 읽다가 겹쳤으면 안내를 아직 못 봤을 수 있다. 보여 준 뒤 다시 누를 때 저장한다 */
+    if (clashed.some((it) => !it.seen)) {
+      setClash(seeClash(clash, review, form, concepts.list));
+      setSaveError({ local: true, held: true, message: CLASH_HELD_TEXT });
+      showNotes('clash');
       return null;
     }
     /* "바꿀 수 없어요"가 보이면 보내지 않고 다른 탭에서 줄였는지 먼저 본다. 줄었어도 사라질 곳을 알린 뒤 다시 누를 때 저장한다 */
     let now = null;
-    const turn = await checkTurn(review, form, async () => { now = await rereadPlaces(); return now.review; });
+    const turn = await checkTurn(review, form, async () => { now = await rereadNow(); return now.review; });
     if (turn === 'refused') setSaveError({ code: 'REVIEW047' });
     if (turn === 'fixed') setSaveError({ local: true, message: TYPE_TAKEN_TEXT });
-    if (turn === 'changed') setSaveError({ local: true, message: placesChangedText(now.noted) });
+    if (turn === 'changed') setSaveError({ local: true, held: now.clashed, message: now.clashed ? CLASH_HELD_TEXT : placesChangedText(now.noted) });
     if (turn !== 'send') return null;
     const body = patchBody(review, form);
     const kept = keptPlaceText(review, form);
-    /* 저장하는 동안 고른 카드가 바뀌어도 보낸 것을 기준으로 맞춘다 */
-    const sent = (cur) => (isVlog(cur) || !form.places.length ? cur : editHead(cur, { place: headSlot(form).place }));
-    const said = (text) => [text, kept].filter(Boolean).join(' ');
     if (!body) {
-      settleNotices();
+      setMovedUp(false);
+      setLostQuery(lost);
+      setPlacesLoaded(false);
+      setSay(lost ? { text: UNPICKED_QUERY_TEXT } : null);
       setForm((cur) => formWhenSame(review, cur));
-      return said(SAVE_MESSAGES.same);
+      return { text: [SAVE_MESSAGES.same, kept].filter(Boolean).join(' '), left: false };
     }
-    const next = await reviews.update(reviewId, body);
-    settleNotices();
-    if (!body.menus) {
-      setReview(next);
-      setForm((cur) => formAfterSave(next, sent(cur)));
-      return said(SAVE_MESSAGES.saved);
+    let next;
+    try {
+      next = await gate.save(() => reviews.update(reviewId, body));
+    } catch (err) {
+      if (gate.takeMissed()) reloadReview();
+      throw err;
     }
+    takeReview(next, { sent: { form, fields: sentFields(body) }, lost });
     /* 메뉴에서 빠진 이름을 고른 사진은 서버가 지정을 푼다. PATCH 응답에는 사진이 없어 바로 맞춘 뒤 서버 목록을 다시 읽는다 */
     const before = review.photos ?? [];
-    setReview({ ...next, photos: photosAfterMenus(before, next.menus) });
-    setForm((cur) => formAfterSave(next, sent(cur)));
-    await reloadReview();
-    return said(SAVE_MESSAGES[clearedPhotoCount(before, photosAfterMenus(before, next.menus)) > 0 ? 'saved-menus-cleared' : 'saved']);
+    const cleared = Boolean(body.menus) && clearedPhotoCount(before, photosAfterMenus(before, next.menus)) > 0;
+    if (body.menus) setReview((r) => ({ photos: photosAfterMenus(r?.photos ?? [], next.menus) }));
+    if (gate.takeMissed() || body.menus) await reloadReview();
+    const { review: saved, form: shown, concepts: list } = live.current;
+    const left = unsavedFields(saved, shown, list).length > 0;
+    return { text: [left ? SAVE_MESSAGES.left : SAVE_MESSAGES.saved, cleared && MENUS_CLEARED_TEXT, kept].filter(Boolean).join(' '), left };
   };
 
   const onSaveFailed = async (err) => {
     /* 다른 곳에서 장소가 늘어 거절됐으면 "사라져요"를 "바꿀 수 없어요"로 바꾼 뒤 알린다. 다시 읽지 못하면 받은 까닭만 알린다 */
-    const now = err?.code === 'REVIEW047' ? await rereadPlaces().catch(() => undefined) : undefined;
-    setSaveError(now && isTypeTaken(now.review, form) ? { local: true, message: TYPE_TAKEN_TEXT } : err);
+    const now = err?.code === 'REVIEW047' ? await rereadNow().catch(() => undefined) : undefined;
+    setSaveError(now && isTypeTaken(now.review, live.current.form) ? { local: true, message: TYPE_TAKEN_TEXT } : err);
     showServerErrors(err);
     /* 다른 곳에서 초안이 생겨 글 종류를 바꿀 수 없으면 화면도 그 상태로 */
-    if (err?.code === 'REVIEW046') loader.reloadReview().catch(() => undefined);
+    if (err?.code === 'REVIEW046') reloadReview();
   };
 
   const save = async () => {
     setBusy('save');
     try {
       const done = await persist({ thenDraft: false });
-      if (done) setMessage(done);
+      if (done) setMessage(done.text);
     } catch (err) {
       await onSaveFailed(err);
     } finally {
@@ -767,6 +802,11 @@ export function ReviewPage({ reviews, accessToken, reviewId }) {
       setBusy(null);
     }
     if (!done) return;
+    /* 저장하는 동안 고친 것이 빠진 초안을 만들지 않는다 */
+    if (done.left) {
+      setMessage(done.text);
+      return;
+    }
     if (sum.active) {
       uploads.setAutoDraft(reviewId, true);
       setMessage('사진을 다 올리면 초안을 만들어요.');
@@ -825,13 +865,15 @@ export function ReviewPage({ reviews, accessToken, reviewId }) {
     return <section className="card card-loading"><ProgressBar label="리뷰 불러오는 중" /><p className="muted">불러오는 중…</p></section>;
   }
 
+  /* "바꿀 수 없어요"는 맛집 리뷰로 골라져 있을 때만 맞는 말이다 */
+  const barError = vlog && saveError?.code === 'REVIEW047' ? null : saveError;
   const waitingDraft = upload.autoDraft && sum.active;
   const deleteBlocked = isNew ? null : reviewDeleteBlock(review, { uploading: isUploading(upload, { withWaiting: true }) });
   const draftLabel = drafting ? '초안 만드는 중…' : busy === 'draft' ? '요청 중…' : waitingDraft ? `사진 올린 뒤 초안 (${upload.uploaded}/${upload.total})` : '초안 만들기';
 
   const pointsCard = (
     <section className="card" aria-labelledby={fid('points-label')}>
-      <h2 className="section-title" id={fid('points-label')}>{vlog ? DAY_WHAT : '포인트'}</h2>
+      <h2 className="section-title" id={fid('points-label')} tabIndex={-1}>{vlog ? DAY_WHAT : '포인트'}</h2>
       <p className="muted small card-lead">
         {vlog ? '느낌, 나눈 이야기, 같이 간 사람은 여기 적은 것만 글에 들어가요.' : '맛, 가격, 분위기처럼 기억하고 싶은 것을 한 줄에 하나씩.'}
       </p>
@@ -841,7 +883,7 @@ export function ReviewPage({ reviews, accessToken, reviewId }) {
   );
   const conceptCard = (
     <section className="card" aria-labelledby={fid('conceptId-label')}>
-      <h2 className="section-title" id={fid('conceptId-label')}>포스팅 컨셉</h2>
+      <h2 className="section-title" id={fid('conceptId-label')} tabIndex={-1}>포스팅 컨셉</h2>
       <p className="muted small card-lead">초안의 분위기예요. 말투는 말투 가이드를 따라요.</p>
       <ConceptPicker idBase={base} concepts={concepts} value={form.conceptId} error={errors.conceptId} disabled={readOnly}
                      previousName={review?.conceptName && !form.conceptId ? review.conceptName : null}
@@ -893,6 +935,7 @@ export function ReviewPage({ reviews, accessToken, reviewId }) {
               : '가게와 시킨 메뉴, 포인트 몇 줄을 적고, 컨셉을 고르고, 사진을 올리면 초안을 써 드려요.'}
           </p>
         )}
+        {!isNew && <ClashNotice id={fid('clash')} text={clashText(clashed, form)} onLoad={loadSaved} />}
       </section>
       {vlog ? (
         <>
@@ -906,10 +949,10 @@ export function ReviewPage({ reviews, accessToken, reviewId }) {
                            onEdit={(change) => { setLostQuery(false); placesEdited(); editForm((f) => ({ ...f, places: change(f.places) })); }}
                            onSlotMode={(key, mode) => setForm((f) => ({ ...f, places: f.places.map((slot) => (slot.key === key ? { ...slot, mode } : slot)) }))}
                            onSlotQuery={(key, query) => setForm((f) => ({ ...f, places: f.places.map((slot) => (slot.key === key ? { ...slot, query } : slot)) }))} />
-                {(lostQuery || shownNews) && (
+                {(lostQuery || (placesLoaded && !readOnly)) && (
                   <div className="place-notes" id={fid('place-notes')}>
                     {lostQuery && <p className="small place-notice">{UNPICKED_QUERY_TEXT}</p>}
-                    <PlacesNews news={shownNews} onLoad={loadPlaces} />
+                    {placesLoaded && <p className="small place-notice">{PLACES_LOADED_TEXT}</p>}
                   </div>
                 )}
               </section>
@@ -940,9 +983,9 @@ export function ReviewPage({ reviews, accessToken, reviewId }) {
       ) : (
         <>
           <form {...formProps} className="stack">
-            <StoreCard fid={fid} base={base} reviews={reviews} form={form} setForm={editForm} errors={errors} setErrors={setErrors} onMode={setHeadMode} onQuery={setHeadQuery} lostQuery={lostQuery} setLostQuery={setLostQuery} news={shownNews} onEdited={placesEdited} onLoad={loadPlaces} say={say} moved={movedUp} setMoved={setMovedUp} readOnly={readOnly} savedLocation={review?.location} review={review} templates={sponsorTemplates} />
+            <StoreCard fid={fid} base={base} reviews={reviews} form={form} setForm={editForm} errors={errors} setErrors={setErrors} onMode={setHeadMode} onQuery={setHeadQuery} lostQuery={lostQuery} setLostQuery={setLostQuery} loaded={placesLoaded && !readOnly} onEdited={placesEdited} say={say} moved={movedUp} setMoved={setMovedUp} readOnly={readOnly} savedLocation={review?.location} review={review} templates={sponsorTemplates} />
             <section className="card" aria-labelledby={fid('menus-label')}>
-              <h2 className="section-title" id={fid('menus-label')}>시킨 메뉴{readOnly ? '' : ' (필수)'}</h2>
+              <h2 className="section-title" id={fid('menus-label')} tabIndex={-1}>시킨 메뉴{readOnly ? '' : ' (필수)'}</h2>
               {menusEditor}
             </section>
             {pointsCard}
@@ -960,16 +1003,16 @@ export function ReviewPage({ reviews, accessToken, reviewId }) {
                             onClose={() => setDeletingReview(false)} onDeleted={onReviewDeleted} />
       )}
       {deletingDraft && (
-        <DraftDeleteDialog reviews={reviews} reviewId={reviewId} version={deletingDraft.version} title={deletingDraft.title}
+        <DraftDeleteDialog reviews={draftDeleting} reviewId={reviewId} version={deletingDraft.version} title={deletingDraft.title}
                            onClose={() => setDeletingDraft(null)} onDeleted={(next) => onDraftDeleted(deletingDraft.version, next)} />
       )}
       {!readOnly && (
         <div className="action-bar" ref={setActionBar} role="region" aria-label="저장과 초안 만들기">
-          {(saveError || draftError || message) && (
+          {(barError || draftError || message) && (
             <div className="action-bar-message">
-              {saveError && <Notice>{saveError.local ? saveError.message : errorText(saveError) === placesNote(review, form) ? SEE_PLACE_NOTE_TEXT : errorText(saveError)}</Notice>}
+              {barError && <Notice>{barError.local ? barError.message : errorText(barError) === placesNote(review, form) ? SEE_PLACE_NOTE_TEXT : errorText(barError)}</Notice>}
               {draftError && <Notice>{draftError.local ? draftError.message : errorText(draftError, 'draft')}</Notice>}
-              {message && !saveError && !draftError && <p className="saved" role="status">{message}</p>}
+              {message && !barError && !draftError && <p className="saved" role="status">{message}</p>}
             </div>
           )}
           <div className="action-bar-buttons">

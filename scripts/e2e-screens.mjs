@@ -312,7 +312,9 @@ const PLACE_NOTICE = (text) => ({ css: `.place-notice:has-text("${text}")` });
 const BAR_WARNING = (text) => ({ css: `.action-bar .notice-warning:has-text("${text}")` });
 const UNPICKED_LINE = '고르지 않은 검색어는 저장되지 않아요.';
 const LOADED_LINE = '다른 곳에서 바뀐 장소를 불러왔어요.';
-const CLASH_LINE = '다른 곳에서도 장소가 바뀌었어요.';
+const CLASH_LINE = '다른 곳에서도 이 글이 바뀌었어요';
+/* 맨 위 카드의 겹친 안내(T-128g) */
+const CLASH_NOTICE = (fields) => ({ css: `.clash-notice .notice-text:has-text("${CLASH_LINE}(${fields}). 저장하면 이 화면의 내용으로 바뀌어요.")` });
 const REFUSED_LINE = 'vlog인 채로 장소를 한 곳으로 줄여 저장한 뒤 바꿔 주세요.';
 const VLOG_TO_REVIEW = [{ css: TYPE_RADIO('맛집 리뷰') }, { wait: 200 }, { fill: [MENU_NAME(1), '가상 국수'] }];
 /*
@@ -361,13 +363,49 @@ const SAVE_AFTER_SHRUNK = [
 ];
 /* 한 곳이던 vlog를 맛집 리뷰로 바꿔 저장했더니 다른 탭이 세 곳으로 늘려 둔 뒤라 거절된다(409 REVIEW047, 실제 서비스). 안내대로 vlog로 돌아간다 */
 const GROWN_THEN_BACK = (notice) => [
-  ...VLOG_TO_REVIEW, { click: '저장' }, { wait: 800 }, BAR_WARNING('저장하지 않았어요. 장소 칸의 안내를 확인해 주세요.'), PLACE_NOTICE(REFUSED_LINE), PLACE_NOTICE(notice),
-  { css: TYPE_RADIO('vlog') }, { wait: 200 }, PLACE_NOTICE(notice),
+  ...VLOG_TO_REVIEW, { click: '저장' }, { wait: 800 }, BAR_WARNING('저장하지 않았어요. 장소 칸의 안내를 확인해 주세요.'), PLACE_NOTICE(REFUSED_LINE), notice,
+  { css: TYPE_RADIO('vlog') }, { wait: 200 }, notice,
 ];
 /* 그 사이 이 화면에서도 장소를 하나 더했다 */
 const GROWN_CLASH = [
   { css: OPEN_VLOG }, { wait: 800 }, { css: 'text=1/10곳' }, ...ADD_MANUAL_PLACE(2, '가상 빵집', '지어낸로 4'), { press: 'Enter' }, { wait: 200 },
-  ...GROWN_THEN_BACK('다른 곳에서도 장소가 바뀌었어요. 저장하면 이 화면의 장소로 바뀌어요.'), { css: `${inPlace(2, '.place-card')}:has-text("가상 빵집")` }, { css: 'text=2/10곳' },
+  ...GROWN_THEN_BACK(CLASH_NOTICE('장소')), { css: `${inPlace(2, '.place-card')}:has-text("가상 빵집")` }, { css: 'text=2/10곳' },
+];
+/*
+ * 사진을 지운 뒤 다시 읽으니 다른 탭이 장소를 한 곳으로 줄여 두었다(T-128g). 이 화면에서도 장소를 하나 지운 뒤라 겹친다.
+ * 시드 글은 다른 장면도 쓰니 사진 지우기와 저장도 지어내 답한다. 창마다 따로 기억한다
+ */
+const photoDeletedElsewhereChanged = () => {
+  const changed = new WeakSet();
+  const [read, patch] = vlogChangedElsewhere({ savePatch: true });
+  return [
+    { match: /\/reviews\/[^/]+\/photos\/[^/]+$/, method: 'DELETE', respond: (route) => { changed.add(route.request().frame().page()); return route.fulfill({ json: { success: true, data: null } }); } },
+    {
+      ...read,
+      respond: async (route) => {
+        if (!changed.has(route.request().frame().page())) return read.respond(route);
+        const res = await route.fetch();
+        const json = await res.json();
+        return route.fulfill({ response: res, json: { ...json, data: { ...firstPlaceOnly(json.data), photos: json.data.photos.slice(1) } } });
+      },
+    },
+    patch,
+  ];
+};
+const PHOTO_CLASH_HELD = [
+  { css: OPEN_VLOG }, { wait: 800 }, { css: 'button[aria-label="3번째 장소 가상 공원 지우기"]' }, { wait: 200 }, { css: 'button[aria-label="1번째 사진 지우기"]' }, { wait: 200 }, { css: '.btn-danger:text-is("지우기")' }, { wait: 800 },
+  { css: 'text=2/10곳' }, { click: '저장' }, { wait: 500 }, BAR_WARNING('아직 저장하지 않았어요. 위쪽 안내를 보고 다시 눌러 주세요.'), CLASH_NOTICE('장소'),
+];
+/* 저장 답이 1.5초 늦게 온다. 그 사이에 고친 추가 요청은 남고, 초안은 시작하지 않는다(T-128g). 초안 요청이 나가면 막아서 실패 안내가 뜬다 */
+const slowSave = () => {
+  const [read, patch] = vlogChangedElsewhere({ savePatch: true });
+  return [read, { ...patch, respond: async (route) => { await new Promise((r) => { setTimeout(r, 1500); }); return patch.respond(route); } },
+    { match: /\/reviews\/[^/]+\/drafts$/, method: 'POST', status: 500, problem: { code: 'COMMON500', detail: '지어낸 실패' } }];
+};
+const EXTRA_REQUEST = 'textarea[id$="extraRequest"]';
+const SAVE_LATE = (button) => [
+  { css: OPEN_VLOG }, { wait: 800 }, { fill: ['input[aria-label="그날 있었던 일 1번째 줄"]', '지어낸 보낸 일'] }, { click: button }, { wait: 300 }, { fill: [EXTRA_REQUEST, '지어낸 늦은 부탁'] }, { wait: 2000 },
+  { css: '.saved:has-text("저장했어요. 저장하는 동안 고친 내용은 한 번 더 저장해 주세요.")' }, { valueIs: [EXTRA_REQUEST, '지어낸 늦은 부탁'] }, { valueIs: ['input[aria-label="그날 있었던 일 1번째 줄"]', '지어낸 보낸 일'] },
 ];
 const REMOVE_HEAD = [{ css: '.place-picker button:text-is("지우기")' }, { wait: 300 }];
 const MENU_PRICE = (n) => `input[aria-label="메뉴 ${n}번째 줄 가격 (선택)"]`;
@@ -2456,12 +2494,12 @@ const APPS = {
       /* 늘었으면 409 REVIEW047(실제 서비스) 뒤에 늘어난 장소를 불러온다. 안내대로 vlog로 돌아가 그대로 저장해도 다른 탭의 장소가 남는다 */
       {
         name: 'vlog-places-grown', only: 'mobile', seed: 'yuunnmy-vlog', expectText: '3/10곳', noText: [DROPPED_LINE, LOADED_LINE, CLASH_LINE], fulfill: vlogChangedElsewhere({ before: firstPlaceOnly, savePatch: 'vlog' }),
-        actions: [{ css: OPEN_VLOG }, { wait: 800 }, { css: 'text=1/10곳' }, ...GROWN_THEN_BACK(LOADED_LINE), { css: inPlace(3, '.place-card') },
+        actions: [{ css: OPEN_VLOG }, { wait: 800 }, { css: 'text=1/10곳' }, ...GROWN_THEN_BACK(PLACE_NOTICE(LOADED_LINE)), { css: inPlace(3, '.place-card') },
           { click: '저장' }, { wait: 800 }, { css: '.saved:has-text("저장했어요.")' }, { css: `${inPlace(3, '.place-card')}:has-text("가상 공원")` }],
       },
       /* 이 화면에서도 장소를 고쳤으면 화면의 것을 두고 겹쳤다고 알린다. 안내를 본 뒤 저장하면 화면의 것이, 단추를 누르면 저장된 것이 남는다 */
       {
-        name: 'vlog-places-clash', seed: 'yuunnmy-vlog', expectText: '2/10곳', fulfill: vlogChangedElsewhere({ before: firstPlaceOnly, savePatch: 'vlog' }), actions: GROWN_CLASH,
+        name: 'vlog-places-clash', seed: 'yuunnmy-vlog', expectText: '2/10곳', noText: ['바꿀 수 없어요'], fulfill: vlogChangedElsewhere({ before: firstPlaceOnly, savePatch: 'vlog' }), actions: GROWN_CLASH,
       },
       {
         name: 'vlog-places-clash-save', only: 'mobile', seed: 'yuunnmy-vlog', expectText: '2/10곳', noText: [CLASH_LINE], fulfill: vlogChangedElsewhere({ before: firstPlaceOnly, savePatch: 'vlog' }),
@@ -2469,8 +2507,17 @@ const APPS = {
       },
       {
         name: 'vlog-places-clash-load', only: 'mobile', seed: 'yuunnmy-vlog', expectText: '3/10곳', noText: [CLASH_LINE, '가상 빵집'], fulfill: vlogChangedElsewhere({ before: firstPlaceOnly, savePatch: 'vlog' }),
-        actions: [...GROWN_CLASH, { click: '저장된 장소 불러오기' }, PLACE_NOTICE(LOADED_LINE), { css: `${inPlace(3, '.place-card')}:has-text("가상 공원")` }],
+        actions: [...GROWN_CLASH, { click: '저장된 내용 불러오기' }, { focusedOn: '[id$="places-label"]' }, PLACE_NOTICE(LOADED_LINE), { css: `${inPlace(3, '.place-card')}:has-text("가상 공원")` }],
       },
+      /* 사진을 지우다 장소가 겹쳤는데 안내를 아직 못 봤으면 저장을 한 번 멈추고 보여 준다. 본 뒤에는 저장한다(T-128g) */
+      { name: 'vlog-photo-clash-held', seed: 'yuunnmy-vlog', noText: ['저장했어요.'], fulfill: photoDeletedElsewhereChanged(), actions: PHOTO_CLASH_HELD },
+      {
+        name: 'vlog-photo-clash-save', only: 'mobile', seed: 'yuunnmy-vlog', expectText: '2/10곳', noText: [CLASH_LINE], fulfill: photoDeletedElsewhereChanged(),
+        actions: [...PHOTO_CLASH_HELD, { click: '저장' }, { wait: 800 }, { css: '.saved:has-text("저장했어요.")' }],
+      },
+      /* 저장하는 동안 고친 값은 남고 한 번 더 저장하면 간다. "초안 만들기"였으면 초안을 시작하지 않는다(T-128g) */
+      { name: 'vlog-save-late', only: 'mobile', seed: 'yuunnmy-vlog', expectText: '저장했어요.', noText: ['저장하는 동안 고친'], fulfill: slowSave(), actions: [...SAVE_LATE('저장'), { click: '저장' }, { wait: 2000 }, { valueIs: [EXTRA_REQUEST, '지어낸 늦은 부탁'] }] },
+      { name: 'vlog-draft-late', only: 'mobile', seed: 'yuunnmy-vlog', noText: ['만드는 중이에요'], fulfill: slowSave(), actions: SAVE_LATE('초안 만들기') },
       /* 그사이 초안이 생겼으면 종류가 vlog로 굳고, 막대는 장소가 아니라 초안을 까닭으로 든다 */
       {
         name: 'vlog-draft-elsewhere', only: 'mobile', seed: 'yuunnmy-vlog', expectText: '글 종류: vlog', noText: ['장소 칸의 안내', '바꿀 수 없어요. vlog인 채로'],

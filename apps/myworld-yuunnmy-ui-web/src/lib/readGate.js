@@ -1,0 +1,44 @@
+/**
+ * @파일명 : readGate
+ * @설명 : 저장과 엇갈린 읽기의 답을 버린다(T-128g). 저장보다 먼저 나갔거나 저장 중에 나간 읽기는 저장 전의 값을 담고 있을 수 있어,
+ *        그대로 받으면 방금 저장한 값이 화면에서 옛것으로 돌아간다. 버린 답이 필요했으면(needed) 저장이 끝난 뒤 한 번 다시 읽는다(reread).
+ */
+export function createReadGate(reread) {
+  let turn = 0; /* 저장을 시작할 때와 끝낼 때 는다 */
+  let saving = 0;
+  let missed = false;
+  let rereadAt = null;
+  return {
+    /* 답을 돌려준다. 버렸으면 null */
+    async read(get, { needed = true } = {}) {
+      const mine = turn;
+      const during = saving > 0;
+      const answer = await get();
+      if (!during && mine === turn) return answer;
+      if (!needed) return null;
+      if (saving > 0) missed = true;
+      else if (rereadAt !== turn) {
+        rereadAt = turn;
+        reread();
+      }
+      return null;
+    },
+    async save(send) {
+      turn += 1;
+      saving += 1;
+      try {
+        return await send();
+      } finally {
+        saving -= 1;
+        turn += 1;
+      }
+    },
+    /* 저장 중에 버린 답이 있어 지금 다시 읽어야 하는가. 물어본 쪽이 읽는다 */
+    takeMissed() {
+      const was = missed;
+      missed = false;
+      if (was) rereadAt = turn;
+      return was;
+    },
+  };
+}
