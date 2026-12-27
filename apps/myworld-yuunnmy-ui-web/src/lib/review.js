@@ -6,15 +6,16 @@
  *        코드는 사이트 템플릿 + 코드 값, 또는 통째로 붙여 넣기 가운데 하나로 넣는다(T-40de, lib/sponsors.js sponsorState).
  *        협찬처(sponsorId)·협찬 문구(sponsorText)·sponsoredYn은 보내지 않는다(서버가 코드 유무로 정한다, T-40bg).
  *        작가에게 추가 요청(extraRequest, T-40bi)은 선택 여러 줄 글이고 비우면 지운다.
- *        글 종류(postType, T-128b)가 vlog면 간 곳(places) 여러 개를 쓰고 카테고리·위치는 쓰지 않는다. 장소는 폼의 places 하나이고 맛집 리뷰는 첫 번째 곳을 쓴다. 맛집 리뷰로 저장하면 서버에 남는 한 곳만 남긴다(T-128c). 폼은 두 종류의 칸을 모두 들고,
+ *        글 종류(postType, T-128b)가 vlog면 간 곳(places) 여러 개를 쓰고 카테고리·위치는 쓰지 않는다. 장소는 폼의 places 하나이고 맛집 리뷰는 첫 번째 곳을 쓴다. 맛집 리뷰로 저장된 뒤에는 서버에 남는 한 곳만 남긴다(T-128c). 폼은 두 종류의 칸을 모두 들고,
  *        보내는 것은 고른 종류의 칸뿐이다(lib/vlog.js).
  *        입력 검사, 사진 순서 바꾸기, 사진 크기별 주소, 올리기 전 검사, 초안 생성 기다리기 판단, 주소 읽기.
  */
+import { errorText } from './messages.js';
 import { cleanMenus, menuErrors, menusFromReview, sameMenus } from './menus.js';
 import { cleanPlace, emptyManualPlace, followStoreName, manualPlaceErrors, placeToSave, placeView, samePlace, usesManualText, withoutUndo } from './place.js';
 import { cleanPoints, pointErrors, pointsFromReview, samePoints } from './points.js';
 import { sponsorCreateFields, sponsorErrors, sponsorFormFromReview, sponsorPatchFields } from './sponsors.js';
-import { DAY_WHAT, PLACE_WHAT, POST_REVIEW, headSlot, isEmptySlot, isVlog, placesErrors, placesToSave, samePlaces, slotField, slotToSave, slotsAfterSave, slotsFromPlaces } from './vlog.js';
+import { DAY_WHAT, PLACE_WHAT, POST_REVIEW, droppedPlacesText, headSlot, isEmptySlot, isVlog, otherPlaceCount, placesErrors, placesToSave, samePlaces, slotField, slotToSave, slotsAfterSave, slotsFromPlaces } from './vlog.js';
 
 export { placeToSave };
 
@@ -66,6 +67,7 @@ const headUsesText = (form) => usesManualText(headSlot(form), headSlot(form).mod
 /*
  * 서버 값으로 새로 채운 폼(next)에, 보내지 않아 서버에는 없는 것을 지금 폼(cur)에서 옮긴다:
  * 저장에 쓰지 않은 직접 넣기 글과 고르지 않은 글 종류의 칸. 맛집 리뷰는 서버가 한 곳만 두므로 두 번째 곳부터는 버린다
+ * (저장된 뒤와 처음 읽을 때만 부른다. 저장할 것이 없으면 formWhenSame이 남긴다)
  */
 export function keepUnsent(next, cur) {
   if (!isVlog(next)) {
@@ -89,11 +91,25 @@ export function formAfterSave(review, current) {
 
 /*
  * 저장할 것이 없을 때의 폼. 되돌리기는 사라지고, 칸의 글 대신 저장된 장소가 남은 때는 카드를 그 장소로 되돌린다.
- * vlog는 빈 장소 칸과, 저장된 것과 같은 직접 넣기 칸도 접는다
+ * vlog는 빈 장소 칸과, 저장된 것과 같은 직접 넣기 칸도 접는다. 맛집 리뷰는 저장한 것이 없으므로 두 번째 곳부터를 버리지 않는다
  */
 export function formWhenSame(review, form) {
   if (isVlog(form)) return { ...clearUndo(form), places: slotsAfterSave(form.places) };
-  return keptPlaceText(review, form) ? formAfterSave(review, form) : clearUndo({ ...form, places: form.places.slice(0, 1) });
+  const cleared = clearUndo(form);
+  if (!keptPlaceText(review, form)) return cleared;
+  const settled = formAfterSave(review, form);
+  return { ...settled, places: [...settled.places.slice(0, 1), ...cleared.places.slice(1)] };
+}
+
+/*
+ * 맛집 리뷰의 장소 칸 아래 한 줄. 저장된 vlog의 장소가 둘 이상이면 서버가 종류 바꾸기를 거절하므로(409 REVIEW047) 사라진다고 하지 않고
+ * 할 일을 알린다. 그 밖에는 저장하면 버려지는 곳이 있을 때 그 수를 알린다. review는 저장된 값(새 글은 null)
+ */
+export function placesNote(review, form) {
+  if (isVlog(form)) return '';
+  if (isVlog(review) && (review.places?.length ?? 0) > 1) return errorText({ code: 'REVIEW047' });
+  const count = otherPlaceCount(form.places);
+  return count ? droppedPlacesText(count) : '';
 }
 
 /* 새 리뷰를 만들면 화면이 새로 열린다. 만든 뒤의 폼(보내지 않은 것까지)을 그 리뷰 화면으로 넘긴다 */

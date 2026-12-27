@@ -16,14 +16,14 @@
  *        만드는 중·사진 올리는 중이면 막고 이유를 보인다. 초안 목록 줄마다 DRAFT 버전이면 "이 초안 지우기"(확인 창, 지우면 목록을 다시 읽는다).
  *        맨 위에서 글 종류(맛집 리뷰·vlog)를 고른다(T-128b, lib/vlog.js). 초안이 생긴 뒤에는 글로만 보인다. vlog는 주제 → 간 곳 → 사진 →
  *        그날 있었던 일 → 컨셉 → 메뉴(접어 둠) → 추가 요청 → 협찬 코드(접어 둠) 순서다. 종류를 오가도 적은 것은 남고, 보내는 것은 고른 종류의 칸뿐이다.
- *        장소는 한 목록이고 맛집 리뷰는 첫 번째 곳을 보여 준다. 그 곳을 지우면 다음 곳이 올라오고 그렇다고 알린다(T-128c). 화면의 오류는 그 칸을 바르게 채우면 바로 사라진다.
+ *        장소는 한 목록이고 맛집 리뷰는 첫 번째 곳을 보여 준다. 그 곳을 지우면 다음 곳이 올라오고 그렇다고 알린다. 저장하면 버려지는 곳이 있거나 종류를 바꿔 저장할 수 없으면 장소 칸 아래 한 줄로 알린다(T-128c). 화면의 오류는 그 칸을 바르게 채우면 바로 사라진다.
  */
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
 import { ProgressBar, SegmentedControl } from '@myworld/ui-common';
 import { DRAFT_STATUS_LABELS, errorText, statusLabel } from '../lib/messages.js';
 import {
-  LIMITS, clearUndo, createBody, extraRequestLength, createReviewLoader, draftPath, firstErrorField, formAfterSave, formFromReview, formWhenSame, isLocked, isTouched, keepUnsent, keptPlaceText, lockedNotice, parkedForms, patchBody, resolveConceptId, reviewPath, settleErrors, settleUndo, validateForm,
+  LIMITS, clearUndo, createBody, extraRequestLength, createReviewLoader, draftPath, firstErrorField, formAfterSave, formFromReview, formWhenSame, isLocked, isTouched, keepUnsent, keptPlaceText, lockedNotice, parkedForms, patchBody, placesNote, resolveConceptId, reviewPath, settleErrors, settleUndo, validateForm,
 } from '../lib/review.js';
 import { summary } from '../lib/uploadQueue.js';
 import { keepFocusClear } from '../lib/scrollPadding.js';
@@ -177,13 +177,14 @@ function StoreCard({ fid, base, reviews, form, setForm, errors, setErrors, onMod
   );
   const head = headSlot(form);
   const changeHead = (patch) => { setMoved(false); setForm((f) => editHead(f, patch)); };
-  /* 지운 자리에 올라온 곳. 올라올 곳이 없으면 null이고 지우기는 PlacePicker가 하던 대로 한다 */
+  const note = readOnly ? '' : placesNote(review, form);
+  /* 다음 곳이 올라오면 함께 읽을 안내를 돌려준다. 올라올 곳이 없으면 null이고 지우기는 PlacePicker가 하던 대로 한다 */
   const removeHead = () => {
     const rest = afterHeadRemoved(form.places);
     setMoved(rest.length > 0);
     if (!rest.length) return null;
     setForm((f) => ({ ...f, places: afterHeadRemoved(f.places) }));
-    return rest[0];
+    return { text: [NEXT_PLACE_TEXT, placesNote(review, { ...form, places: rest })].filter(Boolean).join(' ') };
   };
   return (
     <section className="card" aria-labelledby={fid('store-title')}>
@@ -192,9 +193,15 @@ function StoreCard({ fid, base, reviews, form, setForm, errors, setErrors, onMod
         {text('storeName', '가게 이름 (필수)', '', { required: true, autoComplete: 'off', enterKeyHint: 'next' })}
       </fieldset>
       <PlacePicker idBase={base} reviews={reviews} storeName={form.storeName} value={head.place} readOnly={readOnly}
-                   onChange={(place) => changeHead({ place })} onRemove={removeHead} note={moved ? NEXT_PLACE_TEXT : ''}
+                   onChange={(place) => changeHead({ place })} onRemove={removeHead} raised={moved}
                    mode={head.mode} onModeChange={onMode} manual={head.manualPlace} errors={errors} onErrors={setErrors}
                    onManualChange={(manualPlace) => changeHead({ manualPlace })} />
+      {(moved || note) && (
+        <div className="place-notes">
+          {moved && <p className="small place-notice">{NEXT_PLACE_TEXT}</p>}
+          {note && <p className="small place-notice">{note}</p>}
+        </div>
+      )}
       <fieldset className="form-grid store-more" disabled={readOnly}>
         {text('category', '카테고리', '블로그 카테고리. 비슷한 과거 글을 고를 때 써요.', { autoComplete: 'off', enterKeyHint: 'next' })}
         <OldLocation fid={fid} saved={savedLocation} value={form.location} readOnly={readOnly}
