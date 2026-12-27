@@ -17,10 +17,14 @@ export function readStored(key, storage = localStorageOrNull()) {
     }
 }
 
+/* 썼으면 true */
 export function writeStored(key, value, storage = localStorageOrNull()) {
     try {
         storage?.setItem(key, value);
-    } catch { /* 저장소를 못 쓰면 이 화면에서만 기억한다 */ }
+        return !!storage;
+    } catch { /* 저장소를 못 쓰면 이 화면에서만 기억한다 */
+        return false;
+    }
 }
 
 /* 저장된 JSON 객체를 읽는다. 없거나 깨졌으면 fallback */

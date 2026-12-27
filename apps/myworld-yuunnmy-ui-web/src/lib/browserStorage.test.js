@@ -40,15 +40,17 @@ test('저장소 게터가 예외를 던지거나 없으면 null이다', (t) => {
 
 test('저장소를 막은 브라우저에서 본 초안 기록은 예외 없이 이번 화면에서만 기억한다', (t) => {
   blockGlobals(t);
-  assert.doesNotThrow(() => saveSeen({ init: true, seen: { r1: 2 } }));
-  assert.deepEqual(loadSeen(), { init: true, seen: { r1: 2 } });
+  assert.doesNotThrow(() => saveSeen({ init: true, seen: { r1: 2 } }, 'yuunnmy.seenDrafts:user-a'));
+  assert.deepEqual(loadSeen('yuunnmy.seenDrafts:user-a'), { init: true, seen: { r1: 2 } });
+  assert.deepEqual(loadSeen('yuunnmy.seenDrafts:user-b'), { init: false, seen: {} });
 });
 
 test('저장소를 막은 브라우저에서 쓰던 의견 글은 예외 없이 빈 글이다', (t) => {
   blockGlobals(t);
-  assert.equal(loadFeedbackDraft('r1'), '');
-  assert.doesNotThrow(() => saveFeedbackDraft('r1', '둘째 문단을 줄여 줘'));
-  assert.doesNotThrow(() => saveFeedbackDraft('r1', ''));
+  const key = 'yuunnmy:feedback:r1:user-a';
+  assert.equal(loadFeedbackDraft('r1', key), '');
+  assert.doesNotThrow(() => saveFeedbackDraft(key, '둘째 문단을 줄여 줘'));
+  assert.doesNotThrow(() => saveFeedbackDraft(key, ''));
 });
 
 test('화면 코드는 저장소를 globalThis·window에서 직접 꺼내지 않는다', () => {

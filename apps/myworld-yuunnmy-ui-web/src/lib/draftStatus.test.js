@@ -57,14 +57,36 @@ test('완료 시각은 latestDraftAt: PATCH로 modifiedAt이 바뀌어도 그대
 
 test('본 초안 저장: 저장소에 남기고 다시 읽는다', () => {
   const store = new Map();
-  const storage = { getItem: (k) => store.get(k) ?? null, setItem: (k, v) => store.set(k, v) };
-  saveSeen({ init: true, seen: { r1: 1 } }, storage);
-  rememberSeen('r1', 3, storage);
-  assert.deepEqual(loadSeen(storage), { init: true, seen: { r1: 3 } });
-  assert.ok(store.has(SEEN_KEY));
+  const storage = { getItem: (k) => store.get(k) ?? null, setItem: (k, v) => store.set(k, v), removeItem: (k) => store.delete(k) };
+  const key = `${SEEN_KEY}:user-a`;
+  saveSeen({ init: true, seen: { r1: 1 } }, key, storage);
+  rememberSeen('r1', 3, key, storage);
+  assert.deepEqual(loadSeen(key, storage), { init: true, seen: { r1: 3 } });
+  assert.ok(store.has(key));
+  assert.ok(!store.has(SEEN_KEY));
   const broken = { getItem: () => { throw new Error('막힘'); }, setItem: () => { throw new Error('막힘'); } };
-  saveSeen({ init: true, seen: { r9: 2 } }, broken);
-  assert.deepEqual(loadSeen(broken), { init: true, seen: { r9: 2 } });
+  saveSeen({ init: true, seen: { r9: 2 } }, key, broken);
+  assert.deepEqual(loadSeen(key, broken), { init: true, seen: { r9: 2 } });
+});
+
+test('본 초안 기록은 사용자마다 따로다: 옛 값은 처음 연 사람에게 한 번만 옮긴다', () => {
+  const store = new Map([[SEEN_KEY, JSON.stringify({ init: true, seen: { r1: 2 } })]]);
+  const storage = { getItem: (k) => store.get(k) ?? null, setItem: (k, v) => store.set(k, v), removeItem: (k) => store.delete(k) };
+  const [a, b] = [`${SEEN_KEY}:migrate-a`, `${SEEN_KEY}:migrate-b`];
+  assert.deepEqual(loadSeen(a, storage), { init: true, seen: { r1: 2 } });
+  assert.ok(!store.has(SEEN_KEY));
+  assert.deepEqual(loadSeen(b, storage), { init: false, seen: {} });
+  rememberSeen('r2', 1, b, storage);
+  assert.deepEqual(loadSeen(a, storage), { init: true, seen: { r1: 2 } });
+  assert.deepEqual(loadSeen(b, storage), { init: false, seen: { r2: 1 } });
+});
+
+test('사용자를 모르면 본 초안을 읽지도 저장하지도 않는다', () => {
+  const touched = [];
+  const storage = { getItem: (k) => touched.push(k), setItem: (k) => touched.push(k), removeItem: (k) => touched.push(k) };
+  saveSeen({ init: true, seen: { r1: 1 } }, null, storage);
+  assert.deepEqual(loadSeen(null, storage), { init: false, seen: {} });
+  assert.deepEqual(touched, []);
 });
 
 test('끝난 가게: 지난번 만드는 중이던 리뷰가 실패 없이 끝났을 때만', () => {

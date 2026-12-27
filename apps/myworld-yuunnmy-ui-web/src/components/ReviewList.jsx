@@ -10,8 +10,8 @@
  *        리뷰 화면에서 지우고 넘어왔으면 그 알림(lib/flash.js)을 한 번 보인다.
  */
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'react';
-import { ProgressBar } from '@myworld/ui-common';
-import { LIST_POLL_MS, anyDrafting, draftBadge, finishedNow, isNewDraft, loadSeen, saveSeen, seedSeen } from '../lib/draftStatus.js';
+import { ProgressBar, userStorageKey } from '@myworld/ui-common';
+import { LIST_POLL_MS, SEEN_KEY, anyDrafting, draftBadge, finishedNow, isNewDraft, loadSeen, saveSeen, seedSeen } from '../lib/draftStatus.js';
 import { errorText, statusLabel } from '../lib/messages.js';
 import { reviewPath } from '../lib/review.js';
 import { createdLine, isUploading, ordinalLabel, reviewDeleteBlock, reviewDeletedNotice, storeOrdinals } from '../lib/reviewDelete.js';
@@ -23,7 +23,8 @@ import { ReviewDeleteDialog } from './DeleteDialogs.jsx';
 import { Notice } from './Notice.jsx';
 import { usePageVisible } from './usePageVisible.js';
 
-export function ReviewList({ reviews }) {
+export function ReviewList({ reviews, accessToken }) {
+  const seenKey = userStorageKey(SEEN_KEY, accessToken);
   const [state, setState] = useState({ items: null, error: null, loading: true });
   const [seen, setSeen] = useState(null);
   const [announce, setAnnounce] = useState('');
@@ -39,12 +40,12 @@ export function ReviewList({ reviews }) {
     const done = finishedNow(last.current, items);
     if (done.length > 0) setAnnounce(`초안 완료: ${done.join(', ')}`);
     last.current = items;
-    const before = loadSeen();
+    const before = loadSeen(seenKey);
     const next = seedSeen(before, items);
-    if (next !== before) saveSeen(next);
+    if (next !== before) saveSeen(next, seenKey);
     setSeen(next);
     setState({ items, error: null, loading: false });
-  }, []);
+  }, [seenKey]);
 
   const load = useCallback(async () => {
     setState((s) => ({ ...s, loading: true, error: null }));

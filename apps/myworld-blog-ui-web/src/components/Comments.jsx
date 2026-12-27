@@ -9,7 +9,7 @@ import { errorMessage } from '@myworld/ui-common';
 import { blogApi } from '../api.js';
 import { loadCommentName, saveCommentName } from '../lib/commentName.js';
 
-export function Comments({ slug }) {
+export function Comments({ slug, nameKey }) {
   const [data, setData] = useState(null);
   const [error, setError] = useState('');
   const [replyTo, setReplyTo] = useState(null);
@@ -30,7 +30,7 @@ export function Comments({ slug }) {
       <h2>댓글 {data ? <span className="count">{data.count}</span> : null}</h2>
       {data && !data.open
         ? <p className="comment-closed">지금은 댓글을 받지 않습니다.</p>
-        : <CommentForm slug={slug} onDone={load} />}
+        : <CommentForm slug={slug} nameKey={nameKey} onDone={load} />}
       {error && <p className="state-error" role="alert"><span className="field-error-icon" aria-hidden="true">!</span>{error}</p>}
       {!data && !error && <p className="state-loading">댓글을 불러오는 중…</p>}
       {data && data.comments.length === 0 && <p className="state-empty">첫 댓글을 남겨 주세요.</p>}
@@ -48,7 +48,7 @@ export function Comments({ slug }) {
                   ))}
                   {replyTo?.top === c.id && (
                     <li>
-                      <CommentForm key={replyTo.target} slug={slug} parentId={replyTo.target} replyName={replyTo.name} compact onDone={() => { setReplyTo(null); load(); }} onCancel={() => setReplyTo(null)} />
+                      <CommentForm key={replyTo.target} slug={slug} nameKey={nameKey} parentId={replyTo.target} replyName={replyTo.name} compact onDone={() => { setReplyTo(null); load(); }} onCancel={() => setReplyTo(null)} />
                     </li>
                   )}
                 </ul>
@@ -116,8 +116,14 @@ function CommentItem({ comment, onChanged, onReply }) {
   );
 }
 
-function CommentForm({ slug, parentId, replyName, compact, onDone, onCancel }) {
-  const [name, setName] = useState(() => loadCommentName());
+function CommentForm({ slug, nameKey, parentId, replyName, compact, onDone, onCancel }) {
+  const [name, setName] = useState(() => loadCommentName(nameKey));
+  const [loadedKey, setLoadedKey] = useState(nameKey);
+  /* 누구인지 뒤늦게 알게 되면 그 사람의 이름을 채운다. 모를 때 적기 시작한 이름은 두고, 사람이 바뀌면 앞 이름은 지운다 */
+  if (loadedKey !== nameKey) {
+    setLoadedKey(nameKey);
+    if (loadedKey !== null || !name) setName(loadCommentName(nameKey));
+  }
   const [password, setPassword] = useState('');
   const [body, setBody] = useState('');
   const [website, setWebsite] = useState('');
@@ -132,7 +138,7 @@ function CommentForm({ slug, parentId, replyName, compact, onDone, onCancel }) {
     setNotice('');
     blogApi.writeComment(slug, { parentId, authorName: name, password, body, website })
       .then((res) => {
-        saveCommentName(name);
+        saveCommentName(name, nameKey);
         setBody('');
         setPassword('');
         if (res?.message) setNotice(res.message);

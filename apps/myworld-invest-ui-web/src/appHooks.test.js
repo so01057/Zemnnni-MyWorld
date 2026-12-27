@@ -95,11 +95,12 @@ function hooksCalled({ React, App }, session, stored = {}) {
 
 test('App은 로그인 확인 중·로그아웃됨·대시보드·몰컴 모드에서 같은 훅을 같은 순서로 부른다', async () => {
   const loaded = await loadApp();
-  const loggedIn = { accessToken: 'made-up', isLoggedIn: true };
+  const token = `header.${Buffer.from(JSON.stringify({ sub: 'user-a' })).toString('base64url')}.signature`;
+  const loggedIn = { accessToken: token, isLoggedIn: true };
   const checking = hooksCalled(loaded, { checking: true });
   const loggedOut = hooksCalled(loaded, {});
   const dashboard = hooksCalled(loaded, loggedIn);
-  const stealth = hooksCalled(loaded, loggedIn, { investStealth: 'Y' });
+  const stealth = hooksCalled(loaded, loggedIn, { 'investStealth:user-a': 'Y' });
 
   /* 네 상태가 정말 서로 다른 return으로 끝났는지 먼저 본다 */
   assert.equal(checking.element.props.checking, true);

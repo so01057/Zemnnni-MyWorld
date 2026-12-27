@@ -65,18 +65,31 @@ test('갈라짐 한 줄: 의견으로 만든 버전만', () => {
   assert.deepEqual(ownerFeedbackView({ ownerFeedback: { fromVersion: 1, feedback: 'x', menuBoardExclude: [' 가 ', ''], menuBoardIgnored: ['나'] } }).menuBoardExclude, ['가']);
 });
 
-test('쓰던 의견 글은 리뷰 단위로 남고 비우면 지운다', () => {
+test('쓰던 의견 글은 리뷰와 사용자 단위로 남고 비우면 지운다', () => {
   const m = new Map();
   const storage = { getItem: (k) => m.get(k) ?? null, setItem: (k, v) => m.set(k, v), removeItem: (k) => m.delete(k) };
-  assert.equal(loadFeedbackDraft('r1', storage), '');
-  saveFeedbackDraft('r1', '둘째 문단을 줄여 줘', storage);
-  assert.equal(loadFeedbackDraft('r1', storage), '둘째 문단을 줄여 줘');
-  assert.equal(loadFeedbackDraft('r2', storage), '');
-  saveFeedbackDraft('r1', '', storage);
-  assert.equal(loadFeedbackDraft('r1', storage), '');
+  const [mine, other] = ['yuunnmy:feedback:r1:user-a', 'yuunnmy:feedback:r1:user-b'];
+  assert.equal(loadFeedbackDraft('r1', mine, storage), '');
+  saveFeedbackDraft(mine, '둘째 문단을 줄여 줘', storage);
+  assert.equal(loadFeedbackDraft('r1', mine, storage), '둘째 문단을 줄여 줘');
+  assert.equal(loadFeedbackDraft('r1', other, storage), '', '다음 사람에게는 보이지 않는다');
+  saveFeedbackDraft(other, '제목을 바꿔 줘', storage);
+  assert.equal(loadFeedbackDraft('r1', mine, storage), '둘째 문단을 줄여 줘', '원래 주인에게는 남는다');
+  saveFeedbackDraft(mine, '', storage);
+  assert.equal(loadFeedbackDraft('r1', mine, storage), '');
   const broken = { getItem() { throw new Error('x'); }, setItem() { throw new Error('x'); }, removeItem() { throw new Error('x'); } };
-  assert.equal(loadFeedbackDraft('r1', broken), '');
-  saveFeedbackDraft('r1', 'a', broken);
+  assert.equal(loadFeedbackDraft('r1', mine, broken), '');
+  saveFeedbackDraft(mine, 'a', broken);
+});
+
+test('사용자를 나누기 전의 의견 글은 읽지 않고 지운다. 사용자를 모르면 저장하지도 않는다', () => {
+  const m = new Map([['yuunnmy:feedback:r1', '누구 것인지 모르는 글']]);
+  const storage = { getItem: (k) => m.get(k) ?? null, setItem: (k, v) => m.set(k, v), removeItem: (k) => m.delete(k) };
+  assert.equal(loadFeedbackDraft('r1', 'yuunnmy:feedback:r1:user-a', storage), '');
+  assert.equal(m.size, 0);
+  saveFeedbackDraft(null, '저장하지 않는 글', storage);
+  assert.equal(loadFeedbackDraft('r1', null, storage), '');
+  assert.equal(m.size, 0);
 });
 
 test('지운 버전을 가리키면 "지운 n번째"로 쓴다(T-40cz, #282 NOTES)', () => {
