@@ -85,6 +85,9 @@ type Slot struct {
 	Files []string `json:"files"`
 	// Time is when a vlog's slot was photographed (slotTime), empty in a store review.
 	Time string `json:"time,omitempty"`
+	// Floating marks a vlog's photo nobody knows the time of among timed ones (BuildVlogPlan): the
+	// writer may put its slot anywhere. Its place in the plan is only where it goes when left out.
+	Floating bool `json:"floating,omitempty"`
 }
 
 // Block is the photo block the slot becomes.
@@ -605,7 +608,8 @@ var shapeNames = map[string]string{TypeImage: "낱장", TypeImageGroup: "콜라�
 Arrange puts a normalized draft's photos back in the plan when the plan holds it (a generated
 draft; never one the owner placed): each slot's photo block once, as the plan shapes it, in plan
 order, where the writer put that slot's first photo (a missing slot goes right after the slot
-before it). Photos the plan left out go; photos that are not the review's stay for IMAGE_FILES to
+before it). A floating slot stays wherever the writer put it, and only the other slots keep their
+order among themselves (missingAt). Photos the plan left out go; photos that are not the review's stay for IMAGE_FILES to
 report. Right after the menu board comes the server's menu list block (MenuBoardBlock), word for
 word: a block that reads like it is taken out first. first is the writer's first answer, which
 leaves the list to the server, so its missing list is no fix. The notes say what was fixed.
@@ -685,7 +689,7 @@ func Arrange(d Document, c Context, first bool) (Document, []string) {
 	}
 	var at, got []int
 	for i, it := range out {
-		if it.slot != free {
+		if it.slot != free && !p.Slots[it.slot].Floating {
 			at = append(at, i)
 			got = append(got, it.slot)
 		}
@@ -702,24 +706,14 @@ func Arrange(d Document, c Context, first bool) (Document, []string) {
 			continue
 		}
 		notes = append(notes, fmt.Sprintf(FixMissing, p.Slots[k].label(k)))
-		pos := -1
+		laid := make([]int, len(out))
 		for i, it := range out {
-			if it.slot != free && it.slot < k {
-				pos = i + 1
-			}
+			laid[i] = it.slot
 		}
-		if pos < 0 {
-			pos = len(out)
-			for i, it := range out {
-				if it.slot != free {
-					pos = i
-					break
-				}
-			}
-			if pos == len(out) {
-				for pos > 0 && out[pos-1].b.Type == TypePlace {
-					pos--
-				}
+		pos := p.missingAt(k, laid)
+		if pos == len(out) {
+			for pos > 0 && out[pos-1].b.Type == TypePlace {
+				pos--
 			}
 		}
 		out = slices.Insert(out, pos, item{slot: k})
@@ -756,6 +750,33 @@ func Arrange(d Document, c Context, first bool) (Document, []string) {
 		notes = append(notes, FixBoardMove)
 	}
 	return Document{ReviewID: d.ReviewID, Title: d.Title, Blocks: blocks}, notes
+}
+
+/*
+missingAt is where slot k goes in a draft that left it out. laid is the slot of each block, negative
+for one that is none. It goes right after the last fixed slot planned before it and the floating ones
+planned between the two that stand there, or before the first fixed slot when none is planned
+before it. Floating slots elsewhere say nothing about the order. With no fixed slot laid
+it is len(laid).
+*/
+func (p *Plan) missingAt(k int, laid []int) int {
+	pos, prev, first := -1, -1, len(laid)
+	for i, s := range laid {
+		if s < 0 || p.Slots[s].Floating {
+			continue
+		}
+		first = min(first, i)
+		if s < k {
+			pos, prev = i+1, s
+		}
+	}
+	if pos < 0 {
+		return first
+	}
+	for pos < len(laid) && laid[pos] > prev && laid[pos] < k {
+		pos++
+	}
+	return pos
 }
 
 /* photoBlock is a block of type t holding files, an image when there is one. */
@@ -976,7 +997,7 @@ func listLineName(l string, menu []MenuLine) string {
 
 /*
 photoPlanOrder fails a draft whose photo blocks are not the plan's slots, each once, in order and
-in the planned shape. Arrange fixes all of that, so in a generated draft it only fails when Arrange
+in the planned shape. A floating slot may stand anywhere, once and in its shape. Arrange fixes all of that, so in a generated draft it only fails when Arrange
 did not run.
 */
 func photoPlanOrder(d Document, c Context) Finding {
@@ -990,18 +1011,36 @@ func photoPlanOrder(d Document, c Context) Finding {
 			got = append(got, b)
 		}
 	}
-	slots := c.Plan.Slots
-	for k, s := range slots {
-		if k >= len(got) || !samePhotos(got[k], s.Block()) {
+	left := len(got) - len(c.Plan.Slots)
+	for k, s := range c.Plan.Slots {
+		if !s.Floating {
+			continue
+		}
+		i := slices.IndexFunc(got, func(b Block) bool { return samePhotos(b, s.Block()) })
+		if i < 0 {
+			f.Pass = false
+			f.Issues = append(f.Issues, fmt.Sprintf("%s 사진 블록(%s %s)이 없습니다. 자리는 옮겨도 되지만 계획의 모양 그대로 한 번 둡니다.",
+				s.label(k), shapeNames[s.Shape], strings.Join(s.Files, ", ")))
+			return f
+		}
+		got = slices.Delete(got, i, i+1)
+	}
+	n := 0
+	for k, s := range c.Plan.Slots {
+		if s.Floating {
+			continue
+		}
+		if n >= len(got) || !samePhotos(got[n], s.Block()) {
 			f.Pass = false
 			f.Issues = append(f.Issues, fmt.Sprintf("%s 사진 블록이 계획(%s %s)과 다릅니다. 사진 블록은 계획의 칸 순서와 모양 그대로 둡니다.",
 				s.label(k), shapeNames[s.Shape], strings.Join(s.Files, ", ")))
 			return f
 		}
+		n++
 	}
-	if len(got) > len(slots) {
+	if left > 0 {
 		f.Pass = false
-		f.Issues = append(f.Issues, fmt.Sprintf("계획에 없는 사진 블록이 %d개 더 있습니다.", len(got)-len(slots)))
+		f.Issues = append(f.Issues, fmt.Sprintf("계획에 없는 사진 블록이 %d개 더 있습니다.", left))
 	}
 	return f
 }

@@ -224,8 +224,8 @@ func TestAVlogFromUploadToExport(t *testing.T) {
 		t.Fatalf("taken at = %v %v %v", ps[0].TakenAt, ps[1].TakenAt, ps[2].TakenAt)
 	}
 	e.gen.analysis = sceneAnswer(ids...)
-	e.gen.draft = `{"title":"바람 불던 날","blocks":[{"type":"text","html":"<p>방파제를 따라 걸었어요</p>"},{"type":"imageGroup","files":["02_early.jpg","03_zero.jpg"]},` +
-		`{"type":"place","name":"지어낸 항구"},{"type":"text","html":"<p>해가 기울 무렵 창가에 앉아 길게 들어오는 빛을 한참 바라봤어요</p>"},{"type":"image","file":"01_late.jpg"},{"type":"text","html":"<p>바람이 셌던 날이에요</p>"}],` +
+	e.gen.draft = `{"title":"바람 불던 날","blocks":[{"type":"text","html":"<p>방파제를 따라 걸었어요</p>"},{"type":"image","file":"02_early.jpg"},` +
+		`{"type":"place","name":"지어낸 항구"},{"type":"text","html":"<p>해가 기울 무렵 창가에 앉아 길게 들어오는 빛을 한참 바라봤어요</p>"},{"type":"image","file":"01_late.jpg"},{"type":"text","html":"<p>바람이 셌던 날이에요. 물결이 난간까지 튀어 올라 한 걸음 물러섰어요</p>"},{"type":"image","file":"03_zero.jpg"}],` +
 		`"feedbackNote":"고침"}`
 	d := draftOnce(t, e, r.ReviewID)
 
@@ -247,7 +247,7 @@ func TestAVlogFromUploadToExport(t *testing.T) {
 	for _, b := range d.Blocks {
 		types = append(types, b.Type+b.Name)
 	}
-	want := "sponsorBanner text imageGroup place지어낸 항구 text image text place가상 카페"
+	want := "sponsorBanner text image place지어낸 항구 text image text image place가상 카페"
 	if got := strings.Join(types, " "); got != want || !d.Report.Passed {
 		t.Fatalf("blocks = %s, want %s; remaining %v", got, want, d.Report.Remaining)
 	}
@@ -256,7 +256,7 @@ func TestAVlogFromUploadToExport(t *testing.T) {
 		t.Fatal(err)
 	}
 	e.svc.Wait()
-	edited := append([]blocks.Block{d.Blocks[7]}, d.Blocks[1:7]...)
+	edited := append([]blocks.Block{d.Blocks[8]}, d.Blocks[1:8]...)
 	d, err = e.svc.UpdateDraft(ctx, owner, r.ReviewID, 2, DraftInput{Title: "고친 제목", Blocks: edited})
 	if err != nil {
 		t.Fatal(err)
@@ -279,10 +279,18 @@ func TestAVlogFromUploadToExport(t *testing.T) {
 	}
 	got, _ := e.svc.Get(ctx, owner, r.ReviewID)
 	review, _ := json.Marshal(got)
-	for _, no := range []string{"gps", "latitude", "takenAt", "2026:05:17"} {
+	for _, no := range []string{"gps", "latitude", "2026:05:17"} {
 		if strings.Contains(strings.ToLower(string(raw)+string(review)+logs.String()), strings.ToLower(no)) {
 			t.Errorf("%s is answered or logged", no)
 		}
+	}
+	for _, want := range []string{`"takenAt":"2026-05-17T18:00:00"`, `"takenAt":null`} {
+		if !strings.Contains(string(review), want) {
+			t.Errorf("no %s in the review: %s", want, review)
+		}
+	}
+	if s := string(raw) + logs.String(); strings.Contains(s, "takenAt") || strings.Contains(s, "2026-05-17T") {
+		t.Error("the export or a log holds when a photo was taken")
 	}
 	if _, err := e.svc.DeleteReview(ctx, owner, r.ReviewID); err != nil {
 		t.Fatal(err)

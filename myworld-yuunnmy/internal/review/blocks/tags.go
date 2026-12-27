@@ -2,6 +2,7 @@ package blocks
 
 import (
 	"regexp"
+	"slices"
 	"strings"
 	"unicode"
 	"unicode/utf8"
@@ -266,6 +267,9 @@ type tagKnowledge struct {
 	menus, board, topics, regions, roads []string
 	/* noMatjip is set for a vlog: a tag with TagMatjip is not kept unless the owner's own words have it. */
 	noMatjip bool
+	/* topic, joined and others are a vlog's: its topic as a tag, vlogJoined and vlogOtherRegions. */
+	topic          string
+	joined, others []string
 }
 
 func newTagKnowledge(f TagFacts) tagKnowledge {
@@ -287,6 +291,7 @@ func newTagKnowledge(f TagFacts) tagKnowledge {
 	if f.Vlog {
 		topics = vlogTopics
 		k.noMatjip = !namesMatjip(f)
+		k.topic, k.joined, k.others = strings.ToLower(CleanTag(f.StoreName)), vlogJoined(f), vlogOtherRegions(f)
 	}
 	k.topics = append(append(append([]string{}, k.menus...), low(topics(f))...), k.regions...)
 	for _, p := range f.places() {
@@ -316,7 +321,9 @@ func (k tagKnowledge) ordered(b string) bool {
 /*
 banned reports whether tag t must not be kept: it names a menu board dish that was not ordered (and
 no ordered one), it carries a detailed address (a road of the place's address, a number with a lot,
-road or floor word; the regions are taken out first, so 종로3가역 is not one), or a superlative.
+road or floor word; the regions are taken out first, so 종로3가역 is not one), or a superlative. In a
+vlog also two place names joined and 일상 or 브이로그 on a region but the first; its topic, the owner's
+own words, may name two places.
 */
 func (k tagKnowledge) banned(t string) bool {
 	t = strings.ToLower(t)
@@ -327,6 +334,12 @@ func (k tagKnowledge) banned(t string) bool {
 		if strings.Contains(t, s) {
 			return true
 		}
+	}
+	if t != k.topic && slices.Contains(k.others, t) {
+		return true
+	}
+	if t != k.topic && slices.ContainsFunc(k.joined, func(j string) bool { return strings.Contains(t, j) }) {
+		return true
 	}
 	rest := t
 	for _, r := range k.regions {
