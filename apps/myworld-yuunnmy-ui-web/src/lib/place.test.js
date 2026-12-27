@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { cleanPlace, placeQuery, placeResults, placeView, samePlace, searchFailure, searchOutcome, NO_QUERY_TEXT, SEARCH_FAILED_TEXT, SEARCH_UNAVAILABLE_TEXT,
+import { cleanPlace, placeQuery, placeResults, placeView, samePlace, searchOutcome, NO_QUERY_TEXT, ADDRESS_OFF_TEXT, NAME_OFF_TEXT, NO_ADDRESS_TEXT, NO_NAME_TEXT, TRY_ADDRESS_TEXT,
+  addressBase, addressPlace, addressResults, findPlaces, isAddressPlace, isEditablePlace, looksLikeAddress, manualFromAddress, placeMapHref, placeToSave, usesManualText, SEARCH_FAILED_TEXT, SEARCH_UNAVAILABLE_TEXT,
   editManualPlace, emptyManualPlace, isManualPlace, joinLines, manualFromPlace, manualPlaceErrors, manualPlaceName, manualPlaceValue, parseShareText,
   manualNotice, nameEnterAction, hasManualText, manualLink, manualAfterPlaceChange, isUnsplitShare, placeSaveNotice, followStoreName, undoManualPlace } from './place.js';
 
@@ -9,18 +10,95 @@ const place = {
   mapx: '1270000000', mapy: '375000000', link: 'https://example.com/fake-place',
 };
 
-test('검색어는 가게 이름(공백 정리), 비었거나 50자를 넘으면 null', () => {
+test('검색 칸의 글은 한 줄로 정리하고, 비었거나 100자를 넘으면 null', () => {
   assert.equal(placeQuery('  지어낸   국수집 '), '지어낸 국수집');
   assert.equal(placeQuery(''), null);
-  assert.equal(placeQuery('가'.repeat(51)), null);
-  assert.equal(placeQuery('😀'.repeat(50)), '😀'.repeat(50));
+  assert.equal(placeQuery('가'.repeat(101)), null);
+  assert.equal(placeQuery('😀'.repeat(100)), '😀'.repeat(100));
 });
 
-test('검색 실패 갈래: 503 REVIEW030만 숨김, 나머지는 안내', () => {
-  assert.equal(searchFailure({ code: 'REVIEW030', status: 503 }), 'unavailable');
-  assert.equal(searchFailure({ code: 'REVIEW031', status: 502 }), 'failed');
-  assert.equal(searchFailure({ code: 'REVIEW032', status: 429 }), 'failed');
-  assert.equal(searchFailure(new TypeError('network')), 'failed');
+const FOUND = { address: '지어낸시 지어낸동 1-1', roadAddress: '지어낸시 지어낸로 1', building: '지어낸빌딩', mapx: '127.0000001', mapy: '37.5000001' };
+const off = (code, status = 503) => Object.assign(new Error(code), { code, status });
+/* 지어낸 서버. 값이 오류면 던진다. 부른 차례를 calls에 남긴다 */
+function server({ name = [], address = [] }) {
+  const calls = [];
+  const answer = (way, value) => async (query) => {
+    calls.push([way, query]);
+    if (value instanceof Error) throw value;
+    return value;
+  };
+  return { calls, places: answer('name', name), placesByAddress: answer('address', address) };
+}
+const ways = (s) => s.calls.map(([way]) => way);
+
+test('이름과 주소 가르기', () => {
+  for (const text of ['지어낸로 12', '지어낸시 지어낸구 새빛로12길 5', '지어낸동 12-3', '지어낸읍 지어낸리 산 1', '지어낸로 3길 카페']) assert.equal(looksLikeAddress(text), true, text);
+  for (const text of ['지어낸 국수집', '지어낸 국수 2호점', '1999 카페', '지어낸로 국수']) assert.equal(looksLikeAddress(text), false, text);
+});
+
+test('찾기: 이름은 가게 검색, 주소는 주소 검색만 부른다', async () => {
+  const byName = server({ name: [place] });
+  assert.deepEqual(await findPlaces('지어낸 국수집', byName), { kind: 'results', way: 'name', results: [place], off: {} });
+  assert.deepEqual(byName.calls, [['name', '지어낸 국수집']]);
+  const byAddress = server({ address: [FOUND] });
+  assert.deepEqual(await findPlaces('지어낸로 1', byAddress), { kind: 'results', way: 'address', results: [FOUND], off: {} });
+  assert.deepEqual(byAddress.calls, [['address', '지어낸로 1']]);
+});
+
+test('찾기: 잘못 갈라 결과가 없으면 다른 쪽을 한 번 더 부른다', async () => {
+  const store = server({ name: [place] });
+  assert.equal((await findPlaces('지어낸로 3길 카페', store)).way, 'name');
+  assert.deepEqual(ways(store), ['address', 'name']);
+  const road = server({ address: [FOUND] });
+  assert.equal((await findPlaces('지어낸시 지어낸빌딩', road)).way, 'address');
+  assert.deepEqual(ways(road), ['name', 'address']);
+  /* 50자를 넘는 글은 가게 이름일 수 없다 */
+  const long = server({});
+  assert.equal((await findPlaces('가'.repeat(51), long)).text, NO_ADDRESS_TEXT);
+  assert.deepEqual(ways(long), ['address']);
+});
+
+test('찾기: 결과가 없으면 이름은 주소로 찾아 보라고, 주소는 번호까지 적으라고 하며 직접 넣기 단추를 둔다', async () => {
+  const pick = ({ kind, text, manual }) => [kind, text, manual];
+  assert.deepEqual(pick(await findPlaces('지어낸 국수집', server({}))), ['empty', TRY_ADDRESS_TEXT, false]);
+  assert.deepEqual(pick(await findPlaces('지어낸로 1', server({}))), ['empty', NO_ADDRESS_TEXT, true]);
+});
+
+test('찾기: 503은 키가 없는 쪽만 끄고 다른 쪽은 그대로 된다', async () => {
+  const noMap = server({ name: [place], address: off('REVIEW048') });
+  const first = await findPlaces('지어낸로 3길 카페', noMap);
+  assert.deepEqual([first.way, first.off], ['name', { address: true }]);
+  await findPlaces('지어낸로 1', noMap, first.off);
+  assert.deepEqual(ways(noMap), ['address', 'name', 'name']);
+  assert.deepEqual([(await findPlaces('지어낸로 1', server({}), { address: true })).text, (await findPlaces('지어낸 국수집', server({}), { address: true })).text], [ADDRESS_OFF_TEXT, NO_NAME_TEXT]);
+
+  const noSearch = await findPlaces('지어낸로 1', server({ name: off('REVIEW030'), address: [FOUND] }), { name: true });
+  assert.equal(noSearch.way, 'address');
+  const byName = await findPlaces('지어낸 국수집', server({ name: off('REVIEW030') }));
+  assert.deepEqual([byName.kind, byName.text, byName.manual, byName.off], ['empty', NAME_OFF_TEXT, true, { name: true }]);
+  const none = await findPlaces('지어낸 국수집', server({ name: off('REVIEW030'), address: off('REVIEW048') }));
+  assert.deepEqual(none, { kind: 'unavailable', off: { name: true, address: true } });
+});
+
+test('찾기: 502·429·네트워크는 실패이고 다른 쪽을 부르지 않는다. 다시 부르다 실패하면 앞의 빈 답을 쓴다', async () => {
+  for (const err of [off('REVIEW031', 502), off('REVIEW032', 429), new TypeError('network')]) {
+    const s = server({ address: err });
+    assert.equal((await findPlaces('지어낸로 1', s)).kind, 'failed');
+    assert.deepEqual(ways(s), ['address']);
+    assert.equal((await findPlaces('지어낸 국수집', server({ name: err }))).kind, 'failed');
+    assert.equal((await findPlaces('지어낸로 1', server({ name: err }))).text, NO_ADDRESS_TEXT);
+  }
+  /* 그사이 닫거나 골랐으면 더 부르지 않는다 */
+  const s = server({});
+  await findPlaces('지어낸 국수집', s, {}, () => s.calls.length === 0);
+  assert.deepEqual(ways(s), ['name']);
+});
+
+test('주소 결과는 5개까지, 두 주소가 모두 빈 것은 뺀다', () => {
+  assert.equal(addressResults([...Array(6).fill(FOUND), {}]).length, 5);
+  assert.deepEqual(addressResults([{ building: '지어낸빌딩' }, null]), []);
+  assert.deepEqual(addressResults({}), []);
+  assert.deepEqual(addressResults([{ roadAddress: ' 지어낸로 1 ' }]), [{ address: '', roadAddress: '지어낸로 1', building: '', mapx: '', mapy: '' }]);
 });
 
 test('보낼 값은 알려진 칸만, 이름이 없으면 null', () => {
@@ -47,15 +125,15 @@ test('카드 값: 도로명 주소 먼저, 링크는 http·https만, 태그는 �
   assert.equal(placeView(null), null);
 });
 
-test('찾기 뒤 알림 글과 포커스: 실패·이름 없음은 알림 칸으로 읽히고, 포커스는 남은 버튼이나 다음 칸으로', () => {
-  assert.deepEqual(searchOutcome('noQuery'), { status: NO_QUERY_TEXT, warning: NO_QUERY_TEXT, focus: 'query' });
-  assert.deepEqual(searchOutcome('failed'), { status: SEARCH_FAILED_TEXT, warning: SEARCH_FAILED_TEXT, focus: 'find' });
-  assert.equal(searchOutcome('failed', { hasPlace: true }).focus, 'change');
-  assert.equal(searchOutcome('results', { count: 0 }).focus, 'find');
-  assert.equal(searchOutcome('results', { count: 0, hasPlace: true }).focus, 'change');
-  assert.equal(searchOutcome('results', { count: 3 }).focus, 'result');
-  assert.deepEqual(searchOutcome('unavailable'), { status: SEARCH_UNAVAILABLE_TEXT, warning: '', focus: 'address' });
-  assert.equal(searchOutcome('unavailable', { hasPlace: true }).focus, 'clear');
+test('찾기 뒤 알림 글과 포커스: 결과가 없으면 검색 칸, 실패는 남은 버튼, 검색 길이 사라지면 다음 칸으로', () => {
+  assert.deepEqual(searchOutcome({ kind: 'noQuery' }), { status: NO_QUERY_TEXT, warning: NO_QUERY_TEXT, focus: 'query' });
+  assert.deepEqual(searchOutcome({ kind: 'failed' }), { status: SEARCH_FAILED_TEXT, warning: SEARCH_FAILED_TEXT, focus: 'find' });
+  assert.equal(searchOutcome({ kind: 'failed' }, true).focus, 'change');
+  assert.deepEqual(searchOutcome({ kind: 'empty', text: TRY_ADDRESS_TEXT }), { status: TRY_ADDRESS_TEXT, warning: '', focus: 'query' });
+  assert.deepEqual(searchOutcome({ kind: 'results', way: 'name', results: [place] }), { status: '네이버에서 가게 1곳을 찾았어요.', warning: '', focus: 'result' });
+  assert.equal(searchOutcome({ kind: 'results', way: 'address', results: [FOUND, FOUND] }).status, '네이버에서 주소 2개를 찾았어요.');
+  assert.deepEqual(searchOutcome({ kind: 'unavailable' }), { status: SEARCH_UNAVAILABLE_TEXT, warning: '', focus: 'address' });
+  assert.equal(searchOutcome({ kind: 'unavailable' }, true).focus, 'clear');
 });
 
 test('검색 안내는 위치를 직접 적으라고 하지 않고 장소 없이도 저장된다고 말한다(T-40an)', () => {
@@ -117,7 +195,7 @@ test('저장 전 글 표시와 링크: 글이 있으면 있음, 주소를 지우
 
 test('고치기는 칸을 채운다. 이름이 가게 이름과 같으면 계속 따라간다', () => {
   const value = manualPlaceValue({ ...emptyManualPlace(), address: '지어낸로 1', link: 'https://example.com/x', linkFor: '지어낸로 1' }, '지어낸 국수');
-  assert.deepEqual(manualFromPlace(value, '지어낸 국수'), { name: null, address: '지어낸로 1', link: 'https://example.com/x', linkFor: '지어낸로 1', linkName: '지어낸 국수', split: false, editing: true, dropped: false, undo: null });
+  assert.deepEqual(manualFromPlace(value, '지어낸 국수'), { name: null, address: '지어낸로 1', link: 'https://example.com/x', linkFor: '지어낸로 1', linkName: '지어낸 국수', split: false, editing: true, dropped: false, found: null, undo: null });
   assert.equal(manualFromPlace(value, '다른 이름').name, '지어낸 국수');
 });
 
@@ -253,4 +331,59 @@ test('적은 칸에 붙인 공유 글은 붙이기 전으로 되돌리고, 빈 �
   assert.equal(after.undo.kind, 'share');
   const undone = undoManualPlace(after, '');
   assert.deepEqual([undone.name, undone.address, undone.link, undone.split, undone.undo], ['먼저 적은 이름', '지어낸로 9', '', false, null]);
+});
+
+test('고른 주소: 이름은 받은 이름이고 건물 이름은 쓰지 않는다. 좌표가 있어도 고칠 수 있는 카드다', () => {
+  const picked = addressPlace(FOUND, ' 지어낸 국수 ');
+  assert.deepEqual(picked, { name: '지어낸 국수', category: '', address: FOUND.address, roadAddress: FOUND.roadAddress, mapx: FOUND.mapx, mapy: FOUND.mapy, link: '' });
+  assert.deepEqual([isAddressPlace(picked), isManualPlace(picked), isEditablePlace(picked)], [true, false, true]);
+  assert.deepEqual([isAddressPlace(place), isEditablePlace(place)], [false, false]);
+  assert.equal(isEditablePlace(null), false);
+  /* 고치기 없이 볼 때 남은 글은 저장에 쓰지 않는다 */
+  assert.equal(usesManualText({ place: picked, manualPlace: { ...emptyManualPlace(), address: '지어낸로 9' } }, 'manual'), false);
+});
+
+test('vlog에서 이름 없이 고른 주소: 이름만 비어 있고, 적으면 좌표까지 들어간다', () => {
+  const manual = manualFromAddress(FOUND, false);
+  assert.deepEqual(Object.keys(manualPlaceErrors(manual, '', '장소 이름')), ['placeName']);
+  assert.equal(placeToSave({ place: null, manualPlace: manual, storeName: '' }, 'manual'), null);
+  const named = editManualPlace(manual, { name: '지어낸 책방' }, '');
+  assert.deepEqual(manualPlaceValue(named, ''), addressPlace(FOUND, '지어낸 책방'));
+});
+
+test('좌표: 도로명이나 지번으로 시작하는 동안만 두고, 다른 주소가 되면 지번과 함께 비운다. 원래대로 적으면 돌아온다', () => {
+  const manual = manualFromPlace(addressPlace(FOUND, '지어낸 국수'), '');
+  const at = (address) => manualPlaceValue(editManualPlace(manual, { address }, ''), '');
+  for (const address of ['지어낸시 지어낸로 1', '지어낸시 지어낸로 1 2층', '지어낸시 지어낸로 1, 201호', '지어낸시  지어낸로 1 (지어낸동)', '지어낸시 지어낸동 1-1 3층']) {
+    assert.deepEqual([at(address).mapx, at(address).mapy, at(address).address], [FOUND.mapx, FOUND.mapy, FOUND.address], address);
+  }
+  for (const address of ['지어낸시 지어낸로 12', '지어낸시 지어낸로 1-2', '지어낸시 지어낸로 2, 2층', '지어낸시 지어낸동 1-12', '다른시 지어낸로 1', '지어낸시']) {
+    assert.deepEqual([at(address).mapx, at(address).mapy, at(address).address, at(address).roadAddress], ['', '', '', address], address);
+  }
+  const back = editManualPlace(editManualPlace(manual, { address: '다른로 9' }, ''), { address: FOUND.roadAddress }, '');
+  assert.equal(manualPlaceValue(back, '').mapx, FOUND.mapx);
+  /* 이름만 바꾸면 자리는 그대로 */
+  assert.equal(manualPlaceValue(editManualPlace(manual, { name: '다른 가게' }, ''), '').mapx, FOUND.mapx);
+  /* 지번만 있는 결과를 그대로 두면 바뀐 것이 없다 */
+  const jibun = addressPlace({ ...FOUND, roadAddress: '' }, '지어낸 국수');
+  assert.equal(samePlace(manualPlaceValue(manualFromPlace(jibun, ''), ''), jibun), true);
+});
+
+test('주소의 번호까지', () => {
+  const rows = [
+    ['지어낸시 지어낸로 1, 2층', '지어낸시 지어낸로 1'], ['지어낸시 새빛로12길 5 201호', '지어낸시 새빛로12길 5'], ['지어낸시 새빛로 12-3 (지어낸동)', '지어낸시 새빛로 12-3'],
+    ['지어낸시 지어낸동 1-1 가동 2호', '지어낸시 지어낸동 1-1'], ['지어낸시 지어낸로1가 12 3층', '지어낸시 지어낸로1가 12'], ['지어낸군 지어낸리 산 10-3 1층', '지어낸군 지어낸리 산 10-3'], ['지어낸시 지어낸광장', '지어낸시 지어낸광장'],
+  ];
+  for (const [address, base] of rows) assert.equal(addressBase(address), base);
+});
+
+test('지도 링크: link가 없으면 주소로 찾는 네이버 지도, 있으면 그 링크, 쓸 수 없는 링크면 없음', () => {
+  const picked = addressPlace(FOUND, '지어낸 국수');
+  assert.equal(placeMapHref(picked), `https://map.naver.com/p/search/${encodeURIComponent('지어낸시 지어낸로 1')}`);
+  assert.equal(placeMapHref({ name: 'a', roadAddress: '지어낸로 1/2?#&' }), 'https://map.naver.com/p/search/%EC%A7%80%EC%96%B4%EB%82%B8%EB%A1%9C%201%2F2%3F%23%26');
+  assert.equal(placeMapHref(place), place.link);
+  assert.equal(placeMapHref({ ...place, link: 'javascript:alert(1)' }), null);
+  assert.equal(placeMapHref({ name: 'a' }), null);
+  assert.equal(placeMapHref(null), null);
+  assert.equal(picked.link, '');
 });

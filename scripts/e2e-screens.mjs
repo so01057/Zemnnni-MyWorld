@@ -203,7 +203,20 @@ const SAME_STORE_FULFILL = [
   { match: /\/api\/v1\/yuunnmy\/review\/reviews$/, method: 'GET', data: SAME_STORE_LIST },
   { match: /\/reviews\/[^/]+\/drafts$/, method: 'GET', data: [{ version: 2, status: 'CONFIRMED', title: '지어낸 초안 제목 2', rounds: 1 }, { version: 1, status: 'DRAFT', title: '지어낸 초안 제목', rounds: 1 }] },
 ];
-const PLACES_FULFILL = [{ match: /\/api\/v1\/yuunnmy\/review\/places$/, method: 'GET', data: FAKE_PLACES }];
+/* 주소 검색(GET /places/address)의 지어낸 결과. 건물 이름의 태그도 글로 보여야 한다 */
+const FAKE_ADDRESSES = [
+  { address: '지어낸시 지어낸동 1-1', roadAddress: '지어낸시 지어낸구 지어낸로 1', building: '가상 빌딩 <b>A동</b>', mapx: '127.0000001', mapy: '37.5000001' },
+  { address: '지어낸시 지어낸동 2-2', roadAddress: '지어낸시 지어낸구 지어낸로 1-2', building: '', mapx: '127.0000002', mapy: '37.5000002' },
+];
+const PLACE_BY_NAME = /\/api\/v1\/yuunnmy\/review\/places$/;
+const PLACE_BY_ADDRESS = /\/api\/v1\/yuunnmy\/review\/places\/address$/;
+const placeSearch = (names, addresses) => [{ match: PLACE_BY_NAME, method: 'GET', data: names }, { match: PLACE_BY_ADDRESS, method: 'GET', data: addresses }];
+const PLACES_FULFILL = placeSearch(FAKE_PLACES, FAKE_ADDRESSES);
+const NO_PLACES_FULFILL = placeSearch([], []);
+const PLACE_SEARCH_OFF = (match, code) => ({ match, method: 'GET', status: 503, problem: { code, detail: '검색을 쓸 수 없습니다.' } });
+const PLACE_QUERY = 'input[id$="place-query-input"]';
+const FIND_IN_STORE = (text) => [{ click: '가상 국수집' }, { wait: 600 }, { fill: [PLACE_QUERY, text] }, { press: 'Enter' }, { wait: 500 }];
+const ADDRESS_MAP_LINK = (address) => `.place-card a[target="_blank"][href="https://map.naver.com/p/search/${encodeURIComponent(address)}"]`;
 const MANUAL_ADDRESS = '지어낸시 지어낸구 지어낸로 12, 2층';
 const MANUAL_SHARE = `[네이버 지도]\n지어낸 국수집\n${MANUAL_ADDRESS}\nhttps://naver.me/fake-share`;
 /* 이름이 두 줄이라 나누지 못하는 공유 글 */
@@ -241,6 +254,7 @@ const ADD_MANUAL_PLACE = (n, name, address) => [
   { click: '+ 장소 더하기' }, { wait: 200 }, { css: inPlace(n, '[role="radio"]:has-text("직접 넣기")') }, { wait: 200 },
   { fill: [inPlace(n, 'input[id$="placeName"]'), name] }, { fill: [inPlace(n, 'input[id$="placeAddress"]'), address] },
 ];
+const VLOG_FIND_ADDRESS = [...NEW_VLOG, { click: '+ 장소 더하기' }, { wait: 200 }, { fill: [inPlace(1, PLACE_QUERY), '지어낸로 1'] }, { press: 'Enter' }, { wait: 500 }, { press: 'Enter' }, { wait: 300 }];
 const VLOG_BASICS = [
   { fill: ['input[required]', '지어낸 새 vlog 주제'] }, { fill: ['input[aria-label="그날 있었던 일 1번째 줄"]', '지어낸 우산 하나로 둘이 걸었다'] }, { css: '.concept-card' },
 ];
@@ -1970,7 +1984,7 @@ const APPS = {
         actions: [{ click: '가상 국수집' }, { wait: 600 }, { click: '네이버에서 찾기' }, { wait: 500 }],
       },
       {
-        name: 'place-picked', seed: true, only: 'mobile', expectText: '장소를 골랐어요: 가상 국수집 본점', noText: ['검색어'], fulfill: PLACES_FULFILL,
+        name: 'place-picked', seed: true, only: 'mobile', expectText: '장소를 골랐어요: 가상 국수집 본점', noText: ['가게 이름이나 주소'], fulfill: PLACES_FULFILL,
         actions: [{ click: '가상 국수집' }, { wait: 600 }, { click: '네이버에서 찾기' }, { wait: 500 }, { click: '가상 국수집 본점' }, { wait: 300 }],
       },
       /*
@@ -1987,7 +2001,7 @@ const APPS = {
         actions: [{ click: '가상 국수집' }, { wait: 600 }, { click: '네이버에서 찾기' }, { wait: 500 }],
       },
       {
-        name: 'place-query-empty', seed: true, only: 'mobile', expectText: '검색어를 적어 주세요(50자까지).', fulfill: PLACES_FULFILL,
+        name: 'place-query-empty', seed: true, only: 'mobile', expectText: '가게 이름이나 주소를 적어 주세요(100자까지).', fulfill: PLACES_FULFILL,
         noRequest: /\/review\/places/,
         actions: [{ click: '가상 국수집' }, { wait: 600 }, { fill: ['input[id$="place-query-input"]', '   '] }, { click: '네이버에서 찾기' }, { wait: 400 },
           { focusedOn: 'input[id$="place-query-input"][aria-invalid="true"]' }],
@@ -2010,9 +2024,61 @@ const APPS = {
           { fill: ['input[id$="place-query-input"]', '지어낸동'] }, { click: '네이버에서 찾기' }, { wait: 500 }],
       },
       {
-        name: 'place-no-results', seed: true, only: 'mobile', expectText: '이 검색어로 찾은 장소가 없어요. 동네나 지점 이름으로 바꿔 보세요.',
-        fulfill: [{ match: /\/api\/v1\/yuunnmy\/review\/places$/, method: 'GET', data: [] }],
-        actions: [{ click: '가상 국수집' }, { wait: 600 }, { click: '네이버에서 찾기' }, { wait: 500 }],
+        name: 'place-no-results', seed: true, only: 'mobile', expectText: '가게 이름으로 안 나오면 주소로 찾아 보세요.', noText: ['주소 직접 넣기'],
+        fulfill: NO_PLACES_FULFILL,
+        actions: [{ click: '가상 국수집' }, { wait: 600 }, { click: '네이버에서 찾기' }, { wait: 500 }, { focusedOn: PLACE_QUERY }],
+      },
+      /*
+       * 같은 칸에서 주소로 찾기(T-140b). 주소처럼 보이면 주소 검색만 부르고, 결과는 도로명·지번·건물 이름이다.
+       * 키보드만으로 찾고 고르고, 고른 카드는 가게 이름과 주소로 찾는 지도 링크를 보인다
+       */
+      {
+        name: 'place-address-results', seed: true, expectText: '가상 빌딩 <b>A동</b>', fulfill: PLACES_FULFILL, noRequest: /\/review\/places$/,
+        expectRequest: [/\/places\/address\?query=/], actions: [...FIND_IN_STORE('지어낸로 1'), { focusedOn: '.place-result' }],
+      },
+      {
+        name: 'place-address-results-360', seed: true, only: 'mobile', width: 360, expectText: '지번 지어낸시 지어낸동 1-1', fulfill: PLACES_FULFILL, actions: FIND_IN_STORE('지어낸로 1'),
+      },
+      {
+        name: 'place-address-picked', seed: true, expectText: '주소로 찾음', noText: ['가상 빌딩', '가게 이름이나 주소'], fulfill: PLACES_FULFILL,
+        actions: [...FIND_IN_STORE('지어낸로 1'), { press: 'Enter' }, { wait: 300 }, { css: '.place-card:has-text("가상 국수집")' }, { focus: ADDRESS_MAP_LINK('지어낸시 지어낸구 지어낸로 1') }],
+      },
+      /* 층을 이어 적으면 "주소로 찾음"(좌표가 남는다), 다른 주소로 고치면 "직접 넣음"(좌표를 비운다) */
+      {
+        name: 'place-address-floor', seed: true, only: 'mobile', expectText: '주소로 찾음', noText: ['직접 넣음', '이 주소로 넣기'], fulfill: PLACES_FULFILL,
+        actions: [...FIND_IN_STORE('지어낸로 1'), { press: 'Enter' }, { wait: 300 }, { click: '고치기' }, { wait: 300 }, { focusedOn: 'input[id$="placeAddress"]' },
+          { fill: ['input[id$="placeAddress"]', '지어낸시 지어낸구 지어낸로 1, 2층'] }, { press: 'Enter' }, { wait: 300 }, { focus: ADDRESS_MAP_LINK('지어낸시 지어낸구 지어낸로 1, 2층') }],
+      },
+      {
+        name: 'place-address-moved', seed: true, only: 'mobile', expectText: '직접 넣음', noText: ['주소로 찾음', '이 주소로 넣기'], fulfill: PLACES_FULFILL,
+        actions: [...FIND_IN_STORE('지어낸로 1'), { press: 'Enter' }, { wait: 300 }, { click: '고치기' }, { wait: 300 },
+          { fill: ['input[id$="placeAddress"]', '지어낸시 지어낸구 다른로 9'] }, { press: 'Enter' }, { wait: 300 }],
+      },
+      /* 실제 서비스에 저장하고 다시 열어도 주소로 찾은 장소(좌표가 있다) 그대로다 */
+      {
+        name: 'place-address-saved', only: 'mobile', expectText: '주소로 찾음', noText: ['직접 넣음'], fulfill: PLACES_FULFILL,
+        actions: [{ click: '새 리뷰' }, { wait: 400 }, { fill: ['input[required]', '지어낸 주소 국수집'] }, { fill: [MENU_NAME(1), '가상 국수'] }, { fill: ['input[aria-label="포인트 1번째 줄"]', '지어낸 국물이 따뜻했다'] }, { css: '.concept-card' },
+          { fill: [PLACE_QUERY, '지어낸로 1'] }, { press: 'Enter' }, { wait: 500 }, { press: 'Enter' }, { wait: 300 }, { click: '저장' }, { wait: 1200 }, { css: '.back-link' }, { wait: 600 }, { css: '.review-link:has-text("지어낸 주소 국수집")' }, { wait: 800 }],
+      },
+      {
+        name: 'place-address-none', seed: true, only: 'mobile', expectText: '이 주소를 찾지 못했어요. 도로명과 번호까지 적어 주세요.', fulfill: NO_PLACES_FULFILL,
+        actions: [...FIND_IN_STORE('지어낸로 999'), { focusedOn: PLACE_QUERY }, { focus: '.place-results button:has-text("주소 직접 넣기")' }],
+      },
+      /* 주소처럼 보이는 가게 이름은 주소로 안 나오면 이름으로 한 번 더 찾는다 */
+      {
+        name: 'place-address-is-name', seed: true, only: 'mobile', expectText: '가상 국수집 본점', fulfill: placeSearch(FAKE_PLACES, []),
+        expectRequest: [/\/places\/address\?query=/, /\/places\?query=/], actions: FIND_IN_STORE('지어낸로 3길 카페'),
+      },
+      /* 지도 키만 없으면(503 REVIEW048) 주소는 직접 넣기로, 검색 키만 없으면(503 REVIEW030) 주소로는 찾는다 */
+      {
+        name: 'place-address-unavailable', seed: true, only: 'mobile', expectText: '주소 검색을 쓸 수 없어요. 주소를 직접 넣어 주세요.',
+        fulfill: [{ match: PLACE_BY_NAME, method: 'GET', data: [] }, PLACE_SEARCH_OFF(PLACE_BY_ADDRESS, 'REVIEW048')],
+        actions: [...FIND_IN_STORE('지어낸로 1'), { focus: '.place-picker button:has-text("네이버에서 찾기")' }],
+      },
+      {
+        name: 'place-name-unavailable', seed: true, only: 'mobile', expectText: '지번 지어낸시 지어낸동 1-1',
+        fulfill: [PLACE_SEARCH_OFF(PLACE_BY_NAME, 'REVIEW030'), { match: PLACE_BY_ADDRESS, method: 'GET', data: FAKE_ADDRESSES }],
+        actions: [{ click: '가상 국수집' }, { wait: 600 }, { click: '네이버에서 찾기' }, { wait: 500 }, { focus: '.place-notice:has-text("가게 이름 검색을 쓸 수 없어요.")' }, { fill: [PLACE_QUERY, '지어낸로 1'] }, { press: 'Enter' }, { wait: 500 }],
       },
       /* 아래 고정 바와 위 머리가 키보드 포커스를 가리지 않는다. 안내 글이 떠 바가 높아진 뒤에도. 초안 고치기 화면에는 바가 없어 머리만 본다 */
       {
@@ -2022,12 +2088,12 @@ const APPS = {
       { name: 'draft-tab-clear', seed: true, only: 'mobile', fulfill: draftFulfill(FAKE_DRAFT_COPY), actions: [...OPEN_DRAFT_1, { click: '고치기' }, { wait: 300 }, { tabClear: '.app-header' }] },
       /*
        * 주소 직접 넣기(T-127). 가게·주소·링크는 지어낸 값이다. 직접 넣기 칸은 "장소 가게 이름"·"주소"이고
-       * 검색 결과가 없으면 곁의 "주소 직접 넣기"로 넘어가 주소 칸에 포커스가 간다
+       * 주소로 찾은 결과가 없으면 곁의 "주소 직접 넣기"로 넘어가 주소 칸에 포커스가 간다
        */
       {
         name: 'place-no-results-to-manual', seed: true, only: 'mobile', expectText: '이 주소로 넣기',
-        fulfill: [{ match: /\/api\/v1\/yuunnmy\/review\/places$/, method: 'GET', data: [] }],
-        actions: [{ click: '가상 국수집' }, { wait: 600 }, { click: '네이버에서 찾기' }, { wait: 500 }, { click: '주소 직접 넣기' }, { wait: 300 },
+        fulfill: NO_PLACES_FULFILL,
+        actions: [...FIND_IN_STORE('지어낸로 999'), { click: '주소 직접 넣기' }, { wait: 300 },
           { focusedOn: 'input[id$="placeAddress"]' }],
       },
       {
@@ -2041,9 +2107,9 @@ const APPS = {
       },
       /* 키보드만으로: 주소 칸에서 Enter면 카드가 되고 "고치기"에 포커스 */
       {
-        name: 'place-manual-card', seed: true, expectText: '직접 넣음', noText: ['이 주소로 넣기', '네이버 지도에서 보기'],
+        name: 'place-manual-card', seed: true, expectText: '직접 넣음', noText: ['이 주소로 넣기'],
         actions: [{ click: '가상 국수집' }, { wait: 600 }, { click: '직접 넣기' }, { wait: 300 }, { fill: ['input[id$="placeAddress"]', MANUAL_ADDRESS] },
-          { press: 'Enter' }, { wait: 300 }, { focusedOn: '.place-actions button:first-child' }],
+          { press: 'Enter' }, { wait: 300 }, { focusedOn: '.place-actions button:first-child' }, { focus: ADDRESS_MAP_LINK(MANUAL_ADDRESS) }],
       },
       /* 공유 글을 붙여 넣으면 나눠 넣었다고 보이고, 링크만 빼면 포커스는 주소 칸 */
       {
@@ -2115,10 +2181,10 @@ const APPS = {
         name: 'place-manual-locked', seed: true, only: 'mobile', expectText: '직접 넣음', noText: ['검색해서 고르기', '고치기'],
         fulfill: MANUAL_PLACE_LOCKED_FULFILL, actions: [{ click: '가상 국수집' }, { wait: 800 }],
       },
-      /* 서버에 검색 키가 없으면(503 REVIEW030) 찾기 버튼을 숨기고 장소 없이도 저장된다고 안내한다 */
+      /* 서버에 두 검색 키가 모두 없으면(503 REVIEW030, REVIEW048) 찾기 버튼을 숨기고 장소 없이도 저장된다고 안내한다 */
       {
         name: 'place-search-unavailable', seed: true, only: 'mobile', expectText: '장소 없이도 저장돼요', noText: ['네이버에서 찾기', '직접 적어'],
-        fulfill: [{ match: /\/api\/v1\/yuunnmy\/review\/places$/, method: 'GET', status: 503, problem: { code: 'REVIEW030', detail: '가게 검색을 쓸 수 없습니다.' } }],
+        fulfill: [PLACE_SEARCH_OFF(PLACE_BY_NAME, 'REVIEW030'), PLACE_SEARCH_OFF(PLACE_BY_ADDRESS, 'REVIEW048')],
         actions: [{ click: '가상 국수집' }, { wait: 600 }, { click: '네이버에서 찾기' }, { wait: 500 }],
       },
       /*
@@ -2532,6 +2598,15 @@ const APPS = {
         name: 'vlog-places', expectText: '3/10곳', fulfill: PLACES_FULFILL,
         actions: [...NEW_VLOG, { fill: ['input[required]', VLOG_TOPIC] }, { click: '+ 장소 더하기' }, { wait: 200 }, { fill: [inPlace(1, 'input[id$="place-query-input"]'), '가상 국수'] }, { press: 'Enter' }, { wait: 500 },
           { css: '.place-result' }, { wait: 300 }, ...ADD_MANUAL_PLACE(2, '가상 책방', '지어낸로 1'), { press: 'Enter' }, { wait: 300 }, ...ADD_MANUAL_PLACE(3, '가상 카페', '지어낸로 2')],
+      },
+      /* vlog의 간 곳은 이름 칸이 없어, 주소를 고르면 주소를 채운 채 장소 이름을 묻는다. 적고 Enter면 카드가 된다(T-140b) */
+      {
+        name: 'vlog-address-name', only: 'mobile', expectText: '이 주소의 장소 이름을 적어 주세요.', fulfill: PLACES_FULFILL,
+        actions: [...VLOG_FIND_ADDRESS, { focusedOn: inPlace(1, 'input[id$="placeName"]') }, { valueIs: [inPlace(1, 'input[id$="placeAddress"]'), '지어낸시 지어낸구 지어낸로 1'] }],
+      },
+      {
+        name: 'vlog-address-card', only: 'mobile', expectText: '주소로 찾음', noText: ['직접 넣음', '이 주소로 넣기'], fulfill: PLACES_FULFILL,
+        actions: [...VLOG_FIND_ADDRESS, { fill: [inPlace(1, 'input[id$="placeName"]'), '가상 책방'] }, { press: 'Enter' }, { wait: 300 }, { css: `${inPlace(1, '.place-card')}:has-text("가상 책방")` }],
       },
       /* 순서를 바꾸고 지운다. 포커스는 옮긴 장소의 같은 단추에 남고, 끝에 닿으면 남은 단추로 간다 */
       {
