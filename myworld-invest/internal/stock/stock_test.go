@@ -87,13 +87,19 @@ func TestParseNasdaq(t *testing.T) {
 		"FAKE.W|Fake Warrant|N|FAKE.W|N|100|N|FAKE+\r\n" +
 		"FAKE.WS|Fake Warrants|N|FAKE.WS|N|100|N|FAKE+\r\n" +
 		"FAKE.R|Fake Right|N|FAKE.R|N|100|N|FAKE^\r\n" +
-		"FAKE$A|Fake Preferred|N|FAKEpA|N|100|N|FAKE-A\r\n"
+		"FAKE$A|Fake Preferred|N|FAKEpA|N|100|N|FAKE-A\r\n" +
+		"FAKE.A|Fake Tranche Warrants|N|FAKE.WS.A|N|100|N|FAKE+A\r\n" +
+		"FAKE.B|Fake Class Units|N|FAKE.U|N|100|N|FAKE=\r\n" +
+		"FAKX|Fake Rights|N|FAKXr|N|100|N|FAKX^\r\n" +
+		"FAKY|Fake Rights When Issued|N|FAKYrw|N|100|N|FAKY^#\r\n" +
+		"FAKE.C|Fake Class C|N|FAKE.C|N|100|N|FAKE.C\r\n"
 	var got []string
 	for _, r := range append(ParseNasdaq(nasdaq, true), ParseNasdaq(other, false)...) {
 		got = append(got, strings.Join([]string{r.Code, r.NameEn, r.Market, r.StockType}, "/"))
 	}
 	want := "AAPL/Apple Inc. - Common Stock/NASDAQ/STOCK,QQQ/Invesco QQQ Trust/NASDAQ/ETF,BRK.A/Berkshire/NASDAQ/STOCK," +
-		"IBM/International Business Machines/NYSE/STOCK,SPY/SPDR S&P 500/NYSE ARCA/ETF,XYZ/Odd/US/STOCK,BRK.B/Fake Class B/NYSE/STOCK"
+		"IBM/International Business Machines/NYSE/STOCK,SPY/SPDR S&P 500/NYSE ARCA/ETF,XYZ/Odd/US/STOCK,BRK.B/Fake Class B/NYSE/STOCK," +
+		"FAKE.C/Fake Class C/NYSE/STOCK"
 	if strings.Join(got, ",") != want {
 		t.Fatalf("rows = %v", got)
 	}
@@ -241,6 +247,8 @@ func TestCodeForms(t *testing.T) {
 		{"brk-b", "BRK.B", "BRK-B"},
 		{"brk/b", "BRK.B", "BRK-B"},
 		{"KRW=X", "KRW=X", "KRW=X"},
+		/* a longer suffix is no share class: Yahoo is asked with the dot */
+		{"ABC.WS", "ABC.WS", "ABC.WS"},
 	} {
 		if got := masterCode(c.code); got != c.master {
 			t.Errorf("masterCode(%q) = %q", c.code, got)
@@ -333,6 +341,62 @@ func TestKoreanCodeWithLettersTheMasterLacksIsAskedInKorea(t *testing.T) {
 		if got, want := asked(), []string{naver, yahoo, naver, naver, yahoo}; !slices.Equal(got, want) {
 			t.Fatalf("%s: asked %q, want %q", code, got, want)
 		}
+	}
+}
+
+func TestBlankNameIsPassedOver(t *testing.T) {
+	srv, _ := askedMarkets(t)
+	ctx := context.Background()
+	m := masters{
+		"AAPL":  {StockCode: "AAPL", NameKr: p(""), NameEn: p("Fake Apple"), Country: p("US"), StockType: p("STOCK")},
+		"BRK.B": {StockCode: "BRK.B", NameKr: p("  "), NameEn: p("Fake Class B"), Country: p("US"), StockType: p("STOCK")},
+	}
+	for code, want := range map[string]string{"AAPL": "Fake Apple", "aapl": "Fake Apple", "brk-b": "Fake Class B"} {
+		d, err := NewDetailService(m, srv.URL, srv.URL).Detail(ctx, code)
+		if err != nil || d.StockName == nil || *d.StockName != want {
+			t.Fatalf("%s: detail = %+v, %v", code, d, err)
+		}
+		c, err := NewChartService(m, noKeys{}, noCandles{}, srv.URL).Get(ctx, "u1", code, "1M")
+		if err != nil || c.StockName == nil || *c.StockName != want {
+			t.Fatalf("%s: chart = %+v, %v", code, c, err)
+		}
+	}
+	/* no name at all: Yahoo's is taken */
+	yahoo := fakeMarkets(t)
+	defer yahoo.Close()
+	nameless := masters{"AAPL": {StockCode: "AAPL", NameKr: p(""), NameEn: p(" "), Country: p("US")}}
+	c, err := NewChartService(nameless, noKeys{}, noCandles{}, yahoo.URL).Get(ctx, "u1", "aapl", "1W")
+	if err != nil || c.StockName == nil || *c.StockName != "Apple" {
+		t.Fatalf("nameless chart = %+v, %v", c, err)
+	}
+}
+
+func TestTheCodeAsWrittenIsLookedUpFirst(t *testing.T) {
+	m := masters{
+		"ABC-D": {StockCode: "ABC-D", NameEn: p("As written")},
+		"ABC.D": {StockCode: "ABC.D", NameEn: p("Master form")},
+	}
+	got, _, _, err := lookup(context.Background(), m, "ABC-D")
+	if err != nil || got != m["ABC-D"] {
+		t.Fatalf("%+v, %v", got, err)
+	}
+}
+
+func TestConfirmedStockTypeIsWrittenUnderTheMastersCode(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/api/realtime" {
+			w.WriteHeader(404)
+			return
+		}
+		_, _ = w.Write([]byte(`{"result":{"areas":[{"datas":[{"nv":10000,"sv":9900,"nav":10010}]}]}}`))
+	}))
+	defer srv.Close()
+	m := masters{"0101N0": {StockCode: "0101N0", Country: p("KR"), StockType: p("STOCK")}}
+	if _, err := NewDetailService(m, srv.URL, srv.URL).Detail(context.Background(), "0101n0"); err != nil {
+		t.Fatal(err)
+	}
+	if got := *m["0101N0"].StockType; got != "ETF" {
+		t.Fatalf("stock type = %s", got)
 	}
 }
 

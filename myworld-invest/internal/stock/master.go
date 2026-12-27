@@ -13,6 +13,8 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/so01057/Zemnnni-MyWorld/myworld-invest/internal/jv"
 )
 
 // Master is a row of inv_stock_master.
@@ -27,12 +29,15 @@ type Master struct {
 	SyncDt    *time.Time
 }
 
-// displayName is nameKr, else nameEn (either may be null).
+// displayName is nameKr, else nameEn, else nil. A blank name is none: the sync stores an empty
+// string as the Korean name of a US stock.
 func (m *Master) displayName() *string {
-	if m.NameKr != nil {
-		return m.NameKr
+	for _, name := range []*string{m.NameKr, m.NameEn} {
+		if !jv.BlankOrNil(name) {
+			return name
+		}
 	}
-	return m.NameEn
+	return nil
 }
 
 // SearchResult is StockSearchResult. A null stock type shows as STOCK.

@@ -290,6 +290,29 @@ func TestDetailOfAnOverseasCodeTheMasterDoesNotHaveLooksUpNoDividend(t *testing.
 	}
 }
 
+func TestDividendIsKeptOnceHoweverTheCodeIsWritten(t *testing.T) {
+	srv, asked := askedMarkets(t)
+	svc := NewDetailService(overseasMasters("BRK.B"), srv.URL, srv.URL)
+	for _, code := range []string{"BRK.B", "brk.b", "BRK-B", "brk/b"} {
+		d, err := svc.Detail(context.Background(), code)
+		if err != nil || d.StockCode != code || d.DividendPerShare == nil || d.DividendPerShare.String() != "0.5" {
+			t.Fatalf("%s: %+v, %v", code, d, err)
+		}
+	}
+	/* one price for each detail, and one dividend for all of them */
+	if n := len(asked()); n != 5 {
+		t.Errorf("%d asked", n)
+	}
+	known := svc.Dividends()
+	got := known.PerShare([]string{"brk-b", "BRK.B"})
+	if len(got) != 2 || got["brk-b"].String() != "0.5" || got["BRK.B"].String() != "0.5" {
+		t.Errorf("known = %v", got)
+	}
+	if len(known.m) != 1 || known.m["BRK.B"] == nil {
+		t.Errorf("%d stocks remembered", len(known.m))
+	}
+}
+
 /* yahooTransport is a made-up Yahoo or Naver without a network, so synctest's clock can run */
 type yahooTransport func(r *http.Request) *http.Response
 

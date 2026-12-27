@@ -161,6 +161,10 @@ var tickerPat = regexp.MustCompile(`^[A-Za-z]{1,7}(\.[A-Za-z])?$`)
 // notShareClass are the suffixes of units, warrants and rights, which the search leaves out.
 var notShareClass = []string{".U", ".W", ".R"}
 
+// notShareCQS marks a warrant (.WS), a unit (.U) or a right (a small r) in the CQS Symbol of
+// otherlisted.txt, whose own symbol can look like a share class (NE.A is NE.WS.A there).
+var notShareCQS = regexp.MustCompile(`\.(WS|U)([.w]|$)|^[A-Z]+r`)
+
 func isTicker(symbol string) bool {
 	upper := strings.ToUpper(symbol)
 	return tickerPat.MatchString(symbol) &&
@@ -168,7 +172,8 @@ func isTicker(symbol string) bool {
 }
 
 // ParseNasdaq reads a pipe-separated symbol directory file. nasdaqlisted.txt has Test Issue in
-// column 3 and ETF in 6; otherlisted.txt has the exchange in 2, ETF in 4 and Test Issue in 6.
+// column 3 and ETF in 6; otherlisted.txt has the exchange in 2, the CQS symbol in 3, ETF in 4 and
+// Test Issue in 6.
 func ParseNasdaq(body string, nasdaqFile bool) []Row {
 	lines := strings.Split(body, "\n")
 	for len(lines) > 0 && lines[len(lines)-1] == "" {
@@ -185,7 +190,7 @@ func ParseNasdaq(body string, nasdaqFile bool) []Row {
 			continue
 		}
 		symbol, name := jv.Trim(cols[0]), jv.Trim(cols[1])
-		if !isTicker(symbol) {
+		if !isTicker(symbol) || !nasdaqFile && notShareCQS.MatchString(jv.Trim(cols[3])) {
 			continue
 		}
 		col := func(i int) string {

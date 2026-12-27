@@ -94,7 +94,8 @@ type keptDividend struct {
 // not wait for it, and the detail of overseas stocks, which waits a little (Await). PerShare
 // answers what is known and looks the rest up beside the caller. A dividend per share is not
 // personal, so all users share it. No lookup starts while dividendAskingMax are under way: the
-// stock is not known yet then, and the next one who asks starts it.
+// stock is not known yet then, and the next one who asks starts it. A stock is kept and asked
+// about under the master's form of its code (masterCode), however the caller writes it.
 type DividendCache struct {
 	ask    DividendAsker
 	now    func() time.Time
@@ -133,7 +134,7 @@ func (c *DividendCache) PerShare(codes []string) map[string]jv.Decimal {
 		}
 	}
 	for _, code := range codes {
-		if k := c.look(code, now); k != nil && k.perShare != nil {
+		if k := c.look(masterCode(code), now); k != nil && k.perShare != nil {
 			out[code] = *k.perShare
 		}
 	}
@@ -162,7 +163,7 @@ func (c *DividendCache) look(code string, now time.Time) *keptDividend {
 // dividend, or one not known in time. Without a lookup under way it answers at once.
 func (c *DividendCache) Await(ctx context.Context, code string, wait time.Duration) *jv.Decimal {
 	c.mu.Lock()
-	k := c.look(code, c.now())
+	k := c.look(masterCode(code), c.now())
 	if k == nil {
 		c.mu.Unlock()
 		return nil
