@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   ACCOUNT_FALLBACK_NOTICE, MANUAL_FX_NOTICE, STALE_NOTICE,
-  canOrder, comparePositions, dashboardNotices, dashboardScreen, failedBrokerActions, filteredSummary, hasAccountFallback,
+  comparePositions, dashboardNotices, dashboardScreen, failedBrokerActions, filteredSummary, hasAccountFallback,
   hasValue, isManual, krwText, manualGroupsOf, moneyText, numberText, percentText, signedMoneyText, staleTimeText, tone,
   PENDING_LABEL, foreignCards, transactionDisplay,
 } from './positionDisplay.js';
@@ -63,12 +63,6 @@ test('키도 직접 입력도 없을 때만 안내 화면이다', () => {
   assert.equal(dashboardScreen({ hasKeys: false, hasManual: true }), 'dashboard');
   assert.equal(dashboardScreen({ hasKeys: true, hasManual: false }), 'dashboard');
   assert.equal(dashboardScreen({ hasKeys: true }), 'dashboard');
-});
-
-test('직접 입력 줄에는 주문 버튼을 두지 않는다', () => {
-  assert.equal(canOrder({ brokerCode: 'TOSS' }), true);
-  assert.equal(canOrder({ brokerCode: 'MANUAL' }), false);
-  assert.equal(canOrder(null), false);
 });
 
 test('평소에는 합계 안내가 없고, 없는 칸(옛 응답)은 false로 다룬다', () => {

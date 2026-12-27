@@ -83,9 +83,6 @@ export function dashboardScreen(dashboard) {
   return dashboard.hasKeys === true || dashboard.hasManual === true ? 'dashboard' : 'guide';
 }
 
-/* 주문은 증권사 키로만 낸다. 직접 입력 줄에는 주문 버튼을 두지 않는다 */
-export const canOrder = (position) => Boolean(position) && !isManual(position);
-
 const two = (n) => String(n).padStart(2, '0');
 
 /* staleAt(UTC RFC 3339)을 보는 사람의 시각 "HH:mm:ss"로. 읽지 못하면 빈 글자 */

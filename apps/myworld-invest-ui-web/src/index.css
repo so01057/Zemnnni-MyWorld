@@ -45,7 +45,7 @@
 
 [data-theme="dark"] {
   --color-border-hover: #444c56;
-  /* 작은 글자 AA: 카드 #161b22 위 #ff6b6b 6.23:1, #58a6ff 6.85:1. 매수·매도 버튼 바탕은 #E03131을 직접 써서 그대로다 */
+  /* 작은 글자 AA: 카드 #161b22 위 #ff6b6b 6.23:1, #58a6ff 6.85:1. */
   --color-up:   #ff6b6b;
   --color-down: #58a6ff;
   /* 다크 #2F9E44 유지: #161b22 5.02, #0d1117 5.49, #1c2128 4.70 */
@@ -614,91 +614,6 @@ body {
 .data-table tr.clickable-row { cursor: pointer; }
 .data-table tr.clickable-row:hover td { background: var(--color-bg-alt); }
 
-/* ── 종목 상세 — 주문 바 ── */
-.stock-detail-order-bar {
-  display: flex; gap: 10px; padding: 14px 20px;
-  border-top: 1px solid var(--color-border);
-}
-.order-bar-btn {
-  flex: 1; padding: 11px 0; border: none; border-radius: var(--radius-sm);
-  font-size: 0.95rem; font-weight: 700; cursor: pointer; transition: var(--transition);
-}
-.order-bar-btn.buy  { background: #E03131; color: #fff; }
-.order-bar-btn.sell { background: #1971C2; color: #fff; }
-.order-bar-btn.buy:hover  { background: #C92A2A; }
-.order-bar-btn.sell:hover { background: #1864AB; }
-
-/* ── 주문 모달 ── */
-.order-modal { max-width: 400px !important; width: 400px; }
-
-.order-type-tabs {
-  display: flex; border-radius: var(--radius-sm); overflow: hidden;
-  border: 1px solid var(--color-border); margin-bottom: 18px;
-}
-.order-type-tab {
-  flex: 1; padding: 9px 0; border: none; background: var(--color-bg-alt);
-  font-size: 0.9rem; font-weight: 600; cursor: pointer; transition: var(--transition);
-  color: var(--color-text-2);
-}
-.order-type-tab.buy.active  { background: #E03131; color: #fff; }
-.order-type-tab.sell.active { background: #1971C2; color: #fff; }
-.order-type-tab:not(.active):hover { background: var(--color-border); }
-
-.order-price-type-row { display: flex; gap: 8px; }
-.order-price-type-btn {
-  flex: 1; padding: 7px 0; border: 1px solid var(--color-border);
-  border-radius: var(--radius-sm); background: var(--color-bg-alt);
-  font-size: 0.83rem; font-weight: 600; cursor: pointer; transition: var(--transition);
-  color: var(--color-text-2);
-}
-.order-price-type-btn.active {
-  border-color: var(--color-primary); background: var(--color-primary);
-  color: #fff;
-}
-
-.order-total-row {
-  display: flex; justify-content: space-between; align-items: center;
-  padding: 10px 14px; background: var(--color-bg-alt);
-  border-radius: var(--radius-sm); margin-top: 4px;
-}
-.order-total-label { font-size: 0.8rem; color: var(--color-text-3); }
-.order-total-value { font-size: 0.95rem; font-weight: 700; font-family: monospace; }
-
-.order-result {
-  padding: 10px 14px; border-radius: var(--radius-sm); margin-top: 12px;
-  font-size: 0.84rem; line-height: 1.5;
-}
-/* 성공: 라이트 #1a7f37 on #EBFBEE 4.73, 다크 #8CE99A on #1B3A22 8.50.
-   오류: 상승 빨강과 헷갈리지 않게 앰버 + ! 아이콘. 라이트 #8a5c00 on #fff8e6 5.49, 다크 #d29922 on #2e2410 6.05.
-   주문번호는 --color-text-2: 네 바탕 모두 6.3:1 이상 */
-.order-result.success { background: #EBFBEE; border: 1px solid #69DB7C; color: var(--color-live); }
-.order-result.error   { background: #fff8e6; border: 1px solid var(--color-warning); color: var(--color-warning); }
-.order-result-msg { display: flex; align-items: center; gap: 8px; }
-.order-result-id { font-size: 0.74rem; color: var(--color-text-2); margin-top: 4px; }
-/* 모의 배지: 흰 글자 on #a85400 5.34:1. 글자·바탕 모두 고정이라 라이트·다크 같은 값 */
-.order-mock-badge {
-  display: inline-block; font-size: 0.7rem; font-weight: 700;
-  background: #a85400; color: #fff; border-radius: 4px;
-  padding: 1px 6px; margin-right: 6px; vertical-align: middle;
-}
-
-.modal-footer {
-  display: flex; gap: 8px; justify-content: flex-end;
-  padding: 14px 20px; border-top: 1px solid var(--color-border);
-}
-.order-submit-btn {
-  padding: 9px 28px; border: none; border-radius: var(--radius-sm);
-  font-size: 0.9rem; font-weight: 700; cursor: pointer; transition: var(--transition);
-}
-.order-submit-btn.buy  { background: #E03131; color: #fff; }
-.order-submit-btn.sell { background: #1971C2; color: #fff; }
-.order-submit-btn:hover:not(:disabled).buy  { background: #C92A2A; }
-.order-submit-btn:hover:not(:disabled).sell { background: #1864AB; }
-.order-submit-btn:disabled { opacity: 0.5; cursor: not-allowed; }
-
-[data-theme="dark"] .order-result.success { background: #1B3A22; border-color: #2F9E44; color: #8CE99A; }
-[data-theme="dark"] .order-result.error   { background: #2e2410; }
-
 /* ── 종목 상세 — 기본 지표 ── */
 .stock-fundamental {
   margin-top: 8px;
@@ -971,16 +886,6 @@ body {
   font-variant-numeric: tabular-nums;
 }
 
-.stock-page-order-bar {
-  display: flex;
-  gap: 8px;
-  margin: 14px 20px 18px;
-}
-
-.stock-page-order-bar .order-bar-btn {
-  flex: 1;
-}
-
 /* ── 반응형 ── */
 @media (max-width: 1100px) {
   .stock-page-body { grid-template-columns: 1fr; }
@@ -1011,8 +916,6 @@ body {
   /* 폰 폭에서는 긴 금액을 자르지 않고 줄바꿈한다 */
   .kpi-value { font-size: 1.2rem; white-space: normal; overflow-wrap: anywhere; }
 .stock-detail-stats { grid-template-columns: 1fr 1fr; }
-  /* 종목 상세 하단 매수/매도 버튼 고정 */
-  .order-btns { position: sticky; bottom: 0; background: var(--color-bg-base); padding: 12px 0 0; }
 }
 
 /* ==========================================================================

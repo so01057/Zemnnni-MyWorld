@@ -13,7 +13,7 @@ import { REASON_DECRYPT_FAILED, errorNoticeLayout, failedBrokersOf, parseStreamE
 import { DIVIDEND_KEY, INTERVAL_KEY, STEALTH_KEY, loadInterval, loadStealth, saveUserValue } from './userPrefs.js';
 import { useDividends } from './useDividends.js';
 import {
-    canOrder, comparePositions, dashboardScreen, failedBrokerActions, filteredSummary, hasValue, krwText, manualGroupsOf,
+    comparePositions, dashboardScreen, failedBrokerActions, filteredSummary, hasValue, krwText, manualGroupsOf,
     moneyText, numberText, percentText, signedMoneyText, tone,
     NO_VALUE, PENDING_LABEL, foreignCards, transactionDisplay,
 } from './dashboard/positionDisplay.js';
@@ -923,7 +923,6 @@ function StockDetailPage({ stockCode, stockItem, position, investApi, hasTossKey
     const [detail, setDetail]               = useState(null);
     const [detailLoading, setDetailLoading] = useState(false);
     const [livePrice, setLivePrice]         = useState(null);
-    const [orderModal, setOrderModal]       = useState(null);
 
     const country    = detail?.country ?? stockItem?.country ?? (position?.currency === 'USD' ? 'US' : 'KR');
     const isUs       = country !== 'KR';
@@ -1173,186 +1172,8 @@ function StockDetailPage({ stockCode, stockItem, position, investApi, hasTossKey
                                 </div>
                                 <div className="stock-pos-item"><span className="stock-pos-label">포트 비중</span><span className="stock-pos-value">{parseFloat(position.weight).toFixed(1)}%</span></div>
                             </div>
-                            {/* 주문은 증권사 키로만 낸다. 직접 입력 줄에는 주문 버튼이 없다 */}
-                            {canOrder(position) && (
-                                <div className="stock-page-order-bar">
-                                    <button className="order-bar-btn buy"  onClick={() => setOrderModal('BUY')}>매수</button>
-                                    <button className="order-bar-btn sell" onClick={() => setOrderModal('SELL')}>매도</button>
-                                </div>
-                            )}
                         </div>
                     )}
-                </div>
-            </div>
-
-            {orderModal && canOrder(position) && (
-                <OrderModal
-                    position={position}
-                    initialOrderType={orderModal}
-                    investApi={investApi}
-                    onClose={() => setOrderModal(null)}
-                />
-            )}
-        </div>
-    );
-}
-
-/* ── 주문 모달 ── */
-function OrderModal({ position, initialOrderType = 'BUY', investApi, onClose }) {
-    const [orderType, setOrderType] = useState(initialOrderType);
-    const [priceType, setPriceType] = useState('LIMIT');
-    const [quantity,  setQuantity]  = useState('');
-    const [price,     setPrice]     = useState(position.currentPrice ? String(Math.round(position.currentPrice)) : '');
-    const [submitting, setSubmitting] = useState(false);
-    const [result,    setResult]    = useState(null); /* { status, orderId, message } */
-
-    const isUs     = position.currency === 'USD';
-    const total    = (parseFloat(quantity) || 0) * (parseFloat(price) || 0);
-    const isBuy    = orderType === 'BUY';
-
-    useEffect(() => {
-        const handler = (e) => { if (e.key === 'Escape') onClose(); };
-        document.addEventListener('keydown', handler);
-        return () => document.removeEventListener('keydown', handler);
-    }, [onClose]);
-
-    const handleSubmit = async () => {
-        if (!quantity || parseFloat(quantity) <= 0) return;
-        if (priceType === 'LIMIT' && (!price || parseFloat(price) <= 0)) return;
-        setSubmitting(true);
-        setResult(null);
-        try {
-            setResult(await investApi.placeOrder({
-                brokerKeyId: position.keyId,
-                stockCode:   position.stockCode,
-                orderType,
-                priceType,
-                quantity:    parseInt(quantity, 10),
-                price:       priceType === 'MARKET' ? 0 : parseFloat(price),
-            }));
-        } catch (err) {
-            setResult({ status: 'FAILED', message: errorMessage(err, '주문 실패') });
-        } finally {
-            setSubmitting(false);
-        }
-    };
-
-    return (
-        <div className="modal-backdrop" onClick={onClose}>
-            <div className="modal order-modal" onClick={e => e.stopPropagation()}>
-
-                <div className="modal-header">
-                    <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                        <span style={{ fontSize: '1.1rem' }}>{isUs ? '🇺🇸' : '🇰🇷'}</span>
-                        <div>
-                            <div style={{ fontWeight: 700 }}>{position.stockName || position.stockCode}</div>
-                            <div style={{ fontSize: '0.78rem', color: 'var(--color-text-3)', marginTop: 2 }}>
-                                {position.stockCode}
-                                {position.currentPrice > 0 && (
-                                    <span style={{ marginLeft: 8 }}>
-                                        현재가 {isUs ? `$${fmtDec(position.currentPrice)}` : `${fmt(position.currentPrice)}원`}
-                                    </span>
-                                )}
-                            </div>
-                        </div>
-                    </div>
-                    <button className="btn-icon" onClick={onClose}>✕</button>
-                </div>
-
-                <div className="modal-body">
-                    {/* 매수/매도 탭 */}
-                    <div className="order-type-tabs">
-                        <button
-                            className={`order-type-tab buy ${orderType === 'BUY' ? 'active' : ''}`}
-                            onClick={() => { setOrderType('BUY'); setResult(null); }}
-                        >매수</button>
-                        <button
-                            className={`order-type-tab sell ${orderType === 'SELL' ? 'active' : ''}`}
-                            onClick={() => { setOrderType('SELL'); setResult(null); }}
-                        >매도</button>
-                    </div>
-
-                    {/* 가격 유형 */}
-                    <div className="form-group">
-                        <label className="form-label">주문 유형</label>
-                        <div className="order-price-type-row">
-                            {['LIMIT', 'MARKET'].map(t => (
-                                <button
-                                    key={t}
-                                    className={`order-price-type-btn ${priceType === t ? 'active' : ''}`}
-                                    onClick={() => setPriceType(t)}
-                                >
-                                    {t === 'LIMIT' ? '지정가' : '시장가'}
-                                </button>
-                            ))}
-                        </div>
-                    </div>
-
-                    {/* 가격 입력 (지정가만) */}
-                    {priceType === 'LIMIT' && (
-                        <div className="form-group">
-                            <label className="form-label">주문 가격 {isUs ? '(USD)' : '(원)'}</label>
-                            <input
-                                className="form-input"
-                                type="number"
-                                min="0"
-                                step={isUs ? '0.01' : '1'}
-                                value={price}
-                                onChange={e => setPrice(e.target.value)}
-                                placeholder={isUs ? '0.00' : '0'}
-                            />
-                        </div>
-                    )}
-
-                    {/* 수량 입력 */}
-                    <div className="form-group">
-                        <label className="form-label">수량 (주)</label>
-                        <input
-                            className="form-input"
-                            type="number"
-                            min="1"
-                            step="1"
-                            value={quantity}
-                            onChange={e => setQuantity(e.target.value)}
-                            placeholder="0"
-                        />
-                    </div>
-
-                    {/* 주문 총액 */}
-                    {priceType === 'LIMIT' && parseFloat(quantity) > 0 && parseFloat(price) > 0 && (
-                        <div className="order-total-row">
-                            <span className="order-total-label">주문 총액</span>
-                            <span className="order-total-value">
-                                {isUs ? `$${fmtDec(total)}` : `${fmt(total)}원`}
-                            </span>
-                        </div>
-                    )}
-
-                    {/* 결과 */}
-                    {result && (
-                        <div className={`order-result ${result.status === 'FAILED' ? 'error' : 'success'}`}
-                             role={result.status === 'FAILED' ? 'alert' : 'status'}>
-                            <p className="order-result-msg">
-                                {result.status === 'FAILED' && <ErrorNoticeIcon />}
-                                {result.status === 'MOCK' && <span className="order-mock-badge">모의</span>}
-                                <span>{result.message}</span>
-                            </p>
-                            {result.orderId && (
-                                <div className="order-result-id">주문번호: {result.orderId}</div>
-                            )}
-                        </div>
-                    )}
-                </div>
-
-                <div className="modal-footer">
-                    <button className="btn-secondary" onClick={onClose}>닫기</button>
-                    <button
-                        className={`order-submit-btn ${isBuy ? 'buy' : 'sell'}`}
-                        onClick={handleSubmit}
-                        disabled={submitting || !quantity || parseFloat(quantity) <= 0 || (priceType === 'LIMIT' && (!price || parseFloat(price) <= 0))}
-                    >
-                        {submitting ? '처리 중...' : isBuy ? '매수 주문' : '매도 주문'}
-                    </button>
                 </div>
             </div>
         </div>

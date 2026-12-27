@@ -38,8 +38,6 @@ export function createInvestApi(api) {
     getStockPrice: (stockCode) => api.get(`${stockPath(stockCode)}/price`),
     getStockDetail: (stockCode) => api.get(`${stockPath(stockCode)}/detail`),
 
-    placeOrder: (body) => api.post(`${INVEST}/orders`, body),
-
     listNotificationSettings: () => api.get(`${NOTIF}/settings`),
     createNotificationSetting: (body) => api.post(`${NOTIF}/settings`, body),
     updateNotificationSetting: (id, body) => api.put(`${NOTIF}/settings/${id}`, body),
