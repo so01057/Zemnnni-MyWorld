@@ -2,6 +2,7 @@ package com.zemnnni.auth.domain.user.service;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.zemnnni.auth.domain.auth.support.LogoutTimeRecorder;
 import com.zemnnni.auth.domain.auth.support.UserRowLock;
 import com.zemnnni.auth.domain.user.controller.UserController;
 import com.zemnnni.auth.domain.user.repository.UserPreferenceRepository;
@@ -70,7 +71,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 @AutoConfigureTestDatabase(replace = AutoConfigureTestDatabase.Replace.NONE)
 @Transactional(propagation = Propagation.NOT_SUPPORTED)
 @ImportAutoConfiguration(JpaAuditingAutoConfiguration.class)
-@Import({QuerydslConfig.class, UserService.class, UserRoleResolver.class, UserRowLock.class,
+@Import({QuerydslConfig.class, UserService.class, UserRoleResolver.class, UserRowLock.class, LastAdminGuard.class,
         ConcurrentRegisterPostgresTest.TestBeans.class})
 class ConcurrentRegisterPostgresTest {
 
@@ -119,6 +120,7 @@ class ConcurrentRegisterPostgresTest {
     @Autowired private UserPreferenceRepository userPreferenceRepository;
 
     @MockBean private UserWithdrawalService userWithdrawalService;
+    @MockBean private LogoutTimeRecorder logoutTimeRecorder;
 
     private final ObjectMapper objectMapper = new ObjectMapper();
 

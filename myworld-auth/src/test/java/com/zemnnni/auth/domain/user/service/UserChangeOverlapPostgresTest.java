@@ -18,6 +18,7 @@ import com.zemnnni.auth.domain.user.dto.UserPreferenceUpdateRequest;
 import com.zemnnni.auth.domain.user.entity.AuthProvider;
 import com.zemnnni.auth.domain.user.entity.User;
 import com.zemnnni.auth.domain.user.entity.UserOauth;
+import com.zemnnni.auth.domain.user.entity.UserPreference;
 import com.zemnnni.auth.domain.user.entity.UserRole;
 import com.zemnnni.auth.domain.user.repository.RoleRepository;
 import com.zemnnni.auth.domain.user.repository.UserAppIconRepository;
@@ -114,7 +115,7 @@ import static org.mockito.Mockito.verify;
 @AutoConfigureTestDatabase(replace = AutoConfigureTestDatabase.Replace.NONE)
 @Transactional(propagation = Propagation.NOT_SUPPORTED)
 @ImportAutoConfiguration(JpaAuditingAutoConfiguration.class)
-@Import({QuerydslConfig.class, UserService.class, UserRoleResolver.class, UserRowLock.class, UserWithdrawalService.class,
+@Import({QuerydslConfig.class, UserService.class, UserRoleResolver.class, UserRowLock.class, LastAdminGuard.class, UserWithdrawalService.class,
         UserPreferenceService.class, UserAppIconService.class, AuthService.class, LoginAttemptLimiter.class,
         RefreshTokenService.class, OAuthPendingService.class, OAuthPendingStore.class, TossVerificationService.class,
         UserChangeOverlapPostgresTest.ClockBean.class})
@@ -123,6 +124,8 @@ class UserChangeOverlapPostgresTest {
     private static final PostgresTestDatabase DATABASE = new PostgresTestDatabase();
     private static final int ROUNDS = 20;
     private static final String APP_KEY = "plan";
+    /* 바꾸기를 부른 관리자. 바꾸는 대상과 다르기만 하면 된다 */
+    private static final String REQUESTER_ID = "made-up-requester";
 
     @TestConfiguration
     static class ClockBean {
@@ -202,6 +205,8 @@ class UserChangeOverlapPostgresTest {
         ImageIO.write(new BufferedImage(256, 256, BufferedImage.TYPE_INT_RGB), "png", png);
         image = png.toByteArray();
         userId = newUser();
+        /* 마지막 관리자를 지키는 규칙에 걸리지 않게 관리자를 한 명 둔다 */
+        userService.changeRole(newUser(), "ADMIN", REQUESTER_ID);
     }
 
     /* 모든 칸이 차 있고, 카카오가 이어져 있고, 본인 확인을 기다리는 사용자. 개인 설정은 없다 */
@@ -212,7 +217,7 @@ class UserChangeOverlapPostgresTest {
                 .authProvider(AuthProvider.KAKAO).oauth2Id("kakao-" + id).build());
         userOauthRepository.save(UserOauth.builder().id(UlidUtils.generate()).userId(id).provider("KAKAO")
                 .providerUid("kakao-" + id).email(emailOf(id)).createdAt(LocalDateTime.now()).build());
-        userService.changeRole(id, "USER");
+        userService.changeRole(id, "USER", REQUESTER_ID);
         tossVerificationRepository.save(TossVerification.builder().id(UlidUtils.generate()).userId(id)
                 .verificationId("iv-" + id).status("REQUESTED").build());
         return id;
@@ -224,8 +229,8 @@ class UserChangeOverlapPostgresTest {
 
     private void run(final Change change, final String id) {
         switch (change) {
-            case TOGGLE_STATUS -> userService.toggleStatus(id);
-            case CHANGE_ROLE -> userService.changeRole(id, "ADMIN");
+            case TOGGLE_STATUS -> userService.toggleStatus(id, REQUESTER_ID);
+            case CHANGE_ROLE -> userService.changeRole(id, "ADMIN", REQUESTER_ID);
             case CREATE_PREFERENCE -> userPreferenceService.getUserPreference(id);
             case UPLOAD_ICON -> userAppIconService.uploadIcon(id, APP_KEY,
                     new MockMultipartFile("file", "t136.png", "image/png", image));
@@ -351,7 +356,7 @@ class UserChangeOverlapPostgresTest {
         List<String> kept = userRoleRepository.findAllByUserId(userId).stream()
                 .filter(row -> row.getRoleId().equals(roleId(chosen))).map(UserRole::getId).toList();
 
-        assertThat(userService.changeRole(userId, chosen).getRole()).isEqualTo(chosen);
+        assertThat(userService.changeRole(userId, chosen, REQUESTER_ID).getRole()).isEqualTo(chosen);
 
         List<UserRole> rows = userRoleRepository.findAllByUserId(userId);
         assertThat(rows).extracting(UserRole::getRoleId).containsExactly(roleId(chosen));
@@ -390,6 +395,22 @@ class UserChangeOverlapPostgresTest {
                 () -> userPreferenceService.updateUserPreference(other, request));
         assertUserNotFound(updated);
         assertWithdrawn(other);
+    }
+
+    @Test
+    @DisplayName("겹친 개인 설정 수정 둘은 차례로 처리되어 둘 다 남는다")
+    void updatePreferenceTwice() throws Exception {
+        run(Change.CREATE_PREFERENCE, userId);
+
+        overlap(() -> userPreferenceService.updateUserPreference(userId,
+                        UserPreferenceUpdateRequest.builder().language("en").build()),
+                () -> userPreferenceService.updateUserPreference(userId,
+                        UserPreferenceUpdateRequest.builder().accentColor("#112233").build()))
+                .get(30, TimeUnit.SECONDS);
+
+        assertThat(userPreferenceRepository.findByUserId(userId).orElseThrow())
+                .returns("en", UserPreference::getLanguage)
+                .returns("#112233", UserPreference::getAccentColor);
     }
 
     private static void assertUserNotFound(final CompletableFuture<Void> running) {

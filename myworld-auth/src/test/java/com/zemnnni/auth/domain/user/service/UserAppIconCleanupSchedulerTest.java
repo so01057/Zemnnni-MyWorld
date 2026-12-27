@@ -119,7 +119,7 @@ class UserAppIconCleanupSchedulerTest {
         UserWithdrawalService withdrawalService = new UserWithdrawalService(userRepository, userRoleRepository, userOauthRepository,
                 refreshTokenRepository, userPreferenceRepository, userAppIconRepository, tossVerificationRepository,
                 new LogoutTimeRecorder(mock(StringRedisTemplate.class)), mock(PasswordEncoder.class), new LoginAttemptLimiter(),
-                new UserRowLock(refreshTokenRepository, entityManager), entityManager);
+                new UserRowLock(refreshTokenRepository, entityManager), entityManager, mock(LastAdminGuard.class));
         new TransactionTemplate(transactionManager).executeWithoutResult(status -> withdrawalService.withdraw(USER_ID));
 
         UserAppIcon orphaned = userAppIconRepository.findById(leaversIcon.getId()).orElseThrow();

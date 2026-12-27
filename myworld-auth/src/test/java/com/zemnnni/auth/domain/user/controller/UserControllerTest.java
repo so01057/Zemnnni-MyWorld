@@ -15,11 +15,15 @@ import com.zemnnni.auth.domain.user.dto.UserCreateRequest;
 import com.zemnnni.auth.domain.user.dto.UserDetailResponse;
 import com.zemnnni.auth.domain.user.service.UserService;
 import com.zemnnni.auth.domain.user.service.UserWithdrawalService;
+import com.zemnnni.auth.global.exception.AuthErrorCode;
 import com.zemnnni.common.auth.AuthUser;
+import com.zemnnni.common.exception.ExceptionHandlingAutoConfiguration;
+import com.zemnnni.common.exception.ZemnnniException;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.autoconfigure.ImportAutoConfiguration;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest;
 import org.springframework.boot.test.mock.mockito.MockBean;
@@ -34,7 +38,8 @@ import java.util.List;
 
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.BDDMockito.given;
-import static org.mockito.BDDMockito.willDoNothing;
+import static org.mockito.BDDMockito.willThrow;
+import static org.mockito.Mockito.verify;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
@@ -46,6 +51,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
    (운영에서는 HeaderAuthenticationFilter가 같은 형태로 등록), 슬라이스에 기본 적용되는 Spring Security 필터(미인증 401, CSRF 403)는 끈다 */
 @WebMvcTest(UserController.class)
 @AutoConfigureMockMvc(addFilters = false)
+@ImportAutoConfiguration(ExceptionHandlingAutoConfiguration.class)
 class UserControllerTest {
 
     @Autowired
@@ -201,7 +207,7 @@ class UserControllerTest {
                 .role("ADMIN")
                 .build();
 
-        given(userService.changeRole("01hqp15abcde1234567890efgh", "ADMIN"))
+        given(userService.changeRole("01hqp15abcde1234567890efgh", "ADMIN", ADMIN_ID))
                 .willReturn(mockResponse);
 
         /* when & then */
@@ -226,7 +232,7 @@ class UserControllerTest {
                 .role("USER")
                 .build();
 
-        given(userService.toggleStatus("01hqp15abcde1234567890efgh"))
+        given(userService.toggleStatus("01hqp15abcde1234567890efgh", ADMIN_ID))
                 .willReturn(mockResponse);
 
         /* when & then */
@@ -240,14 +246,29 @@ class UserControllerTest {
     @Test
     @DisplayName("관리자가 특정 회원을 탈퇴시키면 200 OK를 반환한다")
     void deleteUser_Success() throws Exception {
-        /* given */
-        willDoNothing().given(userWithdrawalService).withdraw("01hqp15abcde1234567890efgh");
-
-        /* when & then */
         mockMvc.perform(delete("/api/v1/users/{id}", "01hqp15abcde1234567890efgh")
                         .with(loginAs(ADMIN_ID, "ROLE_ADMIN"))
                         .accept(MediaType.APPLICATION_JSON))
                 .andExpect(status().isOk());
+
+        verify(userWithdrawalService).withdrawByAdmin("01hqp15abcde1234567890efgh", ADMIN_ID);
+    }
+
+    @Test
+    @DisplayName("자기 계정과 마지막 관리자를 바꾸지 못한 답은 409와 정해진 코드다")
+    void adminRulesAnswerConflict() throws Exception {
+        willThrow(new ZemnnniException(AuthErrorCode.OWN_ACCOUNT_CHANGE_NOT_ALLOWED))
+                .given(userWithdrawalService).withdrawByAdmin(ADMIN_ID, ADMIN_ID);
+        given(userService.toggleStatus("01hqp15abcde1234567890efgh", ADMIN_ID))
+                .willThrow(new ZemnnniException(AuthErrorCode.LAST_ADMIN_REQUIRED));
+
+        mockMvc.perform(delete("/api/v1/users/{id}", ADMIN_ID).with(loginAs(ADMIN_ID, "ROLE_ADMIN")))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("AUTH051"));
+        mockMvc.perform(patch("/api/v1/users/{id}/toggle-status", "01hqp15abcde1234567890efgh")
+                        .with(loginAs(ADMIN_ID, "ROLE_ADMIN")))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("AUTH052"));
     }
 
 

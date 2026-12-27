@@ -9,6 +9,7 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Page;
 import com.zemnnni.common.response.PageResponse;
+import com.zemnnni.auth.domain.auth.support.LogoutTimeRecorder;
 import com.zemnnni.auth.domain.auth.support.UserRowLock;
 import com.zemnnni.auth.domain.user.dto.UserSummaryResponse;
 import com.zemnnni.auth.domain.user.dto.UserDetailResponse;
@@ -71,10 +72,13 @@ public class UserService {
     private final PasswordEncoder passwordEncoder;
     private final UserRoleResolver userRoleResolver;
     private final UserRowLock userRowLock;
+    private final LastAdminGuard lastAdminGuard;
+    private final LogoutTimeRecorder logoutTimeRecorder;
 
     /* 수동 생성자 주입 강제 표준 준수 */
     public UserService(UserRepository userRepository, RoleRepository roleRepository, UserRoleRepository userRoleRepository, UserPreferenceRepository userPreferenceRepository, PasswordEncoder passwordEncoder,
-                       UserRoleResolver userRoleResolver, UserRowLock userRowLock) {
+                       UserRoleResolver userRoleResolver, UserRowLock userRowLock, LastAdminGuard lastAdminGuard,
+                       LogoutTimeRecorder logoutTimeRecorder) {
         this.userRepository = userRepository;
         this.roleRepository = roleRepository;
         this.userRoleRepository = userRoleRepository;
@@ -82,6 +86,8 @@ public class UserService {
         this.passwordEncoder = passwordEncoder;
         this.userRoleResolver = userRoleResolver;
         this.userRowLock = userRowLock;
+        this.lastAdminGuard = lastAdminGuard;
+        this.logoutTimeRecorder = logoutTimeRecorder;
     }
 
     /**
@@ -223,19 +229,24 @@ public class UserService {
      * 서비스별 등급(프리미엄 등)은 각 서비스 DB에서 별도 관리합니다.
      * 사용자 행을 먼저 잠근다. 이미 탈퇴한 회원은 없는 회원과 같게 답한다.
      * 고른 역할의 행이 이미 있으면 그 행은 두고 나머지만 지운다.
+     * 자기 계정의 역할과 마지막 남은 관리자의 역할은 바꿀 수 없다. 이미 가진 역할을 다시 고르는 것은 된다.
+     * ADMIN에서 USER로 낮추면 커밋 전에 로그아웃 시각을 적어 바로 적용한다. 적지 못하면 바꾼 것도 되돌려진다.
+     * refresh 토큰은 끊지 않아, 그 회원의 화면은 갱신으로 새 역할의 토큰을 받아 이어서 쓴다.
      *
      * @param id 회원 고유 ID (ULID)
      * @param targetRole 변환 대상 권한명 (USER, ADMIN 중 하나)
+     * @param requesterId 요청한 관리자의 고유 ID
      * @return 변경 완료된 회원 상세 DTO 객체
      */
     @Transactional
-    public UserDetailResponse changeRole(final String id, final String targetRole) {
+    public UserDetailResponse changeRole(final String id, final String targetRole, final String requesterId) {
         log.debug("[UserService] 회원 권한 변환 - ID: {}, targetRole: {}", id, targetRole);
 
         if (!RoleCode.isValid(targetRole)) {
             throw new ZemnnniException(AuthErrorCode.ROLE_NOT_ALLOWED, targetRole);
         }
 
+        final long lockStartedAt = System.nanoTime();
         User user = userRowLock.lockActiveUser(id)
                 .orElseThrow(() -> new ZemnnniException(AuthErrorCode.USER_NOT_FOUND));
 
@@ -244,7 +255,20 @@ public class UserService {
         Role role = roleRepository.findByRoleName(fullRoleName)
                 .orElseThrow(() -> new ZemnnniException(AuthErrorCode.ROLE_NOT_FOUND, fullRoleName));
 
+        final boolean wasAdmin = RoleCode.ADMIN.value().equals(userRoleResolver.resolvePrimaryRole(user.getId()));
+        final boolean becomesAdmin = RoleCode.ADMIN.dbName().equals(fullRoleName);
+        if (wasAdmin != becomesAdmin && user.getId().equals(requesterId)) {
+            throw new ZemnnniException(AuthErrorCode.OWN_ACCOUNT_CHANGE_NOT_ALLOWED);
+        }
+        final boolean demoted = wasAdmin && !becomesAdmin;
+        if (demoted) {
+            lastAdminGuard.requireAnotherAdmin(user, lockStartedAt);
+        }
+
         replaceRoles(user.getId(), role.getId());
+        if (demoted) {
+            endIssuedAccessTokens(user.getId());
+        }
 
         log.debug("[UserService] 회원 권한 등급 변환 성공 - ID: {}, 변경권한: {}", user.getId(), targetRole);
         return UserDetailResponse.of(user, targetRole.toUpperCase());
@@ -253,28 +277,49 @@ public class UserService {
     /**
      * 특정 회원의 사용여부 상태값(useYn)을 'Y' ➔ 'N', 또는 'N' ➔ 'Y'로 안전하게 반전(토글)합니다.
      * 사용자 행을 먼저 잠그고 잠근 뒤의 값을 뒤집는다. 이미 탈퇴한 회원은 없는 회원과 같게 답한다.
+     * 자기 계정은 바꿀 수 없고, 마지막 남은 관리자는 끌 수 없다.
+     * 끄면 커밋 전에 로그아웃 시각을 적어 바로 적용한다. 적지 못하면 바꾼 것도 되돌려진다.
      *
      * @param id 회원 고유 ID (ULID)
+     * @param requesterId 요청한 관리자의 고유 ID
      * @return 토글 완료된 회원 상세 DTO 객체
      */
     @Transactional
-    public UserDetailResponse toggleStatus(final String id) {
+    public UserDetailResponse toggleStatus(final String id, final String requesterId) {
         log.debug("[UserService] 회원 계정 사용여부(useYn) 토글 반전 가동 - ID: {}", id);
 
+        if (id.equals(requesterId)) {
+            throw new ZemnnniException(AuthErrorCode.OWN_ACCOUNT_CHANGE_NOT_ALLOWED);
+        }
+
+        final long lockStartedAt = System.nanoTime();
         User user = userRowLock.lockActiveUser(id)
                 .orElseThrow(() -> new ZemnnniException(AuthErrorCode.USER_NOT_FOUND));
 
         /* 'Y' 이면 'N'으로, 'N' 또는 null 이면 'Y'로 반전 처리 */
         final String currentYn = user.getUseYn();
         final String nextYn = YnUtils.toggle(currentYn);
-        
+        final boolean disabled = YnUtils.N.equals(nextYn);
+        if (disabled) {
+            lastAdminGuard.requireAnotherAdmin(user, lockStartedAt);
+        }
+
         user.setUseYn(nextYn);
-        
+
         userRepository.save(user);
+        if (disabled) {
+            endIssuedAccessTokens(user.getId());
+        }
         String roleName = userRoleResolver.resolvePrimaryRole(user.getId());
 
         log.debug("[UserService] 회원 계정 사용여부 반전 성공 - ID: {}, 이전상태: {}, 다음상태: {}", user.getId(), currentYn, nextYn);
         return UserDetailResponse.of(user, roleName);
+    }
+
+    /* 이미 나간 액세스 토큰을 끝낸다. 바꾼 것을 DB에 보낸 뒤 적으므로, 적지 못하면 예외로 끝나 트랜잭션이 되돌려진다 */
+    private void endIssuedAccessTokens(final String userId) {
+        userRepository.flush();
+        logoutTimeRecorder.recordAndWaitForNextSecond(userId);
     }
 
     /* 고른 역할의 행 하나만 남긴다. 지우고 같은 역할을 다시 넣으면 넣기가 DB에 먼저 가서 unique 제약에 걸린다 */
