@@ -113,6 +113,9 @@ export async function findGifticon(readPage, row) {
 /* 고치기에서 보낼 두 값. 손댄 칸(edits에 든 것)만 바꾸고, 나머지는 방금 읽은 줄의 값을 써서 다른 멤버가 고친 것을 지우지 않는다 */
 export const editedValues = ({ title, expireDate }, edits) => ({ title, expireDate, ...edits });
 
+/* 저장 직전에 다시 읽지 못해 저장하지 않았을 때의 글. 캘린더에서 빠졌으면 그 까닭을 붙인다 */
+export const unsavedMessage = ({ code, detail }) => `저장하지 못했어요. ${(code === ACCESS_DENIED_CODE && detail) || '잠시 뒤 다시 시도해 주세요.'}`;
+
 /* 날짜 칸의 조각(연, 월, 일) 글자. 'empty' | 'full' | 'partial'(덜 적었거나 없는 날짜) */
 export function datePartsState([y, m, d]) {
   if (!y && !m && !d) return 'empty';

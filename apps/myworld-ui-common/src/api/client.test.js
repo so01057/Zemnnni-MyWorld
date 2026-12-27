@@ -64,3 +64,103 @@ test('toFieldErrors는 문자열이 아닌 값과 이름 없는 항목을 버린
   assert.deepEqual(toFieldErrors('oops'), {});
   assert.deepEqual(toFieldErrors(undefined), {});
 });
+
+/* 끊기(signal) 시험의 가짜 fetch. 답을 주지 않는 fetch는 진짜처럼 signal이 끊긴 때 그 까닭으로 실패한다 */
+const untilCut = (signal) => new Promise((_, reject) => { signal.addEventListener('abort', () => reject(signal.reason), { once: true }); });
+const jsonResponse = (status, json) => ({
+  ok: status < 400, status, headers: { get: () => (status < 400 ? 'application/json' : 'application/problem+json') }, json,
+});
+const turn = () => new Promise((resolve) => { setImmediate(resolve); });
+
+/* answers: 보낼 때마다의 답. 결과의 calls는 fetch가 받은 값, authFailed는 onAuthFailed를 부른 횟수 */
+async function withFetch(answers, options, run) {
+  const original = globalThis.fetch;
+  const calls = [];
+  let authFailed = 0;
+  globalThis.fetch = async (url, init) => { calls.push(init); return answers[calls.length - 1](init); };
+  try {
+    await run(createApiClient({ getAccessToken: () => 'old', onAuthFailed: () => { authFailed += 1; }, ...options }), calls);
+    return { calls, authFailed };
+  } finally {
+    globalThis.fetch = original;
+  }
+}
+const abortError = (e) => e.name === 'AbortError';
+
+test('signal이 없으면 fetch에 signal을 넘기지 않는다', async () => {
+  const { calls } = await withFetch([() => jsonResponse(200, async () => ({ data: 1 }))], {}, async (client) => {
+    assert.equal(await client.get('/x'), 1);
+  });
+  assert.deepEqual(calls, [{ method: 'GET', headers: { Authorization: 'Bearer old' }, body: undefined, credentials: undefined }]);
+});
+
+test('첫 요청 중에 끊기면 끊긴 오류를 그대로 던진다', async () => {
+  const { calls, authFailed } = await withFetch([({ signal }) => untilCut(signal)], { refreshAccessToken: async () => 'new' }, async (client) => {
+    const cut = new AbortController();
+    const sent = client.get('/x', { signal: cut.signal });
+    cut.abort();
+    await assert.rejects(sent, abortError);
+  });
+  assert.deepEqual([calls.length, authFailed], [1, 0]);
+});
+
+test('본문을 읽는 중에 끊기면 상태 코드 오류로 바꾸지 않는다', async () => {
+  for (const status of [200, 500]) {
+    const { authFailed } = await withFetch([({ signal }) => jsonResponse(status, () => untilCut(signal))], {}, async (client) => {
+      const cut = new AbortController();
+      const sent = client.get('/x', { signal: cut.signal });
+      await turn();
+      cut.abort();
+      await assert.rejects(sent, abortError);
+    });
+    assert.equal(authFailed, 0);
+  }
+});
+
+test('토큰을 기다리는 중에 끊기면 그 요청만 끝나고, 다른 요청은 새 토큰으로 이어진다', async () => {
+  let give;
+  let refreshes = 0;
+  const denied = () => jsonResponse(401, async () => ({}));
+  const refreshAccessToken = () => { refreshes += 1; return new Promise((resolve) => { give = resolve; }); };
+  const { calls, authFailed } = await withFetch([denied, denied, () => jsonResponse(200, async () => ({ data: 'ok' }))], { refreshAccessToken }, async (client) => {
+    const cut = new AbortController();
+    const stopped = client.get('/stopped', { signal: cut.signal });
+    const other = client.get('/other');
+    await turn();
+    cut.abort();
+    await assert.rejects(stopped, abortError);
+    give('new');
+    assert.equal(await other, 'ok');
+    await turn();
+  });
+  assert.deepEqual([calls.length, refreshes, authFailed], [3, 1, 0]);
+  assert.equal(calls[2].headers.Authorization, 'Bearer new');
+});
+
+test('토큰을 기다리는 중에 끊긴 뒤 로그인이 끝난 것으로 와도 onAuthFailed를 부르지 않는다', async () => {
+  let give;
+  const { calls, authFailed } = await withFetch([() => jsonResponse(401, async () => ({}))], { refreshAccessToken: () => new Promise((resolve) => { give = resolve; }) }, async (client) => {
+    const cut = new AbortController();
+    const sent = client.get('/x', { signal: cut.signal });
+    await turn();
+    give(null);
+    cut.abort();
+    await assert.rejects(sent, abortError);
+    await turn();
+  });
+  assert.deepEqual([calls.length, authFailed], [1, 0]);
+});
+
+test('새 토큰으로 다시 보낸 요청도 끊긴다', async () => {
+  const { calls, authFailed } = await withFetch(
+    [() => jsonResponse(401, async () => ({})), ({ signal }) => untilCut(signal)], { refreshAccessToken: async () => 'new' },
+    async (client) => {
+      const cut = new AbortController();
+      const sent = client.get('/x', { signal: cut.signal });
+      await turn();
+      cut.abort();
+      await assert.rejects(sent, abortError);
+    },
+  );
+  assert.deepEqual([calls.length, authFailed], [2, 0]);
+});

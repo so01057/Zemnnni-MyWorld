@@ -85,12 +85,12 @@ export function checkPhotoFile(file) {
 
 /*
  * 업로드 응답(사진 한 장)을 그날 목록 끝에 붙인다(서버 목록도 올린 순).
- * 새 사진이 대표(첫 장)면 나머지는 대표가 아니다. 같은 id가 이미 있으면 그 자리를 바꾼다.
+ * 새 사진이 대표(첫 장)면 나머지는 대표가 아니다. 같은 id가 이미 있으면(다시 시도의 답) 더하지 않고 그 자리에서 바꾼다.
  */
 export function applyUploadedPhoto(photos, uploaded) {
-  const rest = (photos ?? []).filter((p) => p.id !== uploaded.id);
-  const list = uploaded.coverYn === 'Y' ? rest.map((p) => (p.coverYn === 'Y' ? { ...p, coverYn: 'N' } : p)) : rest;
-  return [...list, uploaded];
+  const before = photos ?? [];
+  const list = uploaded.coverYn === 'Y' ? before.map((p) => (p.coverYn === 'Y' ? { ...p, coverYn: 'N' } : p)) : before;
+  return list.some((p) => p.id === uploaded.id) ? list.map((p) => (p.id === uploaded.id ? uploaded : p)) : [...list, uploaded];
 }
 
 const PHOTO_ACTION_TEXT = {

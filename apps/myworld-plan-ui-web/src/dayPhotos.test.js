@@ -96,7 +96,7 @@ test('업로드 결과는 목록 끝에 붙고, 새 사진이 대표면 다른 �
   assert.deepEqual(applyUploadedPhoto([first, second], { id: 'P3', coverYn: 'Y' }), [
     { id: 'P1', coverYn: 'N' }, second, { id: 'P3', coverYn: 'Y' },
   ]);
-  assert.deepEqual(applyUploadedPhoto([first, second], { id: 'P1', coverYn: 'Y', v: 2 }), [second, { id: 'P1', coverYn: 'Y', v: 2 }]);
+  assert.deepEqual(applyUploadedPhoto([first, second], { id: 'P1', coverYn: 'Y', v: 2 }), [{ id: 'P1', coverYn: 'Y', v: 2 }, second]);
 });
 
 test('그날 photo-covers만 새 응답으로 바꾸고, 사진이 없어진 날은 빠진다', () => {

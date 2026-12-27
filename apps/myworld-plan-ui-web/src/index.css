@@ -687,7 +687,7 @@ span.day-photo-original { aspect-ratio: 4 / 3; }
 /* 안내가 없을 때도 aria-live 자리는 남겨 두되 틈을 만들지 않는다 */
 .day-photo-upload-status:empty { margin: 0; }
 .day-photo-upload-progress { margin: 0; font-size: 0.85rem; font-weight: 600; color: var(--color-text-2); }
-.day-photo-upload-failures { list-style: none; margin: 4px 0 0; padding: 0; display: flex; flex-direction: column; gap: 2px; }
+.day-photo-upload-failures { list-style: none; margin: 4px 0 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
 /* 올리기·동작 실패 안내: 공통 경고색(앰버)과 ! 아이콘 */
 .day-photo-error {
   display: flex; align-items: flex-start; gap: 6px;
@@ -703,6 +703,8 @@ span.day-photo-original { aspect-ratio: 4 / 3; }
   font-size: 0.75rem; font-weight: 700; line-height: 1;
 }
 .day-photo-upload-failures .day-photo-error { margin: 0; }
+.day-photo-error-text { flex: 1; min-width: 0; }
+.day-photo-upload-failures button { flex-shrink: 0; }
 .day-photo-actions { display: flex; gap: 4px; }
 .day-photo-actions .btn-secondary, .day-photo-actions .btn-danger { flex: 1; min-width: 0; padding: 6px 4px; font-size: 0.76rem; white-space: nowrap; }
 
@@ -886,6 +888,10 @@ span.photo-viewer-img { display: flex; background: transparent; border: none; co
 /* 156px보다 좁으면 만료일 숫자가 잘려 "비우기"가 아래 줄로 내려간다 */
 .gifticon-expiry-row > :has(> .react-datepicker__input-container) { flex: 1 0 156px; min-width: 0; max-width: max-content; }
 .gifticon-expiry-row .btn-ghost { flex-shrink: 0; }
+/* 빈 칸의 "MM"은 숫자보다 넓다. 조각의 양옆 틈을 빼고 월 칸은 줄이지 않는다 */
+.gifticon-expiry-row .myworld-seg { padding-inline: 0; }
+.gifticon-expiry-row .myworld-seg:nth-of-type(2) { width: 30px; flex-shrink: 0; }
+.gifticon-expiry-row .myworld-seg::placeholder { font-size: 0.875em; }
 
 /* 기프티콘 크게 보기: 사진 크게 보기의 자리에 밝은 색을 넣는다 */
 .gifticon-viewer {
@@ -897,9 +903,10 @@ span.photo-viewer-img { display: flex; background: transparent; border: none; co
 }
 .gifticon-viewer .photo-viewer-caption p { margin: 0; }
 .gifticon-viewer-title { font-size: 1rem; font-weight: 700; }
-.gifticon-viewer-stage { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
+.gifticon-viewer-stage { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; isolation: isolate; }
 .gifticon-viewer-stage:focus-visible { outline: 2px solid var(--viewer-text); outline-offset: -2px; }
-.gifticon-viewer-picture { position: relative; width: min(100%, 560px); margin: 0 auto; overflow: hidden; }
+/* 그림이 폭을 다 채워도 자리의 포커스 테두리가 그 위에 보이게 뒤에 둔다 */
+.gifticon-viewer-picture { position: relative; z-index: -1; width: min(100%, 560px); margin: 0 auto; overflow: hidden; }
 .gifticon-viewer-thumb, .gifticon-viewer-original { display: block; width: 100%; height: 100%; object-fit: contain; }
 .gifticon-viewer-picture.blurred { background: var(--viewer-surface); }
 .gifticon-viewer-picture.blurred .gifticon-viewer-thumb { filter: blur(24px); opacity: 0.7; }
@@ -1371,7 +1378,7 @@ span.photo-viewer-img { display: flex; background: transparent; border: none; co
   .plan-view-tab { margin-right: 10px; white-space: nowrap; }
   .calendar-view-switch { margin: 0 0 3px auto; padding: 0; }
   .album-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 3px; }
-  .album-toolbar > button, .album-calendar, .album-month-btn, .album-upload-row button.btn-secondary, .gifticon-expiry-row .btn-ghost { min-height: 44px; }
+  .album-toolbar > button, .album-calendar, .album-month-btn, .album-upload-row button.btn-secondary, .day-photo-upload-failures button, .gifticon-expiry-row .btn-ghost { min-height: 44px; }
   .gifticon-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
   .album-month-btn { border-radius: 22px; }
   .calendar-view-switch .mw-segmented-option { min-width: 44px; padding: 0 8px; }

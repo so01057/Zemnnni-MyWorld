@@ -3,9 +3,10 @@
  * @파일명 : useAlbum
  * @작성일 : 2026-12-26
  * @설명 : 캘린더 하나의 앨범을 읽고 지우는 훅. 사진 쪽(cursor), 달 목록, 멤버를 받고 판단은 album.js에 맡긴다.
+ *        목록에 어느 캘린더 것인지 함께 두어, 캘린더가 바뀐 바로 그 그리기에서도 앞 캘린더의 사진을 돌려주지 않는다.
  *        캘린더가 바뀌거나 처음부터 다시 읽으면 앞서 보낸 요청의 답은 버린다(runRef).
  */
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { errorMessage } from '@myworld/ui-common';
 import {
   JUMP_PAGE_SIZE, MISSING_PHOTO_CODE, PAGE_SIZE, appendPage, monthOf, needsMoreToCheck, removePhotos, splitMissing,
@@ -13,7 +14,7 @@ import {
 
 /* 건너뛴 달 제목이 화면 위로 올라올 만큼 그 뒤에 있어야 할 사진 수 */
 const FILL_AFTER_JUMP = 40;
-const EMPTY = { status: 'loading', photos: [], months: [], cursor: null, moreFailed: false, error: '' };
+const EMPTY = { calendarId: null, status: 'loading', photos: [], months: [], cursor: null, moreFailed: false, error: '' };
 
 export function useAlbum(api, calendarId) {
   const [album, setAlbum] = useState(EMPTY);
@@ -21,6 +22,7 @@ export function useAlbum(api, calendarId) {
   const latest = useRef(EMPTY);
   const runRef = useRef(0);
   const pending = useRef(null);
+  const empty = useMemo(() => ({ ...EMPTY, calendarId }), [calendarId]);
 
   const commit = useCallback((next) => { latest.current = next; setAlbum(next); }, []);
   const readPage = useCallback((cursor, limit) => api(`/calendars/${calendarId}/photos`, { query: { cursor, limit } }), [api, calendarId]);
@@ -29,15 +31,15 @@ export function useAlbum(api, calendarId) {
   const reload = useCallback(async () => {
     const run = ++runRef.current;
     pending.current = null;
-    commit(EMPTY);
+    commit(empty);
     if (!calendarId) return;
     try {
       const [page, months] = await Promise.all([readPage(null, PAGE_SIZE), readMonths()]);
-      if (run === runRef.current) commit({ ...EMPTY, status: 'ready', photos: page.photos, months, cursor: page.nextCursor });
+      if (run === runRef.current) commit({ ...empty, status: 'ready', photos: page.photos, months, cursor: page.nextCursor });
     } catch (e) {
-      if (run === runRef.current) commit({ ...EMPTY, status: 'failed', error: errorMessage(e) });
+      if (run === runRef.current) commit({ ...empty, status: 'failed', error: errorMessage(e) });
     }
-  }, [calendarId, commit, readPage, readMonths]);
+  }, [calendarId, commit, empty, readPage, readMonths]);
 
   useEffect(() => {
     reload();
@@ -93,9 +95,9 @@ export function useAlbum(api, calendarId) {
       const page = await readPage(next.cursor, JUMP_PAGE_SIZE);
       next = { photos: appendPage(next.photos, page), cursor: page.nextCursor };
     } while (needsMoreToCheck(next, targets, minCount));
-    if (run === runRef.current) commit({ ...EMPTY, ...next, status: 'ready', months });
+    if (run === runRef.current) commit({ ...empty, ...next, status: 'ready', months });
     return splitMissing(ids, next.photos);
-  }, [commit, readMonths, readPage]);
+  }, [commit, empty, readMonths, readPage]);
 
   /* 결과: { kind: 'deleted', count } | { kind: 'missing', remaining, gone } | { kind: 'failed', message } */
   const deletePhotos = useCallback(async (ids) => {
@@ -113,5 +115,5 @@ export function useAlbum(api, calendarId) {
     }
   }, [api, calendarId, commit, recheck]);
 
-  return { ...album, members, reload, loadMore, loadUntilMonth, deletePhotos };
+  return { ...(album.calendarId === calendarId ? album : empty), members, reload, loadMore, loadUntilMonth, deletePhotos };
 }

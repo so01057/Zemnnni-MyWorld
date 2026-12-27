@@ -9,8 +9,10 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { errorMessage } from '@myworld/ui-common';
 import {
-  ACCESS_DENIED_CODE, MISSING_CODE, PAGE_SIZE, appendGifticons, editedValues, findGifticon, mergeKept, readAgain, replaceGifticon,
+  ACCESS_DENIED_CODE, MISSING_CODE, PAGE_SIZE, appendGifticons, editedValues, findGifticon, mergeKept, readAgain,
+  replaceGifticon, unsavedMessage,
 } from './gifticon.js';
+import { readLatest } from './readLatest.js';
 
 const EMPTY = { calendarId: null, status: 'loading', items: [], cursor: null, moreFailed: false, error: '' };
 
@@ -23,7 +25,7 @@ export function useGifticons(api, calendarId, used, myUserId) {
   const runRef = useRef(0);
   const pending = useRef(null);
   const kept = useRef(new Set()); /* 여기서 바꿔 거르기에서 벗어났지만 보던 자리에 남겨 둔 id */
-  const commits = useRef(0); /* 조용히 새로 읽는 사이 목록이 바뀌었는지 */
+  const commits = useRef(0); /* 다시 읽는 사이 목록이 바뀌었는지 */
   const mutations = useRef(0); /* 상태를 확인하는 사이 여기서 바꿨는지 */
   const empty = useMemo(() => ({ ...EMPTY, calendarId }), [calendarId]);
   const base = `/calendars/${calendarId}/gifticons`;
@@ -71,15 +73,15 @@ export function useGifticons(api, calendarId, used, myUserId) {
     pending.current = request;
   }, [commit, readPage, used]);
 
-  /* 보던 만큼 다시 읽어 바꿔 끼운다. 그사이 목록이 바뀌었으면 버리고, 실패하면 보던 것을 둔다. 캘린더에서 빠졌으면 목록을 거둔다 */
+  /* 보던 만큼 다시 읽어 바꿔 끼운다. 그사이 목록이 바뀌었으면 다시 읽고, 실패하면 보던 것을 둔다. 캘린더에서 빠졌으면 목록을 거둔다 */
   const refresh = useCallback(async () => {
     if (latest.current.status !== 'ready' || pending.current) return;
     const run = runRef.current;
-    const at = commits.current;
     try {
-      const fresh = await readAgain(readPage, used, latest.current.items.length);
-      if (run !== runRef.current || at !== commits.current) return;
-      commit({ ...latest.current, items: mergeKept(latest.current.items, fresh.items, kept.current), cursor: fresh.cursor, moreFailed: false });
+      const fresh = await readLatest(() => readAgain(readPage, used, latest.current.items.length), () => commits.current);
+      if (run !== runRef.current || !fresh) return;
+      const { items, cursor } = fresh.value;
+      commit({ ...latest.current, items: mergeKept(latest.current.items, items, kept.current), cursor, moreFailed: false });
     } catch (e) {
       if (run === runRef.current && e.code === ACCESS_DENIED_CODE) commit({ ...empty, status: 'failed', error: errorMessage(e) });
     }
@@ -114,7 +116,7 @@ export function useGifticons(api, calendarId, used, myUserId) {
     try {
       now = await findGifticon(readPage, row);
     } catch (e) {
-      return failure(e);
+      return { ...failure(e), message: unsavedMessage(e) };
     }
     if (now) return change(row.id, '', { method: 'PUT', body: editedValues(now, edits) });
     forget(row.id);
@@ -127,8 +129,9 @@ export function useGifticons(api, calendarId, used, myUserId) {
     const at = mutations.current;
     const run = runRef.current;
     try {
-      const found = await findGifticon(readPage, row);
-      if (at !== mutations.current || run !== runRef.current) return { kind: 'unknown' };
+      const read = await readLatest(() => findGifticon(readPage, row), () => commits.current);
+      if (at !== mutations.current || run !== runRef.current || !read) return { kind: 'unknown' };
+      const found = read.value;
       if (found) show(found); else forget(row.id);
       return found ? { kind: 'ok', row: found } : { kind: 'gone' };
     } catch {

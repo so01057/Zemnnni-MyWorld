@@ -8,6 +8,7 @@
  *        그래도 안 되면 onAuthFailed를 부른다(토큰 정리·로그인 화면 이동은 앱 쪽 세션이 맡는다).
  *        재발급이 오류를 던지면 로그인이 끝났는지 모르는 것이라 onAuthFailed 없이 그 오류를 그대로 던진다.
  *        재시도는 요청을 보낸 토큰과 새 토큰의 사용자가 같을 때만 한다. 다르면 받은 401을 그대로 던진다.
+ *        signal(AbortSignal)을 넘기면 끊긴 때 그 까닭(AbortError 등)을 그대로 던지고 onAuthFailed를 부르지 않는다. 토큰 재발급은 끊지 않는다.
  */
 import { isDifferentUser } from '../auth/jwt.js';
 
@@ -50,7 +51,7 @@ export function errorMessage(err, fallback = '요청 처리 중 오류가 발생
   return err?.message || fallback;
 }
 
-async function toApiError(res) {
+async function toApiError(res, signal) {
   const contentType = res.headers.get('Content-Type') || '';
   if (contentType.includes('json')) {
     try {
@@ -58,7 +59,10 @@ async function toApiError(res) {
       return new ApiError({
         status: res.status, code: body.code, detail: body.detail, traceId: body.traceId, fields: body.fields ?? body.errors,
       });
-    } catch { /* 본문이 깨졌으면 상태 코드만으로 만든다 */ }
+    } catch {
+      signal?.throwIfAborted();
+      /* 본문이 깨졌으면 상태 코드만으로 만든다 */
+    }
   }
   return new ApiError({ status: res.status });
 }
@@ -69,6 +73,17 @@ async function toData(res) {
   if (!contentType.includes('json')) return null;
   const body = await res.json();
   return body && typeof body === 'object' && 'data' in body ? body.data : body;
+}
+
+/* 여러 요청이 함께 쓰는 promise를 기다린다. signal이 끊기면 promise는 그대로 두고 기다리기만 끝낸다 */
+function waitUnlessAborted(promise, signal) {
+  if (!signal) return promise;
+  return new Promise((resolve, reject) => {
+    const onAbort = () => reject(signal.reason);
+    if (signal.aborted) onAbort();
+    signal.addEventListener('abort', onAbort, { once: true });
+    promise.then(resolve, reject).finally(() => signal.removeEventListener('abort', onAbort));
+  });
 }
 
 function buildUrl(baseUrl, path, query) {
@@ -88,7 +103,7 @@ function buildUrl(baseUrl, path, query) {
  *                       없으면 401 재시도를 하지 않는다
  * onAuthFailed        — 재발급까지 실패했을 때 호출
  *
- * body는 객체(JSON으로 직렬화), 이미 직렬화한 JSON 문자열, FormData 중 하나
+ * body는 객체(JSON으로 직렬화), 이미 직렬화한 JSON 문자열, FormData 중 하나. signal은 요청을 끊을 AbortSignal(선택)
  */
 export function createApiClient({ baseUrl = '', getAccessToken, refreshAccessToken, onAuthFailed } = {}) {
   let refreshing = null;
@@ -102,7 +117,7 @@ export function createApiClient({ baseUrl = '', getAccessToken, refreshAccessTok
     return refreshing;
   };
 
-  const send = (url, { method, body, headers, credentials }, token) => {
+  const send = (url, { method, body, headers, credentials, signal }, token) => {
     const finalHeaders = { ...headers };
     if (token) finalHeaders.Authorization = `Bearer ${token}`;
     let finalBody = body;
@@ -112,29 +127,31 @@ export function createApiClient({ baseUrl = '', getAccessToken, refreshAccessTok
       finalHeaders['Content-Type'] = 'application/json';
       finalBody = JSON.stringify(body);
     }
-    return fetch(url, { method, headers: finalHeaders, body: finalBody, credentials });
+    return fetch(url, { method, headers: finalHeaders, body: finalBody, credentials, ...(signal && { signal }) });
   };
 
-  const request = async (path, { method = 'GET', body, query, headers, credentials } = {}) => {
+  const request = async (path, { method = 'GET', body, query, headers, credentials, signal } = {}) => {
     const url = buildUrl(baseUrl, path, query);
-    const options = { method, body, headers, credentials };
+    const options = { method, body, headers, credentials, signal };
+    const authFailed = () => { signal?.throwIfAborted(); onAuthFailed?.(); };
     const token = getAccessToken?.();
     let res = await send(url, options, token);
 
     if (res.status === 401 && refreshAccessToken) {
-      const newToken = await refreshOnce();
-      if (isDifferentUser(token, newToken)) throw await toApiError(res);
+      const newToken = await waitUnlessAborted(refreshOnce(), signal);
+      signal?.throwIfAborted();
+      if (isDifferentUser(token, newToken)) throw await toApiError(res, signal);
       if (newToken) {
         res = await send(url, options, newToken);
       }
       if (res.status === 401) {
-        onAuthFailed?.();
+        authFailed();
       }
     } else if (res.status === 401) {
-      onAuthFailed?.();
+      authFailed();
     }
 
-    if (!res.ok) throw await toApiError(res);
+    if (!res.ok) throw await toApiError(res, signal);
     return toData(res);
   };
 

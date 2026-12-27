@@ -8,10 +8,10 @@
  * 받는 것:
  *   initialRows             처음 줄
  *   lost                    창을 연 때의 캘린더가 목록에서 없어졌는지. 그러면 남은 장을 보내지 않는다
- *   sendRow(row, isStopped) 한 장을 보낸다. 결과는 { status, message, halt }이고, halt(글)가 있으면 남은 장을 보내지 않고 그 글을 보인다
+ *   sendRow(row, isStopped) 한 장을 보낸다. 결과는 { status, message, timedOut, halt }이고, halt(글)가 있으면 남은 장을 보내지 않고 그 글을 보인다
  *   orderOf(rows)           보낼 줄을 보낼 순서로
  *   noticeOf(rows)          창을 닫을 때 앨범에 보일 안내
- *   onUploaded()            한 번 보내기가 끝났고 한 장이라도 올라갔을 때. 창은 아직 열려 있을 수 있다
+ *   onUploaded(count)       한 번 보내기가 끝났고 올라간 장(count)이 있거나, 시간 제한에 걸려 저장됐는지 모르는 장이 있을 때. 창은 아직 열려 있을 수 있다
  *   onClose(notice)         창을 닫을 때
  */
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
@@ -68,13 +68,15 @@ export function useUploadRun({ initialRows, lost, sendRow, orderOf, noticeOf, on
     runningRef.current = true;
     setWarning('');
     let uploaded = 0;
+    let unsure = false;
     for (const [i, row] of targets.entries()) {
       if (stopped.current || lostRef.current) break;
       setProgress({ at: i + 1, total: targets.length });
       commit(patchRow(latest.current, row.id, { status: 'sending', message: '' }));
-      const { halt, ...result } = await sendRow(row, () => stopped.current || lostRef.current);
+      const { halt, timedOut, ...result } = await sendRow(row, () => stopped.current || lostRef.current);
       commit(patchRow(latest.current, row.id, result));
       if (result.status === 'done') uploaded += 1;
+      if (timedOut) unsure = true;
       if (halt) {
         setWarning(halt);
         commit(blockRows(latest.current, targets.slice(i + 1).map((r) => r.id)));
@@ -84,7 +86,7 @@ export function useUploadRun({ initialRows, lost, sendRow, orderOf, noticeOf, on
     runningRef.current = false;
     setProgress(null);
     setAsking(false);
-    if (uploaded > 0) onUploaded();
+    if (uploaded > 0 || unsure) onUploaded(uploaded);
     if (stopped.current || !latest.current.some(canSend)) onClose(noticeOf(latest.current));
   };
 

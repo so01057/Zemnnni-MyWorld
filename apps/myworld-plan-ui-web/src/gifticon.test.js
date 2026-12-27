@@ -1,7 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  USED_FILTERS, appendGifticons, datePartsState, editedValues, expiryOf, findGifticon, gifticonFileName, mergeKept, readAgain, replaceGifticon, titleOf, usedNotice, usedText,
+  ACCESS_DENIED_CODE, USED_FILTERS, appendGifticons, datePartsState, editedValues, expiryOf, findGifticon, gifticonFileName, mergeKept, readAgain, replaceGifticon, titleOf, unsavedMessage, usedNotice,
+  usedText,
 } from './gifticon.js';
 
 const TODAY = '2026-12-26';
@@ -110,4 +111,10 @@ test('만료일 조각: 비었는지, 다 채웠는지, 덜 적었거나 없는 
 test('내려받는 파일 이름에는 기프티콘 이름을 넣지 않는다', () => {
   assert.equal(gifticonFileName(row('a', { title: '비밀', expireDate: '2026-12-31' }), 'image/png'), 'gifticon-2026-12-31.png');
   assert.equal(gifticonFileName(row('a'), ''), 'gifticon.jpg');
+});
+
+test('저장 직전에 읽지 못하면 저장되지 않았다는 것을 알리고, 캘린더에서 빠졌으면 까닭을 붙인다', () => {
+  assert.equal(unsavedMessage(new TypeError('fake')), '저장하지 못했어요. 잠시 뒤 다시 시도해 주세요.');
+  assert.equal(unsavedMessage({ code: 'COMMON500', detail: null }), '저장하지 못했어요. 잠시 뒤 다시 시도해 주세요.');
+  assert.equal(unsavedMessage({ code: ACCESS_DENIED_CODE, detail: '지어낸 까닭입니다.' }), '저장하지 못했어요. 지어낸 까닭입니다.');
 });
