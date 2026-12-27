@@ -9,7 +9,7 @@ import { useEffect, useRef, useState } from 'react';
 import { PLACES_MAX, moveSlot, newSlot, slotField, slotName } from '../lib/vlog.js';
 import { PlacePicker } from './PlacePicker.jsx';
 
-export function PlaceList({ idBase, reviews, slots, onEdit, onSlotMode, errors, onErrors, readOnly }) {
+export function PlaceList({ idBase, reviews, slots, onEdit, onSlotMode, onSlotQuery, errors, onErrors, readOnly, say = null }) {
   const listRef = useRef(null);
   const addRef = useRef(null);
   const focusNext = useRef(null); /* { key, what } 또는 'add' */
@@ -24,6 +24,13 @@ export function PlaceList({ idBase, reviews, slots, onEdit, onSlotMode, errors, 
     const button = item?.querySelector(`[data-focus="${want.what}"]:not([disabled])`) ?? item?.querySelector('.place-item-actions button:not([disabled])');
     (button ?? addRef.current)?.focus();
   }, [slots]);
+
+  /* 글 종류를 바꿔 이 목록이 막 그려졌으면 알림 칸이 빈 채로 놓인 뒤에 넣어야 읽힌다 */
+  useEffect(() => {
+    if (!say) return undefined;
+    const timer = setTimeout(() => setStatus(say.text), 60);
+    return () => clearTimeout(timer);
+  }, [say]);
 
   if (readOnly) {
     if (slots.length === 0) return <p className="muted">적은 장소가 없어요.</p>;
@@ -88,6 +95,7 @@ export function PlaceList({ idBase, reviews, slots, onEdit, onSlotMode, errors, 
                 <PlacePicker idBase={id} reviews={reviews} storeName="" listed autoFocus={added === slot.key}
                              value={slot.place} onChange={(place) => change(slot.key, { place })}
                              mode={slot.mode} onModeChange={(mode) => onSlotMode(slot.key, mode)}
+                             query={slot.query} onQueryChange={(query) => onSlotQuery(slot.key, query)}
                              manual={slot.manualPlace} onManualChange={(manualPlace) => change(slot.key, { manualPlace })}
                              errors={slotErrors(slot)} onErrors={editSlotErrors(slot)} />
               </li>

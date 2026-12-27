@@ -10,6 +10,7 @@
  *        보내는 것은 고른 종류의 칸뿐이다(lib/vlog.js).
  *        입력 검사, 사진 순서 바꾸기, 사진 크기별 주소, 올리기 전 검사, 초안 생성 기다리기 판단, 주소 읽기.
  */
+import { LIST_POLL_MS } from './draftStatus.js';
 import { errorText } from './messages.js';
 import { cleanMenus, menuErrors, menusFromReview, sameMenus } from './menus.js';
 import { cleanPlace, emptyManualPlace, followStoreName, manualPlaceErrors, placeToSave, placeView, samePlace, usesManualText, withoutUndo } from './place.js';
@@ -107,9 +108,32 @@ export function formWhenSame(review, form) {
  */
 export function placesNote(review, form) {
   if (isVlog(form)) return '';
-  if (isVlog(review) && (review.places?.length ?? 0) > 1) return errorText({ code: 'REVIEW047' });
+  if (isTurnRefused(review, form)) return errorText({ code: 'REVIEW047' });
   const count = otherPlaceCount(form.places);
   return count ? droppedPlacesText(count) : '';
+}
+
+/* 저장된 장소가 둘 이상인 vlog를 맛집 리뷰로 바꾸려는 중이라 서버가 거절할 저장인가 */
+export const isTurnRefused = (review, form) => !isVlog(form) && isVlog(review) && (review.places?.length ?? 0) > 1;
+
+/*
+ * 다른 탭에서 바뀐 장소 수를 알려고 다시 읽은 리뷰(fresh)에서 글 종류·장소·초안 상태만 옮긴다. 나머지 칸까지 옮기면
+ * 다른 탭에서 고친 글이 이 화면의 옛 글과 달라 보여, 다음 저장이 고치지 않은 칸까지 보내 되돌린다
+ */
+export function withSavedPlaces(review, fresh) {
+  const { status, draftingYn, draftError, latestDraftVersion } = fresh;
+  return { ...review, postType: fresh.postType ?? POST_REVIEW, places: fresh.places ?? null, place: fresh.place ?? null, status, draftingYn, draftError, latestDraftVersion };
+}
+
+/*
+ * 저장을 보내도 되는가. 거절될 저장이면 보내기 전에 다른 탭에서 장소를 줄였는지 다시 읽는다(reread는 새 리뷰를 돌려준다. 실패는 그대로 던진다).
+ *   'send'    보낸다
+ *   'refused' 다시 읽어도 두 곳 이상이라 보내지 않는다
+ *   'changed' 한 곳 이하로 줄었다. 사라질 곳을 먼저 알려야 하므로 이번에는 보내지 않는다. 다음에 누르면 'send'다
+ */
+export async function checkTurn(review, form, reread) {
+  if (!isTurnRefused(review, form)) return 'send';
+  return isTurnRefused(await reread(), form) ? 'refused' : 'changed';
 }
 
 /* 새 리뷰를 만들면 화면이 새로 열린다. 만든 뒤의 폼(보내지 않은 것까지)을 그 리뷰 화면으로 넘긴다 */
@@ -340,18 +364,21 @@ export function precheckPhoto(file) {
 }
 
 export const POLL_INTERVAL_MS = 3000;
-export const POLL_MAX_MS = 5 * 60 * 1000;
+export const POLL_SLOW_AFTER_MS = 5 * 60 * 1000;
+export const SLOW_DRAFT_TEXT = '아직 만드는 중이에요. 끝나면 여기에 바로 보여 드려요. 다른 화면에 다녀와도 괜찮아요.';
+
+/* 기다린 시간에 맞는 다음 읽기까지의 간격. 처음 5분은 3초, 그 뒤로는 목록과 같은 20초 */
+export const pollDelay = (waited) => (waited < POLL_SLOW_AFTER_MS ? POLL_INTERVAL_MS : LIST_POLL_MS);
 
 /*
- * 초안 생성 기다리기의 다음 단계.
+ * 초안 생성 기다리기의 다음 단계. 시간으로는 멈추지 않는다.
  *   'wait'    아직 만드는 중, 다시 읽는다
- *   'timeout' 최대 대기를 넘겼다. 멈추고 "나중에 다시 보기" 안내
  *   'failed'  끝났는데 draftError가 있다
  *   'done'    끝났고 새 초안이 생겼다(latestDraftVersion이 시작 때보다 크다)
  *   'idle'    끝났지만 새 초안이 없다
  */
-export function pollStep({ review, startedAt, now, startVersion, maxMs = POLL_MAX_MS }) {
-  if (review?.draftingYn === 'Y') return now - startedAt >= maxMs ? 'timeout' : 'wait';
+export function pollStep({ review, startVersion }) {
+  if (review?.draftingYn === 'Y') return 'wait';
   if (review?.draftError) return 'failed';
   if ((review?.latestDraftVersion ?? 0) > (startVersion ?? 0)) return 'done';
   return 'idle';

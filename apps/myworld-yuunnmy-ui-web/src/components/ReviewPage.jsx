@@ -23,7 +23,7 @@ import { flushSync } from 'react-dom';
 import { ProgressBar, SegmentedControl } from '@myworld/ui-common';
 import { DRAFT_STATUS_LABELS, errorText, statusLabel } from '../lib/messages.js';
 import {
-  LIMITS, clearUndo, createBody, extraRequestLength, createReviewLoader, draftPath, firstErrorField, formAfterSave, formFromReview, formWhenSame, isLocked, isTouched, keepUnsent, keptPlaceText, lockedNotice, parkedForms, patchBody, placesNote, resolveConceptId, reviewPath, settleErrors, settleUndo, validateForm,
+  LIMITS, SLOW_DRAFT_TEXT, checkTurn, clearUndo, createBody, extraRequestLength, createReviewLoader, draftPath, firstErrorField, formAfterSave, formFromReview, formWhenSame, isLocked, isTouched, keepUnsent, keptPlaceText, lockedNotice, parkedForms, patchBody, placesNote, resolveConceptId, reviewPath, settleErrors, settleUndo, validateForm, withSavedPlaces,
 } from '../lib/review.js';
 import { summary } from '../lib/uploadQueue.js';
 import { keepFocusClear } from '../lib/scrollPadding.js';
@@ -48,7 +48,7 @@ import {
 import { useDraftPolling } from './useDraftPolling.js';
 import { useUploads } from './useUploads.js';
 import { usesManualText } from '../lib/place.js';
-import { DAY_WHAT, NEXT_PLACE_TEXT, POST_TYPES, afterHeadRemoved, editHead, headSlot, isVlog, postTypeLabel, switchPostType } from '../lib/vlog.js';
+import { DAY_WHAT, NEXT_PLACE_TEXT, POST_TYPES, UNPICKED_QUERY_TEXT, afterHeadRemoved, editHead, hasUnpickedQuery, headSlot, isVlog, postTypeLabel, switchPostType } from '../lib/vlog.js';
 import { cleanMenus } from '../lib/menus.js';
 
 const NEW_QUEUE = 'new';
@@ -166,7 +166,7 @@ export function SponsorField({ fid, form, setForm, errors, review, templates, re
   );
 }
 
-function StoreCard({ fid, base, reviews, form, setForm, errors, setErrors, onMode, moved, setMoved, readOnly, savedLocation, review, templates }) {
+function StoreCard({ fid, base, reviews, form, setForm, errors, setErrors, onMode, onQuery, moved, setMoved, lostQuery, setLostQuery, say, readOnly, savedLocation, review, templates }) {
   const described = (name) => (errors[name] ? `${fid(name)}-error` : `${fid(name)}-hint`);
   const text = (name, label, hint, extra = {}) => (
     <Field id={fid(name)} label={label} hint={hint} error={errors[name]} count={form[name].length} limit={LIMITS[name]}>
@@ -176,7 +176,7 @@ function StoreCard({ fid, base, reviews, form, setForm, errors, setErrors, onMod
     </Field>
   );
   const head = headSlot(form);
-  const changeHead = (patch) => { setMoved(false); setForm((f) => editHead(f, patch)); };
+  const changeHead = (patch) => { setMoved(false); setLostQuery(false); setForm((f) => editHead(f, patch)); };
   const note = readOnly ? '' : placesNote(review, form);
   /* 다음 곳이 올라오면 함께 읽을 안내를 돌려준다. 올라올 곳이 없으면 null이고 지우기는 PlacePicker가 하던 대로 한다 */
   const removeHead = () => {
@@ -193,11 +193,12 @@ function StoreCard({ fid, base, reviews, form, setForm, errors, setErrors, onMod
         {text('storeName', '가게 이름 (필수)', '', { required: true, autoComplete: 'off', enterKeyHint: 'next' })}
       </fieldset>
       <PlacePicker idBase={base} reviews={reviews} storeName={form.storeName} value={head.place} readOnly={readOnly}
-                   onChange={(place) => changeHead({ place })} onRemove={removeHead} raised={moved}
+                   onChange={(place) => changeHead({ place })} onRemove={removeHead} raised={moved} say={say} query={head.query} onQueryChange={onQuery}
                    mode={head.mode} onModeChange={onMode} manual={head.manualPlace} errors={errors} onErrors={setErrors}
                    onManualChange={(manualPlace) => changeHead({ manualPlace })} />
-      {(moved || note) && (
-        <div className="place-notes">
+      {(moved || note || lostQuery) && (
+        <div className="place-notes" id={fid('place-notes')}>
+          {lostQuery && <p className="small place-notice">{UNPICKED_QUERY_TEXT}</p>}
           {moved && <p className="small place-notice">{NEXT_PLACE_TEXT}</p>}
           {note && <p className="small place-notice">{note}</p>}
         </div>
@@ -279,7 +280,7 @@ function DraftSection({ review, vlog, drafts, poll, error, locked, finished, onD
   const doneNow = !drafting && finished && Boolean(review.latestDraftVersion);
   let announce = '';
   if (doneNow) announce = `초안 완료. ${review.latestDraftVersion}번째 초안이 생겼어요.`;
-  else if (drafting && poll?.outcome === 'timeout') announce = TIMEOUT_TEXT;
+  else if (drafting && poll?.slow) announce = SLOW_DRAFT_TEXT;
   return (
     <section className="card" aria-labelledby="drafts-title">
       <p className="visually-hidden" role="status" aria-live="polite" aria-atomic="true">{announce}</p>
@@ -292,7 +293,7 @@ function DraftSection({ review, vlog, drafts, poll, error, locked, finished, onD
       <h2 className="section-title" id="drafts-title" tabIndex={-1}>초안</h2>
       {drafting && (
         <p className="muted" id="drafting-reason">
-          {poll?.outcome === 'timeout' ? TIMEOUT_TEXT : DRAFTING_TEXT}
+          {poll?.slow ? SLOW_DRAFT_TEXT : DRAFTING_TEXT}
         </p>
       )}
       {error && <Notice>{errorText(error, 'draft')}</Notice>}
@@ -334,7 +335,6 @@ function DraftSection({ review, vlog, drafts, poll, error, locked, finished, onD
 }
 
 /* 초안을 시작한 뒤 안내(T-40bh). 화면을 막지 않는다 */
-const TIMEOUT_TEXT = '아직 만드는 중이에요. 시간이 걸리니 나중에 다시 와서 보세요.';
 const DRAFTING_TEXT = "만드는 중이에요. 다른 일 하셔도 돼요. 끝나면 목록에 '초안 완료'가 떠요. 그동안 사진은 바꿀 수 없어요.";
 
 /* 작가에게 추가 요청(T-40bi). 컨셉과 따로, 이 리뷰에만 부탁할 것 */
@@ -358,6 +358,10 @@ function ExtraRequestCard({ fid, form, setForm, error, readOnly }) {
     </section>
   );
 }
+
+/* 저장이 막힌 까닭이 이미 장소 칸 아래에 보이면 아래 바에서는 되풀이하지 않고 그곳을 가리킨다 */
+const SEE_PLACE_NOTE_TEXT = '저장하지 않았어요. 장소 칸의 안내를 확인해 주세요.';
+const placesChangedText = (note) => `다른 곳에서 저장된 장소가 바뀌어 아직 저장하지 않았어요. ${note ? '장소 칸의 안내를 보고' : '화면의 장소를 확인하고'} 다시 눌러 주세요.`;
 
 function useConcepts(reviews) {
   const [state, setState] = useState({ list: null, error: null });
@@ -436,6 +440,10 @@ export function ReviewPage({ reviews, accessToken, reviewId }) {
   const [finished, setFinished] = useState(false);
   const { poll, restart } = useDraftPolling(reviews, review, setReview, () => { setMessage(''); setFinished(true); });
 
+  /* 5분을 넘겼거나 끝났으면 아래 바에 남은 "만드는 중" 안내는 맞지 않는다. 초안 칸의 안내만 둔다 */
+  const stale = Boolean(poll && (poll.slow || poll.outcome !== 'wait'));
+  useEffect(() => { if (stale) setMessage((text) => (text === DRAFTING_TEXT ? '' : text)); }, [stale]);
+
   const loader = useMemo(
     () => createReviewLoader({
       reviews, reviewId, setReview, setDrafts,
@@ -468,10 +476,18 @@ export function ReviewPage({ reviews, accessToken, reviewId }) {
   const [movedUp, setMovedUp] = useState(false); /* 맛집 리뷰에서 지운 자리에 다음 곳이 올라왔다는 안내 */
   /* 장소를 넣는 길만 바꾸는 것은 고친 것이 아니라 editForm을 거치지 않는다 */
   const setHeadMode = useCallback((mode) => setForm((f) => editHead(f, { mode })), []);
+  const [lostQuery, setLostQuery] = useState(false); /* 종류를 바꾸며 검색어만 적은 칸이 빠졌다는 안내 */
+  const [say, setSay] = useState(null); /* 장소 묶음의 알림 칸이 한 번 읽을 { text } */
+  const setHeadQuery = useCallback((query) => setForm((f) => editHead(f, { query })), []);
   const turnTo = (postType) => {
-    setForm(clearUndo(switchPostType(form, postType)));
+    const next = clearUndo(switchPostType(form, postType));
+    const lost = hasUnpickedQuery(form.places);
+    const text = [lost && UNPICKED_QUERY_TEXT, placesNote(review, next)].filter(Boolean).join(' ');
+    setForm(next);
     setErrors({});
     setMovedUp(false);
+    setLostQuery(lost);
+    setSay(text ? { text } : null);
   };
   useEffect(() => {
     if (typeFixed && isVlog(form) !== isVlog(review)) turnTo(formFromReview(review).postType);
@@ -589,6 +605,18 @@ export function ReviewPage({ reviews, accessToken, reviewId }) {
     focusError(err.fields, { fallback: false });
   };
 
+  /* 저장된 장소 수를 다시 읽는다. 화면의 장소와 고친 글은 그대로 두고, 바뀐 안내를 읽고 보이게 한다. 다시 읽은 리뷰를 돌려준다 */
+  const rereadPlaces = async () => {
+    const next = withSavedPlaces(review, await reviews.get(reviewId));
+    const text = placesNote(next, form);
+    flushSync(() => {
+      setReview((r) => withSavedPlaces(r, next));
+      if (text !== placesNote(review, form)) setSay(text ? { text } : null);
+    });
+    document.getElementById(fid('place-notes'))?.scrollIntoView({ block: 'center' });
+    return next;
+  };
+
   /* 저장: 새 리뷰는 만들고 고른 사진 줄을 그 리뷰로 넘긴다. 있는 리뷰는 바뀐 칸만 PATCH */
   const persist = async ({ thenDraft }) => {
     setSaveError(null);
@@ -607,6 +635,12 @@ export function ReviewPage({ reviews, accessToken, reviewId }) {
       navigate(reviewPath(created.reviewId), { replace: true, force: true });
       return null;
     }
+    /* "바꿀 수 없어요"가 보이면 보내지 않고 다른 탭에서 줄였는지 먼저 본다. 줄었어도 사라질 곳을 알린 뒤 다시 누를 때 저장한다 */
+    let now = review;
+    const turn = await checkTurn(review, form, async () => { now = await rereadPlaces(); return now; });
+    if (turn === 'refused') setSaveError({ code: 'REVIEW047' });
+    if (turn === 'changed') setMessage(placesChangedText(placesNote(now, form)));
+    if (turn !== 'send') return null;
     const body = patchBody(review, form);
     const kept = keptPlaceText(review, form);
     /* 저장하는 동안 고른 카드가 바뀌어도 보낸 것을 기준으로 맞춘다 */
@@ -614,11 +648,15 @@ export function ReviewPage({ reviews, accessToken, reviewId }) {
     const said = (text) => [text, kept].filter(Boolean).join(' ');
     if (!body) {
       setMovedUp(false);
+      setLostQuery(false);
+      setSay(null);
       setForm((cur) => formWhenSame(review, cur));
       return said(SAVE_MESSAGES.same);
     }
     const next = await reviews.update(reviewId, body);
     setMovedUp(false);
+    setLostQuery(false);
+    setSay(null);
     if (!body.menus) {
       setReview(next);
       setForm((cur) => formAfterSave(next, sent(cur)));
@@ -632,7 +670,9 @@ export function ReviewPage({ reviews, accessToken, reviewId }) {
     return said(SAVE_MESSAGES[clearedPhotoCount(before, photosAfterMenus(before, next.menus)) > 0 ? 'saved-menus-cleared' : 'saved']);
   };
 
-  const onSaveFailed = (err) => {
+  const onSaveFailed = async (err) => {
+    /* 다른 곳에서 장소가 늘어 거절됐으면 "사라져요"를 "바꿀 수 없어요"로 바꾼 뒤 알린다. 다시 읽지 못하면 받은 까닭만 알린다 */
+    if (err?.code === 'REVIEW047') await rereadPlaces().catch(() => undefined);
     setSaveError(err);
     showServerErrors(err);
     /* 다른 곳에서 초안이 생겨 글 종류를 바꿀 수 없으면 화면도 그 상태로 */
@@ -645,7 +685,7 @@ export function ReviewPage({ reviews, accessToken, reviewId }) {
       const done = await persist({ thenDraft: false });
       if (done) setMessage(done);
     } catch (err) {
-      onSaveFailed(err);
+      await onSaveFailed(err);
     } finally {
       setBusy(null);
     }
@@ -657,7 +697,7 @@ export function ReviewPage({ reviews, accessToken, reviewId }) {
     try {
       done = await persist({ thenDraft: true });
     } catch (err) {
-      onSaveFailed(err);
+      await onSaveFailed(err);
     } finally {
       setBusy(null);
     }
@@ -797,9 +837,11 @@ export function ReviewPage({ reviews, accessToken, reviewId }) {
               <section className="card" aria-labelledby={fid('places-label')}>
                 <h2 className="section-title" id={fid('places-label')}>간 곳{readOnly ? '' : ' (선택)'}</h2>
                 {!readOnly && <p className="muted small card-lead" id={fid('places-lead')}>간 순서대로 더해요. 한 곳만 넣어도 되고, 없어도 돼요.</p>}
-                <PlaceList idBase={base} reviews={reviews} slots={form.places} errors={errors} onErrors={setErrors} readOnly={readOnly}
-                           onEdit={(change) => editForm((f) => ({ ...f, places: change(f.places) }))}
-                           onSlotMode={(key, mode) => setForm((f) => ({ ...f, places: f.places.map((slot) => (slot.key === key ? { ...slot, mode } : slot)) }))} />
+                <PlaceList say={say} idBase={base} reviews={reviews} slots={form.places} errors={errors} onErrors={setErrors} readOnly={readOnly}
+                           onEdit={(change) => { setLostQuery(false); editForm((f) => ({ ...f, places: change(f.places) })); }}
+                           onSlotMode={(key, mode) => setForm((f) => ({ ...f, places: f.places.map((slot) => (slot.key === key ? { ...slot, mode } : slot)) }))}
+                           onSlotQuery={(key, query) => setForm((f) => ({ ...f, places: f.places.map((slot) => (slot.key === key ? { ...slot, query } : slot)) }))} />
+                {lostQuery && <div className="place-notes"><p className="small place-notice">{UNPICKED_QUERY_TEXT}</p></div>}
               </section>
             </div>
             <div className="review-side">{photoCard}</div>
@@ -828,7 +870,7 @@ export function ReviewPage({ reviews, accessToken, reviewId }) {
       ) : (
         <>
           <form {...formProps} className="stack">
-            <StoreCard fid={fid} base={base} reviews={reviews} form={form} setForm={editForm} errors={errors} setErrors={setErrors} onMode={setHeadMode} moved={movedUp} setMoved={setMovedUp} readOnly={readOnly} savedLocation={review?.location} review={review} templates={sponsorTemplates} />
+            <StoreCard fid={fid} base={base} reviews={reviews} form={form} setForm={editForm} errors={errors} setErrors={setErrors} onMode={setHeadMode} onQuery={setHeadQuery} lostQuery={lostQuery} setLostQuery={setLostQuery} say={say} moved={movedUp} setMoved={setMovedUp} readOnly={readOnly} savedLocation={review?.location} review={review} templates={sponsorTemplates} />
             <section className="card" aria-labelledby={fid('menus-label')}>
               <h2 className="section-title" id={fid('menus-label')}>시킨 메뉴{readOnly ? '' : ' (필수)'}</h2>
               {menusEditor}
@@ -855,7 +897,7 @@ export function ReviewPage({ reviews, accessToken, reviewId }) {
         <div className="action-bar" ref={setActionBar} role="region" aria-label="저장과 초안 만들기">
           {(saveError || draftError || message) && (
             <div className="action-bar-message">
-              {saveError && <Notice>{errorText(saveError)}</Notice>}
+              {saveError && <Notice>{errorText(saveError) === placesNote(review, form) ? SEE_PLACE_NOTE_TEXT : errorText(saveError)}</Notice>}
               {draftError && <Notice>{draftError.local ? draftError.message : errorText(draftError, 'draft')}</Notice>}
               {message && !saveError && !draftError && <p className="saved" role="status">{message}</p>}
             </div>

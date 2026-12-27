@@ -10,6 +10,7 @@
  *        아래는 검색 길. "검색어" 칸(가게 이름을 따라가고, 사람이 고치면 그 값, 비우면 다시 가게 이름을 따라간다)으로
  *        네이버 지역 검색(GET /places)을 해 가게 하나를 고른다. 결과 5개(이름·분류·도로명 주소) 중 하나를 고르면 "장소를 골랐어요: 이름"을 알리고(aria-live)
  *        검색어 칸을 접은 채 카드(이름·주소·"네이버 지도에서 보기")와 "다시 찾기"·"지우기"를 둔다. "다시 찾기"는 검색어 칸을 다시 열고 포커스를 둔다.
+ *        고른 알림은 알림 칸 하나가 카드 위에 보이면서 읽힌다(T-128d).
  *        빈 검색어 경고는 칸에 aria-describedby로 이어 준다.
  *        503 REVIEW030(서버에 검색 키 없음)이면 직접 넣기만 보이고, 502 REVIEW031·429 REVIEW032·그 밖의 오류면 다시 찾으라고 안내한다(둘 다 장소 없이도 저장된다).
  *        찾는 동안 버튼은 disabled 대신 aria-disabled로 막아 포커스를 지키고, 끝나면 알림 칸으로 읽힌 뒤 포커스를 남은 버튼·주소 칸으로 돌린다.
@@ -62,6 +63,8 @@ export function PlaceCard({ place, className = '', tag = '' }) {
   );
 }
 
+const pickedText = (place) => `장소를 골랐어요: ${place.name}`;
+
 const manualTag = (place) => (isManualPlace(place) ? '직접 넣음' : '');
 
 function ManualField({ id, label, error, hint, count, limit, notes = [], ...input }) {
@@ -78,14 +81,15 @@ function ManualField({ id, label, error, hint, count, limit, notes = [], ...inpu
   );
 }
 
-export function PlacePicker({ idBase, reviews, storeName, value, onChange, readOnly, mode, onModeChange, manual, onManualChange, errors, onErrors, listed = false, autoFocus = false, onRemove, raised = false }) {
+export function PlacePicker({ idBase, reviews, storeName, value, onChange, readOnly, mode, onModeChange, manual, onManualChange, errors, onErrors, listed = false, autoFocus = false, onRemove, raised = false, query = '', onQueryChange, say = null }) {
   const texts = listed ? LISTED_TEXTS : STORE_TEXTS;
   const [state, setState] = useState({ phase: 'idle', results: [], message: '', query: '' }); /* phase: idle | searching | results | failed */
   const [unavailable, setUnavailable] = useState(searchUnavailable);
   const [status, setStatus] = useState('');
-  const [edited, setEdited] = useState(null); /* 사람이 바꾼 검색어. null이면 가게 이름을 따라간다(칸을 떠나거나 찾을 때 비어 있으면 다시 null) */
+  const [edited, setEditedText] = useState(query || null); /* 사람이 바꾼 검색어. null이면 가게 이름을 따라간다(칸을 떠나거나 찾을 때 비어 있으면 다시 null) */
+  /* 고르지 않은 검색어가 있는지 폼도 안다(글 종류를 바꿔 이 칸이 빠질 때의 안내, vlog.js hasUnpickedQuery) */
+  const setEdited = (text) => { setEditedText(text); onQueryChange?.(text ?? ''); };
   const [requery, setRequery] = useState(false); /* 장소를 고른 뒤 "다시 찾기"로 검색어 칸을 다시 연 상태 */
-  const [justPicked, setJustPicked] = useState(''); /* 방금 고른 장소 이름(알림용) */
   const [expanded, setExpanded] = useState(false); /* listed: 고른 장소를 바꾸려고 편 상태 */
   const warnId = useId();
   const queryInputRef = useRef(null);
@@ -95,6 +99,7 @@ export function PlacePicker({ idBase, reviews, storeName, value, onChange, readO
   const clearRef = useRef(null);
   const announceTimer = useRef(null);
   const firstResultRef = useRef(null);
+  const resultsRef = useRef(null);
   const focusNext = useRef(null);
   const editRef = useRef(null);
   const [removals, setRemovals] = useState(0); /* 카드 없는 곳을 지우면 value가 그대로라 포커스를 이것으로 옮긴다 */
@@ -113,6 +118,11 @@ export function PlacePicker({ idBase, reviews, storeName, value, onChange, readO
     else if (want === 'address') document.getElementById(`${idBase}-placeAddress`)?.focus();
   }, [value, state.phase, unavailable, requery, mode, manual.editing, expanded, removals, idBase]);
 
+  /* 열린 결과가 아래 고정 바에 가려지지 않게 통째로(길면 첫 결과부터) 보인다 */
+  useEffect(() => {
+    if (state.phase === 'results') resultsRef.current?.scrollIntoView({ block: 'nearest' });
+  }, [state.phase]);
+
   useEffect(() => () => clearTimeout(announceTimer.current), []);
 
   /* 검색을 쓸 수 없으면 보이는 길은 직접 넣기뿐이다. 저장도 그 길로 본다 */
@@ -130,6 +140,13 @@ export function PlacePicker({ idBase, reviews, storeName, value, onChange, readO
     setStatus('');
     announceTimer.current = setTimeout(() => setStatus(text), 60);
   };
+
+  /* 화면이 이 묶음 아래에 띄운 안내를 읽는다(글 종류를 바꾼 때, 저장된 장소 수가 바뀐 때). 새 say를 줄 때마다 한 번이고, 거두면 지운다 */
+  useEffect(() => {
+    if (!say) return undefined;
+    announce(say.text);
+    return () => setStatus((text) => (text === say.text ? '' : text));
+  }, [say]);
 
   /* 이름(또는 이름이 따라가는 가게 이름)을 바꿔 링크가 빠진 그때 한 번 읽어 준다 */
   const linkLost = manual.undo?.kind === 'name';
@@ -211,7 +228,6 @@ export function PlacePicker({ idBase, reviews, storeName, value, onChange, readO
     focusNext.current = 'edit';
     setExpanded(false);
     setRequery(false);
-    setJustPicked('');
     announce(`장소를 넣었어요: ${place.name}`);
     onChange(place);
     resetManual();
@@ -298,8 +314,7 @@ export function PlacePicker({ idBase, reviews, storeName, value, onChange, readO
     focusNext.current = 'change';
     setState({ phase: 'idle', results: [], message: '', query: '' });
     clearTimeout(announceTimer.current);
-    setStatus(`장소를 골랐어요: ${place.name}`);
-    setJustPicked(place.name);
+    setStatus(pickedText(place));
     setRequery(false);
     setExpanded(false);
     onChange(place);
@@ -313,7 +328,6 @@ export function PlacePicker({ idBase, reviews, storeName, value, onChange, readO
     if (next) {
       focusNext.current = 'clear';
       setState({ phase: 'idle', results: [], message: '', query: '' });
-      setJustPicked('');
       setRequery(false);
       setEdited(null);
       clearFieldErrors();
@@ -323,7 +337,6 @@ export function PlacePicker({ idBase, reviews, storeName, value, onChange, readO
     focusNext.current = way === 'manual' ? 'address' : 'find';
     setState({ phase: 'idle', results: [], message: '', query: '' });
     setStatus('장소를 지웠어요.');
-    setJustPicked('');
     setRequery(false);
     onChange(null);
     /* 카드 없이 글뿐인 곳은 그 글이 곧 장소라 비운다 */
@@ -342,7 +355,7 @@ export function PlacePicker({ idBase, reviews, storeName, value, onChange, readO
   /* 다시 찾기: 접어 둔 검색어 칸을 열고 거기로 포커스 */
   const reopen = () => {
     focusNext.current = 'query';
-    setJustPicked('');
+    setStatus('');
     setRequery(true);
   };
 
@@ -390,9 +403,10 @@ export function PlacePicker({ idBase, reviews, storeName, value, onChange, readO
                  onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); search(); } }} />
         </div>
       )}
+      {/* 알림 칸 하나. 장소를 고른 알림은 이 칸이 카드 위에 그대로 보인다(숨은 칸을 따로 두면 같은 글이 두 번 읽힌다, T-128d) */}
+      <p className={value && status === pickedText(value) ? 'muted small place-picked' : 'visually-hidden'} role="status" aria-live="polite">{status}</p>
       {value ? (
         <>
-          {justPicked === value.name && <p className="muted small place-picked">장소를 골랐어요: {justPicked}</p>}
           <PlaceCard place={value} tag={manualTag(value)} />
           <div className="place-actions">
             {folded && !manualValue && (
@@ -459,7 +473,7 @@ export function PlacePicker({ idBase, reviews, storeName, value, onChange, readO
         </>
       )}
       {searchWay && open && (
-        <div className="place-results">
+        <div className="place-results" ref={resultsRef}>
           {searching ? <p className="muted small">네이버에서 찾는 중…</p> : state.results.length === 0 ? (
             <>
               <p className="muted small">{NO_RESULTS_TEXT}</p>
@@ -489,7 +503,6 @@ export function PlacePicker({ idBase, reviews, storeName, value, onChange, readO
           {!searching && <button type="button" className="btn btn-small btn-secondary" onClick={close}>닫기</button>}
         </div>
       )}
-      <p className="visually-hidden" role="status" aria-live="polite">{status}</p>
     </div>
   );
 }

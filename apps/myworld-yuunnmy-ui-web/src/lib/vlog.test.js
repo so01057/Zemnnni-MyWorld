@@ -1,9 +1,9 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { editManualPlace, emptyManualPlace, manualLink, undoManualPlace } from './place.js';
-import { POST_REVIEW, POST_VLOG, isEmptySlot, moveSlot, newSlot, placesErrors, placesToSave, postTypeLabel, slotField, slotsAfterSave, switchPostType as turn, afterHeadRemoved, editHead, headSlot } from './vlog.js';
+import { POST_REVIEW, POST_VLOG, isEmptySlot, moveSlot, newSlot, placesErrors, placesToSave, postTypeLabel, slotField, slotsAfterSave, switchPostType as turn, afterHeadRemoved, editHead, hasUnpickedQuery, headSlot, otherPlaceCount } from './vlog.js';
 import { errorText } from './messages.js';
-import { createBody, firstErrorField, formAfterSave, formFromReview, formWhenSame, isTouched, keepUnsent, keptPlaceText, lockedNotice, patchBody, placesNote, settleErrors, settleUndo, validateForm } from './review.js';
+import { checkTurn, createBody, firstErrorField, formAfterSave, formFromReview, formWhenSame, isTouched, keepUnsent, keptPlaceText, lockedNotice, patchBody, placesNote, settleErrors, settleUndo, validateForm, withSavedPlaces } from './review.js';
 
 /* 이름·주소는 지어낸 값 */
 const place = (name, roadAddress, link = '') => ({ name, category: '', address: '', roadAddress, mapx: '', mapy: '', link });
@@ -309,4 +309,50 @@ test('빈 장소 칸을 더해도 다른 장소의 되돌리기는 남고, 옮�
   assert.deepEqual(kinds([...form.places, newSlot()]), [null, 'share', null]);
   assert.deepEqual(kinds([pasted, a]), ['share', null]);
   assert.deepEqual(kinds([pasted]), ['share']);
+});
+
+test('다른 탭에서 장소를 줄였으면 이번에는 보내지 않고 사라질 곳을 알린 뒤, 다시 누르면 보낸다', async () => {
+  const saved = { postType: POST_VLOG, storeName: '지어낸 산책', points: ['지어낸 일'], conceptId: 'c1', menus: [{ name: '가상 국수' }], places: three, place: null };
+  const form = turn(formFromReview(saved), POST_REVIEW);
+  let known = saved;
+  let reads = 0;
+  const reread = (server) => async () => { reads += 1; known = withSavedPlaces(known, server); return known; };
+  assert.equal(placesNote(known, form), errorText({ code: 'REVIEW047' }));
+  /* 그대로거나 두 곳이면 안내도 그대로 */
+  assert.equal(await checkTurn(known, form, reread(saved)), 'refused');
+  assert.equal(await checkTurn(known, form, reread({ ...saved, places: three.slice(0, 2) })), 'refused');
+  assert.equal(placesNote(known, form), errorText({ code: 'REVIEW047' }));
+  const server = { ...saved, points: ['다른 탭에서 고친 일'], places: three.slice(0, 1) };
+  assert.equal(await checkTurn(known, form, reread(server)), 'changed');
+  assert.equal(placesNote(known, form), 'vlog에 적은 다른 장소 2곳은 맛집 리뷰로 저장하면 사라져요.');
+  assert.equal(await checkTurn(known, form, reread(server)), 'send');
+  assert.equal(reads, 3, '보낼 수 있으면 다시 읽지 않는다');
+  const body = patchBody(known, form);
+  assert.deepEqual(serverPatch(server, body).place, three[0]);
+  assert.equal('points' in body, false, '고치지 않은 칸은 보내지 않아 다른 탭에서 고친 글이 남는다');
+});
+
+test('다시 읽기에 실패하면 보내지 않고 그 오류를 그대로 넘긴다', async () => {
+  const saved = { postType: POST_VLOG, storeName: '지어낸 산책', points: ['지어낸 일'], places: three };
+  const form = turn(formFromReview(saved), POST_REVIEW);
+  await assert.rejects(checkTurn(saved, form, async () => { throw new TypeError('끊김'); }), TypeError);
+});
+
+test('다른 탭에서 장소가 늘어 거절되면 다시 읽은 뒤 "바꿀 수 없어요"로 바뀐다', () => {
+  const saved = { postType: POST_VLOG, storeName: '지어낸 산책', points: ['지어낸 일'], places: three.slice(0, 1), place: null };
+  const form = turn({ ...formFromReview(saved), places: [...formFromReview(saved).places, newSlot({ place: three[1] })] }, POST_REVIEW);
+  assert.equal(placesNote(saved, form), 'vlog에 적은 다른 장소 1곳은 맛집 리뷰로 저장하면 사라져요.');
+  assert.throws(() => serverPatch({ ...saved, places: three }, patchBody(saved, form)), { code: 'REVIEW047' });
+  assert.equal(placesNote(withSavedPlaces(saved, { ...saved, places: three }), form), errorText({ code: 'REVIEW047' }));
+});
+
+test('검색어만 적은 칸은 종류를 바꾸면 빠지고, 사라지는 장소의 수에는 들지 않는다', () => {
+  const form = vlogForm([newSlot({ place: three[0] }), newSlot({ query: '지어낸 동네 카페' }), newSlot({ place: three[1] })]);
+  assert.equal(hasUnpickedQuery(form.places), true);
+  const review = turn(form, POST_REVIEW);
+  assert.equal(otherPlaceCount(review.places), 1);
+  assert.equal(hasUnpickedQuery(review.places), false);
+  assert.equal(hasUnpickedQuery([newSlot({ query: '  ' }), newSlot(), newSlot({ place: three[0], query: '고른 뒤 남은 검색어' }), { ...typed('가상 책방', '지어낸로 1'), query: 'x' }]), false);
+  /* 맛집 리뷰의 빈 장소 칸에 적은 검색어도 vlog로 가면 빠진다 */
+  assert.equal(hasUnpickedQuery(editHead(formFromReview(null), { query: '지어낸 국수' }).places), true);
 });
