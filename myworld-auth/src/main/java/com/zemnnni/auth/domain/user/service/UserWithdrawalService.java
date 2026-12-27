@@ -10,6 +10,7 @@ import com.zemnnni.auth.domain.auth.repository.RefreshTokenRepository;
 import com.zemnnni.auth.domain.auth.support.LoginAttemptLimiter;
 import com.zemnnni.auth.domain.auth.support.LogoutTimeRecorder;
 import com.zemnnni.auth.domain.auth.support.PasswordMatcher;
+import com.zemnnni.auth.domain.auth.support.UserRowLock;
 import com.zemnnni.auth.domain.auth.toss.repository.TossVerificationRepository;
 import com.zemnnni.auth.domain.user.constants.IconStatus;
 import com.zemnnni.auth.domain.user.dto.WithdrawalInfoResponse;
@@ -23,6 +24,7 @@ import com.zemnnni.auth.domain.user.repository.UserRoleRepository;
 import com.zemnnni.auth.global.exception.AuthErrorCode;
 import com.zemnnni.common.exception.ZemnnniException;
 import com.zemnnni.common.util.YnUtils;
+import jakarta.persistence.EntityManager;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
@@ -55,12 +57,15 @@ public class UserWithdrawalService {
     private final LogoutTimeRecorder logoutTimeRecorder;
     private final PasswordEncoder passwordEncoder;
     private final LoginAttemptLimiter loginAttemptLimiter;
+    private final UserRowLock userRowLock;
+    private final EntityManager entityManager;
 
     public UserWithdrawalService(UserRepository userRepository, UserRoleRepository userRoleRepository,
                                  UserOauthRepository userOauthRepository, RefreshTokenRepository refreshTokenRepository,
                                  UserPreferenceRepository userPreferenceRepository, UserAppIconRepository userAppIconRepository,
                                  TossVerificationRepository tossVerificationRepository, LogoutTimeRecorder logoutTimeRecorder,
-                                 PasswordEncoder passwordEncoder, LoginAttemptLimiter loginAttemptLimiter) {
+                                 PasswordEncoder passwordEncoder, LoginAttemptLimiter loginAttemptLimiter,
+                                 UserRowLock userRowLock, EntityManager entityManager) {
         this.userRepository = userRepository;
         this.userRoleRepository = userRoleRepository;
         this.userOauthRepository = userOauthRepository;
@@ -71,6 +76,8 @@ public class UserWithdrawalService {
         this.logoutTimeRecorder = logoutTimeRecorder;
         this.passwordEncoder = passwordEncoder;
         this.loginAttemptLimiter = loginAttemptLimiter;
+        this.userRowLock = userRowLock;
+        this.entityManager = entityManager;
     }
 
     /* 본인 탈퇴 화면에 보여 줄 내용. 비밀번호로 가입한 계정만 비밀번호를 다시 묻는다(소셜로만 가입한 계정은 비밀번호가 없다) */
@@ -120,11 +127,15 @@ public class UserWithdrawalService {
      * 회원을 탈퇴시킨다. 이미 탈퇴한 회원이면 아무것도 하지 않는다.
      * 로그인 ID·이메일·소셜 ID를 비워 같은 값으로 다시 가입할 수 있게 하고, 닉네임은 다른 서비스 화면(댓글 작성자 등)에 보일 이름으로 바꾼다.
      * 다른 서비스 데이터는 UserWithdrawalPublisher가 보내는 이벤트로 각 서비스가 지운다.
+     * 갱신, 전체 끊기와 같이 사용자 행을 먼저 잠근다. 제한 시간 안에 잠그지 못하면 아무것도 지우지 않고 503(AUTH048)으로 끝난다.
      */
     @Transactional
     public void withdraw(final String userId) {
+        userRowLock.lockUser(userId);
         User user = userRepository.findById(userId)
                 .orElseThrow(() -> new ZemnnniException(AuthErrorCode.USER_NOT_FOUND));
+        /* 잠근 뒤의 값으로 이미 탈퇴했는지 본다 */
+        entityManager.refresh(user);
         if (STATUS_DELETED.equals(user.getStatus())) {
             log.info("[UserWithdrawalService] 이미 탈퇴한 회원 - userId: {}", userId);
             return;
