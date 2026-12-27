@@ -104,11 +104,13 @@ def test_login_wait_calls_silent_every_5s_then_every_15s():
     assert times == [*range(0, 121, 5), 135, 150, 165, 180]
 
 
-@pytest.mark.parametrize("retry_after,rest", [("12", 12), (None, 30), ("Wed, 21 Oct 2026 07:28:00 GMT", 30), ("2", 5)])
+@pytest.mark.parametrize("retry_after,rest", [("12", 12), (None, 30), ("Wed, 21 Oct 2026 07:28:00 GMT", 30), ("2", 5),
+                                              ("300", 300), ("100000", 300), ("9" * 400, 300)])
 def test_login_wait_rests_after_429(retry_after, rest):
     clock = Clock()
     api = MyWorldApi(CountingTransport((429, retry_after)), "http://x", pacer=LoginPacer(clock))
-    assert silent_times(api, clock, rest + 6) == [0, rest, rest + 5]
+    then = 5 if rest < LoginPacer.SLOW_AFTER_S else 15
+    assert silent_times(api, clock, rest + then + 1) == [0, rest, rest + then]
 
 
 def test_coming_back_checks_login_at_once_except_while_resting():
@@ -116,14 +118,40 @@ def test_coming_back_checks_login_at_once_except_while_resting():
     transport = CountingTransport((401, None), (429, "20"), (200, None))
     api = MyWorldApi(transport, "http://x", pacer=LoginPacer(clock))
     assert not api.check_login()
+    clock.now += 4
+    assert not api.check_login(eager=True) and transport.requests == 1
     clock.now += 1
-    assert not api.check_login() and transport.requests == 1
     assert not api.check_login(eager=True) and transport.requests == 2
     clock.now += 19
     assert not api.check_login(eager=True) and transport.requests == 2
     clock.now += 1
     assert api.check_login(eager=True) and transport.requests == 3
     assert api.check_login(eager=True) and transport.requests == 3
+
+
+def test_coming_back_in_the_slow_phase_checks_5s_after_the_last_check():
+    clock = Clock()
+    transport = CountingTransport()
+    api = MyWorldApi(transport, "http://x", pacer=LoginPacer(clock))
+    silent_times(api, clock, 121)
+    before = transport.requests
+    clock.now += 3
+    assert not api.check_login(eager=True) and transport.requests == before
+    clock.now += 2
+    assert not api.check_login() and transport.requests == before + 1
+
+
+def test_login_wait_starts_over_after_a_login():
+    """한참 기다려 로그인한 뒤 다시 로그아웃되면 처음처럼 5초마다 확인한다."""
+    clock = Clock()
+    transport = CountingTransport(*[(401, None)] * 25, (200, None))
+    api = MyWorldApi(transport, "http://x", pacer=LoginPacer(clock))
+    silent_times(api, clock, 136)
+    assert api.logged_in
+    clock.now += 60
+    assert not api.refresh_login()
+    clock.now += 1
+    assert silent_times(api, clock, 15) == [4, 9, 14]
 
 
 def test_retry_after_header_is_read_from_server(server):
