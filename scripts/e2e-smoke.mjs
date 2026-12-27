@@ -403,6 +403,13 @@ await step('yuunnmy: 정회원이 아닌 사용자의 리뷰 목록은 403', asy
   return r.json?.code ?? '';
 });
 
+/* 주소 검색(T-140a)도 가게 검색의 정책 행(review/places/**)을 따른다. 여기서 막히므로 네이버를 부르지 않는다 */
+await step('yuunnmy: 정회원이 아닌 사용자의 주소 검색은 403', async () => {
+  const r = await call('GET', '/api/v1/yuunnmy/review/places/address?query=x');
+  expect(r.status === 403 && r.json?.code === 'COMMON109', `status ${r.status} ${r.json?.code ?? ''}`);
+  return r.json?.code ?? '';
+});
+
 /* 협찬 코드 템플릿 목록(T-40dd)도 정회원 정책 행(00019)을 따른다: 정회원이 아니면 403, 관리자 경로는 ADMIN만 */
 await step('yuunnmy: 정회원이 아닌 사용자의 협찬 템플릿 목록은 403, 관리자 경로도 403', async () => {
   const list = await call('GET', '/api/v1/yuunnmy/review/sponsor-templates');

@@ -26,7 +26,7 @@ YUUNNMY_IT_ADMIN_URL="postgres://postgres@127.0.0.1:55432/postgres?sslmode=disab
 
 | 기능 | 패키지 | API | 테이블 |
 |---|---|---|---|
-| 블로그 리뷰 (T-40) | `internal/review/` | `/api/v1/yuunnmy/review/admin/*`, `/api/v1/yuunnmy/review/reviews/*`, `/api/v1/yuunnmy/review/concepts`, `/api/v1/yuunnmy/review/sponsor-templates`, `/api/v1/yuunnmy/review/places`, `/api/v1/yuunnmy/review/desktop-releases/*` | `yu_review_post`, `yu_review_collect_run`, `yu_review_style_guide`, `yu_review_style_guide_run`, `yu_review`, `yu_review_photo`, `yu_review_draft`, `yu_review_concept`, `yu_review_save_result`, `yu_review_desktop_release` |
+| 블로그 리뷰 (T-40) | `internal/review/` | `/api/v1/yuunnmy/review/admin/*`, `/api/v1/yuunnmy/review/reviews/*`, `/api/v1/yuunnmy/review/concepts`, `/api/v1/yuunnmy/review/sponsor-templates`, `/api/v1/yuunnmy/review/places`, `/api/v1/yuunnmy/review/places/address`, `/api/v1/yuunnmy/review/desktop-releases/*` | `yu_review_post`, `yu_review_collect_run`, `yu_review_style_guide`, `yu_review_style_guide_run`, `yu_review`, `yu_review_photo`, `yu_review_draft`, `yu_review_concept`, `yu_review_save_result`, `yu_review_desktop_release` |
 | Claude 호출 층 (공통) | `internal/llm/` | `/api/v1/yuunnmy/llm/admin/*` | `yu_llm_call` |
 | 사용 신청·승인 (T-40j) | `internal/access/` | `/api/v1/yuunnmy/access/requests*`, `/api/v1/yuunnmy/access/admin/*` | `yu_access_request` |
 | 정회원·접근 정책 (공통) | go-common `membership` | `/api/v1/yuunnmy/membership/*`, `/api/v1/yuunnmy/admin/*` | `yu_service_member`, `yu_access_policy`, `yu_grade_master` |
@@ -104,7 +104,7 @@ YUUNNMY_IT_ADMIN_URL="postgres://postgres@127.0.0.1:55432/postgres?sslmode=disab
 - `internal/review/writer`, `internal/review/editor`: 작가와 편집장 프롬프트·답 읽기. `internal/review/compose`: 둘의 주고받기.
 - `internal/review/concepts`: 포스팅 컨셉(정회원 목록, 관리자 관리, handler·service·repository).
 - `internal/review/sponsortemplates`: 협찬 코드 템플릿(정회원 목록, 관리자 등록·고치기·끄기, handler·service·repository, T-40dd).
-- `internal/review/places`: 리뷰 입력의 가게 검색(NAVER API HUB 지역 검색을 서버가 대신 부른다, handler·service, 아래 "가게 검색").
+- `internal/review/places`: 리뷰 입력의 가게 검색(NAVER API HUB 지역 검색을 서버가 대신 부른다, handler·service, 아래 "가게 검색")과 주소 검색(네이버 지도 Geocoding, `address.go`, 아래 "주소 검색").
 - `internal/review/desktop`: 데스크톱 앱 배포본 등록·끄기·지우기·최신본·내려받기(handler·service·repository, 아래 "데스크톱 앱 배포").
 
 ### 스타일 가이드 (`internal/review/styleguide`)
@@ -527,6 +527,9 @@ Y/N 컬럼은 `VARCHAR(1)` + CHECK이고 BOOLEAN은 쓰지 않는다. `editor`·
 | `YUUNNMY_NAVER_SEARCH_CLIENT_ID` | (없음) | 비밀. NAVER API HUB 애플리케이션 Client ID(네이버 클라우드 콘솔 → NAVER API HUB → Application 등록, 검색 카테고리 지역). 주인이 발급해 ops에 준다(k8s 연결은 T-40y2). 이것이나 아래 값이 비면 가게 검색만 503 `REVIEW030`이고 리뷰 등록·초안은 그대로다 |
 | `YUUNNMY_NAVER_SEARCH_CLIENT_SECRET` | (없음) | 비밀. 위 애플리케이션의 Client Secret. 요청 헤더로만 보내고 로그·응답에 남기지 않는다 |
 | `YUUNNMY_NAVER_SEARCH_BASE_URL` | `https://naverapihub.apigw.ntruss.com` | 가게 검색이 부르는 NAVER API HUB 주소(T-40ab 전에는 `https://openapi.naver.com`). 테스트·로컬 확인에서는 가짜 서버를 가리킨다 |
+| `YUUNNMY_NAVER_MAP_CLIENT_ID` | (없음) | 비밀. 네이버 클라우드 Maps 애플리케이션(Geocoding을 고른 것)의 Client ID. 위 검색 키와 다른 키이고 서로 독립이다. 이것이나 아래 값이 비면 주소 검색만 503 `REVIEW048`이다(k8s 연결은 T-140k) |
+| `YUUNNMY_NAVER_MAP_CLIENT_SECRET` | (없음) | 비밀. 위 애플리케이션의 Client Secret. 요청 헤더로만 보내고 로그·응답에 남기지 않는다 |
+| `YUUNNMY_NAVER_MAP_BASE_URL` | `https://maps.apigw.ntruss.com` | 주소 검색이 부르는 네이버 지도 API 주소. 테스트·로컬 확인에서는 가짜 서버를 가리킨다 |
 | `STORAGE_ENDPOINT` | (없음) | 사진을 둘 S3 호환 스토리지(MinIO) 주소. 비면 로컬 디스크(`STORAGE_LOCAL_DIR`) |
 | `STORAGE_ACCESS_KEY` | (없음) | 비밀. MinIO 접근 키 |
 | `STORAGE_SECRET_KEY` | (없음) | 비밀. MinIO 비밀 키 |
@@ -589,6 +592,7 @@ Y/N 컬럼은 `VARCHAR(1)` + CHECK이고 BOOLEAN은 쓰지 않는다. `editor`·
 | `GET /concepts` | 고를 수 있는 컨셉(`ACTIVE`) `[{id, name, description, sort}]`, 순서대로. 프롬프트는 내보내지 않는다 |
 | `GET /sponsor-templates` | 고를 수 있는 협찬 코드 템플릿(켜진 것) `[{templateId, name, codeHint, sortOrder}]`, 순서대로. HTML은 내보내지 않는다(T-40dd) |
 | `GET /places?query=` | 가게 검색(아래 "가게 검색"). `[{name, category, address, roadAddress, mapx, mapy, link}]` 최대 5개 |
+| `GET /places/address?query=` | 주소로 장소 찾기(아래 "주소 검색"). `[{address, roadAddress, building, mapx, mapy}]` 최대 5개 |
 | `POST /reviews` | 리뷰 만들기. `{"postType", "places", "storeName", "category", "location", "menus": [{"name", "price"}], "place": {...}, "points": ["..."], "conceptId", "sponsorCode", "extraRequest"}`(규칙은 위 입력 모델). `storeName`·`menus`(vlog는 빼고)·`points`·`conceptId` 필수, `memo`를 보내면 400 `REVIEW024`. 201과 `UPLOADED` 리뷰(`postType`, `places`(맛집 리뷰는 `[]`), `points`, `menus`, `place`, `location`, `conceptId`, `conceptName` 포함) |
 | `GET /reviews?status=` | 내 리뷰 목록(관리자는 전부), 최신 순. `postType` 포함. 사진 수·마지막 초안 버전·`latestDraftAt`(가장 최근 초안 버전이 만들어진 시각, 생성·의견 고치기가 끝난 때. 초안이 없으면 null. 주인의 PATCH 고치기·확정·실패는 바꾸지 않는다. 새 컬럼 없이 `yu_review_draft.create_dt`의 최댓값)·`draftingYn`·`draftError` 포함. `status`(선택)는 리뷰 상태를 쉼표로(`CONFIRMED,SAVED`), 다섯 상태 밖의 값은 400 `COMMON400`(`errors.status`) |
 | `GET /reviews/{id}` | 리뷰 하나와 사진 목록. 사진마다 `takenAt`(카메라의 현지 시각, 시간대 없음, 모르면 `null`, T-128e) |
@@ -634,12 +638,29 @@ T-40q에서 더한 오류 코드:
 - 결과 정리: `title`에서 태그(`<b>` 등)를 빼 `name`으로, 모든 글자의 HTML 엔티티(`&amp;`, `&gt;`)를 풀고 제어 문자는 공백으로, 연달은 공백은 하나로, 입력 모델의 길이까지 자른다. `link`는 http·https 주소일 때만, `mapx`·`mapy`는 입력 모델의 좌표 규칙(15자까지의 정수나 소수 글자)에 맞을 때만 남기고 아니면 빈 글자다. 이름이 빈 결과는 뺀다. 그래서 결과 하나를 그대로 `place`로 보내면 검사를 통과한다. `description`·`telephone`(HUB에서는 늘 빈 값)은 내보내지 않는다.
 - 하루 호출 수는 세지 않는다(HUB 검색은 하루 25,000번, 넘으면 HUB가 429). 정회원마다 1분에 10번까지(서버 메모리, 지난 1분 동안의 호출 시각으로 센다), 넘으면 429 `REVIEW032`. 파드가 여럿이면 파드마다 센다. 네이버가 답한 검색만 센다: 400 `errors.query`와 네이버 호출이 실패한 검색(502 `REVIEW031`)은 세지 않는다(#195 검증 후속). 동시에 들어온 검색이 한도를 함께 넘지 않도록 부르기 전에 세고, 실패하면 그 한 번을 되돌린다.
 - 로그에는 실패 이유만 남긴다. 200이 아닌 답은 HTTP 상태와 HUB `errorCode`(검색 API 본문 `{"errorCode": "SE02", ...}` 또는 게이트웨이 본문 `{"error": {"errorCode": "200", ...}}`에 있고 영문·숫자·`_`·`-` 20자까지일 때)만 남기고, 메시지·키·요청 주소·검색어는 남기지 않는다.
+- 바깥 검색은 넘겨주기(3xx)를 따라가지 않는다. 3xx도 200이 아닌 답이라 502다(주소 검색도 같다).
 
 | 코드 | 상태 | 뜻 |
 |---|---|---|
 | `REVIEW030` | 503 | 검색 키(`YUUNNMY_NAVER_SEARCH_CLIENT_ID`·`SECRET`)가 없다. 화면은 이 코드로 검색을 숨기고 직접 입력만 보인다 |
 | `REVIEW031` | 502 | 네이버가 200이 아닌 답(401 인증 실패, 429 HUB 한도, 400 `SE0x`, 500 `SE99`, 게이트웨이 `{"error":{...}}` 본문 포함), 읽을 수 없는 답, 시간 초과, 연결 실패. 1분 한도에 세지 않는다 |
-| `REVIEW032` | 429 | 정회원 한 사람이 1분에 10번 넘게 검색 |
+| `REVIEW032` | 429 | 정회원 한 사람이 1분에 10번 넘게 검색(가게 검색과 주소 검색을 합쳐 센다) |
+
+#### 주소 검색 (`internal/review/places/address.go`, T-140a)
+
+주소를 넣으면 네이버 지도 Geocoding이 확인한 도로명·지번 주소와 좌표를 받는다(주인 요청 2026-12-27). 지역 검색은 주소로 찾으면 결과가 0개이고 그 키로 Geocoding을 부르면 401이라, 지도(Maps) 키를 따로 쓴다.
+
+- `GET /api/v1/yuunnmy/review/places/address?query=`: 정회원만(가게 검색과 같은 정책 행 `/review/places/**` + 핸들러의 `reviews.RequireMember`). `query`는 앞뒤 공백을 떼고 한 줄 1~100자, 아니면 400 `COMMON400` `errors.query`.
+- 서버가 `GET {YUUNNMY_NAVER_MAP_BASE_URL}/map-geocode/v2/geocode?query=...&count=5`를 헤더 `X-NCP-APIGW-API-KEY-ID`·`X-NCP-APIGW-API-KEY`(지도 키)와 `Accept: application/json`으로 부른다. 시간 제한 5초, 답은 1MB까지. [공식 문서](https://api.ncloud-docs.com/docs/application-maps-geocoding)
+- 답: `address`(지번 `jibunAddress`), `roadAddress`, `building`(`addressElements`의 `BUILDING_NAME` `longName`, 없으면 빈 글자), `mapx`(경도 `x`), `mapy`(위도 `y`). 문서의 표는 요소 종류를 `type`, 예시는 `types`라 적어 둘 다 읽는다. 맞는 주소가 없으면 빈 배열이고, 결과 수는 `meta`가 아니라 배열 길이로만 본다.
+- 네이버는 두 주소 끝에 건물 이름을 붙여 준다. 주소 끝이 `building`과 같으면(앞에 공백이 있는 따로 선 말일 때만) 떼어 번호까지만 남긴다. 끝이 다르거나 떼면 빈 글자가 되는 주소는 그대로 둔다. 건물 이름이 숫자뿐이거나 번지 꼴(`10`, `10-3`, `산 10-3`, `10번지`)이면 떼지 않고 `building`에도 담는다.
+- 글자 정리는 가게 검색과 같다. 좌표는 소수 7자리까지만 남긴다(뒤는 버린다). `mapx`·`mapy` 가운데 하나라도 비었거나 쓸 수 없으면(숫자가 아님, 지수 꼴, 경도 ±180·위도 ±90 밖) 둘 다 빈 글자다. 두 주소가 모두 빈 결과는 뺀다.
+- 1분 한도는 가게 검색과 합쳐 10번(`REVIEW032`)이고, 네이버가 답한 검색만 세는 것도 같다. 로그도 가게 검색과 같다: 상태와 오류 코드(게이트웨이 `error.errorCode` 또는 Geocoding `status`)만 남기고 검색어·주소·키는 남기지 않는다. 200 답의 `status`는 영문 대문자와 `_` 20자까지일 때만 남긴다.
+
+| 코드 | 상태 | 뜻 |
+|---|---|---|
+| `REVIEW048` | 503 | 지도 키(`YUUNNMY_NAVER_MAP_CLIENT_ID`·`SECRET`)가 없다. 가게 검색은 그대로 된다 |
+| `REVIEW049` | 502 | 네이버 지도가 200이 아닌 답, 200인데 `status`가 `OK`가 아닌 답(`INVALID_REQUEST`·`SYSTEM_ERROR`, 없거나 모르는 값), 읽을 수 없는 답, 시간 초과, 연결 실패. 1분 한도에 세지 않는다 |
 
 #### 데스크톱 앱용 API (T-40e)
 
