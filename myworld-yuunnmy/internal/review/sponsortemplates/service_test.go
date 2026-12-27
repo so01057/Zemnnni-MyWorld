@@ -11,10 +11,12 @@ import (
 	"github.com/go-chi/chi/v5"
 	"github.com/so01057/Zemnnni-MyWorld/go-common/authheader"
 	"github.com/so01057/Zemnnni-MyWorld/go-common/response"
+
+	"github.com/so01057/Zemnnni-MyWorld/myworld-yuunnmy/internal/review/blocks"
 )
 
 /* A made-up template: sponsor.example.test is no real site. */
-const madeUp = `<a href="https://sponsor.example.test/go/{{code}}"><img src="https://sponsor.example.test/t.php?c={{code}}"></a>`
+const madeUp = `<a href="https://sponsor.example.test/go/made-up"><img src="https://sponsor.example.test/t.php?c=MADEUP"></a>`
 
 /* memStore keeps templates in memory with the live-name rule of the unique index. */
 type memStore struct{ ts []Template }
@@ -92,10 +94,10 @@ func TestTemplateRules(t *testing.T) {
 	svc := NewService(&memStore{})
 	for name, in := range map[string]Input{
 		"no name":        {Name: " ", HTML: madeUp},
-		"no placeholder": {Name: "지어낸 사이트", HTML: `<a href="https://sponsor.example.test/x">x</a>`},
-		"host":           {Name: "지어낸 사이트", HTML: `<a href="https://{{code}}.example.test/x">x</a>`},
-		"javascript":     {Name: "지어낸 사이트", HTML: `<a href="javascript:{{code}}">x</a>`},
-		"in text":        {Name: "지어낸 사이트", HTML: `<a href="https://sponsor.example.test/{{code}}">{{code}}</a>`},
+		"no html":        {Name: "지어낸 사이트", HTML: " "},
+		"no link":        {Name: "지어낸 사이트", HTML: `<p>글자만</p>`},
+		"javascript":     {Name: "지어낸 사이트", HTML: `<a href="javascript:alert(1)">x</a>`},
+		"too long":       {Name: "지어낸 사이트", HTML: madeUp + strings.Repeat("가", blocks.MaxSponsorCode)},
 		"NUL":            {Name: "지어낸 사이트", HTML: madeUp + "\x00"},
 		"long hint":      {Name: "지어낸 사이트", HTML: madeUp, CodeHint: strPtr(strings.Repeat("가", MaxCodeHint+1))},
 		"negative order": {Name: "지어낸 사이트", HTML: madeUp, SortOrder: -1},
@@ -103,6 +105,11 @@ func TestTemplateRules(t *testing.T) {
 		if _, err := svc.Create(ctx, in, "admin"); errCode(err) != "COMMON400" {
 			t.Fatalf("%s: err = %v", name, err)
 		}
+	}
+	var re *response.Error
+	_, err := svc.Create(ctx, Input{Name: "지어낸 사이트", HTML: `<a href="https://sponsor.example.test/{{code}}">x</a>`}, "admin")
+	if !errors.As(err, &re) || re.Fields["html"] != "{{code}} 없이 사이트에서 받은 HTML을 그대로 넣어 주세요." {
+		t.Fatalf("a placeholder left in = %v", err)
 	}
 	a, err := svc.Create(ctx, Input{Name: " 지어낸   사이트 ", HTML: madeUp, CodeHint: strPtr(" 캠페인 화면의 코드 ")}, "admin")
 	if err != nil || a.Name != "지어낸 사이트" || a.UseYn != "Y" || *a.CodeHint != "캠페인 화면의 코드" {
