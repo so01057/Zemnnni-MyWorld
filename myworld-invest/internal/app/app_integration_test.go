@@ -267,6 +267,13 @@ func TestIntegrationAPI(t *testing.T) {
 	if list := settings[0].(map[string]any)["stocks"].([]any); len(list) != 1 || list[0].(map[string]any)["id"] != watch["id"] {
 		t.Fatalf("stocks of the setting after delete = %v", list)
 	}
+	/* the answer of a change carries the setting's stocks too */
+	changed := call(user, "PUT", "/api/v1/invest/notification/settings/"+sid, map[string]any{
+		"notifyTime": "8:30", "active": true, "emailEnabled": true, "emailAddress": "it@example.com"}, 200)["data"].(map[string]any)
+	if list := changed["stocks"].([]any); len(list) != 1 || list[0].(map[string]any)["id"] != watch["id"] ||
+		list[0].(map[string]any)["stockCode"] != "005930" || list[0].(map[string]any)["include"] != false {
+		t.Fatalf("stocks in the answer of a change = %v", list)
+	}
 
 	// Kakao connect through inv_kakao_oauth_state: the state is stored, taken once by the
 	// callback, and an expired one is refused. The browser comes back from Kakao without a token,
