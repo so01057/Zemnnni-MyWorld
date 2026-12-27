@@ -8,6 +8,9 @@
 -- from then on, not for the rows already there. What does not fit after going down:
 --   - a review made from a template without a code value refuses every UPDATE until its code is
 --     pasted again or cleared (that empties the template id)
+--   - if such a review was generating a draft when this went down, the one UPDATE that closes every
+--     interrupted draft when the server starts is refused as a whole, so other reviews' drafts stay
+--     "generating" too, until that review's code is pasted again or cleared
 --   - a template without {{code}} refuses every UPDATE, turning it off too, until its HTML has one
 --   - the templates turned off here stay off, since nothing tells them from those an admin turned off
 

@@ -106,10 +106,17 @@ func TestTemplateRules(t *testing.T) {
 			t.Fatalf("%s: err = %v", name, err)
 		}
 	}
-	var re *response.Error
-	_, err := svc.Create(ctx, Input{Name: "지어낸 사이트", HTML: `<a href="https://sponsor.example.test/{{code}}">x</a>`}, "admin")
-	if !errors.As(err, &re) || re.Fields["html"] != "{{code}} 없이 사이트에서 받은 HTML을 그대로 넣어 주세요." {
-		t.Fatalf("a placeholder left in = %v", err)
+	/* {{code}} as it is, and written as character references, which only filtering turns into it. */
+	placeholders := []string{
+		`<a href="https://sponsor.example.test/{{code}}">x</a>`,
+		`<a href="https://sponsor.example.test/&#123;&#123;code&#125;&#125;">x</a>`,
+	}
+	const placeholderLeft = "{{code}} 없이 사이트에서 받은 HTML을 그대로 넣어 주세요."
+	for _, html := range placeholders {
+		var re *response.Error
+		if _, err := svc.Create(ctx, Input{Name: "지어낸 사이트", HTML: html}, "admin"); !errors.As(err, &re) || re.Fields["html"] != placeholderLeft {
+			t.Fatalf("create with %s = %v", html, err)
+		}
 	}
 	a, err := svc.Create(ctx, Input{Name: " 지어낸   사이트 ", HTML: madeUp, CodeHint: strPtr(" 캠페인 화면의 코드 ")}, "admin")
 	if err != nil || a.Name != "지어낸 사이트" || a.UseYn != "Y" || *a.CodeHint != "캠페인 화면의 코드" {
@@ -124,6 +131,12 @@ func TestTemplateRules(t *testing.T) {
 	}
 	if _, err := svc.Update(ctx, b.TemplateID, Input{Name: "지어낸 사이트", HTML: madeUp}, "admin"); errCode(err) != "REVIEW045" {
 		t.Fatalf("an edit cannot take a live name: %v", err)
+	}
+	for _, html := range placeholders {
+		var re *response.Error
+		if _, err := svc.Update(ctx, b.TemplateID, Input{Name: "다른 사이트", HTML: html}, "admin"); !errors.As(err, &re) || re.Fields["html"] != placeholderLeft {
+			t.Fatalf("edit with %s = %v", html, err)
+		}
 	}
 	if _, err := svc.Update(ctx, "none", Input{Name: "새 이름", HTML: madeUp}, "admin"); errCode(err) != "REVIEW044" {
 		t.Fatalf("unknown = %v", err)

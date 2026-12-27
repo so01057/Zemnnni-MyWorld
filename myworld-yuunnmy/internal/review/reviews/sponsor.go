@@ -67,9 +67,10 @@ func sponsorInput(in Input, r *Review, fields map[string]string) {
 
 /*
 useTemplate makes the sponsor code of a review that was just given a template: the template must be
-live, and its HTML filtered by blocks.CleanSponsorCode is what the review keeps. Later edits to the
-template, or turning it off, never touch that kept code. Nothing is fetched and nothing goes to the
-model.
+live, and its HTML filtered by blocks.CleanSponsorCode is what the review keeps. A live template can
+still hold blocks.CodePlaceholder, when a server from before T-139a registered it after 00022 ran: its
+links would be broken, so it is refused. Later edits to the template, or turning it off, never touch
+the kept code. Nothing is fetched and nothing goes to the model.
 */
 func (s *Service) useTemplate(ctx context.Context, in Input, r *Review) error {
 	if tid, _, _ := rawText(in.SponsorTemplateID); tid == nil {
@@ -85,6 +86,10 @@ func (s *Service) useTemplate(ctx context.Context, in Input, r *Review) error {
 	clean, _, msg := blocks.CleanSponsorCode(*tmpl)
 	if msg != "" {
 		return badRequest(map[string]string{"sponsorTemplateId": msg})
+	}
+	if strings.Contains(clean, blocks.CodePlaceholder) {
+		return badRequest(map[string]string{"sponsorTemplateId": "이 협찬 템플릿에는 " + blocks.CodePlaceholder +
+			"가 남아 있어 쓸 수 없습니다. 다른 템플릿을 고르거나 협찬 코드를 직접 붙여 넣어 주세요."})
 	}
 	r.SponsorCode = &clean
 	r.SponsoredYn = sponsoredYn(r.SponsorCode)

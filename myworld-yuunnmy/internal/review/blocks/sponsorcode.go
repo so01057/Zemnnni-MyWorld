@@ -277,13 +277,18 @@ const CodePlaceholder = "{{code}}"
 
 /*
 CheckSponsorTemplate is why tmpl cannot be a sponsor template, empty when it can. A template is a
-site's sponsor code HTML, the same for every campaign, so it holds no CodePlaceholder and
-CleanSponsorCode keeps a link or an image of it.
+site's sponsor code HTML, the same for every campaign, so CleanSponsorCode keeps a link or an image
+of it and it holds no CodePlaceholder, neither as given nor after filtering: braces written as
+character references, or a comment inside the placeholder, only become one there.
 */
 func CheckSponsorTemplate(tmpl string) string {
+	const placeholderLeft = CodePlaceholder + " 없이 사이트에서 받은 HTML을 그대로 넣어 주세요."
 	if strings.Contains(tmpl, CodePlaceholder) {
-		return CodePlaceholder + " 없이 사이트에서 받은 HTML을 그대로 넣어 주세요."
+		return placeholderLeft
 	}
-	_, _, msg := CleanSponsorCode(tmpl)
+	clean, _, msg := CleanSponsorCode(tmpl)
+	if msg == "" && strings.Contains(clean, CodePlaceholder) {
+		return placeholderLeft
+	}
 	return msg
 }

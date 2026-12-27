@@ -23,14 +23,17 @@ const (
 	itTemplateFiltered = `<a href="https://sponsor.example.test/go/x" target="_blank" rel="noopener noreferrer">` +
 		`<img src="https://sponsor.example.test/t.php?code=MADEUP&amp;v=1"></a>`
 	itOldTemplate = `<a href="https://sponsor.example.test/go/{{code}}"><img src="https://sponsor.example.test/t.php?code={{code}}&amp;v=1"></a>`
-	itMerged      = `<a href="https://sponsor.example.test/go/MADEUP-IT" target="_blank" rel="noopener noreferrer">` +
+	/* itEscapedTemplate has {{code}} only once it is filtered: its braces are character references. */
+	itEscapedTemplate = `<a href="https://sponsor.example.test/go/&#123;&#123;code&#125;&#125;">x</a>`
+	itMerged          = `<a href="https://sponsor.example.test/go/MADEUP-IT" target="_blank" rel="noopener noreferrer">` +
 		`<img src="https://sponsor.example.test/t.php?code=MADEUP-IT&amp;v=1"></a>`
 )
 
 /*
 sponsorTemplateFlow is the sponsor templates against Postgres: only an admin registers, edits and
 turns them off, only members list the live ones, a review takes a template's HTML or a paste (never
-both), and editing or turning off the template keeps the review's code.
+both), editing or turning off the template keeps the review's code, and HTML that holds {{code}},
+written as character references too, is refused in a template and in a live one left from before.
 */
 func sponsorTemplateFlow(t *testing.T, ctx context.Context, pool *pgxpool.Pool, call userCall, owner, adminID string) {
 	t.Helper()
@@ -38,8 +41,20 @@ func sponsorTemplateFlow(t *testing.T, ctx context.Context, pool *pgxpool.Pool, 
 	tmpl := map[string]any{"name": "지어낸 사이트", "html": itTemplate}
 	call(owner, "USER", http.MethodPost, "/review/admin/sponsor-templates", tmpl, http.StatusForbidden)
 	call(owner, "USER", http.MethodGet, "/review/admin/sponsor-templates", nil, http.StatusForbidden)
-	call(adminID, "ADMIN", http.MethodPost, "/review/admin/sponsor-templates",
-		map[string]any{"name": "지어낸 사이트", "html": itOldTemplate}, http.StatusBadRequest)
+	/* refused calls path and checks that the 400 is on field. */
+	refused := func(user, role, method, path string, body any, field string) {
+		t.Helper()
+		var bad struct {
+			Errors map[string]string `json:"errors"`
+		}
+		decode(t, call(user, role, method, path, body, http.StatusBadRequest), &bad)
+		if !strings.Contains(bad.Errors[field], "{{code}}") {
+			t.Fatalf("%s %s = %+v, want {{code}} in errors.%s", method, path, bad.Errors, field)
+		}
+	}
+	for _, html := range []string{itOldTemplate, itEscapedTemplate} {
+		refused(adminID, "ADMIN", http.MethodPost, "/review/admin/sponsor-templates", map[string]any{"name": "지어낸 사이트", "html": html}, "html")
+	}
 	var made struct {
 		Data struct {
 			TemplateID string `json:"templateId"`
@@ -48,6 +63,9 @@ func sponsorTemplateFlow(t *testing.T, ctx context.Context, pool *pgxpool.Pool, 
 	decode(t, call(adminID, "ADMIN", http.MethodPost, "/review/admin/sponsor-templates", tmpl, http.StatusCreated), &made)
 	id := made.Data.TemplateID
 	call(adminID, "ADMIN", http.MethodPost, "/review/admin/sponsor-templates", tmpl, http.StatusConflict)
+	for _, html := range []string{itOldTemplate, itEscapedTemplate} {
+		refused(adminID, "ADMIN", http.MethodPut, "/review/admin/sponsor-templates/"+id, map[string]any{"name": "지어낸 사이트", "html": html}, "html")
+	}
 
 	call("", "", http.MethodGet, "/review/sponsor-templates", nil, http.StatusUnauthorized)
 	call(outsider, "USER", http.MethodGet, "/review/sponsor-templates", nil, http.StatusForbidden)
@@ -143,6 +161,19 @@ func sponsorTemplateFlow(t *testing.T, ctx context.Context, pool *pgxpool.Pool, 
 	decode(t, call(owner, "USER", http.MethodPatch, path, map[string]any{"sponsorCode": nil}, http.StatusOK), &r)
 	if r.Data.SponsorCode != nil || r.Data.SponsoredYn != "N" {
 		t.Fatalf("cleared = %+v", r.Data)
+	}
+
+	/* A server from before T-139a can leave a live template with {{code}} after 00022: picking it is 400. */
+	const leftID = "01JITTEMPLATE0000000000021"
+	for _, html := range []string{itOldTemplate, itEscapedTemplate} {
+		if _, err := pool.Exec(ctx, `INSERT INTO yu_review_sponsor_template (template_id, name, html, use_yn) VALUES ($1, '옛 사이트', $2, 'Y')`, leftID, html); err != nil {
+			t.Fatal(err)
+		}
+		refused(owner, "USER", http.MethodPost, "/review/reviews", review(map[string]any{"sponsorTemplateId": leftID}), "sponsorTemplateId")
+		refused(owner, "USER", http.MethodPatch, path, map[string]any{"sponsorTemplateId": leftID}, "sponsorTemplateId")
+		if _, err := pool.Exec(ctx, `DELETE FROM yu_review_sponsor_template WHERE template_id = $1`, leftID); err != nil {
+			t.Fatal(err)
+		}
 	}
 }
 

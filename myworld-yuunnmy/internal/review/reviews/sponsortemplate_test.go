@@ -2,9 +2,13 @@ package reviews
 
 import (
 	"context"
+	"errors"
 	"net/http"
+	"strings"
 	"sync/atomic"
 	"testing"
+
+	"github.com/so01057/Zemnnni-MyWorld/go-common/response"
 
 	"github.com/so01057/Zemnnni-MyWorld/myworld-yuunnmy/internal/review/blocks"
 )
@@ -121,5 +125,50 @@ func TestSponsorTemplateAndPaste(t *testing.T) {
 	}
 	if n := rt.n.Load(); n != 0 {
 		t.Fatalf("%d HTTP requests, want none", n)
+	}
+}
+
+/*
+TestSponsorTemplateWithPlaceholder: a live template that still holds {{code}} once it is filtered is
+400 on sponsorTemplateId when it is picked, in a create and in a PATCH, and the PATCH leaves the
+review's code as it was.
+*/
+func TestSponsorTemplateWithPlaceholder(t *testing.T) {
+	e := newEnv(t)
+	ctx := context.Background()
+	body := func(code, tid string) Input {
+		in := Input{StoreName: str("지어낸 국수"), Points: &[]string{"가상 국수"}, Menus: &[]blocks.Menu{{Name: "가상 국수"}}, ConceptID: str("concept-v2")}
+		if code != "" {
+			in.SponsorCode = raw(string(jsonText(code)))
+		}
+		if tid != "" {
+			in.SponsorTemplateID = raw(tid)
+		}
+		return in
+	}
+	r, err := e.svc.Create(ctx, owner, body(madeUpCode, ""))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, html := range []string{
+		`<a href="https://sponsor.example.test/go/{{code}}">x</a>`,
+		`<a href="https://sponsor.example.test/go/&#123;&#123;code&#125;&#125;">x</a>`,
+	} {
+		e.store.templates["tmpl-old"] = html
+		refused := func(what string, err error) {
+			t.Helper()
+			var re *response.Error
+			if !errors.As(err, &re) || re.Code != "COMMON400" || !strings.Contains(re.Fields["sponsorTemplateId"], "{{code}}") {
+				t.Fatalf("%s with %s = %v", what, html, err)
+			}
+		}
+		_, err := e.svc.Create(ctx, owner, body("", `"tmpl-old"`))
+		refused("create", err)
+		_, err = e.svc.Update(ctx, owner, r.ReviewID, Input{SponsorTemplateID: raw(`"tmpl-old"`)})
+		refused("PATCH", err)
+		got, err := e.svc.Update(ctx, owner, r.ReviewID, Input{StoreName: str("새 이름")})
+		if err != nil || got.SponsorCode == nil || *got.SponsorCode != madeUpClean || got.SponsorTemplateID != nil {
+			t.Fatalf("the review after a refused PATCH = %+v %v", got, err)
+		}
 	}
 }

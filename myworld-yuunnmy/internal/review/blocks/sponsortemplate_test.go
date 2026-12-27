@@ -21,7 +21,8 @@ func (c *countingTransport) RoundTrip(*http.Request) (*http.Response, error) {
 
 /*
 TestCheckSponsorTemplate: a template is HTML CleanSponsorCode keeps a link or an image of, with no
-{{code}} left anywhere, and checking it makes no HTTP request for the addresses in it.
+{{code}} left anywhere, before or after filtering, and checking it makes no HTTP request for the
+addresses in it.
 */
 func TestCheckSponsorTemplate(t *testing.T) {
 	ct := &countingTransport{}
@@ -52,6 +53,10 @@ func TestCheckSponsorTemplate(t *testing.T) {
 		"in an address": `<a href="https://sponsor.example.test/go/{{code}}">x</a>`,
 		"in text":       `<a href="https://sponsor.example.test/x">{{code}}</a>`,
 		"in a comment":  `<!-- {{code}} --><a href="https://sponsor.example.test/x">x</a>`,
+		"in decimals":   `<a href="https://sponsor.example.test/go/&#123;&#123;code&#125;&#125;">x</a>`,
+		"in hex":        `<img src="https://sponsor.example.test/t.php?c=&#x7b;&#x7B;code&#x7d;&#x7D;">`,
+		"in names":      `<a href="https://sponsor.example.test/x">&lbrace;&lcub;code&rcub;&rbrace;</a>`,
+		"split":         `<a href="https://sponsor.example.test/x">{{co<!-- x -->de}}</a>`,
 	} {
 		if msg := CheckSponsorTemplate(bad); msg != "{{code}} 없이 사이트에서 받은 HTML을 그대로 넣어 주세요." {
 			t.Fatalf("%s: %q", name, msg)
