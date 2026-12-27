@@ -5,12 +5,13 @@
  * @설명 : myworld 투자 관리 대시보드 — SSE 실시간 스트림 + 애니메이션
  */
 import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
-import { AppHeader, LoginRequired, OnboardingGuide, IconUploader, ThemeColorPicker, ThemeModeControl, decodeJwtPayload, errorMessage, redirectToLogin, useAccentColor, useAuthSession, useThemePreference, WithdrawalDialog, darkenHex, resolveAccentColor } from '@myworld/ui-common';
+import { AppHeader, LoginRequired, OnboardingGuide, IconUploader, ThemeColorPicker, ThemeModeControl, decodeJwtPayload, errorMessage, redirectToLogin, userStorageKey, useAccentColor, useAuthSession, useThemePreference, WithdrawalDialog, darkenHex, resolveAccentColor } from '@myworld/ui-common';
 import { DASHBOARD_STREAM_PATH, createInvestApi } from './api/investApi.js';
 import { openDashboardStream } from './dashboard/dashboardStream.js';
 import { STREAM_STATUS, nextStreamAnnouncement, streamIdleTimeoutMs } from './dashboard/streamStatus.js';
 import { REASON_DECRYPT_FAILED, errorNoticeLayout, failedBrokersOf, parseStreamError } from './dashboard/streamEvents.js';
-import { readStored, readStoredInt, readStoredJson, writeStored } from './safeStorage.js';
+import { DIVIDEND_KEY, INTERVAL_KEY, STEALTH_KEY, loadInterval, loadStealth, saveUserValue } from './userPrefs.js';
+import { useDividends } from './useDividends.js';
 import {
     canOrder, comparePositions, dashboardScreen, failedBrokerActions, filteredSummary, hasValue, krwText, manualGroupsOf,
     moneyText, numberText, percentText, signedMoneyText, tone,
@@ -1960,7 +1961,12 @@ export default function App() {
     /* 화면 테마는 계정 설정(themeModeCd)이다. <html>의 data-theme도 이 훅이 붙인다 */
     const { mode: themeMode, resolved: resolvedTheme, setMode: setThemeMode } = useThemePreference({ accessToken, api });
     const [accentColor, handleChangeAccentColor] = useAccentColor(GATEWAY_URL, accessToken, 'investAccentColor');
-    const [refreshInterval, setRefreshInterval] = useState(() => readStoredInt('investInterval', 5));
+    /* 이 브라우저에 남기는 값은 사용자마다 나눈다. 사용자를 모르면(로그인 확인 중, 로그아웃) 키가 null이다 */
+    const intervalKey = userStorageKey(INTERVAL_KEY, accessToken);
+    const stealthKey  = userStorageKey(STEALTH_KEY, accessToken);
+    const dividendKey = userStorageKey(DIVIDEND_KEY, accessToken);
+    const [prefsOwner, setPrefsOwner] = useState(dividendKey);
+    const [refreshInterval, setRefreshInterval] = useState(() => loadInterval(intervalKey));
     const [dashboard, setDashboard]       = useState(null);
     /* 첫 데이터를 받기 전에 스트림과 REST 조회가 모두 실패하면 true. 스피너 대신 오류와 다시 시도를 보인다 */
     const [dashboardFailed, setDashboardFailed] = useState(false);
@@ -1983,7 +1989,9 @@ export default function App() {
     const announcedStatusRef = useRef(STREAM_STATUS.RECONNECTING);
     const mainRef = useRef(null);
     const [chartKey, setChartKey]         = useState(0);
-    const [stealthMode, setStealthMode]   = useState(() => readStored('investStealth') === 'Y');
+    const [stealthMode, setStealthMode]   = useState(() => loadStealth(stealthKey));
+    const stealthKeyRef = useRef(stealthKey);
+    stealthKeyRef.current = stealthKey;
     const [stealthTab, setStealthTab]     = useState('assets');
     const [showStockSearch, setShowStockSearch] = useState(false);
     const [stockDetailCtx, setStockDetailCtx]   = useState(null); /* null | { stockCode, stockItem?, position? } */
@@ -1992,7 +2000,15 @@ export default function App() {
     const [positionView, setPositionView]       = useState('table');
     const [showNotifModal, setShowNotifModal]   = useState(false);
     const [kakaoConnectMsg, setKakaoConnectMsg] = useState('');
-    const [dividendData, setDividendData]       = useState(() => readStoredJson('investDividend', {}));
+    /* 옛 배당 값을 옮길 때 내 것을 가리는 keyId. 키 목록을 받기 전에는 비어 있어 옮기지 않는다 */
+    const [ownKeys, setOwnKeys]                 = useState({ owner: null, ids: [] });
+    const [dividendData, changeDividend]        = useDividends(dividendKey, ownKeys, investApi.listManualHoldings);
+    /* 사용자가 정해지면 effect보다 먼저(그리는 중에) 그 사람의 값으로 바꾼다. 스트림이 옛 주기로 붙었다 다시 붙지 않는다 */
+    if (prefsOwner !== dividendKey) {
+        setPrefsOwner(dividendKey);
+        setRefreshInterval(loadInterval(intervalKey));
+        setStealthMode(loadStealth(stealthKey));
+    }
     /* SSE 차트 점멸 방지용 — 이전 포지션 구성 핑거프린트 저장 */
     const prevFingerprintRef = useRef('');
 
@@ -2028,7 +2044,7 @@ export default function App() {
                 e.preventDefault();
                 setStealthMode(m => {
                     const next = !m;
-                    writeStored('investStealth', next ? 'Y' : 'N');
+                    saveUserValue(stealthKeyRef.current, next ? 'Y' : 'N');
                     document.title = next ? '2026년도 예산집행 현황 분석.xlsx - Microsoft Excel' : 'myworld Invest';
                     return next;
                 });
@@ -2076,7 +2092,9 @@ export default function App() {
     const fetchKeys = useCallback(async () => {
         if (!accessToken) return;
         try {
-            setKeys((await investApi.listBrokerKeys()) ?? []);
+            const list = (await investApi.listBrokerKeys()) ?? [];
+            setKeys(list);
+            setOwnKeys({ owner: userStorageKey(DIVIDEND_KEY, accessToken), ids: list.map(k => k.id) });
         } catch { /* ignore */ }
     }, [accessToken, investApi]);
 
@@ -2195,7 +2213,7 @@ export default function App() {
 
     const handleIntervalChange = (val) => {
         setRefreshInterval(val);
-        writeStored('investInterval', String(val));
+        saveUserValue(intervalKey, String(val));
     };
 
     const filteredPositions = useMemo(() => {
@@ -2244,7 +2262,7 @@ export default function App() {
 
     const toggleStealth = () => setStealthMode(m => {
         const next = !m;
-        writeStored('investStealth', next ? 'Y' : 'N');
+        saveUserValue(stealthKey, next ? 'Y' : 'N');
         return next;
     });
 
@@ -2506,7 +2524,7 @@ export default function App() {
                                 <DividendCalculator
                                     positions={filteredPositions}
                                     dividendData={dividendData}
-                                    onDividendChange={setDividendData}
+                                    onDividendChange={changeDividend}
                                     usdKrwRate={d?.usdKrwRate}
                                 />
                             )}

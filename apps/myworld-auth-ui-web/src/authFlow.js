@@ -23,6 +23,9 @@ export const MSG = {
   loginIdTooLong: '아이디는 30자까지 쓸 수 있어요.',
   nicknameRequired: '닉네임을 입력해 주세요.',
   linkFailed: '계정을 잇지 못했어요. 다시 시도해 주세요.',
+  /* 더 진행될 수 없어 로그인 화면으로 돌아갈 때의 기본 글. 대기 정보를 버리므로 소셜 로그인부터 다시 해야 한다 */
+  socialRegisterEnded: '가입하지 못했어요. 소셜 로그인부터 다시 해 주세요.',
+  socialEnded: '소셜 로그인을 마치지 못했어요. 처음부터 다시 해 주세요.',
   /* 서버의 AUTH018과 같은 글이다. 서버 문구와 함께 바꾼다 */
   pendingExpired: '인증 세션이 만료됐어요. 다시 시도해 주세요.',
   signedUp: '가입됐어요. 로그인해 주세요.',
@@ -93,7 +96,8 @@ const socialEnded = (status, json) => status === 409 || status === 410 || SOCIAL
    - next 'stay': 다시 누르면 될 수 있다(5xx, 429, 네트워크 오류 등). 확인 화면에 남는다 */
 export function confirmFailure(status, json, fallback) {
   if (!status) return { next: 'stay', message: MSG.network };
-  return { next: socialEnded(status, json) ? 'login' : 'stay', message: tooManyMessage(status, json) || failureMessage(json, fallback) };
+  const ended = socialEnded(status, json);
+  return { next: ended ? 'login' : 'stay', message: tooManyMessage(status, json) || failureMessage(json, ended ? MSG.socialEnded : fallback) };
 }
 
 /* 소셜 대기 정보 조회(pending)가 안 됐을 때 갈 화면과 문구. status가 없으면 연결되지 않은 것이다.
@@ -142,7 +146,7 @@ export function registerFailure(status, json) {
    그때의 기본 문구는 입력을 확인하라고 하지 않는다. 글자 칸이 닉네임 하나라 값 검사 코드는 모두 닉네임 칸의 것이다 */
 export function socialRegisterFailure(status, json) {
   const code = json?.code;
-  if (socialEnded(status, json)) return { next: 'login', field: '', message: failureMessage(json, MSG.registerUnavailable) };
+  if (socialEnded(status, json)) return { next: 'login', field: '', message: failureMessage(json, MSG.socialRegisterEnded) };
   if (code === NICKNAME_REQUIRED_CODE) return { next: 'stay', field: 'nickname', message: textOf(json.detail) || MSG.nicknameRequired };
   const field = typeof code === 'string' && Object.hasOwn(VALUE_CODE, code) ? 'nickname' : '';
   return { next: 'stay', field, message: tooManyMessage(status, json) || failureMessage(json, registerFallback(status)) };

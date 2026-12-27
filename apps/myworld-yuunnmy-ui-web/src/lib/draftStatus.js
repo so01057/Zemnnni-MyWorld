@@ -98,28 +98,48 @@ export function finishedNow(before, after) {
   return (after ?? []).filter((r) => was.has(r.reviewId) && r.draftingYn !== 'Y' && !r.draftError).map((r) => r.storeName);
 }
 
-/* 브라우저 저장소 읽기·쓰기. 저장소를 쓸 수 없으면(사생활 모드 등) 이번 화면에서만 기억한다 */
-const memory = { value: null };
-export function loadSeen(storage = browserStorage('localStorage')) {
+/*
+ * 브라우저 저장소 읽기·쓰기. userKey는 SEEN_KEY에 사용자 id를 붙인 것(userStorageKey)이고, null(사용자를 모름)이면
+ * 읽지도 쓰지도 않는다. 저장소를 쓸 수 없으면(사생활 모드 등) 이번 화면에서만 사용자마다 기억한다
+ */
+const memory = new Map();
+
+/* 사용자를 나누기 전의 값(SEEN_KEY)은 지금 사용자에게 처음 한 번 옮긴다 */
+function adoptOld(userKey, storage) {
   try {
-    return parseSeen(storage?.getItem(SEEN_KEY) ?? memory.value);
+    const old = storage?.getItem(SEEN_KEY);
+    if (old === null || old === undefined) return;
+    if (storage.getItem(userKey) === null) storage.setItem(userKey, old);
+    storage.removeItem(SEEN_KEY);
   } catch {
-    return parseSeen(memory.value);
+    /* 못 옮기면 옛 값을 두고 다음에 다시 한다 */
   }
 }
-export function saveSeen(state, storage = browserStorage('localStorage')) {
-  const raw = JSON.stringify(state);
-  memory.value = raw;
+
+export function loadSeen(userKey, storage = browserStorage('localStorage')) {
+  if (!userKey) return parseSeen(null);
+  adoptOld(userKey, storage);
   try {
-    storage?.setItem(SEEN_KEY, raw);
+    return parseSeen(storage?.getItem(userKey) ?? memory.get(userKey));
+  } catch {
+    return parseSeen(memory.get(userKey));
+  }
+}
+
+export function saveSeen(state, userKey, storage = browserStorage('localStorage')) {
+  if (!userKey) return;
+  const raw = JSON.stringify(state);
+  memory.set(userKey, raw);
+  try {
+    storage?.setItem(userKey, raw);
   } catch {
     /* 저장소를 못 쓰면 memory로만 */
   }
 }
 
 /* 초안 화면을 열면 부른다 */
-export function rememberSeen(reviewId, version, storage) {
-  const state = loadSeen(storage);
+export function rememberSeen(reviewId, version, userKey, storage) {
+  const state = loadSeen(userKey, storage);
   const next = markSeen(state, reviewId, version);
-  if (next !== state) saveSeen(next, storage);
+  if (next !== state) saveSeen(next, userKey, storage);
 }

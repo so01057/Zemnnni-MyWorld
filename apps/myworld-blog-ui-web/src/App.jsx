@@ -33,7 +33,7 @@ export function App() {
       />
       <main className="blog-main">
         {postSlug
-          ? <PostPage slug={decodeURIComponent(postSlug)} dark={dark} />
+          ? <PostPage slug={decodeURIComponent(postSlug)} dark={dark} session={session} />
           : path === '/' ? <PostListPage query={query} />
             : admin ? <AdminArea session={session} route={admin} query={query} dark={dark} /> : <NotFound />}
       </main>

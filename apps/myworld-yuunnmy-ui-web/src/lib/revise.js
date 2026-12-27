@@ -113,15 +113,26 @@ export function forkLine(report, versions) {
   return view.branched && view.latestVersion ? `${base} · 그때 최신은 ${versionName(view.latestVersion, versions)}였어요` : base;
 }
 
-const draftKey = (reviewId) => `yuunnmy:feedback:${reviewId}`;
+/* 리뷰의 의견 글 키. 화면은 여기에 사용자 id를 붙여(userStorageKey) 넘긴다 */
+export const feedbackKey = (reviewId) => `yuunnmy:feedback:${reviewId}`;
 
-/* 쓰던 의견 글을 리뷰 단위로 sessionStorage에 둔다. 버전을 옮겨 화면이 새로 그려져도 글이 남는다. 저장소를 못 쓰면 조용히 건너뛴다 */
-export function loadFeedbackDraft(reviewId, storage = browserStorage('sessionStorage')) {
-  try { return storage?.getItem(draftKey(reviewId)) ?? ''; } catch { return ''; }
+/*
+ * 쓰던 의견 글을 리뷰와 사용자 단위로 sessionStorage에 둔다. 버전을 옮겨 화면이 새로 그려져도 글이 남는다.
+ * userKey가 null(사용자를 모름)이면 읽지도 쓰지도 않는다. 사용자를 나누기 전의 키는 누구의 글인지 알 수 없어
+ * 읽지 않고 지운다. 저장소를 못 쓰면 조용히 건너뛴다
+ */
+export function loadFeedbackDraft(reviewId, userKey, storage = browserStorage('sessionStorage')) {
+  try {
+    storage?.removeItem(feedbackKey(reviewId));
+    return (userKey && storage?.getItem(userKey)) || '';
+  } catch {
+    return '';
+  }
 }
 
-export function saveFeedbackDraft(reviewId, text, storage = browserStorage('sessionStorage')) {
+export function saveFeedbackDraft(userKey, text, storage = browserStorage('sessionStorage')) {
+  if (!userKey) return;
   try {
-    if (text) storage?.setItem(draftKey(reviewId), text); else storage?.removeItem(draftKey(reviewId));
+    if (text) storage?.setItem(userKey, text); else storage?.removeItem(userKey);
   } catch { /* 저장소를 못 쓰면 글은 이 화면에만 남는다 */ }
 }

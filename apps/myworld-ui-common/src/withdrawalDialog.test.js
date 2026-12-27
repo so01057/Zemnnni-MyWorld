@@ -119,7 +119,9 @@ test('제목·오류 id는 useId로 만들어 창이 둘 그려져도 겹치지 
 });
 
 test('제출이 실패하면 aria-invalid가 붙고, 입력을 고치면 오류 문구는 남긴 채 aria-invalid만 풀린다', () => {
-  assert.match(jsx, /setError\(errorMessage\(err, '탈퇴하지 못했습니다\.'\)\);\s*setInvalid\(true\);/);
+  assert.match(jsx, /const failure = withdrawalFailure\(err\);\s*setError\(failure\.message\);\s*setInvalid\(failure\.rejected\);/);
+  assert.match(jsx, /if \(failure\.clearPassword\) setPassword\(''\);/);
+  assert.match(jsx, /if \(failure\.rejected\) setFailures\(\(n\) => n \+ 1\);/);
   const inputs = jsx.match(/<input type="(?:password|text)"[\s\S]*?\/>/g) ?? [];
   assert.equal(inputs.length, 2);
   for (const input of inputs) {

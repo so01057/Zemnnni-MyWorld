@@ -4,7 +4,6 @@
  * @작성일 : 2026-12-27
  * @설명 : 배당 계산기 탭. 주당 배당금과 지급 주기를 받아 예상 연간 배당을 보인다. 계산은 dividend.js가 한다.
  */
-import { writeStored } from '../safeStorage.js';
 import { FREQ_OPTIONS, annualDividend, dividendKey, dividendTotals } from './dividend.js';
 import { MANUAL_FX_NOTICE, krwText, moneyText, numberText } from './positionDisplay.js';
 
@@ -12,12 +11,6 @@ export default function DividendCalculator({ positions, dividendData, onDividend
     const rows = positions.filter(p => parseFloat(p.quantity) > 0);
 
     const totals = dividendTotals(rows, dividendData, usdKrwRate);
-
-    const handleChange = (key, field, value) => {
-        const next = { ...dividendData, [key]: { ...(dividendData[key] ?? { dps: '', frequency: 'QUARTERLY' }), [field]: value } };
-        onDividendChange(next);
-        writeStored('investDividend', JSON.stringify(next));
-    };
 
     if (rows.length === 0) return <div className="empty-table">보유 종목이 없습니다.</div>;
 
@@ -81,7 +74,7 @@ export default function DividendCalculator({ positions, dividendData, onDividend
                                                 step={isUs ? '0.01' : '1'}
                                                 placeholder="0"
                                                 value={d.dps}
-                                                onChange={e => handleChange(key, 'dps', e.target.value)}
+                                                onChange={e => onDividendChange(key, 'dps', e.target.value)}
                                             />
                                         </div>
                                     </td>
@@ -89,7 +82,7 @@ export default function DividendCalculator({ positions, dividendData, onDividend
                                         <select
                                             className="dividend-freq-select"
                                             value={d.frequency ?? 'QUARTERLY'}
-                                            onChange={e => handleChange(key, 'frequency', e.target.value)}
+                                            onChange={e => onDividendChange(key, 'frequency', e.target.value)}
                                         >
                                             {FREQ_OPTIONS.map(f => (
                                                 <option key={f.value} value={f.value}>{f.label}</option>

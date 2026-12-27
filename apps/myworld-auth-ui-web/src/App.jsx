@@ -34,7 +34,10 @@ export default function App() {
   useThemePreference();
 
   const urlParams   = new URLSearchParams(window.location.search);
-  const redirectUri = urlParams.get('redirect_uri');
+  /* 돌아갈 주소는 이 탭의 주소창에 있는 redirect_uri다. 여기의 것은 화면을 그릴 때 쓰는 사본이다. 소셜 로그인에서 돌아온
+     주소에는 없어, 저장해 둔 값을 지우면서 주소와 여기로 옮긴다(dropOauthRedirect) */
+  const redirectInUrl = () => new URLSearchParams(window.location.search).get('redirect_uri');
+  const [redirectUri, setRedirectUri] = useState(redirectInUrl);
   const oauthPending = urlParams.get('oauth_pending');
 
   const [view, setView]               = useState('checking'); /* checking | login | register | oauth-retry | oauth-confirm | oauth-link | oauth-register */
@@ -72,13 +75,14 @@ export default function App() {
   const goTo = (next) => { visits.leave(); setView(next); };
   const [providers, setProviders]     = useState(null);       /* 켜진 소셜 제공자. null: 읽는 중, []: 없음 또는 읽기 실패 */
 
-  /* 소셜 확인이나 가입이 거절돼 로그인 화면으로 돌아왔을 때만 제목이 포커스를 받는다. 오류 줄은 role="alert"라 스스로 읽히므로
-     포커스까지 그리로 옮기면 두 번 읽힌다. 아이디 칸의 autoFocus도 이때는 끈다 */
+  /* 소셜 확인이나 가입이 거절돼 로그인 화면으로 돌아왔거나, "다시 확인"으로 다른 화면에 옮겨 갔을 때만 그 화면의 제목이
+     포커스를 받는다. 오류 줄은 role="alert"라 스스로 읽히므로 포커스까지 그리로 옮기면 두 번 읽힌다. 이때는 입력 칸의
+     autoFocus도 끈다 */
   const [focusTitle, setFocusTitle] = useState(false);
-  const loginTitle = useRef(null);
+  const titleRef = useRef(null);
   useEffect(() => {
-    if (view !== 'login' || !focusTitle) return;
-    loginTitle.current?.focus();
+    if (!focusTitle || view === 'checking' || view === 'oauth-retry') return;
+    titleRef.current?.focus();
     setFocusTitle(false);
   }, [view, focusTitle]);
 
@@ -94,16 +98,32 @@ export default function App() {
     return cookieBlocked;
   };
 
-  const storedRedirect = () => safeRedirect(readOauthRedirect()) || safeRedirect(redirectUri) || ADMIN_URL;
+  /* 떠난 화면의 요청이 뒤늦게 성공해도 원래 앱으로 가게, 요청을 보낼 때 그린 값(redirectUri)이 아니라 지금 주소창을 읽는다.
+     주소창이 먼저다. 저장해 둔 것이 함께 있으면 그것은 앞서 끝내지 않은 다른 로그인의 것이다 */
+  const returnTarget = () => safeRedirect(redirectInUrl()) || safeRedirect(readOauthRedirect()) || ADMIN_URL;
 
   /* 돌려보낼 주소에 토큰을 붙이지 않는다. 주소의 토큰은 화면 서버 접근 로그, 브라우저 기록, 첫 JS·CSS 요청의
      Referer에 남는다. 앱은 돌아온 뒤 refresh 쿠키로 /api/v1/auth/silent를 불러 스스로 토큰을 받는다.
      그래서 여기로 오기 전의 로그인 요청은 모두 credentials: 'include'여야 한다(쿠키가 저장되지 않으면 앱이 들어가지 못한다) */
   const goToService = () => {
-    const target = storedRedirect();
+    const target = returnTarget();
     clearOauthRedirect();
     window.location.href = target;
   };
+
+  /* 저장해 둔 돌아갈 주소는 소셜 로그인이 이어지는 동안에만 둔다. 로그인 화면으로 돌아오면(그만둠, 실패, 소셜 화면에서
+     새로 고침) 지우고, 이어서 다른 방법으로 로그인해도 원래 앱으로 가게 이 탭의 주소로 옮긴다. 주소에 이미 있거나
+     허용하지 않은 주소면 옮기지 않는다 */
+  const dropOauthRedirect = () => {
+    const kept = readOauthRedirect();
+    clearOauthRedirect();
+    if (redirectInUrl() || !safeRedirect(kept)) return;
+    const params = new URLSearchParams(window.location.search);
+    params.set('redirect_uri', kept);
+    window.history.replaceState({}, '', `${window.location.pathname}?${params}`);
+    setRedirectUri(kept);
+  };
+  const giveUpSocial = () => { goTo('login'); setPendingToken(''); dropOauthRedirect(); };
 
   /* ── 소셜 대기 정보 조회 ──
      대기 토큰은 화면 메모리에만 둔다. 다시 확인할 수 있는 실패면 버리지 않는다. again은 "다시 확인"을 눌렀을 때다 */
@@ -119,6 +139,7 @@ export default function App() {
       if (res.ok && json?.data) {
         setPendingInfo(json.data);
         setInputNickname(json.data.nickname || '');
+        if (again) setFocusTitle(true);
         goTo(PENDING_VIEW[json.data.status] ?? 'oauth-register');
         return;
       }
@@ -147,6 +168,7 @@ export default function App() {
       window.history.replaceState({}, '', window.location.pathname + searchWithoutError(window.location.search));
     }
 
+    const showLogin = () => { dropOauthRedirect(); setView('login'); };
     /* 기존 세션 확인 */
     fetch(`${AUTH_URL}/api/v1/auth/silent`, { method: 'POST', credentials: 'include' })
       .then(r => r.ok ? r.json() : null)
@@ -155,9 +177,9 @@ export default function App() {
           goToService();
           return;
         }
-        setView('login');
+        showLogin();
       })
-      .catch(() => setView('login'));
+      .catch(showLogin);
     // 첫 진입 때 한 번만(URL 파라미터·SSO 쿠키 확인)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -229,6 +251,7 @@ export default function App() {
     setError(message);
     setFocusTitle(focus);
     goTo('login');
+    dropOauthRedirect();
   };
 
   /* ── OAuth 기존 계정 로그인 확인, 같은 이메일의 계정에 잇기 확인 ──
@@ -318,7 +341,7 @@ export default function App() {
         {/* ── 로그인 ── */}
         {view === 'login' && (
           <form onSubmit={handleLogin}>
-            <h1 className="auth-title" ref={loginTitle} tabIndex={-1}>로그인</h1>
+            <h1 className="auth-title" ref={titleRef} tabIndex={-1}>로그인</h1>
             <p className="auth-desc">myworld 통합 계정으로 로그인하세요.</p>
 
             <div className="auth-top">
@@ -373,11 +396,12 @@ export default function App() {
           <div>
             <h1 className="auth-title auth-title--sm">소셜 로그인 확인</h1>
             {errorMsg}
-            <button className="auth-btn auth-btn--spaced" disabled={submitting} onClick={() => loadPending(pendingToken, true)}>
+            {/* disabled로 막으면 누른 단추가 포커스를 잃는다. aria-disabled로 알리고 누름은 여기서 거른다 */}
+            <button type="button" className="auth-btn auth-btn--spaced" aria-disabled={submitting || undefined} onClick={() => { if (!submitting) loadPending(pendingToken, true); }}>
               {submitting ? '확인 중...' : '다시 확인'}
             </button>
             <p className="auth-foot auth-foot--compact">
-              <button type="button" className="auth-ghost" onClick={() => { goTo('login'); setError(''); setPendingToken(''); }}>다른 방법으로 로그인</button>
+              <button type="button" className="auth-ghost" onClick={() => { giveUpSocial(); setError(''); }}>다른 방법으로 로그인</button>
             </p>
           </div>
         )}
@@ -386,7 +410,7 @@ export default function App() {
         {view === 'oauth-confirm' && pendingInfo && (
           <div>
             <ProviderAvatar provider={pendingInfo.provider} />
-            <h1 className="auth-title auth-title--sm">연동된 계정이 있어요</h1>
+            <h1 className="auth-title auth-title--sm" ref={titleRef} tabIndex={-1}>연동된 계정이 있어요</h1>
             <p className="auth-desc auth-desc--lg">
               <strong>{PROVIDER_LABEL[pendingInfo.provider] ?? pendingInfo.provider}</strong> 계정이 아래 myworld 통합 계정과 연결되어 있습니다.
             </p>
@@ -408,7 +432,7 @@ export default function App() {
 
             <p className="auth-foot auth-foot--compact">
               본인 계정이 아닌가요?{' '}
-              <button type="button" className="auth-ghost" onClick={() => { goTo('login'); setError(''); setPendingToken(''); }}>다른 방법으로 로그인</button>
+              <button type="button" className="auth-ghost" onClick={() => { giveUpSocial(); setError(''); }}>다른 방법으로 로그인</button>
             </p>
           </div>
         )}
@@ -417,7 +441,7 @@ export default function App() {
         {view === 'oauth-link' && pendingInfo && (
           <div>
             <ProviderAvatar provider={pendingInfo.provider} />
-            <h1 className="auth-title auth-title--sm">같은 이메일의 계정이 있어요</h1>
+            <h1 className="auth-title auth-title--sm" ref={titleRef} tabIndex={-1}>같은 이메일의 계정이 있어요</h1>
             <p className="auth-desc auth-desc--lg">
               이 이메일로 가입한 myworld 통합 계정에 <strong>{PROVIDER_LABEL[pendingInfo.provider] ?? pendingInfo.provider}</strong> 계정을 이을까요?
               이으면 다음부터 {PROVIDER_LABEL[pendingInfo.provider] ?? pendingInfo.provider} 계정으로도 이 계정에 로그인됩니다.
@@ -436,7 +460,7 @@ export default function App() {
 
             <p className="auth-foot auth-foot--compact">
               본인 계정이 아닌가요?{' '}
-              <button type="button" className="auth-ghost" onClick={() => { goTo('login'); setError(''); setPendingToken(''); }}>잇지 않고 돌아가기</button>
+              <button type="button" className="auth-ghost" onClick={() => { giveUpSocial(); setError(''); }}>잇지 않고 돌아가기</button>
             </p>
           </div>
         )}
@@ -445,7 +469,7 @@ export default function App() {
         {view === 'oauth-register' && pendingInfo && (
           <form onSubmit={handleOAuthRegister}>
             <ProviderAvatar provider={pendingInfo.provider} />
-            <h1 className="auth-title auth-title--sm">
+            <h1 className="auth-title auth-title--sm" ref={titleRef} tabIndex={-1}>
               {socialRegisterTitle(pendingInfo.provider)}
             </h1>
             <p className="auth-desc">
@@ -455,7 +479,7 @@ export default function App() {
 
             <div className="auth-field auth-field--last">
               <label className="auth-label" htmlFor="auth-social-nickname">닉네임</label>
-              <input id="auth-social-nickname" className="auth-input" autoFocus {...invalidProps(nicknameLine, 'auth-nickname-error')} value={inputNickname} onChange={e => setInputNickname(e.target.value)} placeholder="표시 이름을 입력해 주세요" />
+              <input id="auth-social-nickname" className="auth-input" autoFocus={!focusTitle} {...invalidProps(nicknameLine, 'auth-nickname-error')} value={inputNickname} onChange={e => setInputNickname(e.target.value)} placeholder="표시 이름을 입력해 주세요" />
               {nicknameError}
             </div>
             {errorMsg}
@@ -464,7 +488,7 @@ export default function App() {
             </button>
 
             <p className="auth-foot auth-foot--compact">
-              <button type="button" className="auth-ghost auth-ghost--muted" onClick={() => { goTo('login'); clearErrors(); }}>취소</button>
+              <button type="button" className="auth-ghost auth-ghost--muted" onClick={() => { giveUpSocial(); clearErrors(); }}>취소</button>
             </p>
           </form>
         )}
