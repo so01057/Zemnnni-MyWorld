@@ -1173,6 +1173,13 @@ const BLOG_FAKE_POSTS = [
   BLOG_FAKE_POST('toc-none', '제목이 없는 지어낸 글', []),
   BLOG_FAKE_COMMENTS,
 ];
+const BLOG_FAKE_DRAFT = {
+  match: /\/api\/v1\/blog\/admin\/posts\/FAKE-POST$/, method: 'GET',
+  data: {
+    postId: 'FAKE-POST', status: 'DRAFT', statusName: '초안', public: false, title: '지어낸 초안', slug: 'toc-draft', summary: '', categoryCode: '',
+    seriesCode: '', seriesOrder: 0, prNumber: 0, tags: [], body: '지어낸 본문', publishDate: '', publishDateText: '', publicUrl: '',
+  },
+};
 const BLOG_TOC_ON = (id) => ({ focus: `.toc li.active > a[href="#${id}"]` });
 
 /*
@@ -1704,7 +1711,11 @@ const APPS = {
       { name: 'toc-none', path: '/posts/toc-none', anonymous: true, fulfill: BLOG_FAKE_POSTS, expectText: '제목이 없는 지어낸 글', noText: ['목차'] },
       /* 초록 바탕의 글자(단계 번호, 댓글 단추 hover). 빈 칸이라 눌러도 보내지 않고 마우스만 올라간다 */
       { name: 'green-comment', path: '/posts/toc-first', anonymous: true, fulfill: BLOG_FAKE_POSTS, actions: [{ css: '.comments button.primary' }] },
-      { name: 'green-calendar', path: '/manage/posts/new', admin: true, actions: [{ css: '.myworld-seg-calendar-btn' }] },
+      /* 발행일 칸은 저장한 글에만 있다. 하루를 고른 뒤 다시 열어 고른 날짜를 남긴다 */
+      {
+        name: 'green-calendar', path: '/manage/posts/FAKE-POST', admin: true, fulfill: [BLOG_FAKE_DRAFT],
+        actions: [{ css: '.myworld-seg-calendar-btn' }, { css: '.react-datepicker__day--015:not(.react-datepicker__day--outside-month)' }, { css: '.myworld-seg-calendar-btn' }],
+      },
       { name: 'green-settings', path: '/manage/settings', admin: true, actions: [{ css: '.settings-btn:has-text("수정")' }] },
       { name: 'loading', mock: 'loading', anonymous: true },
       { name: 'error', mock: 'error', anonymous: true },

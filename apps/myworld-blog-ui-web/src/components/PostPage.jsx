@@ -18,10 +18,26 @@ const Markdown = lazy(() => import('../markdown/Markdown.jsx').then((m) => ({ de
 
 const REPO_URL = import.meta.env.VITE_REPO_URL || '';
 
+function scrollToHeading(body, hash) {
+  if (!hash) return;
+  let id;
+  try {
+    id = decodeURIComponent(hash.slice(1));
+  } catch {
+    return;
+  }
+  [...body.querySelectorAll('[id]')].find((el) => el.id === id)?.scrollIntoView();
+}
+
 export function PostPage({ slug, dark }) {
   const [post, setPost] = useState(null);
   const [failure, setFailure] = useState(null);
   const [notice, setNotice] = useState('');
+  /* 본문을 감싼 요소. Suspense 안에 있어 본문 렌더러까지 그려진 뒤에 채워진다 */
+  const [body, setBody] = useState(null);
+
+  /* 제목 주소(#제목)로 바로 연 글: 브라우저가 내려갈 때는 본문이 아직 없으므로, 본문이 들어온 뒤 내려간다 */
+  useEffect(() => { if (body) scrollToHeading(body, window.location.hash); }, [body]);
 
   useEffect(() => {
     let cancelled = false;
@@ -89,7 +105,9 @@ export function PostPage({ slug, dark }) {
         </div>
 
         <Suspense fallback={<p className="state-loading">본문을 그리는 중…</p>}>
-          <Markdown source={post.body} dark={dark} />
+          <div ref={setBody}>
+            <Markdown source={post.body} dark={dark} />
+          </div>
         </Suspense>
 
         {(post.prevInSeries || post.nextInSeries) && (
@@ -122,7 +140,7 @@ export function PostPage({ slug, dark }) {
       </article>
 
       <aside className="post-side">
-        <Toc items={post.toc} />
+        <Toc items={post.toc} body={body} />
       </aside>
     </div>
   );
