@@ -128,7 +128,8 @@ spec:
               cpu: "100m"
             limits:
               memory: "512Mi"
-              cpu: "300m"
+              # 300m에서는 뜰 때와 첫 요청이 상한에 걸려 느렸다
+              cpu: "1500m"
           startupProbe:
             tcpSocket:
               port: 8080

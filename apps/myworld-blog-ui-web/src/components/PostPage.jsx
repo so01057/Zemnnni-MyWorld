@@ -12,13 +12,16 @@ import { Comments } from './Comments.jsx';
 import { PostCard } from './PostCard.jsx';
 import { StateNotice } from './StateNotice.jsx';
 import { Toc } from './Toc.jsx';
+import { userStorageKey } from '@myworld/ui-common';
+import { NAME_KEY, commentNameKey } from '../lib/commentName.js';
 
 /* 본문 렌더러(마크다운, 코드 강조)는 무거워서 글을 열 때만 불러온다. 목록 화면은 가볍게 */
 const Markdown = lazy(() => import('../markdown/Markdown.jsx').then((m) => ({ default: m.Markdown })));
 
 const REPO_URL = import.meta.env.VITE_REPO_URL || '';
 
-export function PostPage({ slug, dark }) {
+export function PostPage({ slug, dark, session }) {
+  const nameKey = commentNameKey(session, userStorageKey(NAME_KEY, session.accessToken));
   const [post, setPost] = useState(null);
   const [failure, setFailure] = useState(null);
   const [notice, setNotice] = useState('');
@@ -123,7 +126,7 @@ export function PostPage({ slug, dark }) {
           </section>
         )}
 
-        <Comments slug={post.slug} />
+        <Comments slug={post.slug} nameKey={nameKey} />
 
         <Link to="/" className="back-link">← 목록으로</Link>
       </article>

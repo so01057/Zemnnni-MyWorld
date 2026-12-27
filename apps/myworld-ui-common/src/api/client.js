@@ -3,7 +3,7 @@
  * @파일명 : client
  * @작성일 : 2026-10-28
  * @설명 : 4개 앱 공용 서버 호출 클라이언트. Bearer 헤더를 붙이고, 성공이면 ApiResponse의 data만 돌려주고,
- *        실패면 ProblemDetail(problem+json)의 code·detail·traceId·필드별 오류(fields)를 담은 ApiError를 던진다.
+ *        실패면 ProblemDetail(problem+json)의 code·detail·traceId·필드별 오류(fields)와 Retry-After(초, retryAfter)를 담은 ApiError를 던진다.
  *        401이면 refreshAccessToken(SSO silent 재발급)으로 토큰을 다시 받아 한 번만 재시도하고,
  *        그래도 안 되면 onAuthFailed를 부른다(토큰 정리·로그인 화면 이동은 앱 쪽 세션이 맡는다).
  *        재발급이 오류를 던지면 로그인이 끝났는지 모르는 것이라 onAuthFailed 없이 그 오류를 그대로 던진다.
@@ -33,7 +33,7 @@ export function toFieldErrors(raw) {
 }
 
 export class ApiError extends Error {
-  constructor({ status, code, detail, traceId, fields }) {
+  constructor({ status, code, detail, traceId, fields, retryAfter }) {
     super(detail || `요청이 실패했습니다. (${status})`);
     this.name = 'ApiError';
     this.status = status;
@@ -41,6 +41,7 @@ export class ApiError extends Error {
     this.detail = detail || null;
     this.traceId = traceId || null;
     this.fields = toFieldErrors(fields);
+    this.retryAfter = retryAfter ?? null;
   }
 }
 
@@ -51,20 +52,27 @@ export function errorMessage(err, fallback = '요청 처리 중 오류가 발생
   return err?.message || fallback;
 }
 
+/* Retry-After 헤더의 초. 없거나 숫자가 아니면 null */
+function retryAfterSeconds(res) {
+  const text = (res.headers.get('Retry-After') ?? '').trim();
+  return /^\d+$/.test(text) ? Number(text) : null;
+}
+
 async function toApiError(res, signal) {
+  const retryAfter = retryAfterSeconds(res);
   const contentType = res.headers.get('Content-Type') || '';
   if (contentType.includes('json')) {
     try {
       const body = await res.json();
       return new ApiError({
-        status: res.status, code: body.code, detail: body.detail, traceId: body.traceId, fields: body.fields ?? body.errors,
+        status: res.status, code: body.code, detail: body.detail, traceId: body.traceId, fields: body.fields ?? body.errors, retryAfter,
       });
     } catch {
       signal?.throwIfAborted();
       /* 본문이 깨졌으면 상태 코드만으로 만든다 */
     }
   }
-  return new ApiError({ status: res.status });
+  return new ApiError({ status: res.status, retryAfter });
 }
 
 async function toData(res) {

@@ -164,3 +164,16 @@ test('새 토큰으로 다시 보낸 요청도 끊긴다', async () => {
   );
   assert.deepEqual([calls.length, authFailed], [2, 0]);
 });
+
+test('ApiError는 Retry-After(초)를 담고, 없거나 숫자가 아니면 null이다', async (t) => {
+  const original = globalThis.fetch;
+  t.after(() => { globalThis.fetch = original; });
+  for (const [header, expected] of [['120', 120], [' 30 ', 30], [null, null], ['', null], ['Wed, 21 Oct 2026 07:28:00 GMT', null], ['-5', null], ['1.5', null]]) {
+    const headers = { 'Content-Type': 'application/problem+json', 'Retry-After': header };
+    globalThis.fetch = async () => ({ ok: false, status: 429, headers: { get: (name) => headers[name] ?? null }, json: async () => ({ code: 'AUTH050' }) });
+    const err = await createApiClient().get('/made-up').catch((e) => e);
+    assert.equal(err.retryAfter, expected, String(header));
+  }
+  globalThis.fetch = async () => ({ ok: false, status: 503, headers: { get: (name) => (name === 'Retry-After' ? '7' : null) } });
+  assert.equal((await createApiClient().get('/made-up').catch((e) => e)).retryAfter, 7, '본문이 JSON이 아니어도 담는다');
+});

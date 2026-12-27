@@ -24,14 +24,14 @@
  *        주인이 지운 버전을 가리키는 바탕 버전·갈라짐 줄은 "지운 n번째"로 쓰고 그 버전으로 가는 링크는 두지 않는다(lib/revise.js versionName).
  */
 import { useCallback, useEffect, useId, useRef, useState } from 'react';
-import { ProgressBar } from '@myworld/ui-common';
+import { ProgressBar, userStorageKey } from '@myworld/ui-common';
 import { CHECK_LABELS, DRAFT_STATUS_LABELS, draftCheckErrors, errorText } from '../lib/messages.js';
 import {
   ADDABLE_TYPES, addBlock, canMove, canRemove, isSponsorBlock, fromEditBlocks, isCentered, moveBlock, removeBlock, toEditBlocks, toggleCenter, updateBlock, wrapBold,
 } from '../lib/draftEdit.js';
 import { COVER_DROPPED_TEXT, coverAfterBlocks, coverFileName, keptCover, toggleCover } from '../lib/draftCover.js';
 import { draftTags } from '../lib/draftTags.js';
-import { rememberSeen } from '../lib/draftStatus.js';
+import { SEEN_KEY, rememberSeen } from '../lib/draftStatus.js';
 import { usageTotalLine, usageView } from '../lib/usage.js';
 import { DROPPED_WARNING, MISSING_MENUS_HINT, confirmWarningView, draftReportView, remainingIssues, reviewVerdict, unreviewedEditView } from '../lib/draftReport.js';
 import { keepFocusClear } from '../lib/scrollPadding.js';
@@ -39,7 +39,7 @@ import { SLOW_DRAFT_TEXT, draftPath, isLocked, lockedNotice, reviewPath } from '
 import { afterDraftDeletePath, draftDeleteState, draftDeletedText } from '../lib/reviewDelete.js';
 import { clearFlash, peekFlash, setFlash } from '../lib/flash.js';
 import { DraftDeleteDialog } from './DeleteDialogs.jsx';
-import { FEEDBACK_MAX, feedbackBlockReason, feedbackBody, feedbackError, forkLine, latestVersion, loadFeedbackDraft, saveFeedbackDraft, baseVersionView, ownerFeedbackView, versionName, versionOptionLabel } from '../lib/revise.js';
+import { FEEDBACK_MAX, feedbackBlockReason, feedbackBody, feedbackError, feedbackKey, forkLine, latestVersion, loadFeedbackDraft, saveFeedbackDraft, baseVersionView, ownerFeedbackView, versionName, versionOptionLabel } from '../lib/revise.js';
 import { DAY_WHAT, isVlog } from '../lib/vlog.js';
 import { Link, navigate, setLeaveGuard } from '../router.jsx';
 import { BLOCK_NAMES, BlockView } from './BlockView.jsx';
@@ -391,8 +391,9 @@ function DraftEditor({ draft, vlog, photos, accessToken, onCancel, onSave, onDir
  * 작가에게 의견 → 의견대로 다시 쓰기(T-40br). 보내면 기다리지 않고 생성 중을 보이고, 끝나면 DraftPage가 새 버전을 연다.
  * blocked는 칸을 막는 이유(lib/revise.js feedbackBlockReason), poll은 useDraftPolling 상태
  */
-function FeedbackForm({ vlog, reviewId, version, latest, onOpenLatest, blocked, drafting, elsewhere, poll, draftError, busy, error, onSubmit }) {
-  const [text, setText] = useState(() => loadFeedbackDraft(reviewId));
+function FeedbackForm({ accessToken, vlog, reviewId, version, latest, onOpenLatest, blocked, drafting, elsewhere, poll, draftError, busy, error, onSubmit }) {
+  const draftStorageKey = userStorageKey(feedbackKey(reviewId), accessToken);
+  const [text, setText] = useState(() => loadFeedbackDraft(reviewId, draftStorageKey));
   const [localError, setLocalError] = useState(null);
   const id = useId();
   const ref = useRef(null);
@@ -413,7 +414,7 @@ function FeedbackForm({ vlog, reviewId, version, latest, onOpenLatest, blocked, 
     if (err) { ref.current?.focus(); return; }
     if (await onSubmit(feedbackBody(text))) {
       setText('');
-      saveFeedbackDraft(reviewId, '');
+      saveFeedbackDraft(draftStorageKey, '');
       setAnnounce('초안 만드는 중이에요. 몇 분 걸릴 수 있어요. 끝나면 새 버전을 열어요.');
     }
   };
@@ -435,7 +436,7 @@ function FeedbackForm({ vlog, reviewId, version, latest, onOpenLatest, blocked, 
       <textarea id={id} ref={ref} className="input textarea feedback-input" rows={4} maxLength={FEEDBACK_MAX + 100} value={text}
                 readOnly={disabled} aria-disabled={disabled || undefined} aria-describedby={describedBy} aria-invalid={localError ? true : undefined}
                 placeholder={vlog ? '예: 둘째 문단을 줄이고 산책 이야기를 더 해 줘' : '예: 둘째 문단을 줄이고 국물 이야기를 더 해 줘'}
-                onChange={(e) => { setText(e.target.value); saveFeedbackDraft(reviewId, e.target.value); if (localError) setLocalError(null); }} />
+                onChange={(e) => { setText(e.target.value); saveFeedbackDraft(draftStorageKey, e.target.value); if (localError) setLocalError(null); }} />
       <div className="feedback-foot">
         <span className={count > FEEDBACK_MAX ? 'field-error small' : 'field-count small'} id={`${id}-count`}>{count}/{FEEDBACK_MAX}자</span>
       </div>
@@ -509,7 +510,8 @@ export function DraftPage({ reviews, accessToken, reviewId, version }) {
   /* 의견으로 새 버전이 열렸으면 포커스를 새 버전 제목으로(안 옮기면 화면이 바뀌며 포커스가 body로 간다) */
   const ready = !!data;
   useEffect(() => { if ((arrived || flashed) && ready) titleRef.current?.focus(); }, [arrived, flashed, ready]);
-  useEffect(() => { if (data?.draft) rememberSeen(reviewId, version); }, [!!data?.draft, reviewId, version]);
+  const seenKey = userStorageKey(SEEN_KEY, accessToken);
+  useEffect(() => { if (data?.draft) rememberSeen(reviewId, version, seenKey); }, [!!data?.draft, reviewId, version, seenKey]);
 
   const setReview = useCallback((review) => setData((d) => (d ? { ...d, review: { ...d.review, ...review, photos: review?.photos ?? d.review.photos } } : d)), []);
   const { poll, restart } = useDraftPolling(reviews, data?.review, setReview, (next) => {
@@ -724,7 +726,7 @@ export function DraftPage({ reviews, accessToken, reviewId, version }) {
           </article>
         </>
       )}
-      <FeedbackForm vlog={isVlog(review)} reviewId={reviewId} version={version} latest={latestDraft} onOpenLatest={() => navigate(draftPath(reviewId, latestDraft))} drafting={drafting} elsewhere={drafting && !sent.current} poll={poll} draftError={review.draftError} busy={reviseBusy} error={reviseError}
+      <FeedbackForm accessToken={accessToken} vlog={isVlog(review)} reviewId={reviewId} version={version} latest={latestDraft} onOpenLatest={() => navigate(draftPath(reviewId, latestDraft))} drafting={drafting} elsewhere={drafting && !sent.current} poll={poll} draftError={review.draftError} busy={reviseBusy} error={reviseError}
                     blocked={feedbackBlockReason({ reviewConfirmed, draftStatus: draft.status, drafting, dirty: editing && dirty })}
                     onSubmit={revise} />
       {deleting && (

@@ -60,12 +60,21 @@ test('확인이 거절되면 로그인 화면으로 돌아가고, 아니면 확�
 });
 
 test('로그인 화면으로 돌아오면 제목이 포커스를 받고 아이디 칸은 빼앗지 않는다', () => {
-  assert.match(app, /<h1 className="auth-title" ref=\{loginTitle\} tabIndex=\{-1\}>로그인<\/h1>/);
-  assert.match(app, /if \(view !== 'login' \|\| !focusTitle\) return;\s*loginTitle\.current\?\.focus\(\);/);
+  assert.match(app, /<h1 className="auth-title" ref=\{titleRef\} tabIndex=\{-1\}>로그인<\/h1>/);
+  assert.match(app, /if \(!focusTitle \|\| view === 'checking' \|\| view === 'oauth-retry'\) return;\s*titleRef\.current\?\.focus\(\);/);
   assert.match(app, /autoFocus=\{!signedUp && !focusTitle\}/);
 });
 
 test('주소의 oauth_pending은 화면이 열릴 때 기록 항목을 바꿔치기해 지운다', () => {
   assert.doesNotMatch(app, /pushState/);
   assert.match(app, /window\.history\.replaceState\(\{\}, '', window\.location\.pathname \+ \(redirectUri \? `\?redirect_uri=/);
+});
+
+test('"다시 확인"은 포커스를 잃지 않는다: disabled로 막지 않고, 옮겨 간 화면의 제목이 포커스를 받는다', () => {
+  const source = app.replace(/\r\n/g, '\n');
+  assert.match(source, /aria-disabled=\{submitting \|\| undefined\} onClick=\{\(\) => \{ if \(!submitting\) loadPending\(pendingToken, true\); \}\}/);
+  assert.match(source, /if \(again\) setFocusTitle\(true\);\n\s*goTo\(PENDING_VIEW/);
+  /* 옮겨 갈 수 있는 네 화면의 제목이 모두 포커스를 받을 수 있다 */
+  assert.equal(source.match(/ref=\{titleRef\} tabIndex=\{-1\}>/g).length, 4);
+  assert.match(source, /id="auth-social-nickname" className="auth-input" autoFocus=\{!focusTitle\}/);
 });
