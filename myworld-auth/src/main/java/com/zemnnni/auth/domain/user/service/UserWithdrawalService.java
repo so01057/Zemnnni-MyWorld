@@ -59,13 +59,14 @@ public class UserWithdrawalService {
     private final LoginAttemptLimiter loginAttemptLimiter;
     private final UserRowLock userRowLock;
     private final EntityManager entityManager;
+    private final LastAdminGuard lastAdminGuard;
 
     public UserWithdrawalService(UserRepository userRepository, UserRoleRepository userRoleRepository,
                                  UserOauthRepository userOauthRepository, RefreshTokenRepository refreshTokenRepository,
                                  UserPreferenceRepository userPreferenceRepository, UserAppIconRepository userAppIconRepository,
                                  TossVerificationRepository tossVerificationRepository, LogoutTimeRecorder logoutTimeRecorder,
                                  PasswordEncoder passwordEncoder, LoginAttemptLimiter loginAttemptLimiter,
-                                 UserRowLock userRowLock, EntityManager entityManager) {
+                                 UserRowLock userRowLock, EntityManager entityManager, LastAdminGuard lastAdminGuard) {
         this.userRepository = userRepository;
         this.userRoleRepository = userRoleRepository;
         this.userOauthRepository = userOauthRepository;
@@ -78,6 +79,7 @@ public class UserWithdrawalService {
         this.loginAttemptLimiter = loginAttemptLimiter;
         this.userRowLock = userRowLock;
         this.entityManager = entityManager;
+        this.lastAdminGuard = lastAdminGuard;
     }
 
     /* 본인 탈퇴 화면에 보여 줄 내용. 비밀번호로 가입한 계정만 비밀번호를 다시 묻는다(소셜로만 가입한 계정은 비밀번호가 없다) */
@@ -123,14 +125,25 @@ public class UserWithdrawalService {
                 .orElseThrow(() -> new ZemnnniException(AuthErrorCode.USER_NOT_FOUND));
     }
 
+    /* 관리자가 회원을 탈퇴시킨다. 자기 계정은 여기서 탈퇴시킬 수 없다(본인 탈퇴 화면을 쓴다) */
+    @Transactional
+    public void withdrawByAdmin(final String userId, final String requesterId) {
+        if (userId.equals(requesterId)) {
+            throw new ZemnnniException(AuthErrorCode.OWN_ACCOUNT_CHANGE_NOT_ALLOWED);
+        }
+        withdraw(userId);
+    }
+
     /**
      * 회원을 탈퇴시킨다. 이미 탈퇴한 회원이면 아무것도 하지 않는다.
      * 로그인 ID·이메일·소셜 ID를 비워 같은 값으로 다시 가입할 수 있게 하고, 닉네임은 다른 서비스 화면(댓글 작성자 등)에 보일 이름으로 바꾼다.
      * 다른 서비스 데이터는 UserWithdrawalPublisher가 보내는 이벤트로 각 서비스가 지운다.
      * 갱신, 전체 끊기와 같이 사용자 행을 먼저 잠근다. 제한 시간 안에 잠그지 못하면 아무것도 지우지 않고 503(AUTH048)으로 끝난다.
+     * 마지막 남은 관리자면 아무것도 지우지 않고 409(AUTH052)로 끝난다.
      */
     @Transactional
     public void withdraw(final String userId) {
+        final long lockStartedAt = System.nanoTime();
         userRowLock.lockUser(userId);
         User user = userRepository.findById(userId)
                 .orElseThrow(() -> new ZemnnniException(AuthErrorCode.USER_NOT_FOUND));
@@ -140,6 +153,7 @@ public class UserWithdrawalService {
             log.info("[UserWithdrawalService] 이미 탈퇴한 회원 - userId: {}", userId);
             return;
         }
+        lastAdminGuard.requireAnotherAdmin(user, lockStartedAt);
 
         userRoleRepository.deleteByUserId(userId);
         userOauthRepository.deleteAllByUserId(userId);

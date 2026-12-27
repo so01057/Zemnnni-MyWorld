@@ -36,6 +36,7 @@ import java.util.concurrent.TimeUnit;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.BDDMockito.given;
@@ -70,6 +71,7 @@ class UserWithdrawalServiceTest {
     @Mock private PasswordEncoder passwordEncoder;
     @Mock private UserRowLock userRowLock;
     @Mock private EntityManager entityManager;
+    @Mock private LastAdminGuard lastAdminGuard;
 
     private final LoginAttemptLimiter loginAttemptLimiter = new LoginAttemptLimiter();
     private UserWithdrawalService service;
@@ -83,7 +85,7 @@ class UserWithdrawalServiceTest {
         return new UserWithdrawalService(userRepository, userRoleRepository, userOauthRepository, refreshTokenRepository,
                 userPreferenceRepository, userAppIconRepository, tossVerificationRepository,
                 LogoutTimeRecorder.withWriteLimit(stringRedisTemplate, writeLimitMs), passwordEncoder, loginAttemptLimiter,
-                userRowLock, entityManager);
+                userRowLock, entityManager, lastAdminGuard);
     }
 
     @Test
@@ -192,6 +194,33 @@ class UserWithdrawalServiceTest {
 
         verifyNoInteractions(userRoleRepository, userOauthRepository, refreshTokenRepository, userPreferenceRepository,
                 userAppIconRepository, tossVerificationRepository, stringRedisTemplate);
+    }
+
+    @Test
+    @DisplayName("마지막 관리자는 관리자 탈퇴로도 본인 탈퇴로도 AUTH052이고 아무것도 지우지 않는다")
+    void lastAdminStays() {
+        User user = active(null);
+        given(userRepository.findById(USER_ID)).willReturn(Optional.of(user));
+        doThrow(new ZemnnniException(AuthErrorCode.LAST_ADMIN_REQUIRED)).when(lastAdminGuard).requireAnotherAdmin(eq(user), anyLong());
+
+        assertThatThrownBy(() -> service.withdrawByAdmin(USER_ID, "01hqp15admin00000000000000"))
+                .extracting("errorCode").isEqualTo(AuthErrorCode.LAST_ADMIN_REQUIRED);
+        assertThatThrownBy(() -> service.withdrawSelf(USER_ID, new WithdrawalRequest(null, "탈퇴")))
+                .extracting("errorCode").isEqualTo(AuthErrorCode.LAST_ADMIN_REQUIRED);
+
+        assertThat(user.getStatus()).isEqualTo("ACTIVE");
+        verify(userRepository, never()).save(any());
+        verifyNoInteractions(userRoleRepository, userOauthRepository, refreshTokenRepository, userPreferenceRepository,
+                userAppIconRepository, tossVerificationRepository, stringRedisTemplate);
+    }
+
+    @Test
+    @DisplayName("관리자 탈퇴로 자기 계정을 고르면 잠그지도 읽지도 않고 AUTH051")
+    void adminCannotWithdrawOwnAccount() {
+        assertThatThrownBy(() -> service.withdrawByAdmin(USER_ID, USER_ID))
+                .extracting("errorCode").isEqualTo(AuthErrorCode.OWN_ACCOUNT_CHANGE_NOT_ALLOWED);
+
+        verifyNoInteractions(userRowLock, userRepository, userRoleRepository, refreshTokenRepository);
     }
 
     @Test
