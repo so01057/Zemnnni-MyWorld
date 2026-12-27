@@ -13,6 +13,7 @@ import (
 
 	"github.com/so01057/Zemnnni-MyWorld/myworld-invest/internal/httpx"
 	"github.com/so01057/Zemnnni-MyWorld/myworld-invest/internal/jv"
+	"github.com/so01057/Zemnnni-MyWorld/myworld-invest/internal/logsafe"
 )
 
 // SettingInput is NotificationSettingRequest. The flags are primitive booleans.
@@ -210,7 +211,7 @@ func (s *SettingService) AddOrUpdateWatch(ctx context.Context, userID, settingID
 	if err := s.repo.UpsertWatch(ctx, *w, isNew); err != nil {
 		return WatchResponse{}, err
 	}
-	slog.InfoContext(ctx, "[NotificationSettingService] 알림별 종목 저장", "settingId", settingID, "stockCode", strOr(in.StockCode))
+	slog.InfoContext(ctx, "[NotificationSettingService] 알림별 종목 저장", "settingId", settingID, "id", w.ID, "country", logsafe.Country(in.Country))
 	return toWatchResponse(*w), nil
 }
 
@@ -316,11 +317,4 @@ func NormalizeNotifyTime(raw *string) (string, error) {
 		return "", httpx.ErrNotifyTimeInvalid(raw)
 	}
 	return fmt.Sprintf("%02d:%02d", h, mi), nil
-}
-
-func strOr(p *string) string {
-	if p == nil {
-		return "null"
-	}
-	return *p
 }

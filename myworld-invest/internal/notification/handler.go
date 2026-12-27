@@ -9,6 +9,7 @@ import (
 
 	"github.com/so01057/Zemnnni-MyWorld/myworld-invest/internal/httpx"
 	"github.com/so01057/Zemnnni-MyWorld/myworld-invest/internal/jv"
+	"github.com/so01057/Zemnnni-MyWorld/myworld-invest/internal/logsafe"
 )
 
 // Handler serves /api/v1/invest/notification (NotificationController). Every route needs a
@@ -192,7 +193,7 @@ func (h *Handler) KakaoCallback(w http.ResponseWriter, r *http.Request) {
 	}
 	result, err := h.connect.Connect(r.Context(), code, state)
 	if err != nil {
-		slog.ErrorContext(r.Context(), "[NotificationController] 카카오 콜백 처리 실패", "err", err)
+		slog.ErrorContext(r.Context(), "[NotificationController] 카카오 콜백 처리 실패", "error", logsafe.Error(err))
 		result = Failed
 	}
 	w.Header().Set("Location", h.frontendURL+"?kakao="+string(result))

@@ -78,7 +78,7 @@ func TestKakaoLogsSayPresentOrSetAndNeverTheValue(t *testing.T) {
 		}
 	}
 	for _, want := range []string{`"statePresent":true,"stateLen":25`, `"statePresent":false,"stateLen":0`,
-		`"clientIdSet":true,"redirectUriSet":true,"secretSet":true`, `"redirectUriSet":true`, `"err":"HTTP 400"`} {
+		`"clientIdSet":true,"redirectUriSet":true,"secretSet":true`, `"redirectUriSet":true`, `"error":"http-400"`} {
 		if !strings.Contains(out, want) {
 			t.Errorf("%s missing in the log: %s", want, out)
 		}

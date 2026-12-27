@@ -9,6 +9,7 @@ import (
 	"github.com/so01057/Zemnnni-MyWorld/myworld-invest/internal/broker"
 	"github.com/so01057/Zemnnni-MyWorld/myworld-invest/internal/httpx"
 	"github.com/so01057/Zemnnni-MyWorld/myworld-invest/internal/jv"
+	"github.com/so01057/Zemnnni-MyWorld/myworld-invest/internal/logsafe"
 	"github.com/so01057/Zemnnni-MyWorld/myworld-invest/internal/market"
 )
 
@@ -87,6 +88,16 @@ func lookup(ctx context.Context, masters MasterFinder, code string) (*Master, *s
 	return m, m.Country, m.displayName(), nil
 }
 
+// periodName is the period as a caller sent it, cut to the ones the chart knows: anything else is
+// "other", since the caller can write anything there.
+func periodName(period string) string {
+	switch period {
+	case "1D", "1W", "1M", "3M", "1Y":
+		return period
+	}
+	return "other"
+}
+
 func is(p *string, v string) bool { return p != nil && *p == v }
 
 func (s *ChartService) Get(ctx context.Context, userID, code, period string) (Chart, error) {
@@ -102,7 +113,7 @@ func (s *ChartService) Get(ctx context.Context, userID, code, period string) (Ch
 		if c := s.fromToss(ctx, key, code, period, country, name, currency); c != nil {
 			return *c, nil
 		}
-		slog.InfoContext(ctx, "[StockChartService] 토스 캔들 비어있음 → Yahoo 폴백", "stockCode", code, "period", period)
+		slog.InfoContext(ctx, "[StockChartService] 토스 캔들 비어있음 → Yahoo 폴백", "country", logsafe.Country(country), "period", periodName(period))
 	}
 	return s.fromYahoo(ctx, code, period, country, name, currency)
 }
@@ -132,7 +143,7 @@ func (s *ChartService) fromToss(ctx context.Context, key broker.Key, code, perio
 	if len(got) == 0 {
 		return nil
 	}
-	slog.InfoContext(ctx, "[StockChartService] 토스 공식 캔들 사용", "stockCode", code, "period", period, "count", len(got))
+	slog.InfoContext(ctx, "[StockChartService] 토스 공식 캔들 사용", "country", logsafe.Country(country), "period", periodName(period), "count", len(got))
 	candles := make([]Candle, 0, len(got))
 	for _, c := range got {
 		candles = append(candles, Candle{Date: c.Date, Open: jv.JDouble(c.Open), High: jv.JDouble(c.High), Low: jv.JDouble(c.Low),
@@ -156,7 +167,7 @@ func (s *ChartService) fromYahoo(ctx context.Context, code, period string, count
 	case "1Y":
 		rng = "1y"
 	}
-	slog.InfoContext(ctx, "[StockChartService] 차트 조회", "stockCode", code, "period", period, "country", strOr(country))
+	slog.InfoContext(ctx, "[StockChartService] 차트 조회", "period", periodName(period), "country", logsafe.Country(country))
 	symbol := code
 	var result jv.Node
 	if is(country, "KR") {
@@ -170,7 +181,7 @@ func (s *ChartService) fromYahoo(ctx context.Context, code, period string, count
 		result = s.yahooChart(ctx, symbol, interval, rng, intraday)
 	}
 	if result.Missing() {
-		slog.WarnContext(ctx, "[StockChartService] Yahoo Finance 차트 조회 실패", "symbol", symbol)
+		slog.WarnContext(ctx, "[StockChartService] Yahoo Finance 차트 조회 실패", "source", "yahoo", "country", logsafe.Country(country))
 		return Chart{StockCode: code, StockName: name, Currency: currency, Candles: []Candle{}}, nil
 	}
 	meta := result.Path("meta")
@@ -228,7 +239,7 @@ func (s *ChartService) yahooChart(ctx context.Context, symbol, interval, rng str
 	}
 	result, err := yahooResult(ctx, url)
 	if err != nil {
-		slog.DebugContext(ctx, "[StockChartService] Yahoo Finance 호출 실패", "symbol", symbol, "err", err)
+		slog.DebugContext(ctx, "[StockChartService] Yahoo Finance 호출 실패", "source", "yahoo", "error", logsafe.Error(err))
 	}
 	return result
 }
@@ -284,11 +295,4 @@ func safeLong(n jv.Node) int64 {
 		return 0
 	}
 	return n.AsLong(0)
-}
-
-func strOr(p *string) string {
-	if p == nil {
-		return "null"
-	}
-	return *p
 }

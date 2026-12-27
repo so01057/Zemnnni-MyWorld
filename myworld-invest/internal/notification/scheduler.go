@@ -11,6 +11,7 @@ import (
 
 	"github.com/so01057/Zemnnni-MyWorld/myworld-invest/internal/httpx"
 	"github.com/so01057/Zemnnni-MyWorld/myworld-invest/internal/jv"
+	"github.com/so01057/Zemnnni-MyWorld/myworld-invest/internal/logsafe"
 )
 
 var kst = mustZone("Asia/Seoul")
@@ -56,7 +57,7 @@ func (s *Scheduler) Tick(ctx context.Context, at time.Time) {
 	hhmm := at.In(kst).Format("15:04")
 	targets, err := s.repo.ActiveAt(ctx, hhmm)
 	if err != nil {
-		slog.ErrorContext(ctx, "[MorningBriefScheduler] 대상 조회 실패", "time", hhmm, "err", err)
+		slog.ErrorContext(ctx, "[MorningBriefScheduler] 대상 조회 실패", "time", hhmm, "error", logsafe.Error(err))
 		return
 	}
 	if len(targets) == 0 {
@@ -65,7 +66,7 @@ func (s *Scheduler) Tick(ctx context.Context, at time.Time) {
 	slog.InfoContext(ctx, "[MorningBriefScheduler] 브리핑 발송 시작", "time", hhmm, "targets", len(targets))
 	for _, t := range targets {
 		if err := s.dispatch(ctx, t); err != nil {
-			slog.ErrorContext(ctx, "[MorningBriefScheduler] 브리핑 발송 오류", "userId", t.UserID, "err", err)
+			slog.ErrorContext(ctx, "[MorningBriefScheduler] 브리핑 발송 오류", "userId", t.UserID, "error", logsafe.Error(err))
 		}
 	}
 }
@@ -83,7 +84,7 @@ func (s *Scheduler) DispatchNow(ctx context.Context, userID, settingID string) e
 	if _, ok := err.(*response.Error); ok {
 		return err
 	}
-	slog.ErrorContext(ctx, "[NotificationController] 테스트 발송 실패", "userId", userID, "settingId", settingID, "err", err)
+	slog.ErrorContext(ctx, "[NotificationController] 테스트 발송 실패", "userId", userID, "settingId", logsafe.ULID(settingID), "error", logsafe.Error(err))
 	return httpx.ErrNotificationSendErr
 }
 
@@ -112,7 +113,7 @@ func (s *Scheduler) dispatch(ctx context.Context, setting Setting) error {
 		if auth != nil && auth.AccessToken != nil {
 			text := brief().KakaoText()
 			if err := s.kakao.SendToMe(ctx, auth, text); err != nil {
-				slog.ErrorContext(ctx, "[MorningBriefScheduler] 카카오 발송 실패", "userId", userID, "err", err)
+				slog.ErrorContext(ctx, "[MorningBriefScheduler] 카카오 발송 실패", "userId", userID, "error", logsafe.Error(err))
 			}
 		}
 	}

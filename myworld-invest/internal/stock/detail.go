@@ -269,7 +269,7 @@ func (s *DetailService) fetchNaver(ctx context.Context, code string) jv.Node {
 		return jv.Node{}, nil
 	}()
 	if err != nil {
-		s.logNaverFailure(ctx, code, err)
+		s.logNaverFailure(ctx, err)
 	}
 	return n
 }
@@ -277,13 +277,13 @@ func (s *DetailService) fetchNaver(ctx context.Context, code string) jv.Node {
 // logNaverFailure writes the failure line with the kind and the HTTP status only, never what
 // Naver answered (a StatusError's text carries the body). The same kind is logged once a minute,
 // with the count of the lines held back since as "repeated".
-func (s *DetailService) logNaverFailure(ctx context.Context, code string, err error) {
+func (s *DetailService) logNaverFailure(ctx context.Context, err error) {
 	kind, status := failKind(err)
 	log, repeated := s.naverLog.pass(kind)
 	if !log {
 		return
 	}
-	attrs := []any{"stockCode", code, "kind", kind}
+	attrs := []any{"source", "naver", "kind", kind}
 	if status != 0 {
 		attrs = append(attrs, "status", status)
 	}
@@ -312,7 +312,7 @@ func (s *DetailService) yahooMetaOnce(ctx context.Context, symbol string) jv.Nod
 	result, err := yahooResult(ctx, s.yahoo+jv.PathTemplate("/v8/finance/chart/"+yahooSymbol(symbol))+"?interval=1d&range=5d")
 	if err != nil {
 		kind, _ := failKind(err)
-		slog.DebugContext(ctx, "[StockDetailService] Yahoo Finance 호출 실패", "symbol", symbol, "kind", kind)
+		slog.DebugContext(ctx, "[StockDetailService] Yahoo Finance 호출 실패", "source", "yahoo", "kind", kind)
 		return jv.Node{}
 	}
 	if result.Missing() {

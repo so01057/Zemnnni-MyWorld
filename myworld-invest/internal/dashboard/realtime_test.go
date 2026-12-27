@@ -20,11 +20,22 @@ import (
 )
 
 /* feed is a quote.Feed with no network. Its key is a Toss key, as in production. */
-type feed struct{ conns chan *feedConn }
+type feed struct {
+	conns chan *feedConn
+	/* gate, when set, holds every Connect until it is closed */
+	gate chan struct{}
+}
 
 func (f *feed) Broker() string { return broker.Toss }
 
-func (f *feed) Connect(context.Context, quote.Credential) (quote.Conn, error) {
+func (f *feed) Connect(ctx context.Context, _ quote.Credential) (quote.Conn, error) {
+	if f.gate != nil {
+		select {
+		case <-f.gate:
+		case <-ctx.Done():
+			return nil, ctx.Err()
+		}
+	}
 	c := &feedConn{declared: make(chan []quote.Stock, 16), frames: make(chan quote.Frame, 16), closed: make(chan struct{})}
 	f.conns <- c
 	return c, nil
@@ -134,7 +145,9 @@ func TestSnapshotTellsWhichKeyAndStocksToFollow(t *testing.T) {
 
 func TestStreamSendsQuotesBetweenRoundsAndSaysRealtime(t *testing.T) {
 	keys, clients := holdings()
-	f := &feed{conns: make(chan *feedConn, 4)}
+	/* the connection waits until the first round is read: that round asks whether it is up, and
+	   would say so if the dial happened to finish first */
+	f := &feed{conns: make(chan *feedConn, 4), gate: make(chan struct{})}
 	hub := quote.NewHub(f, quote.Options{Enabled: true, Linger: 20 * time.Millisecond})
 	defer hub.Close()
 	h := NewHandler(NewService(keys, clients), hub, nil)
@@ -178,6 +191,7 @@ func TestStreamSendsQuotesBetweenRoundsAndSaysRealtime(t *testing.T) {
 	if !strings.HasPrefix(first, "event:dashboard\n") || !strings.Contains(first, `"realtime":false`) {
 		t.Fatalf("first round = %q", first)
 	}
+	close(f.gate)
 	conn := within(t, f.conns, "the quote connection")
 	if d := within(t, conn.declared, "the declaration"); len(d) != 3 {
 		t.Fatalf("declared %v", d)
