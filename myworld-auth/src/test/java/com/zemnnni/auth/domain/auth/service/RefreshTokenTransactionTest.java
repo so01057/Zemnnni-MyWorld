@@ -1,6 +1,7 @@
 package com.zemnnni.auth.domain.auth.service;
 
 import com.zemnnni.auth.domain.auth.repository.RefreshTokenRepository;
+import com.zemnnni.auth.domain.auth.support.LoginAttemptLimiter;
 import com.zemnnni.auth.domain.auth.support.LogoutTimeRecorder;
 import com.zemnnni.auth.domain.auth.support.UserRowLock;
 import com.zemnnni.auth.domain.setting.service.SystemSettingService;
@@ -79,7 +80,7 @@ import static org.mockito.Mockito.verify;
 @AutoConfigureTestDatabase(replace = AutoConfigureTestDatabase.Replace.NONE)
 @Transactional(propagation = Propagation.NOT_SUPPORTED)
 @ImportAutoConfiguration(JpaAuditingAutoConfiguration.class)
-@Import({QuerydslConfig.class, RefreshTokenService.class, AuthService.class, UserRowLock.class,
+@Import({QuerydslConfig.class, RefreshTokenService.class, AuthService.class, LoginAttemptLimiter.class, UserRowLock.class,
         RefreshTokenTransactionTest.TestBeans.class})
 class RefreshTokenTransactionTest {
 

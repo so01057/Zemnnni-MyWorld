@@ -2,6 +2,7 @@ package com.zemnnni.auth.domain.auth.service;
 
 import com.zemnnni.auth.domain.auth.dto.LoginRequest;
 import com.zemnnni.auth.domain.auth.dto.LoginResponse;
+import com.zemnnni.auth.domain.auth.support.LoginAttemptLimiter;
 import com.zemnnni.auth.domain.auth.support.LogoutTimeRecorder;
 import com.zemnnni.auth.domain.auth.support.UserRowLockTimeoutException;
 import com.zemnnni.auth.domain.user.entity.User;
@@ -73,7 +74,8 @@ class AuthServiceTest {
 
     private AuthService authServiceWithWriteLimit(final long writeLimitMs) {
         return new AuthService(userRepository, userPreferenceRepository, passwordEncoder,
-                LogoutTimeRecorder.withWriteLimit(stringRedisTemplate, writeLimitMs), refreshTokenService, userRoleResolver);
+                LogoutTimeRecorder.withWriteLimit(stringRedisTemplate, writeLimitMs), refreshTokenService, userRoleResolver,
+                new LoginAttemptLimiter());
     }
 
     @Test

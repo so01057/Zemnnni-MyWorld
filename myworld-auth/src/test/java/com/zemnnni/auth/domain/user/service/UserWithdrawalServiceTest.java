@@ -1,6 +1,7 @@
 package com.zemnnni.auth.domain.user.service;
 
 import com.zemnnni.auth.domain.auth.repository.RefreshTokenRepository;
+import com.zemnnni.auth.domain.auth.support.LoginAttemptLimiter;
 import com.zemnnni.auth.domain.auth.support.LogoutTimeRecorder;
 import com.zemnnni.auth.domain.auth.toss.repository.TossVerificationRepository;
 import com.zemnnni.auth.domain.user.entity.User;
@@ -61,6 +62,7 @@ class UserWithdrawalServiceTest {
     @Mock private ValueOperations<String, String> valueOperations;
     @Mock private PasswordEncoder passwordEncoder;
 
+    private final LoginAttemptLimiter loginAttemptLimiter = new LoginAttemptLimiter();
     private UserWithdrawalService service;
 
     @BeforeEach
@@ -71,7 +73,7 @@ class UserWithdrawalServiceTest {
     private UserWithdrawalService serviceWithWriteLimit(final long writeLimitMs) {
         return new UserWithdrawalService(userRepository, userRoleRepository, userOauthRepository, refreshTokenRepository,
                 userPreferenceRepository, userAppIconRepository, tossVerificationRepository,
-                LogoutTimeRecorder.withWriteLimit(stringRedisTemplate, writeLimitMs), passwordEncoder);
+                LogoutTimeRecorder.withWriteLimit(stringRedisTemplate, writeLimitMs), passwordEncoder, loginAttemptLimiter);
     }
 
     @Test
@@ -207,6 +209,24 @@ class UserWithdrawalServiceTest {
                     .extracting("errorCode").isEqualTo(AuthErrorCode.WITHDRAWAL_PASSWORD_MISMATCH);
         }
         verify(passwordEncoder, never()).matches(any(), any());
+        verify(userRepository, never()).save(any());
+    }
+
+    @Test
+    @DisplayName("본인 탈퇴: 비밀번호를 20번 틀리면 맞는 비밀번호도 견주지 않고 AUTH050이고, 로그인과 같은 수로 센다")
+    void selfWithdrawIsLimitedWithLogin() {
+        given(userRepository.findById(USER_ID)).willReturn(Optional.of(active("hash")));
+        given(passwordEncoder.matches("wrong", "hash")).willReturn(false);
+        for (int i = 0; i < LoginAttemptLimiter.MAX_FAILURES; i++) {
+            assertThatThrownBy(() -> service.withdrawSelf(USER_ID, new WithdrawalRequest("wrong", "탈퇴")))
+                    .extracting("errorCode").isEqualTo(AuthErrorCode.WITHDRAWAL_PASSWORD_MISMATCH);
+        }
+
+        assertThatThrownBy(() -> service.withdrawSelf(USER_ID, new WithdrawalRequest("pw", "탈퇴")))
+                .extracting("errorCode").isEqualTo(AuthErrorCode.TOO_MANY_LOGIN_ATTEMPTS);
+        assertThatThrownBy(() -> loginAttemptLimiter.begin("U1"))
+                .extracting("errorCode").isEqualTo(AuthErrorCode.TOO_MANY_LOGIN_ATTEMPTS);
+        verify(passwordEncoder, never()).matches("pw", "hash");
         verify(userRepository, never()).save(any());
     }
 

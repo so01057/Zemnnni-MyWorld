@@ -7,6 +7,7 @@ package com.zemnnni.auth.domain.auth.service;
 import com.zemnnni.auth.domain.auth.support.RefreshTokenReusedException;
 import com.zemnnni.auth.domain.auth.dto.LoginRequest;
 import com.zemnnni.auth.domain.auth.dto.LoginResponse;
+import com.zemnnni.auth.domain.auth.support.LoginAttemptLimiter;
 import com.zemnnni.auth.domain.auth.support.LogoutTimeRecorder;
 import com.zemnnni.auth.domain.auth.support.PasswordMatcher;
 import com.zemnnni.auth.domain.auth.support.UserRowLockTimeoutException;
@@ -52,6 +53,7 @@ public class AuthService {
     private final LogoutTimeRecorder logoutTimeRecorder;
     private final RefreshTokenService refreshTokenService;
     private final UserRoleResolver userRoleResolver;
+    private final LoginAttemptLimiter loginAttemptLimiter;
     private volatile String placeholderPassword;
 
     /* 로그아웃 요청 하나가 사용자 행 잠금을 얻으려는 횟수(합쳐서 센다), 한 번에 기다리는 시간, 시도 사이에 쉬는 시간. 다 합쳐 15초 안이다 */
@@ -63,13 +65,15 @@ public class AuthService {
     /* 수동 생성자 주입 표준 */
     public AuthService(UserRepository userRepository, UserPreferenceRepository userPreferenceRepository,
                         PasswordEncoder passwordEncoder, LogoutTimeRecorder logoutTimeRecorder,
-                        RefreshTokenService refreshTokenService, UserRoleResolver userRoleResolver) {
+                        RefreshTokenService refreshTokenService, UserRoleResolver userRoleResolver,
+                        LoginAttemptLimiter loginAttemptLimiter) {
         this.userRepository = userRepository;
         this.userPreferenceRepository = userPreferenceRepository;
         this.passwordEncoder = passwordEncoder;
         this.logoutTimeRecorder = logoutTimeRecorder;
         this.refreshTokenService = refreshTokenService;
         this.userRoleResolver = userRoleResolver;
+        this.loginAttemptLimiter = loginAttemptLimiter;
     }
 
     /* 계정의 비밀번호 대신 견줄 값. 어느 계정의 것도 아니고 실행 때 만든다 */
@@ -105,16 +109,8 @@ public class AuthService {
         }
         log.debug("[AuthService] 로그인 인증 프로세스 수신 - ID: {}", request.getLoginId());
 
-        /* 1. 로그인 ID로 회원 DB 스캔 */
-        final User user = findLoginUser(request.getLoginId());
-
-        /* 2. 단방향 암호화 매칭 검증 (DelegatingPasswordEncoder). 견줄 비밀번호가 없는 요청도 견주기는 하고 로그인 실패로 답한다 */
-        final boolean hasPassword = user != null && PasswordMatcher.hasPassword(user.getPassword());
-        final boolean matched = PasswordMatcher.matches(passwordEncoder, request.getPassword(),
-                hasPassword ? user.getPassword() : placeholderPassword());
-        if (!hasPassword || !matched) {
-            throw new ZemnnniException(AuthErrorCode.LOGIN_FAILED);
-        }
+        /* 1~2. 회원을 찾고 비밀번호를 견준다. 한 아이디로 잇달아 틀렸으면 찾지도 견주지도 않고 거절한다 */
+        final User user = authenticate(request);
 
         /* 3. 회원 활성 사용여부 검증 (useYn VARCHAR(1) 'Y'/'N' 표준 규격) */
         if (!YnUtils.Y.equals(user.getUseYn())) {
@@ -140,6 +136,23 @@ public class AuthService {
         final UserPreferenceResponse prefResponse = UserPreferenceResponse.of(pref);
 
         return new AuthTokens(new LoginResponse(accessToken, userDetail, prefResponse), refreshToken);
+    }
+
+    private User authenticate(final LoginRequest request) {
+        try (LoginAttemptLimiter.Attempt attempt = loginAttemptLimiter.begin(request.getLoginId())) {
+            final User user = findLoginUser(request.getLoginId());
+
+            /* 단방향 암호화 매칭 검증 (DelegatingPasswordEncoder). 견줄 비밀번호가 없는 요청도 견주기는 하고 로그인 실패로 답한다 */
+            final boolean hasPassword = user != null && PasswordMatcher.hasPassword(user.getPassword());
+            final boolean matched = PasswordMatcher.matches(passwordEncoder, request.getPassword(),
+                    hasPassword ? user.getPassword() : placeholderPassword());
+            if (!hasPassword || !matched) {
+                attempt.failed(user == null ? null : user.getId());
+                throw new ZemnnniException(AuthErrorCode.LOGIN_FAILED);
+            }
+            attempt.succeeded(user.getId());
+            return user;
+        }
     }
 
     /* 받은 아이디 그대로 먼저 찾고, 없을 때만 소문자로 바꾼 값으로 한 번 더 찾는다. 새 아이디는 소문자로 저장되기 때문이다.
