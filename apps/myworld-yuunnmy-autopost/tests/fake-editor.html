@@ -80,6 +80,7 @@
   // 1.2초에 진짜 결과로 바꾸고, once면 첫 검색은 무관한 목록만 그리고 다시 검색해야 진짜 결과를 준다.
   // placeReuse: 실제 장소 창(2026-12-22 확인)처럼 창을 열 때 추천 목록을 보이고, 검색하면 새 항목을 만들지 않고
   // 그 항목의 글자만 바꾼다(남는 항목은 지운다).
+  // placeDrawAfterPastes: 0보다 크면 확인을 눌러도 지도를 바로 그리지 않고, 그 뒤 붙여넣기가 그만큼 온 다음 그린다(늦은 지도).
   // 대표사진(2026-12-23 실제 네이버 확인): 사진 단위(.se-module-image)마다 "대표" 버튼(.se-set-rep-image-button, 켜지면
   // se-is-selected)이 있고 하나만 켜진다. 첫 사진이 저절로 대표가 된다. 슬라이드는 보이는 두 장에만 버튼을 그리고, 다음 버튼
   // (.se-imageGroup-navigation-button-next)을 눌러야 뒤 사진 버튼을 그린다. coverBroken이면 대표 버튼을 눌러도 켜지지 않는다.
@@ -88,6 +89,7 @@
   const OPTIONS = Object.assign({naverLike: false, uploadDelayMs: 200, endArea: true, caretOverlay: false,
                                  pastedImages: 'keep', stickyMarks: true, linkTrailingSlash: false,
                                  imageLayout: 'ask', groupDrop: 0, groupLimit: 0, placeStale: '', placeReuse: false,
+                                 placeDrawAfterPastes: 0,
                                  coverBroken: false, hashtags: 'all'},
                                 /*FAKE_OPTIONS*/{});
   const content = document.querySelector('.se-content');
@@ -465,6 +467,7 @@
     }
     flush();
     keepMarksFrom(lastPasted);
+    drawLateMaps();
   });
 
   function pasted(p) { p.setAttribute('data-pasted', '1'); return p; }
@@ -514,6 +517,20 @@
     '지어낸 지번 식당': ['지어낸 지번 식당']
   };
   let chosenPlace = null;
+  let lateMaps = [];
+
+  function drawMap(place) {
+    const c = comp('se-placesMap');
+    c.contentEditable = 'false';
+    c.appendChild(para(escapeHtml(place.name)));
+    appendBlock(c);
+  }
+
+  function drawLateMaps() {
+    lateMaps.forEach((m) => { m.pastes -= 1; });
+    lateMaps.filter((m) => m.pastes === 0).forEach((m) => drawMap(m.place));
+    lateMaps = lateMaps.filter((m) => m.pastes > 0);
+  }
 
   function openPlace() {
     const d = document.createElement('div');
@@ -529,12 +546,8 @@
     d.querySelector('.se-place-search-button').onclick = () => searchPlace(d, input.value);
     d.querySelector('.se-popup-button-cancel').onclick = () => { chosenPlace = null; d.remove(); };
     d.querySelector('.se-popup-button-confirm').onclick = () => {
-      if (chosenPlace) {
-        const c = comp('se-placesMap');
-        c.contentEditable = 'false';
-        c.appendChild(para(escapeHtml(chosenPlace.name)));
-        appendBlock(c);
-      }
+      if (chosenPlace && OPTIONS.placeDrawAfterPastes) lateMaps.push({place: chosenPlace, pastes: OPTIONS.placeDrawAfterPastes});
+      else if (chosenPlace) drawMap(chosenPlace);
       chosenPlace = null;
       d.remove();
     };

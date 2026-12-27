@@ -9,7 +9,7 @@ from autopost.editor import EditorPage
 from autopost.flow import GUARD_STOPPED, Job, Progress
 from autopost.paths import AppPaths
 from autopost.guard import PublishRefused
-from autopost.poster import PLACE_AS_NAME, PLACE_AS_TEXT
+from autopost.poster import PLACE_AS_NAME, PLACE_AS_TEXT, PLACE_TWICE
 from autopost.worker import Options, Worker
 from conftest import needs_chrome
 from fake_server import sample_review
@@ -271,6 +271,76 @@ def test_place_with_jibun_only_results_matches_district(make_worker, server, blo
         assert place_texts(worker) == ["지어낸 지번 식당"]
     else:
         assert_place_went_in_as_text(worker, server, report, "지어낸 지번 식당", block_address)
+
+
+def place_review(*places: dict) -> dict:
+    """앞 글, 장소들, 뒤 글만 있는 리뷰."""
+    review = sample_review("R1")
+    review["blocks"] = [{"type": "text", "html": "<p>앞 글입니다.</p>"}, *({"type": "place", **p} for p in places),
+                        {"type": "text", "html": "<p>뒤 글입니다.</p>"}]
+    return review
+
+
+LISTED = {"name": "지어낸 골목 국숫집", "address": "어딘가시 지어낸로 1"}
+
+
+def run_review(make_worker, server, review: dict, **config):
+    server.add(review)
+    worker = make_worker(**config)
+    login_myworld(worker, server)
+    report = worker.run([Job("R1")])
+    assert report.reviews[0].result == "SAVED", report.render()
+    return worker, report
+
+
+def body_lines(worker) -> list[str]:
+    """지도 안 글을 뺀 본문 줄."""
+    frame = worker.session.naver_page().frame_locator("#mainFrame")
+    return frame.locator(".se-component:not(.se-documentTitle):not(.se-placesMap) .se-text-paragraph").evaluate_all(
+        "ps => ps.flatMap(p => p.innerText.split('\\n')).map(s => s.trim()).filter(Boolean)")
+
+
+def test_map_that_comes_after_text_replaces_that_text(make_worker, server):
+    """지도가 기다리는 시간보다 늦게 나타나면 대신 넣은 이름과 주소만 지운다."""
+    server.editor_options = {"placeDrawAfterPastes": 1}
+    worker, report = run_review(make_worker, server, place_review(LISTED), placeTimeoutMs=1000)
+    rr = report.reviews[0]
+    assert place_texts(worker) == [LISTED["name"]]
+    assert body_lines(worker) == ["앞 글입니다.", "뒤 글입니다."]
+    assert rr.order_kept and rr.shown_reason() is None, report.render()
+
+
+@pytest.mark.parametrize("pastes,removable", [(1, False), (2, True)])
+def test_map_and_text_that_both_stay_are_shown_as_a_warning(make_worker, server, monkeypatch, pastes, removable):
+    """대신 넣은 글을 지우지 못했거나, 지도가 그 확인보다도 늦게(뒤 글 다음) 나타나면 사람에게 알린다."""
+    if not removable:
+        monkeypatch.setattr(EditorPage, "remove_lines", lambda self, lines: False)
+    server.editor_options = {"placeDrawAfterPastes": pastes}
+    worker, report = run_review(make_worker, server, place_review(LISTED), placeTimeoutMs=1000)
+    rr = report.reviews[0]
+    assert place_texts(worker) == [LISTED["name"]]
+    assert body_lines(worker) == ["앞 글입니다.", LISTED["name"], LISTED["address"], "뒤 글입니다."]
+    assert rr.warnings == [PLACE_TWICE], report.render()
+
+
+def test_error_after_the_map_is_in_does_not_add_text(make_worker, server, monkeypatch):
+    """지도가 들어간 뒤 오류가 나면 글을 넣지 않는다(_place_arrived)."""
+    from playwright.sync_api import Error as PlaywrightError
+
+    real = EditorPage.insert_place
+
+    def insert_then_fail(self, *args):
+        real(self, *args)
+        raise PlaywrightError("Target closed")
+
+    monkeypatch.setattr(EditorPage, "insert_place", insert_then_fail)
+    pasted = []
+    paste = EditorPage.clipboard_paste
+    monkeypatch.setattr(EditorPage, "clipboard_paste", lambda self, html, text: (pasted.append(text), paste(self, html, text)))
+    worker, report = run_review(make_worker, server, place_review(LISTED))
+    assert place_texts(worker) == [LISTED["name"]]
+    assert pasted == ["앞 글입니다.", "뒤 글입니다."]
+    assert report.reviews[0].shown_reason() is None, report.render()
 
 
 def test_publish_guard_stops_and_reports_failed(make_worker, server):

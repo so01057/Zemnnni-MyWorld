@@ -31,6 +31,7 @@ COVER_FAILED = "대표사진을 지정하지 못했어요. 네이버에서 직�
 HASHTAG_CHECK = "해시태그"
 PLACE_AS_TEXT = "지도 대신 주소를 글로 넣었어요"
 PLACE_AS_NAME = "지도 대신 가게 이름을 글로 넣었어요"
+PLACE_TWICE = "지도와 글이 함께 들어갔어요. 글에서 하나를 지워 주세요."
 
 
 def group_failed(k: str) -> str:
@@ -76,6 +77,8 @@ class Poster:
             self.insert_block(editor, block, photos, result)
             if result.notice and result.notice not in rr.notices:
                 rr.notices.append(result.notice)
+            if result.warning and result.warning not in rr.warnings:
+                rr.warnings.append(result.warning)
             if i == total and B.hashtags(block) and result.inserted:
                 self._check_hashtags(editor, block, result, rr)
             k = B.kind(block)
@@ -90,7 +93,10 @@ class Poster:
         cover_reason = self._set_cover(editor, draft, photos, rr)
 
         try:
-            rr.order_kept = editor.outline().collapsed_types() == self.expected_types(draft, rr)
+            outline = editor.outline()
+            rr.order_kept = outline.collapsed_types() == self.expected_types(draft, rr)
+            if outline.count("place") > self.expected_types(draft, rr, False).count("place") and PLACE_TWICE not in rr.warnings:
+                rr.warnings.append(PLACE_TWICE)
         except PlaywrightError:
             rr.order_kept = None
 
@@ -190,7 +196,7 @@ class Poster:
         rr.saved = False
         rr.result, rr.reason = "FAILED", reason
 
-    def expected_types(self, draft: Draft, rr: ReviewReport) -> list[str]:
+    def expected_types(self, draft: Draft, rr: ReviewReport, collapsed: bool = True) -> list[str]:
         types: list[str] = []
         for block, result in zip(draft.blocks, rr.blocks):
             if result.skipped or not result.inserted:
@@ -204,7 +210,7 @@ class Poster:
                 types += [ck for ck, _ in B.group_chunks(k, result.files, int(self.config.get("imageGroupMax", 10)))]
             else:
                 types += ["image"] * len(result.files) if k == "image" else [k]
-        return collapse(types)
+        return collapse(types) if collapsed else types
 
     def insert_block(self, editor: EditorPage, block: dict, photos: dict[str, Path], result: BlockResult) -> None:
         k = B.kind(block)
@@ -420,7 +426,7 @@ class Poster:
             attempt.millis = int((time.monotonic() - start) * 1000)
         result.inserted = attempt.inserted
         if not result.inserted:
-            self._insert_place_text(editor, name, address, result)
+            self._insert_place_text(editor, name, address, before, result)
 
     def _wait_for_place(self, editor: EditorPage, before: Outline) -> None:
         deadline = time.monotonic() + self.config.placeTimeoutMs / 1000
@@ -437,16 +443,40 @@ class Poster:
         except PlaywrightError:
             return False
 
-    def _insert_place_text(self, editor: EditorPage, name: str, address: str, result: BlockResult) -> None:
+    def _insert_place_text(self, editor: EditorPage, name: str, address: str, before: Outline | None,
+                           result: BlockResult) -> None:
+        """이름과 주소를 글로 넣는다. 그 사이 지도가 늦게 나타났으면 방금 넣은 글만 지운다."""
         try:
             editor.close_place_window()
             editor.refocus_end()
         except (PlaywrightError, EditorError) as e:
             result.attempts[-1].error = result.attempts[-1].error or self._clean(e)
+        if before is not None and self._place_arrived(editor, before):
+            result.inserted = True
+            return
         result.placed_as = ["text"]
         result.inserted = self._insert_with_methods(editor, B.place_text_block(name, address), "text", [], result)
-        if result.inserted:
-            result.notice = PLACE_AS_TEXT if address else PLACE_AS_NAME
+        if not result.inserted:
+            return
+        result.notice = PLACE_AS_TEXT if address else PLACE_AS_NAME
+        if before is None or not self._place_arrived(editor, before):
+            return
+        if self._remove_place_text(editor, name, address, before):
+            result.placed_as = result.notice = None
+            result.detail = "지도가 늦게 나타나 대신 넣은 글을 지움"
+        else:
+            result.notice, result.warning = None, PLACE_TWICE
+
+    @staticmethod
+    def _remove_place_text(editor: EditorPage, name: str, address: str, before: Outline) -> bool:
+        """방금 글로 넣은 이름과 주소를 지우고, 본문 글이 장소를 넣기 전과 같고 지도가 남아 있는지 본다."""
+        try:
+            if not editor.remove_lines(B.lines(B.place_text_block(name, address))):
+                return False
+            after = editor.outline()
+        except (PlaywrightError, EditorError):
+            return False
+        return after.lines() == before.lines() and after.count("place") > before.count("place")
 
     def _insert_sponsor_code(self, editor: EditorPage, block: dict, result: BlockResult) -> None:
         """협찬 코드(거른 HTML)를 클립보드 text/html로 올려 끝 문단에서 Ctrl+V. 이미지·링크가 산 채로 들어갔는지 본다."""

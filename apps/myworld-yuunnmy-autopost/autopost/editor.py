@@ -287,6 +287,34 @@ SELECT_LAST_PARAGRAPH_JS = """
 }
 """
 
+# 본문에서 줄들이 lines와 같은 이어진 문단(한 컴포넌트 안, 맨 뒤 것)을 처음부터 끝까지 고른다. 네이버는 <br>로 이은 한 문단을
+# 두 문단으로 나누기도 해서 문단 수는 보지 않는다. 없으면 고르지 않고 false.
+SELECT_LINES_JS = r"""
+(cfg) => {
+  const linesOf = (p) => p.innerText.replace(/\u200b/g, '').split('\n').map((l) => l.replace(/\s+/g, ' ').trim()).filter(Boolean);
+  const want = cfg.lines.join('\n');
+  for (const c of [...document.querySelectorAll(cfg.component)].reverse()) {
+    const ps = [...c.querySelectorAll(cfg.paragraph)];
+    for (let last = ps.length - 1; last >= 0; last--) {
+      if (!linesOf(ps[last]).length) continue;
+      let got = [];
+      for (let first = last; first >= 0 && got.length < cfg.lines.length; first--) {
+        got = [...linesOf(ps[first]), ...got];
+        if (!linesOf(ps[first]).length || got.join('\n') !== want) continue;
+        const range = document.createRange();
+        range.setStart(ps[first], 0);
+        range.setEnd(ps[last], ps[last].childNodes.length);
+        const sel = getSelection();
+        sel.removeAllRanges();
+        sel.addRange(range);
+        return true;
+      }
+    }
+  }
+  return false;
+}
+"""
+
 VISIBLE_COUNT_JS = """
 (selector) => [...document.querySelectorAll(selector)].filter((e) => e.getClientRects().length > 0).length
 """
@@ -997,6 +1025,16 @@ class EditorPage:
                                                                "paragraph": self.config.paragraph, "text": text}):
             return False
         guard.insert_text(self.page, self.focus_frames(), text)
+        self.settle()
+        return True
+
+    def remove_lines(self, lines: list[str]) -> bool:
+        """본문에서 줄들이 lines와 같은 마지막 문단(들)의 글만 지운다. 빈 문단은 남는다(그 자리에서 더 지우면 앞의 사진이나
+        지도가 지워질 수 있음). 글을 찾지 못했으면 False이고 아무것도 지우지 않는다."""
+        if not lines or not self.frame.evaluate(SELECT_LINES_JS, {"component": self.config.component,
+                                                                  "paragraph": self.config.paragraph, "lines": lines}):
+            return False
+        guard.press(self.page, self.focus_frames(), "Delete")
         self.settle()
         return True
 
