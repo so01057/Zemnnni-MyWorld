@@ -222,6 +222,21 @@
 - 홈 화면은 줄을 `category`로 묶어 보인다. 묶음 순서는 정하는 코드가 따로 없고, 목록에서 그 값이 처음 나온 순서다. 시드 그대로면 금융 · 투자(Invest) / 커리어(Portfolio, Blog) / 시스템(ID, Admin, 알림) / 생활(Plan)이고, 묶음 안은 `sort_order` 순서다.
 - 묶음 이름표는 화면의 `CATEGORY_LABEL`에 있다(`finance`, `career`, `dev`, `system`, `life`). 여기 없는 `category` 값은 그 글자 그대로 묶음 제목이 된다. 새 값을 쓰려면 이름표를 먼저(또는 함께) 내보낸다. `PortalServiceSeedMigrationTest`가 시드의 `category`가 이 목록 안에 있는지 본다.
 
+## gateway의 CPU 상한 (`k8s/03-gateway.yaml`, T-130)
+
+운영 gateway의 `limits.cpu`는 `1500m`이다(`requests.cpu` 100m, 메모리 256Mi/512Mi). `300m`에서는 뜰 때와 첫 요청이 상한에 걸려, 배포 직후 처음 지나는 토큰 실은 요청이 느렸다.
+
+아래는 새 파드가 준비되고 1분 뒤에 보낸, 토큰을 실은 첫 GET 요청에서 서버를 기다린 시간이다. auth는 이미 데워진 상태였고 상한마다 세 번 쟀다.
+
+| CPU 상한 | 첫 요청(세 번) | 가운데 값 | 1분 뒤 같은 요청 | 만들어져 준비되기까지 |
+|---|---|---|---|---|
+| 300m | 2221, 2494, 2996ms | 2494ms | 23~72ms | 40~41초 |
+| 1500m | 498, 528, 581ms | 528ms | 23~26ms | 20~30초 |
+
+- 준비될 때까지 상한에 걸린 구간은 300m에서 거의 전부(354/373), 1500m에서 절반쯤(59~60/98~127)이었다.
+- 뜬 뒤 10분의 메모리는 상한(512Mi)의 절반 아래로 그대로였다.
+- 다시 띄우는 동안 끊긴 요청은 없었다.
+
 ## 라우트 (`myworld-gateway/src/main/resources/application.yml`)
 
 | 경로 | 서비스(기본 주소) | 환경변수 | 인증 |
@@ -425,6 +440,7 @@ auth와 gateway가 로그아웃 시각(`auth:logout:{userId}`, TTL은 토큰 최
 
 ## 이력
 
+- 2026-12-28 T-130: gateway의 CPU 상한을 300m에서 1500m으로 올림(`k8s/03-gateway.yaml`). 배포 직후 첫 요청이 느린 것을 줄임. `requests`, 메모리, 코드는 그대로.
 - 2026-12-28 T-142: 관리자 API로 자기 계정은 바꿀 수 없고(409 `AUTH051`), 마지막 관리자는 바꿀 수 없음(409 `AUTH052`, 본인 탈퇴 포함). 역할과 사용 여부를 바꾸면 바로 적용됨. 잠금 대기 제한은 기다린 시간의 합으로 잼. 마이그레이션, gateway, `application*.yml`, 화면은 그대로. 테스트: `AdminChangePostgresTest`, `UserServiceAdminChangeTest`.
 - 2026-12-27 T-137: 이미 가진 역할로 바꿔도 200으로 답함. 개인 설정 수정과 빈 강조색 채우기도 사용자 행을 먼저 잠가 차례로 처리하고, 탈퇴한 사용자는 404 `AUTH009`. 마이그레이션과 API 모양은 그대로. 테스트: `UserChangeOverlapPostgresTest`, `UserPreferenceServiceTest`.
 - 2026-12-27 T-136: 사용자 정보를 바꾸는 일과 사용자에 딸린 행을 넣는 일을 사용자 행을 먼저 잠가 차례로 처리함(`UserRowLock.lockActiveUser`). 잠금 대기 제한과 오류(503 `AUTH048`), 마이그레이션, API, gateway는 그대로. 테스트: `UserChangeOverlapPostgresTest`.
