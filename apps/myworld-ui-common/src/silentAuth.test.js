@@ -304,3 +304,29 @@ test('확인하지 못하다가 다른 사용자의 토큰이 오면 받아들�
   assert.equal(later.state.userChanged, 1);
   assert.equal(later.state.token, '');
 });
+
+test('쓰던 중 긴 Retry-After를 받으면 60초까지만 기다려 가며 다시 보내고, 끝까지 막히면 토큰을 둔 채 오류로 끝난다', async (t) => {
+  const clock = fakeClock(t);
+  const plan = [answer(429, { 'Retry-After': '3600' })];
+  const { state, api } = openSession(t, { plan, valid: userA(2) });
+  const seen = watch(api.post('/items', {}));
+  await clock.advance(179900);
+  assert.equal(seen.done, false);
+  assert.deepEqual(state.server.sentAt, [0, 60000, 120000]);
+  await clock.advance(100);
+  assert.ok(isUnverified(seen.error));
+  assert.deepEqual(state.server.sentAt, [0, 60000, 120000, 180000]);
+  assert.equal(state.token, userA(1));
+  assert.equal(state.expired, 0);
+});
+
+test('429를 받은 뒤 시계가 거꾸로 가면 막지 않고 다시 보낸다', async (t) => {
+  const clock = fakeClock(t);
+  const server = fakeSilent([answer(502), answer(429, { 'Retry-After': '40' }), granted('made-up')]);
+  const silentLogin = createSilentLogin(GATEWAY, { fetchImpl: server.fetchImpl, random: () => 0 });
+  watch(silentLogin());
+  await clock.advance(10000);
+  t.mock.timers.setTime(Date.now() - 600000);
+  assert.equal(await silentLogin(), 'made-up');
+  assert.equal(server.sentAt.length, 3);
+});
