@@ -73,6 +73,19 @@ export function colorPnl(value) {
   return n < 0 ? 'var(--color-down)' : 'var(--color-text-2)';
 }
 
+/* 보유 수량. 소수 주식이 0으로 보이지 않게 8자리까지 적는다 */
+export function sharesText(quantity) {
+  return hasValue(quantity) ? Number(quantity).toLocaleString('ko-KR', { maximumFractionDigits: 8 }) : NO_VALUE;
+}
+
+/* 종목 이름 아래의 계좌 글. 직접 입력 줄은 증권사 이름 자리에 "직접 입력"이 온다 */
+export function accountText(nickname, brokerName) {
+  return [brokerName, nickname].filter(Boolean).join(' · ');
+}
+
+/* 같은 종목이 여러 계좌에 있을 수 있다 */
+export const positionKey = (p) => `${p.keyId ?? ''}|${p.currency ?? ''}|${p.stockCode}`;
+
 /* 표 정렬. 값이 없는 줄은 오름·내림 어느 쪽이든 맨 아래에 둔다 */
 export function comparePositions(a, b, key, dir) {
   const left = hasValue(a?.[key]);
@@ -82,6 +95,29 @@ export function comparePositions(a, b, key, dir) {
   if (!right) return -1;
   return (Number(a[key]) - Number(b[key])) * dir;
 }
+
+/*
+ * 평가손익은 종목 통화로 와서 원과 달러를 그대로 견줄 수 없다. 평가금액의 원화 환산 비율로 원화 손익을 구한다.
+ * 원화로 바꿀 수 없으면 null이고, 정렬에서는 값이 없는 줄이 된다.
+ */
+export function profitKrwOf(p) {
+  if (!hasValue(p?.profitAmount)) return null;
+  if (p.currency !== 'USD') return Number(p.profitAmount);
+  if (!hasValue(p.evaluationAmountKrw) || !(Number(p.evaluationAmount) > 0)) return null;
+  return Number(p.profitAmount) * (Number(p.evaluationAmountKrw) / Number(p.evaluationAmount));
+}
+
+/* 표에 보일 순서. sort는 { key, dir }(dir -1은 큰 값부터)이고 받은 배열은 바꾸지 않는다 */
+export function sortPositions(positions, { key, dir }) {
+  const valueOf = (p) => ({ [key]: key === 'profitKrw' ? profitKrwOf(p) : p[key] });
+  return positions
+    .map((p) => ({ p, value: valueOf(p) }))
+    .sort((a, b) => comparePositions(a.value, b.value, key, dir))
+    .map(({ p }) => p);
+}
+
+/* 열 머리를 눌렀을 때: 같은 열이면 방향을 뒤집고, 다른 열이면 큰 값부터 */
+export const nextSort = (sort, key) => ({ key, dir: sort.key === key ? -sort.dir : -1 });
 
 /*
  * 대시보드 자리에 무엇을 보일까.

@@ -5,9 +5,10 @@ import {
   ACCOUNT_FALLBACK_NOTICE, MANUAL_FX_NOTICE, STALE_NOTICE,
   comparePositions, dashboardNotices, dashboardScreen, failedBrokerActions, filteredSummary, hasAccountFallback,
   hasValue, isManual, krwText, manualGroupsOf, moneyText, numberText, percentText, signedMoneyText, staleTimeText, tone,
-  PENDING_LABEL, colorPnl, showsBrokerAssets, transactionDisplay, weightText,
+  PENDING_LABEL, accountText, colorPnl, nextSort, positionKey, profitKrwOf, sharesText, showsBrokerAssets, sortPositions,
+  transactionDisplay, weightText,
 } from './positionDisplay.js';
-import { brokerColor, brokerLabel } from './brokers.js';
+import { BROKER_COLORS, BROKER_COLOR_FALLBACK, brokerColor, brokerLabel } from './brokers.js';
 import { BROKER_KEY_TOUR_STEPS, INVEST_TOUR_STEPS } from '../tour/tourSteps.js';
 
 test('brokerCode가 MANUAL인 줄만 직접 입력이다', () => {
@@ -55,6 +56,45 @@ test('정렬: 값이 없는 줄은 어느 방향이든 맨 아래', () => {
   const order = (dir) => [...rows].sort((a, b) => comparePositions(a, b, 'currentPrice', dir)).map((r) => r.id);
   assert.deepEqual(order(-1), ['high', 'low', 'none']);
   assert.deepEqual(order(1), ['low', 'high', 'none']);
+});
+
+test('평가손익 정렬은 원화로 바꾼 값으로 견주고, 바꿀 수 없는 해외 줄은 맨 아래다', () => {
+  const rows = [
+    { stockCode: 'KRW1', currency: 'KRW', profitAmount: 5000 },
+    { stockCode: 'USD1', currency: 'USD', profitAmount: 10, evaluationAmount: 100, evaluationAmountKrw: 130000 },
+    { stockCode: 'USD2', currency: 'USD', profitAmount: 999, evaluationAmount: 100, evaluationAmountKrw: null },
+    { stockCode: 'KRW2', currency: 'KRW', profitAmount: -1 },
+  ];
+  assert.equal(profitKrwOf(rows[1]), 13000);
+  assert.equal(profitKrwOf(rows[2]), null);
+  assert.equal(profitKrwOf({ currency: 'KRW', profitAmount: null }), null);
+  const codes = (sort) => sortPositions(rows, sort).map((r) => r.stockCode);
+  assert.deepEqual(codes({ key: 'profitKrw', dir: -1 }), ['USD1', 'KRW1', 'KRW2', 'USD2']);
+  assert.deepEqual(codes({ key: 'profitKrw', dir: 1 }), ['KRW2', 'KRW1', 'USD1', 'USD2']);
+  assert.equal(rows[0].stockCode, 'KRW1');
+});
+
+test('열 머리: 같은 열은 방향을 뒤집고 다른 열은 큰 값부터', () => {
+  assert.deepEqual(nextSort({ key: 'quantity', dir: -1 }, 'quantity'), { key: 'quantity', dir: 1 });
+  assert.deepEqual(nextSort({ key: 'quantity', dir: 1 }, 'avgPrice'), { key: 'avgPrice', dir: -1 });
+});
+
+test('보유 종목의 글: 소수 수량은 0이 되지 않고, 계좌는 증권사 이름과 명칭이다', () => {
+  assert.equal(sharesText(0.25), '0.25');
+  assert.equal(sharesText(1200), '1,200');
+  assert.equal(sharesText(null), '-');
+  assert.equal(accountText('토스 일반', '토스증권'), '토스증권 · 토스 일반');
+  assert.equal(accountText('', '토스증권'), '토스증권');
+  assert.notEqual(positionKey({ keyId: 'K1', stockCode: 'A' }), positionKey({ keyId: 'K2', stockCode: 'A' }));
+});
+
+test('증권사 배지의 흰 글자는 바탕과 4.5:1 이상이다', () => {
+  const channel = (c) => (c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4);
+  const luminance = (hex) => [1, 3, 5].map((i) => channel(parseInt(hex.slice(i, i + 2), 16) / 255))
+    .reduce((sum, v, i) => sum + v * [0.2126, 0.7152, 0.0722][i], 0);
+  const colors = [...Object.values(BROKER_COLORS).filter((c) => c.startsWith('#')), BROKER_COLOR_FALLBACK];
+  assert.ok(colors.length > 4);
+  for (const color of colors) assert.ok(1.05 / (luminance(color) + 0.05) >= 4.5, color);
 });
 
 test('키도 직접 입력도 없을 때만 안내 화면이다', () => {
