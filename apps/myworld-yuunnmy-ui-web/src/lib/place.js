@@ -165,7 +165,7 @@ export const isEditablePlace = (place) => isManualPlace(place) || (!!place && !S
  * linkFor·linkName은 그 링크가 가리키는 주소 글과 이름(둘 중 하나가 달라지면 링크를 쓰지 않는다).
  * split은 방금 공유 글을 나눠 넣은 상태(이름이나 주소를 고치면 꺼진다), editing은 직접 넣은 장소를 "고치기"로 연 상태.
  * dropped는 검색 길에서 장소를 지워 이 글을 검색 길의 저장에 쓰지 않는 상태(칸을 고치면 꺼진다).
- * found는 주소로 찾은 결과의 주소와 좌표 { address, roadAddress, mapx, mapy }(없으면 null). 주소가 그 주소로 시작하는 동안만 좌표를 쓴다(foundKept).
+ * found는 주소로 찾은 결과의 주소와 좌표 { address, roadAddress, mapx, mapy }(없으면 null). 주소가 그 주소의 번호까지로 시작하는 동안만 좌표를 쓴다(foundKept).
  * undo는 "되돌리기" 단추가 할 일: { kind: 'name' } 이름을 바꿔 빠진 링크, { kind: 'share', before } 공유 글이 바꾼 칸. 없으면 null
  */
 export const emptyManualPlace = () => ({ name: null, address: '', link: '', linkFor: '', linkName: '', split: false, editing: false, dropped: false, found: null, undo: null });
@@ -197,27 +197,39 @@ const nameKept = (manual, storeName) => !manual.linkName || nameKey(manual.linkN
 
 const spaced = (text) => String(text ?? '').trim().replace(/\s+/g, ' ');
 
+/*
+ * 주소의 번호가 끝난 자리. 빈칸을 두어도 "-1", "번길 5", "9길 5", 다른 길의 번호가 이어지면 번호가 끝난 것이 아니라 다른 주소다
+ * ("가상대로 110 -1", "가상대로 110 번길 5"). 층·호와 괄호 안 동 이름은 이어 적을 수 있다
+ */
+const NUMBER_END = String.raw`(?=$|[\s,(])(?![\s,]*[-‐-―−]\s*\d)(?!\s*번길)(?!.*(?:로|길) ?\d+(?:-\d+)?(?=$|[\s,()]))`;
+const AFTER_ADDRESS = new RegExp(`^${NUMBER_END}`);
+
 /* 앞의 주소로 시작하는 동안만(층·호를 이어 적은 때) 같은 주소로 본다 */
 function startsWithAddress(address, base) {
   const from = spaced(base);
   const now = spaced(address);
-  return Boolean(from) && now.startsWith(from) && /^$|^[\s,(]/.test(now.slice(from.length));
+  return Boolean(from) && now.startsWith(from) && AFTER_ADDRESS.test(now.slice(from.length));
 }
 
 const addressKept = (manual) => startsWithAddress(manual.address, manual.linkFor);
 
 /*
  * 도로명 주소(○○로 12, ○○로3길 4-5)나 지번(○○동 12-3, ○○리 산 1)의 번호까지. 저장된 장소를 다시 열면 뒤에 이어 적은 층·호가 원래 주소와
- * 붙어 있어, 층·호만 고친 것인지 보려면 번호까지만 견줘야 한다. 번호를 찾지 못하면 글 전체
+ * 붙어 있어, 층·호만 고친 것인지 보려면 번호까지만 견줘야 한다. 번호가 없으면(동 이름만 넣어 찾은 결과) 빈 글자
  */
+const ROAD_BASE = new RegExp(String.raw`^.*?[가-힣\d](?:로|길) ?(?:지하 ?)?\d+(?:-\d+)?${NUMBER_END}`);
+const JIBUN_BASE = new RegExp(String.raw`^.*?[가-힣\d](?:동|리|가|읍|면) (?:산 ?)?\d+(?:-\d+)?${NUMBER_END}`);
 export function addressBase(address) {
   const text = spaced(address);
-  const hit = text.match(/^.*?[가-힣\d](?:로|길) ?(?:지하 ?)?\d+(?:-\d+)?(?=$|[\s,(])/) ?? text.match(/^.*?[가-힣\d](?:동|리|가|읍|면) (?:산 ?)?\d+(?:-\d+)?(?=$|[\s,(])/);
-  return hit ? hit[0] : text;
+  return (text.match(ROAD_BASE) ?? text.match(JIBUN_BASE))?.[0] ?? '';
 }
 
-/* 주소로 찾은 결과의 좌표를 그대로 쓸 수 있는가. 다른 주소가 되면 좌표가 옛 자리를 가리키므로 쓰지 않는다. 원래대로 적으면 다시 쓴다 */
-const foundKept = ({ found, address }) => Boolean(found) && [found.roadAddress, found.address].some((base) => startsWithAddress(address, addressBase(base)));
+/*
+ * 주소로 찾은 결과의 좌표를 그대로 쓸 수 있는가. 다른 주소가 되면 좌표가 옛 자리를 가리키므로 쓰지 않는다. 원래대로 적으면 다시 쓴다.
+ * 번호가 없는 결과는 뒤에 적은 글이 번지일 수 있어 글이 같을 때만 쓴다
+ */
+const foundKept = ({ found, address }) => Boolean(found) && [found.roadAddress, found.address].filter(Boolean)
+  .some((from) => spaced(address) === spaced(from) || startsWithAddress(address, addressBase(from)));
 
 /* 링크는 이름과 주소가 담을 때 그대로인 동안만. 아니면 빈 글자이고, 원래대로 적으면 다시 붙는다 */
 export const manualLink = (manual, storeName) => (addressKept(manual) && nameKept(manual, storeName) ? manual.link : '');

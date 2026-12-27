@@ -2163,6 +2163,13 @@ const APPS = {
         actions: [...FIND_IN_STORE('지어낸로 1'), { press: 'Enter' }, { wait: 300 }, { click: '고치기' }, { wait: 300 },
           { fill: ['input[id$="placeAddress"]', '지어낸시 지어낸구 다른로 9'] }, { press: 'Enter' }, { wait: 300 }],
       },
+      /* 번호 없는 동을 골라 번지를 적으면 다른 주소다(좌표를 비운다) */
+      {
+        name: 'place-address-numbered', seed: true, only: 'mobile', expectText: '직접 넣음', noText: ['주소로 찾음', '이 주소로 넣기'],
+        fulfill: placeSearch([], [{ address: '지어낸시 새빛동', roadAddress: '', building: '', mapx: '127.0000003', mapy: '37.5000003' }]),
+        actions: [...FIND_IN_STORE('지어낸시 새빛동'), { press: 'Enter' }, { wait: 300 }, { click: '고치기' }, { wait: 300 },
+          { fill: ['input[id$="placeAddress"]', '지어낸시 새빛동 31'] }, { press: 'Enter' }, { wait: 300 }],
+      },
       /* 실제 서비스에 저장하고 다시 열어도 주소로 찾은 장소(좌표가 있다) 그대로다 */
       {
         name: 'place-address-saved', only: 'mobile', expectText: '주소로 찾음', noText: ['직접 넣음'], fulfill: PLACES_FULFILL,

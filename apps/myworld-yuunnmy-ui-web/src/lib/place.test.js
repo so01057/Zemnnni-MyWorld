@@ -369,10 +369,46 @@ test('좌표: 도로명이나 지번으로 시작하는 동안만 두고, 다른
   assert.equal(samePlace(manualPlaceValue(manualFromPlace(jibun, ''), ''), jibun), true);
 });
 
+/* PR #477 검증의 표. 처음 주소(도로명 또는 지번), 좌표가 비는 주소, 남는 주소 */
+test('좌표: 번호 없는 결과에 번지를 적거나 번호를 이어 적으면 비우고, 층·호와 괄호 동 이름은 남긴다', () => {
+  const numbered = {
+    moved: ['110 -1', '110 - 1', '110 –1', '110, -1', '110 번길 5', '110번길 5', '110 9길 5', '110 길 5', '110, 새빛로 9', '110-1', '1101', '11', '120', '지하 110', ''],
+    kept: ['110', '110 2층', '110, 3층 301호', '110 지하 1층', '110 (새빛동)', '110 (새빛동, 가상빌딩)', '110(새빛동) 2층', '110, 가동 301호', '110 101동 301'],
+  };
+  const rows = [
+    ['roadAddress', '새빛동', { moved: ['새빛동 31', '새빛동 산 5', '새빛동, 가상대로 9', '새빛동 31-2, 2층'], kept: ['새빛동', ' 새빛동 '] }],
+    ['roadAddress', '나래로1가', { moved: ['나래로1가 31', '나래로1가 31-2, 2층'], kept: ['나래로1가'] }],
+    ['roadAddress', '새빛대로', { moved: ['새빛대로 110', '새빛대로 9길 5', '새빛대로 9길 5, 2층'], kept: ['새빛대로'] }],
+    ['roadAddress', '가상대로 110', { moved: numbered.moved.map((t) => `가상대로 ${t}`), kept: numbered.kept.map((t) => `가상대로 ${t}`) }],
+    ['roadAddress', '가상대로 110 번길 5', { moved: ['가상대로 110 번길 7', '가상대로 110', '가상대로 110 2층'], kept: ['가상대로 110 번길 5', '가상대로 110 번길 5, 2층'] }],
+    ['address', '가상동 31', { moved: ['가상동 31 -2', '가상동 31 - 2', '가상동 31-2', '가상동 310', '가상동 산 31', '가상동'], kept: ['가상동 31', '가상동 31, 2층', '가상동 31 201호'] }],
+    ['address', '가상리 산 5', { moved: ['가상리 산 5 -1', '가상리 5', '가상리 산 51'], kept: ['가상리 산 5 1층'] }],
+  ];
+  for (const [field, base, { moved, kept }] of rows) {
+    const found = { ...FOUND, roadAddress: '', address: '지어낸시 옛지번동 7', [field]: `지어낸시 ${base}` };
+    const manual = manualFromPlace(addressPlace(found, '지어낸 국수'), '');
+    const at = (text) => manualPlaceValue(editManualPlace(manual, { address: `지어낸시 ${text}` }, ''), '');
+    for (const text of moved) {
+      const { address, mapx, mapy } = at(text);
+      assert.deepEqual([address, mapx, mapy], ['', '', ''], `${base} → ${text}`);
+      assert.equal(isManualPlace(at(text)), true);
+    }
+    for (const text of kept) assert.deepEqual([at(text).address, at(text).mapx, at(text).mapy], [found.address, found.mapx, found.mapy], `${base} → ${text}`);
+    assert.equal(manualPlaceValue(editManualPlace(manual, { address: `다른시 ${base}` }, ''), '').mapx, '', base);
+  }
+});
+
+test('좌표: 층을 적어 저장한 장소를 다시 열어도 번호를 이어 적으면 비운다', () => {
+  const saved = { ...addressPlace({ ...FOUND, roadAddress: '지어낸시 가상대로 110' }, '지어낸 국수'), roadAddress: '지어낸시 가상대로 110, 2층' };
+  const at = (address) => manualPlaceValue(editManualPlace(manualFromPlace(saved, ''), { address }, ''), '').mapx;
+  assert.deepEqual([at('지어낸시 가상대로 110, 3층'), at('지어낸시 가상대로 110 -1'), at('지어낸시 가상대로 110 번길 5')], [FOUND.mapx, '', '']);
+});
+
 test('주소의 번호까지', () => {
   const rows = [
     ['지어낸시 지어낸로 1, 2층', '지어낸시 지어낸로 1'], ['지어낸시 새빛로12길 5 201호', '지어낸시 새빛로12길 5'], ['지어낸시 새빛로 12-3 (지어낸동)', '지어낸시 새빛로 12-3'],
-    ['지어낸시 지어낸동 1-1 가동 2호', '지어낸시 지어낸동 1-1'], ['지어낸시 지어낸로1가 12 3층', '지어낸시 지어낸로1가 12'], ['지어낸군 지어낸리 산 10-3 1층', '지어낸군 지어낸리 산 10-3'], ['지어낸시 지어낸광장', '지어낸시 지어낸광장'],
+    ['지어낸시 지어낸동 1-1 가동 2호', '지어낸시 지어낸동 1-1'], ['지어낸시 지어낸로1가 12 3층', '지어낸시 지어낸로1가 12'], ['지어낸군 지어낸리 산 10-3 1층', '지어낸군 지어낸리 산 10-3'], ['지어낸시 지어낸광장', ''], ['지어낸시 새빛동', ''], ['지어낸시 나래로1가', ''], ['지어낸시 새빛대로', ''],
+    ['지어낸시 가상대로 110 번길 5, 2층', '지어낸시 가상대로 110 번길 5'],
   ];
   for (const [address, base] of rows) assert.equal(addressBase(address), base);
 });
