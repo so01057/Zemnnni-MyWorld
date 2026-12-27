@@ -1319,7 +1319,7 @@ const APPS = {
       },
       {
         name: 'day-photo-before-send-again', seed: 'plan-day-stop', only: 'mobile', expectText: '2/2장 올렸어요', noText: [SENT_SKIPPED, '올린 사진이 없어요'], fulfill: SLOW_LIST(2),
-        actions: [...OPEN_DAY_PHOTOS, { wait: 4500 }, PICK_DAY_PHOTOS(2), { press: 'Escape' }, { wait: 4500 }, { click: '올리기' }, { wait: 6000 }],
+        actions: [...OPEN_DAY_PHOTOS, { wait: 4500 }, PICK_DAY_PHOTOS(2), { press: 'Escape' }, { wait: 4500 }, { click: '올리기' }, { wait: 8000 }],
       },
       {
         name: 'day-photo-before-send-close', seed: 'plan-day-stop', only: 'mobile', noText: [SENT_SKIPPED, '올린 사진이 없어요'], fulfill: SLOW_LIST(0),
@@ -1372,9 +1372,10 @@ const APPS = {
         name: 'album-upload-stop-before-send', seed: 'plan-upload', expectText: NONE_SENT, noText: [SENT_SKIPPED, '올렸어요', '올리는 중'], fulfill: SLOW_LIST(0),
         actions: [...START_ALBUM, { click: '그만두기' }, { wait: 4500 }, { focus: '.myworld-dialog .btn-primary:text-is("올리기")' }],
       },
+      /* 두 장의 날짜가 달라 늦춘 목록 읽기를 두 번 기다린다 */
       {
         name: 'album-upload-before-send-again', seed: 'plan-upload', only: 'mobile', expectText: '사진 2장을 올렸어요.', noText: [SENT_SKIPPED], fulfill: SLOW_LIST(2),
-        actions: [...START_ALBUM, { css: '.myworld-dialog [aria-label="닫기"]' }, { wait: 4500 }, { click: '올리기' }, { wait: 6000 }, { focus: '.album-photo:has(img)' }],
+        actions: [...START_ALBUM, { css: '.myworld-dialog [aria-label="닫기"]' }, { wait: 4500 }, { click: '올리기' }, { wait: 11000 }, { focus: '.album-photo:has(img)' }],
       },
       {
         name: 'album-upload-before-send-close', seed: 'plan-upload', only: 'mobile', noText: [SENT_SKIPPED, '올렸어요'], fulfill: SLOW_LIST(0),
