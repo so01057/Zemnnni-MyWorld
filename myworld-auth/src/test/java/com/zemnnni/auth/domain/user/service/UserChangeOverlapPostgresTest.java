@@ -50,7 +50,6 @@ import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.boot.test.mock.mockito.MockBean;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Import;
-import org.springframework.dao.OptimisticLockingFailureException;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.ResponseEntity;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -71,6 +70,7 @@ import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.sql.SQLException;
 import java.time.Clock;
+import java.time.Duration;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
@@ -164,6 +164,7 @@ class UserChangeOverlapPostgresTest {
     @Autowired private UserService userService;
     @Autowired private UserWithdrawalService userWithdrawalService;
     @Autowired private UserPreferenceService userPreferenceService;
+    @Autowired private UserRowLock userRowLock;
     @Autowired private UserAppIconService userAppIconService;
     @Autowired private AuthService authService;
     @Autowired private OAuthPendingService oAuthPendingService;
@@ -387,8 +388,62 @@ class UserChangeOverlapPostgresTest {
         run(Change.CREATE_PREFERENCE, other);
         CompletableFuture<Void> updated = overlap(() -> userWithdrawalService.withdraw(other),
                 () -> userPreferenceService.updateUserPreference(other, request));
-        assertThatThrownBy(() -> updated.get(30, TimeUnit.SECONDS)).cause().isInstanceOf(OptimisticLockingFailureException.class);
+        assertUserNotFound(updated);
         assertWithdrawn(other);
+    }
+
+    private static void assertUserNotFound(final CompletableFuture<Void> running) {
+        assertThatThrownBy(() -> running.get(30, TimeUnit.SECONDS)).isInstanceOf(ExecutionException.class)
+                .cause().isInstanceOf(ZemnnniException.class)
+                .extracting(e -> ((ZemnnniException) e).getErrorCode()).isEqualTo(AuthErrorCode.USER_NOT_FOUND);
+    }
+
+    /* 강조색 칸이 생기기 전에 만든 설정처럼 강조색을 비운다 */
+    private void createPreferenceWithoutAccentColor(final String id) {
+        run(Change.CREATE_PREFERENCE, id);
+        jdbcTemplate.update("UPDATE auth_user_preferences SET accent_color = NULL WHERE user_id = ?", id);
+    }
+
+    @Test
+    @DisplayName("빈 강조색을 채우는 조회와 탈퇴는 어느 쪽이 먼저여도 설정이 남지 않는다")
+    void fillAccentColorAndWithdrawal() throws Exception {
+        createPreferenceWithoutAccentColor(userId);
+        overlap(() -> userPreferenceService.getUserPreference(userId), () -> userWithdrawalService.withdraw(userId))
+                .get(30, TimeUnit.SECONDS);
+        assertWithdrawn(userId);
+
+        String other = newUser();
+        createPreferenceWithoutAccentColor(other);
+        CompletableFuture<Void> read = overlap(() -> userWithdrawalService.withdraw(other),
+                () -> userPreferenceService.getUserPreference(other));
+        assertUserNotFound(read);
+        assertWithdrawn(other);
+    }
+
+    @Test
+    @DisplayName("빈 강조색을 채우는 조회는 먼저 끝난 수정의 색을 덮지 않는다")
+    void fillAccentColorAfterUpdate() throws Exception {
+        createPreferenceWithoutAccentColor(userId);
+
+        overlap(() -> userPreferenceService.updateUserPreference(userId,
+                        UserPreferenceUpdateRequest.builder().accentColor("#112233").build()),
+                () -> assertThat(userPreferenceService.getUserPreference(userId).getAccentColor()).isEqualTo("#112233"))
+                .get(30, TimeUnit.SECONDS);
+
+        assertThat(userPreferenceRepository.findByUserId(userId).orElseThrow().getAccentColor()).isEqualTo("#112233");
+    }
+
+    @Test
+    @DisplayName("저장할 것이 없는 설정 조회는 잠긴 사용자 행을 기다리지 않는다")
+    void readPreferenceWhileUserRowLocked() {
+        run(Change.CREATE_PREFERENCE, userId);
+
+        new TransactionTemplate(transactionManager).executeWithoutResult(tx -> {
+            userRowLock.lockUser(userId);
+            CompletableFuture<Void> read = CompletableFuture.runAsync(() -> run(Change.CREATE_PREFERENCE, userId));
+            /* 잠금 대기 제한(5초)보다 짧게 기다린다 */
+            assertThat(read).succeedsWithin(Duration.ofSeconds(3));
+        });
     }
 
     @Test

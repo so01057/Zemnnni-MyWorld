@@ -10,6 +10,7 @@ import com.zemnnni.auth.domain.user.repository.UserPreferenceRepository;
 import com.zemnnni.auth.domain.user.service.UserPreferenceService;
 import com.zemnnni.auth.global.exception.AuthErrorCode;
 import com.zemnnni.common.exception.ZemnnniException;
+import jakarta.persistence.EntityManager;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -30,6 +31,7 @@ import static org.mockito.BDDMockito.given;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 
 @ExtendWith(MockitoExtension.class)
 public class UserPreferenceServiceTest {
@@ -44,6 +46,9 @@ public class UserPreferenceServiceTest {
 
     @Mock
     private UserRowLock userRowLock;
+
+    @Mock
+    private EntityManager entityManager;
 
     @InjectMocks
     private UserPreferenceService userPreferenceService;
@@ -61,6 +66,10 @@ public class UserPreferenceServiceTest {
 
     private void givenExisting(final UserPreference existing) {
         given(userPreferenceRepository.findByUserId(USER_ID)).willReturn(Optional.of(existing));
+    }
+
+    private void givenActiveUser() {
+        given(userRowLock.lockActiveUser(USER_ID)).willReturn(Optional.of(User.builder().id(USER_ID).build()));
     }
 
     private void givenSaveReturnsArgument() {
@@ -87,6 +96,7 @@ public class UserPreferenceServiceTest {
         assertThat(response.getLanguage()).isEqualTo("ko");
         assertThat(response.getAccentColor()).isEqualTo("#3172E0");
         verify(userPreferenceRepository, times(1)).findByUserId(USER_ID);
+        verifyNoInteractions(userRowLock);
     }
 
     @ParameterizedTest(name = "themeModeCd {0} → 응답 darkModeYn {1}")
@@ -104,6 +114,7 @@ public class UserPreferenceServiceTest {
     @Test
     @DisplayName("설정 수정의 길이·문자 검사")
     void updateUserPreference_TextShape() {
+        givenActiveUser();
         givenExisting(pref("SYSTEM", "N", "#3172E0"));
 
         UserPreferenceUpdateRequest[] requests = {
@@ -118,7 +129,7 @@ public class UserPreferenceServiceTest {
             assertThat(exception.getErrorCode()).isIn(AuthErrorCode.FIELD_TOO_LONG, AuthErrorCode.FIELD_CHARACTER_NOT_ALLOWED);
         }
         verify(userPreferenceRepository, never()).save(any(UserPreference.class));
-        org.mockito.Mockito.verifyNoInteractions(authCodeRepository);
+        verifyNoInteractions(authCodeRepository);
     }
 
     @Test
@@ -153,9 +164,22 @@ public class UserPreferenceServiceTest {
     }
 
     @Test
+    @DisplayName("없거나 탈퇴한 회원의 설정은 고치지 않고 AUTH009")
+    void updateUserPreference_NoActiveUser() {
+        given(userRowLock.lockActiveUser(USER_ID)).willReturn(Optional.empty());
+
+        ZemnnniException exception = assertThrows(ZemnnniException.class, () -> userPreferenceService.updateUserPreference(
+                USER_ID, new UserPreferenceUpdateRequest(null, "en", null, null)));
+
+        assertThat(exception.getErrorCode()).isEqualTo(AuthErrorCode.USER_NOT_FOUND);
+        verifyNoInteractions(userPreferenceRepository);
+    }
+
+    @Test
     @DisplayName("accent_color 컬럼 추가 이전 기존 레코드(null) 조회 시 기본값 보정 검증")
     void getUserPreference_BackfillsMissingAccentColor() {
         givenExisting(pref("SYSTEM", "N", null));
+        givenActiveUser();
         givenSaveReturnsArgument();
 
         UserPreferenceResponse response = userPreferenceService.getUserPreference(USER_ID);
@@ -168,6 +192,7 @@ public class UserPreferenceServiceTest {
     @Test
     @DisplayName("사용자 다크모드/언어/포인트 컬러 설정 변경 성공 검증")
     void updateUserPreference_Success() {
+        givenActiveUser();
         givenExisting(pref("SYSTEM", "N", "#3172E0"));
         givenSaveReturnsArgument();
 
@@ -188,6 +213,7 @@ public class UserPreferenceServiceTest {
     @CsvSource({"SYSTEM,SYSTEM,N", "light,LIGHT,N", "' DARK ',DARK,Y"})
     @DisplayName("themeModeCd로 테마를 바꾸면 dark_mode_yn도 함께 맞춘다")
     void updateUserPreference_ThemeModeCd(final String requested, final String expectedCd, final String expectedYn) {
+        givenActiveUser();
         UserPreference existing = pref("SYSTEM", "N", "#3172E0");
         givenExisting(existing);
         givenSaveReturnsArgument();
@@ -206,6 +232,7 @@ public class UserPreferenceServiceTest {
     @CsvSource({"Y,DARK,Y", "N,LIGHT,N", "n,LIGHT,N"})
     @DisplayName("darkModeYn만 온 요청은 Y → DARK, N → LIGHT")
     void updateUserPreference_DarkModeYnOnly(final String requestedYn, final String expectedCd, final String expectedYn) {
+        givenActiveUser();
         UserPreference existing = pref("SYSTEM", "N", "#3172E0");
         givenExisting(existing);
         givenSaveReturnsArgument();
@@ -222,6 +249,7 @@ public class UserPreferenceServiceTest {
     @Test
     @DisplayName("themeModeCd와 darkModeYn이 함께 오면 themeModeCd가 이긴다")
     void updateUserPreference_ThemeModeCdWinsOverDarkModeYn() {
+        givenActiveUser();
         givenExisting(pref("DARK", "Y", "#3172E0"));
         givenSaveReturnsArgument();
         givenThemeModeCodes();
@@ -236,6 +264,7 @@ public class UserPreferenceServiceTest {
     @Test
     @DisplayName("코드 테이블에 없는 themeModeCd는 AUTH043")
     void updateUserPreference_InvalidThemeModeCd() {
+        givenActiveUser();
         givenExisting(pref("SYSTEM", "N", "#3172E0"));
         givenThemeModeCodes();
 
@@ -249,6 +278,7 @@ public class UserPreferenceServiceTest {
     @Test
     @DisplayName("다크모드 수정 값 오류 시 예외 발생 검증")
     void updateUserPreference_InvalidValue() {
+        givenActiveUser();
         givenExisting(pref("SYSTEM", "N", "#3172E0"));
 
         UserPreferenceUpdateRequest request = new UserPreferenceUpdateRequest("ABC", "ko", null, null);
@@ -264,6 +294,7 @@ public class UserPreferenceServiceTest {
     @Test
     @DisplayName("포인트 컬러 HEX 형식 오류 시 예외 발생 검증")
     void updateUserPreference_InvalidAccentColor() {
+        givenActiveUser();
         givenExisting(pref("SYSTEM", "N", "#3172E0"));
 
         UserPreferenceUpdateRequest request = new UserPreferenceUpdateRequest(null, null, "핑크색", null);

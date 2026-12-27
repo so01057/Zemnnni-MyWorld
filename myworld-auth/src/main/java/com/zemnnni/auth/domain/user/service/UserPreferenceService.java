@@ -13,6 +13,7 @@ import com.zemnnni.auth.domain.user.dto.UserPreferenceResponse;
 import com.zemnnni.auth.domain.user.dto.UserPreferenceUpdateRequest;
 import com.zemnnni.auth.domain.user.entity.UserPreference;
 import com.zemnnni.auth.domain.user.repository.UserPreferenceRepository;
+import jakarta.persistence.EntityManager;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -36,13 +37,15 @@ public class UserPreferenceService {
     private final UserPreferenceRepository userPreferenceRepository;
     private final AuthCodeRepository authCodeRepository;
     private final UserRowLock userRowLock;
+    private final EntityManager entityManager;
 
     /* 수동 생성자 주입 표준 */
     public UserPreferenceService(UserPreferenceRepository userPreferenceRepository, AuthCodeRepository authCodeRepository,
-                                 UserRowLock userRowLock) {
+                                 UserRowLock userRowLock, EntityManager entityManager) {
         this.userPreferenceRepository = userPreferenceRepository;
         this.authCodeRepository = authCodeRepository;
         this.userRowLock = userRowLock;
+        this.entityManager = entityManager;
     }
 
     /**
@@ -61,8 +64,12 @@ public class UserPreferenceService {
 
         /* accent_color 컬럼 추가 이전에 생성된 기존 레코드는 null일 수 있어, 조회 시점에 기본값으로 보정해 채워 넣는다 */
         if (pref.getAccentColor() == null) {
-            pref.setAccentColor(DEFAULT_ACCENT_COLOR);
-            pref = userPreferenceRepository.save(pref);
+            lockActiveUser(userId);
+            entityManager.refresh(pref);
+            if (pref.getAccentColor() == null) {
+                pref.setAccentColor(DEFAULT_ACCENT_COLOR);
+                pref = userPreferenceRepository.save(pref);
+            }
         }
 
         return UserPreferenceResponse.of(pref);
@@ -70,6 +77,7 @@ public class UserPreferenceService {
 
     /**
      * 특정 사용자의 글로벌 개인화 설정 정보를 수정합니다.
+     * 사용자 행을 먼저 잠그고 잠근 뒤의 값에 고친다. 이미 탈퇴한 회원은 없는 회원과 같게 답한다.
      *
      * @param userId 회원 고유 ID
      * @param request 변경 요청 정보 DTO
@@ -79,6 +87,7 @@ public class UserPreferenceService {
     public UserPreferenceResponse updateUserPreference(final String userId, final UserPreferenceUpdateRequest request) {
         log.debug("[UserPreferenceService] 개인화 설정 수정 시작 - User: {}", userId);
 
+        lockActiveUser(userId);
         UserPreference pref = userPreferenceRepository.findByUserId(userId)
                 .orElseThrow(() -> new ZemnnniException(AuthErrorCode.PREFERENCE_NOT_FOUND));
 
@@ -117,10 +126,15 @@ public class UserPreferenceService {
         return UserPreferenceResponse.of(saved);
     }
 
-    /* 사용자 행을 먼저 잠그고, 그사이 다른 요청이 만들었는지 다시 본 뒤 만든다. 이미 탈퇴한 회원은 없는 회원과 같게 답한다 */
-    private UserPreference createDefault(final String userId) {
+    /* 사용자 행을 잠근다. 이미 탈퇴한 회원은 없는 회원과 같게 답한다 */
+    private void lockActiveUser(final String userId) {
         userRowLock.lockActiveUser(userId)
                 .orElseThrow(() -> new ZemnnniException(AuthErrorCode.USER_NOT_FOUND));
+    }
+
+    /* 사용자 행을 먼저 잠그고, 그사이 다른 요청이 만들었는지 다시 본 뒤 만든다 */
+    private UserPreference createDefault(final String userId) {
+        lockActiveUser(userId);
         return userPreferenceRepository.findByUserId(userId).orElseGet(() -> {
             log.info("[UserPreferenceService] 개인화 설정 데이터가 존재하지 않아 기본값으로 생성합니다. User: {}", userId);
             return userPreferenceRepository.save(UserPreference.builder()
