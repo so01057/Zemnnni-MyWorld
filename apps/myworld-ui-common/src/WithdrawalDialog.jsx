@@ -7,6 +7,7 @@
  *        document.body에 포털로 그리고, 열린 동안 body의 다른 자식(앱 루트 등)을 inert·aria-hidden으로 막는다.
  *        포커스는 열 때 대화상자 안으로(안내를 받으면 첫 입력칸), Tab은 안에서 돌고, 닫으면 연 자리로 돌아간다.
  *        처리 중에는 입력·버튼이 disabled가 되므로 제출 직전 포커스를 대화상자 자체로 옮겨 둔다(실패하면 입력칸으로 돌아온다).
+ *        넣은 값이 틀린 것이 아닌 실패(AUTH050, AUTH048)는 입력칸을 틀린 칸으로 보이지 않는다(withdrawalFailure.js).
  *        제출 오류 문구는 다음 제출까지 남기고, 입력을 고치면 aria-invalid만 푼다(고친 값은 아직 틀렸다고 알 수 없다).
  *
  * Props:
@@ -17,6 +18,7 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { errorMessage } from './api/client.js';
+import { withdrawalFailure } from './withdrawalFailure.js';
 import { focusableIn, createBackdropPress, focusAfterFailure, handleModalEscape, holdFocusOnDialog, inertSiblings, initialFocusIndex, returnFocusTarget, trapTabIndex } from './modalFocus.js';
 import { hostToastIn } from './toastElement.js';
 import './themeTokens.css';
@@ -121,10 +123,13 @@ export default function WithdrawalDialog({ api, onClose, onWithdrawn }) {
       await api.post('/api/v1/users/me/withdrawal', { password: info.passwordRequired ? password : null, confirmText }, { credentials: 'include' });
       onWithdrawn();
     } catch (err) {
-      setError(errorMessage(err, '탈퇴하지 못했습니다.'));
-      setInvalid(true);
+      const failure = withdrawalFailure(err);
+      setError(failure.message);
+      setInvalid(failure.rejected);
+      if (failure.clearPassword) setPassword('');
       setSubmitting(false);
-      setFailures((n) => n + 1);
+      /* 입력이 틀린 것이 아니면 포커스를 입력칸으로 옮기지 않는다. 대화상자에 남는다 */
+      if (failure.rejected) setFailures((n) => n + 1);
     }
   };
 
