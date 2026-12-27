@@ -1148,6 +1148,33 @@ const NOTIFY_NEW_BELOW_FULFILL = [
   },
 ];
 
+/* 블로그 글 화면의 지어낸 글(T-133b). 목차 강조와 다크의 초록 바탕 글자를 본다. 본문 렌더러는 글을 열 때 늦게 불러온다 */
+const BLOG_FILLER = Array.from({ length: 6 }, (_, i) => `지어낸 문단 ${i + 1}. 화면을 확인하려고 채운 글이에요.`).join('\n\n');
+const BLOG_POST_PATH = (slug) => new RegExp(`/api/v1/blog/posts/${slug}$`);
+const BLOG_FAKE_POST = (slug, title, headings, extra = {}) => ({
+  match: BLOG_POST_PATH(slug), method: 'GET',
+  data: {
+    slug, title, categoryCode: 'FAKE', categoryName: '지어낸 분류', seriesCode: '', seriesTitle: '', seriesOrder: 0,
+    publishDateText: '2026년 12월 1일', readingMinutes: 3, prNumber: 0, tags: [], summary: '', markdownUrl: `/api/v1/blog/posts/${slug}.md`,
+    body: headings.length
+      ? headings.map((h, i) => `## ${h}\n\n${BLOG_FILLER}${i === 0 ? '\n\n:::steps\n1. 지어낸 첫 단계\n2. 지어낸 둘째 단계\n:::' : ''}`).join('\n\n')
+      : BLOG_FILLER,
+    toc: headings.map((h) => ({ id: h.replaceAll(' ', '-'), text: h, level: 2 })),
+    prevInSeries: null, nextInSeries: null, related: [], ...extra,
+  },
+});
+const BLOG_FAKE_COMMENTS = {
+  match: /\/api\/v1\/blog\/posts\/toc-[a-z-]+\/comments$/, method: 'GET',
+  data: { open: true, count: 1, comments: [{ id: 'FAKE-COMMENT', authorName: '지어낸 손님', body: '지어낸 댓글이에요', createdText: '2026년 12월 2일', member: false, edited: false, deleted: false, replies: [] }] },
+};
+const BLOG_FAKE_POSTS = [
+  BLOG_FAKE_POST('toc-first', '지어낸 첫 글', ['첫째 절', '둘째 절', '셋째 절'], { nextInSeries: { slug: 'toc-second', title: '지어낸 둘째 글' } }),
+  BLOG_FAKE_POST('toc-second', '지어낸 둘째 글', ['다른 절', '마지막 절']),
+  BLOG_FAKE_POST('toc-none', '제목이 없는 지어낸 글', []),
+  BLOG_FAKE_COMMENTS,
+];
+const BLOG_TOC_ON = (id) => ({ focus: `.toc li.active > a[href="#${id}"]` });
+
 /*
  * 화면 목록. 화면 하나는 { name, path?, actions?, mock?, seed?, anonymous? }.
  *   actions: 순서대로 실행한다. { click: '텍스트' } | { css: '선택자' } | { fill: ['선택자', '값'] } | { press: '키' } | { wait: ms }
@@ -1665,6 +1692,20 @@ const APPS = {
       { name: 'post', path: '/posts/go-first-service', anonymous: true },
       { name: 'post-scrolled', path: '/posts/go-first-service', anonymous: true, only: 'mobile', actions: [{ scroll: 1200 }, { headerOpaque: true }] },
       { name: 'not-found', path: '/posts/no-such-post', anonymous: true },
+      /* 본문이 늦게 오는 경우: 글을 바로 연다 */
+      { name: 'toc-direct', path: '/posts/toc-first', anonymous: true, fulfill: BLOG_FAKE_POSTS, actions: [{ scroll: 200 }, BLOG_TOC_ON('첫째-절')] },
+      /* 제목 주소로 바로 연 글은 그 제목으로 내려가고 목차가 그 제목을 짚는다 */
+      { name: 'toc-hash', path: '/posts/toc-first#셋째-절', anonymous: true, fulfill: BLOG_FAKE_POSTS, actions: [BLOG_TOC_ON('셋째-절')] },
+      /* 다른 글로 옮긴 뒤, 그리고 본문 렌더러를 이미 받아 둔 채 뒤로 돌아온 뒤 */
+      {
+        name: 'toc-moved', path: '/posts/toc-first', anonymous: true, fulfill: BLOG_FAKE_POSTS,
+        actions: [{ css: '.series-nav-next' }, { scroll: 200 }, BLOG_TOC_ON('다른-절'), { back: true }, { scroll: 200 }, BLOG_TOC_ON('첫째-절')],
+      },
+      { name: 'toc-none', path: '/posts/toc-none', anonymous: true, fulfill: BLOG_FAKE_POSTS, expectText: '제목이 없는 지어낸 글', noText: ['목차'] },
+      /* 초록 바탕의 글자(단계 번호, 댓글 단추 hover). 빈 칸이라 눌러도 보내지 않고 마우스만 올라간다 */
+      { name: 'green-comment', path: '/posts/toc-first', anonymous: true, fulfill: BLOG_FAKE_POSTS, actions: [{ css: '.comments button.primary' }] },
+      { name: 'green-calendar', path: '/manage/posts/new', admin: true, actions: [{ css: '.myworld-seg-calendar-btn' }] },
+      { name: 'green-settings', path: '/manage/settings', admin: true, actions: [{ css: '.settings-btn:has-text("수정")' }] },
       { name: 'loading', mock: 'loading', anonymous: true },
       { name: 'error', mock: 'error', anonymous: true },
       { name: 'manage', path: '/manage', admin: true },
