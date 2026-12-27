@@ -18,17 +18,6 @@ const Markdown = lazy(() => import('../markdown/Markdown.jsx').then((m) => ({ de
 
 const REPO_URL = import.meta.env.VITE_REPO_URL || '';
 
-function scrollToHeading(body, hash) {
-  if (!hash) return;
-  let id;
-  try {
-    id = decodeURIComponent(hash.slice(1));
-  } catch {
-    return;
-  }
-  [...body.querySelectorAll('[id]')].find((el) => el.id === id)?.scrollIntoView();
-}
-
 export function PostPage({ slug, dark }) {
   const [post, setPost] = useState(null);
   const [failure, setFailure] = useState(null);
@@ -144,4 +133,15 @@ export function PostPage({ slug, dark }) {
       </aside>
     </div>
   );
+}
+
+function scrollToHeading(body, hash) {
+  if (!hash) return;
+  let id;
+  try {
+    id = decodeURIComponent(hash.slice(1));
+  } catch {
+    return;
+  }
+  [...body.querySelectorAll('[id]')].find((el) => el.id === id)?.scrollIntoView();
 }
