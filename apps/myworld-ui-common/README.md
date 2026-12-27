@@ -6,7 +6,9 @@
 
 서비스 전환 메뉴, 로고, 다크 모드 토글이 들어간 공통 헤더다. 새 서비스를 메뉴에 보이게 하려면 `SERVICES` 배열에 항목(`key`, 한 글자 `mark`, `name`, `href`)을 추가한다.
 
-서비스 전환 메뉴는 꾸밈 없이 둔다. 중립 테두리 아이콘 버튼, 이름과 단색 글자 표시만 있는 목록, 현재 서비스는 굵은 글자와 체크다. 그라디언트, 이모지, 소개 문구, 튀는 애니메이션을 넣지 않는다. 버튼은 `aria-haspopup`, `aria-expanded`를 갖고, Escape로 닫으면 포커스가 버튼으로 돌아온다. 열려 있으면 위아래 화살표, Home, End로 항목 사이를 옮기고(버튼에서 ArrowDown이면 첫 항목), Tab으로 메뉴 밖으로 나가면 닫힌다. 항목 높이는 44px이다. 전환 버튼은 데스크톱에서 보이는 크기 32px를 두고 누르는 영역만 44px로 넓히며, 720px 이하에서는 보이는 크기도 44px이다.
+서비스 전환 메뉴는 꾸밈 없이 둔다. 중립 테두리 아이콘 버튼, 이름과 단색 글자 표시만 있는 목록, 현재 서비스는 굵은 글자와 체크다. 그라디언트, 이모지, 소개 문구, 튀는 애니메이션을 넣지 않는다. 버튼은 `aria-haspopup`, `aria-expanded`를 갖고, Escape로 닫으면 포커스가 버튼으로 돌아온다. 열려 있으면 위아래 화살표, Home, End로 항목 사이를 옮기고(버튼에서 ArrowDown이면 첫 항목), Tab으로 메뉴 밖으로 나가면 닫힌다. 항목 높이는 44px이다. 전환 버튼은 데스크톱에서 보이는 크기 32px를 두고 누르는 영역만 44px로 넓히며, 720px 이하에서는 보이는 크기도 44px이다. 로고 글자는 `line-height: 1`이라 글자를 200%로 키워도 32px 칸 안에서 잘리지 않는다.
+
+`center`에 탭(`.header-nav-tabs` 안의 `.nav-tab`)을 넣으면 보이는 탭 줄은 `AppHeader`가 감싸는 `.header-center`가 그린다. 스크롤하는 `.header-nav-tabs`는 위아래로 6px 더 커서(음수 margin으로 되돌림) 탭의 `::before`가 누를 곳을 44px로 넓힐 수 있다. 앱은 `className="header-nav-tabs"`와 `nav-tab`만 주면 된다.
 
 더보기(⋯) 메뉴는 설정(다크 모드 토글, `moreChildren`: 테마, 강조색, 알림 등)이 위, 구분선, 계정 동작(`moreActions`: 로그아웃, 회원 탈퇴)이 아래다. 되돌리기 어려운 동작은 메뉴 끝에 두고 오류색 글자로 그린다(`danger: true`, 주지 않으면 key `withdraw`). 계정 동작을 `moreChildren` 안에 직접 그리지 말고 `moreActions`로 넘긴다. 글자 버튼(다크 모드 토글, `moreActions`)의 높이는 44px 이상이고 키보드 포커스는 2px 윤곽선으로 보인다. 더보기 버튼은 `aria-expanded`와 열린 동안 `aria-controls`(메뉴 id)를 갖고, 열린 메뉴는 Escape로 닫히며 포커스가 더보기 버튼으로 돌아온다. 판단은 `src/moreMenu.js`의 `handleMoreMenuKey`에 있다. 메뉴 바깥을 누르면 닫히지만, 열린 `aria-modal` 대화상자나 그 바탕(`data-modal-layer`) 안의 누름은 바깥으로 보지 않는다(`isOutsidePress`). 그래서 메뉴에서 연 모달을 마우스로 닫아도 메뉴는 남고 포커스는 연 자리로 돌아온다. 더보기 묶음은 `data-menu-root`라, 창을 연 항목이 메뉴와 함께 사라졌으면 `Dialog`를 닫을 때 포커스가 더보기 버튼으로 간다. ui-common의 모든 `<button>`은 `type`(`button`, 실제 제출만 `submit`)을 가져 폼 안에서도 뜻하지 않게 제출하지 않는다(`header.test.js`가 확인).
 
@@ -101,7 +103,8 @@ import { SegmentedControl } from '@myworld/ui-common';
 - `radiogroup`과 `radio`(`aria-checked`)로 그린다. `ThemeModeControl`과 같은 방식이다. 고른 칸만 Tab으로 들어오고, 좌우(위아래) 화살표, Home, End로 옮기면 바로 고른다. 끝에서 넘기면 반대쪽 끝으로 돈다.
 - `count`를 주면 이름 옆에 흐린 글자로 개수를 보인다. 개수는 화면 글자에 들어가므로 스크린 리더도 함께 읽는다. 개수 값은 서버나 상위에서 센 값을 그대로 넘긴다.
 - 칸 높이는 44px이다. 칸이 많아 넘치면 묶음 안에서 가로로 넘긴다. `stretch`면 칸을 같은 폭으로 부모 폭에 채운다.
-- 색은 `--mw-color-*` 토큰을 따라 라이트와 다크에서 함께 바뀐다. 고른 칸 글자색은 `--mw-segmented-accent`(기본: 앱 `--color-primary`, 없으면 본문색)로 바꾼다.
+- 색은 `--mw-color-*` 토큰을 따라 라이트와 다크에서 함께 바뀐다. 고른 칸 글자색은 `--mw-segmented-accent`(기본: `--mw-color-primary-text`, 라이트 5.19:1·다크 5.58:1)로 바꾼다. 앱의 `--color-primary`(사용자 강조색)는 작은 글자라 쓰지 않는다.
+- 글자를 키워 칸이 글보다 좁아질 것 같으면 글을 줄이거나 말줄임하지 않고 칸을 지킨 채 묶음 안에서 가로로 넘기며, 고른 칸이 보이는 자리로 온다(`src/segmentScroll.js`).
 - 키 처리는 `rovingIndex(key, index, length, orientation)`(`src/rovingIndex.js`)에 있다. 직접 만드는 칸 묶음도 이 함수를 쓴다.
 
 ## `useMediaQuery` (`src/useMediaQuery.js`)
@@ -234,7 +237,7 @@ Vite 설정에서 넣고 싶으면 `transformIndexHtml`로 `THEME_BOOT_SCRIPT`�
 | `--mw-color-bg-surface` | 카드, 패널 | `#ffffff` | `#161b22` |
 | `--mw-color-bg-raised` | 카드 안 강조 칸, 세그먼트 바탕 | `#eff2f5` | `#1c2128` |
 | `--mw-color-border` | 테두리, 구분선 | `#d0d7de` | `#30363d` |
-| `--mw-color-border-strong` | 보조 버튼처럼 테두리로 모양을 알리는 조작 요소의 테두리(장식 구분선은 `border`) | `#818b98` (`bg-surface` 위 3.5:1, `bg-raised` 위 3.1:1) | `#6e7681` (`bg-surface` 위 3.8:1, `bg-raised` 위 3.5:1) |
+| `--mw-color-border-strong` | 테두리로 모양을 알려야 하는 조작 요소(입력칸, ui-common 대화상자의 보조 버튼)의 테두리. 앱 화면의 보조 버튼은 대부분 `border`(장식 구분선도 `border`) | `#818b98` (`bg-surface` 위 3.5:1, `bg-raised` 위 3.1:1) | `#6e7681` (`bg-surface` 위 3.8:1, `bg-raised` 위 3.5:1) |
 | `--mw-color-text-primary` | 본문, 제목 | `#1f2328` | `#e6edf3` |
 | `--mw-color-text-secondary` | 본문 보조 | `#424a53` | `#adbac7` |
 | `--mw-color-text-muted` | 보조 글자, 캡션 | `#59636e` (흰 카드 위 6.1:1) | `#8b949e` (카드 `#161b22` 위 5.6:1, `#1c2128` 위 5.3:1) |
@@ -384,7 +387,7 @@ if (checking || !isLoggedIn) {
 ```
 
 - `checking`: "로그인 확인 중…"(`role="status"`). silent는 보통 금방 끝나므로 0.4초 뒤에 나타난다.
-- `stalled`(`loginStalled`): 로그인 화면에서 막 돌아왔는데도 silent가 실패했거나(쿠키를 막은 브라우저 등), 10초 안에 사용자가 두 번 바뀌었다. 로그인 화면으로 다시 보내지 않고 안내와 "다시 로그인" 버튼(44px 이상, `primary` 바탕·`on-primary` 글자)만 보인다. 자동으로 보내면 로그인 화면과 끝없이 오간다.
+- `stalled`(`loginStalled`): 로그인 화면에서 막 돌아왔는데도 silent가 분명히 거절되었거나(쿠키를 막은 브라우저 등), 10초 안에 사용자가 두 번 바뀌었다. 로그인 화면으로 다시 보내지 않고 안내와 "다시 로그인" 버튼(44px 이상, `primary` 바탕·`on-primary` 글자)만 보인다. 자동으로 보내면 로그인 화면과 끝없이 오간다.
 - `unverified`(`loginUnverified`): 로그인했는지 모른다. 로그인 화면으로 보내지 않고 "연결하지 못했어요"와 "다시 시도" 버튼(`onRetry`)을 보인다. 다시 확인하는 동안에는 안내를 둔 채 버튼만 "확인 중"(`aria-disabled`)이 된다.
 - 셋 다 아니면 `onLogin`을 한 번 부른다.
 
