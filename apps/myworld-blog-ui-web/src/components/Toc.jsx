@@ -4,11 +4,12 @@
  */
 import { useEffect, useState } from 'react';
 
-export function Toc({ items }) {
+/* body는 본문이 화면에 들어온 뒤에야 생기는 요소다. 본문 렌더러를 늦게 불러오므로 그 전에 찾으면 제목이 없다 */
+export function Toc({ items, body }) {
   const [current, setCurrent] = useState('');
 
   useEffect(() => {
-    if (!items.length || !('IntersectionObserver' in window)) return undefined;
+    if (!body || !items.length || !('IntersectionObserver' in window)) return undefined;
     const observer = new IntersectionObserver((entries) => {
       const visible = entries.filter((e) => e.isIntersecting).sort((a, b) => a.boundingClientRect.top - b.boundingClientRect.top);
       if (visible[0]) setCurrent(visible[0].target.id);
@@ -18,7 +19,7 @@ export function Toc({ items }) {
       if (el) observer.observe(el);
     });
     return () => observer.disconnect();
-  }, [items]);
+  }, [items, body]);
 
   if (!items.length) return null;
   return (

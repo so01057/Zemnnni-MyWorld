@@ -70,6 +70,15 @@
   --shadow-modal: 0 20px 60px rgba(0,0,0,0.5);
 }
 
+/* 다크의 초록 바탕은 밝아서 흰 글자가 잘 안 보인다. 공통 패키지가 흰색을 직접 쓰는 곳(로고 글자, 설정 저장 단추,
+   달력의 고른 날짜)은 블로그의 다크에서만 덮는다 */
+[data-theme="dark"] .brand-logo,
+[data-theme="dark"] .settings-btn.primary,
+[data-theme="dark"] .myworld-datepicker .react-datepicker__day--selected,
+[data-theme="dark"] .myworld-datepicker .react-datepicker__day--keyboard-selected { color: var(--color-on-primary); }
+[data-theme="dark"] .myworld-datepicker .react-datepicker__day--selected::after,
+[data-theme="dark"] .myworld-datepicker .react-datepicker__day--keyboard-selected::after { background: var(--color-on-primary); }
+
 * { box-sizing: border-box; }
 
 /* 헤더 "더보기" 안의 항목이 테마 컨트롤(ThemeModeControl) 하나라 위 구분선을 뺀다 */
@@ -237,8 +246,8 @@ button { font: inherit; cursor: pointer; }
   background: var(--color-bg-surface); color: var(--color-text-2); font-size: 13px;
 }
 .comments button:hover { border-color: var(--color-primary); color: var(--color-primary); }
-.comments button.primary { background: var(--color-primary); border-color: var(--color-primary); color: #fff; }
-.comments button.primary:hover { color: #fff; opacity: 0.9; }
+.comments button.primary { background: var(--color-primary); border-color: var(--color-primary); color: var(--color-on-primary); }
+.comments button.primary:hover { color: var(--color-on-primary); opacity: 0.9; }
 /* 라이트는 반투명 hover가 바탕을 옅게 만들어, 짙은 색으로 바꾼다 */
 :root:not([data-theme="dark"]) .comments button.primary:hover:not(:disabled) {
   background: var(--color-primary-hover); border-color: var(--color-primary-hover); opacity: 1;
@@ -376,7 +385,7 @@ button { font: inherit; cursor: pointer; }
 .md-steps li { counter-increment: step; position: relative; padding: 0 0 16px 44px; margin: 0; }
 .md-steps li::before {
   content: counter(step); position: absolute; left: 0; top: 0.1em; width: 28px; height: 28px; border-radius: 50%;
-  background: var(--color-primary); color: #fff; font-size: 13px; font-weight: 700;
+  background: var(--color-primary); color: var(--color-on-primary); font-size: 13px; font-weight: 700;
   display: flex; align-items: center; justify-content: center;
 }
 .md-steps li::after {
