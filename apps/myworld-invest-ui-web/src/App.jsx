@@ -24,6 +24,7 @@ import DividendCalculator from './dashboard/DividendCalculator.jsx';
 import Holdings from './dashboard/Holdings.jsx';
 import MarketBadge from './dashboard/MarketBadge.jsx';
 import PortfolioCharts from './dashboard/PortfolioCharts.jsx';
+import { stealthTotals } from './dashboard/summary.js';
 import StartGuide from './dashboard/StartGuide.jsx';
 import BrokerKeyDialog from './keys/BrokerKeyDialog.jsx';
 import ManualHoldingsDialog from './holdings/ManualHoldingsDialog.jsx';
@@ -916,9 +917,7 @@ function StealthView({ dashboard, stealthTab, onTabChange, onExit }) {
         ? '=VLOOKUP(A3,자산기준표!$A:$I,6,FALSE)'
         : '=IFERROR(INDEX(원장!$F:$F,MATCH(A3&B3,원장!$A:$A&원장!$B:$B,0)),"")';
 
-    const totalAsset  = d?.totalEvaluation ?? 0;
-    const totalProfit = d?.totalProfit ?? 0;
-    const profitRate  = d?.totalProfitRate ?? 0;
+    const totals      = stealthTotals(d);
     const dataRows    = stealthTab === 'assets' ? positions : transactions;
 
     return (
@@ -1056,10 +1055,11 @@ function StealthView({ dashboard, stealthTab, onTabChange, onExit }) {
                         }}>{tab.label}</button>
                     ))}
                 </div>
-                <div style={{ background: '#217346', color: '#fff', padding: '2px 12px', fontSize: '11px', display: 'flex', gap: 24 }}>
+                <div style={{ background: '#217346', color: '#fff', padding: '2px 12px', fontSize: '11px', display: 'flex', flexWrap: 'wrap', gap: '0 24px' }}>
                     <span>준비</span>
-                    <span>합계: {fmt(totalAsset)}원</span>
-                    <span>손익: {totalProfit >= 0 ? '+' : ''}{fmt(totalProfit)}원 ({fmtPct(profitRate)})</span>
+                    <span>합계: {totals.total}</span>
+                    <span>손익: {totals.profit} ({totals.rate})</span>
+                    {totals.note && <span>{totals.note}</span>}
                     <span style={{ marginLeft: 'auto' }}>보기: 100%</span>
                 </div>
             </div>

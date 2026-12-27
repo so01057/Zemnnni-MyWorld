@@ -203,6 +203,34 @@ const SAME_STORE_FULFILL = [
   { match: /\/api\/v1\/yuunnmy\/review\/reviews$/, method: 'GET', data: SAME_STORE_LIST },
   { match: /\/reviews\/[^/]+\/drafts$/, method: 'GET', data: [{ version: 2, status: 'CONFIRMED', title: '지어낸 초안 제목 2', rounds: 1 }, { version: 1, status: 'DRAFT', title: '지어낸 초안 제목', rounds: 1 }] },
 ];
+/*
+ * invest 대시보드(T-76f)의 지어낸 응답. 종목·계좌·금액은 실제가 아니다. 스트림은 이벤트 하나를 주고 닫힌다(화면은 다시 붙어 같은 것을 받는다).
+ * 계좌 둘에 해외 종목이 있는 것과, 계좌 하나에 환율이 없어 해외 종목이 합계에서 빠진 것 둘이다
+ */
+const FAKE_POSITION = { keyId: 'K1', accountNickname: '지어낸 일반', brokerCode: 'TOSS', currency: 'KRW', market: 'KOSPI' };
+const INVEST_TWO_ACCOUNTS = {
+  totalEvaluation: 12345600, totalPurchase: 11800000, totalProfit: 545600, totalProfitRate: 4.62,
+  domesticEvaluationKrw: 8205600, foreignEvaluationKrw: 4140000, foreignEvaluationUsd: 3000, usdKrwRate: 1380, manualFxMissing: false,
+  positions: [
+    { ...FAKE_POSITION, stockCode: '000001', stockName: '지어낸전자', quantity: 100, avgPrice: 71000, currentPrice: 82056, evaluationAmount: 8205600, evaluationAmountKrw: 8205600, profitAmount: 1105600, profitRate: 15.57, weight: 66.47 },
+    { ...FAKE_POSITION, keyId: 'MANUAL:지어낸 연금', accountNickname: '지어낸 연금', brokerCode: 'MANUAL', stockCode: 'FAKE', stockName: 'Made Up Holdings International Incorporated', currency: 'USD', market: 'NASDAQ', quantity: 12.5, avgPrice: 272.5, currentPrice: 240, evaluationAmount: 3000, evaluationAmountKrw: 4140000, profitAmount: -406.25, profitRate: -11.93, weight: 33.53 },
+  ],
+  transactions: [],
+  brokerAssets: [
+    { keyId: 'K1', accountNickname: '지어낸 일반', brokerCode: 'TOSS', evaluationAmount: 8205600, weight: 66.47, accountFallback: false },
+    { keyId: 'MANUAL:지어낸 연금', accountNickname: '지어낸 연금', brokerCode: 'MANUAL', evaluationAmount: 4140000, weight: 33.53, accountFallback: false },
+  ],
+  hasKeys: true, hasManual: true, failedBrokers: [], stale: false, staleAt: null, realtime: false,
+};
+const INVEST_NO_RATE = {
+  ...INVEST_TWO_ACCOUNTS, totalEvaluation: 8205600, totalProfit: 1105600, totalProfitRate: 15.57, foreignEvaluationKrw: 0, usdKrwRate: null, manualFxMissing: true, hasManual: false,
+  positions: [{ ...INVEST_TWO_ACCOUNTS.positions[0], weight: 100 }, { ...INVEST_TWO_ACCOUNTS.positions[1], ...FAKE_POSITION, currency: 'USD', evaluationAmountKrw: null, weight: 0 }],
+  brokerAssets: [{ ...INVEST_TWO_ACCOUNTS.brokerAssets[0], weight: 100 }],
+};
+const investDashboard = (data) => [
+  { match: /\/api\/v1\/invest\/dashboard$/, method: 'GET', data },
+  { match: /\/api\/v1\/invest\/dashboard\/stream$/, method: 'GET', respond: (route) => route.fulfill({ status: 200, contentType: 'text/event-stream', body: `event: dashboard\ndata: ${JSON.stringify(data)}\n\n` }) },
+];
 const PLACES_FULFILL = [{ match: /\/api\/v1\/yuunnmy\/review\/places$/, method: 'GET', data: FAKE_PLACES }];
 const MANUAL_ADDRESS = '지어낸시 지어낸구 지어낸로 12, 2층';
 const MANUAL_SHARE = `[네이버 지도]\n지어낸 국수집\n${MANUAL_ADDRESS}\nhttps://naver.me/fake-share`;
@@ -1290,6 +1318,8 @@ const APPS = {
     join: '/api/v1/invest/membership/join',
     scenes: [
       { name: 'dashboard' },
+      { name: 'holdings', expectText: '증권사별 자산', noText: ['매수', '매도', '적용 환율', '토스 결제환율', 'NaN', 'undefined'], fulfill: investDashboard(INVEST_TWO_ACCOUNTS) },
+      { name: 'holdings-no-rate', expectText: '환율을 받지 못해 해외 종목은 합계에서 빠졌어요', noText: ['증권사별 자산', 'NaN', 'undefined'], fulfill: investDashboard(INVEST_NO_RATE) },
       { name: 'loading', mock: 'loading' },
       { name: 'error', mock: 'error' },
       { name: 'silent-login', login: 'silent' },

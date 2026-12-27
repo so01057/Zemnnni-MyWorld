@@ -1,7 +1,7 @@
 /* 요약 한 덩어리의 값. 모두 지어낸 것이다 */
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { dashboardSummary, rateText } from './summary.js';
+import { dashboardSummary, rateText, stealthTotals } from './summary.js';
 
 const FULL = {
   totalEvaluation: 3380000, totalProfit: -20000, totalProfitRate: -0.59,
@@ -40,4 +40,10 @@ test('환율은 소수 둘째 자리까지, 0 이하와 null은 "-". 출처를 �
   assert.equal(rateText(0), '-');
   assert.equal(rateText(null), '-');
   assert.doesNotMatch(texts(FULL), /토스|결제/);
+});
+
+test('몰컴 모드: 값이 없으면 0이 아니라 "-", 해외분이 빠졌으면 짧은 말을 붙인다', () => {
+  assert.deepEqual(stealthTotals(FULL), { total: '3,380,000원', profit: '-20,000원', rate: '-0.59%', note: '' });
+  assert.deepEqual(stealthTotals({ totalEvaluation: null, manualFxMissing: true }), { total: '-', profit: '-', rate: '-', note: '※ 해외분 제외' });
+  assert.deepEqual(stealthTotals(null), { total: '-', profit: '-', rate: '-', note: '' });
 });

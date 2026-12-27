@@ -4,6 +4,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { join, dirname } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -11,6 +12,8 @@ import { build } from 'esbuild';
 import { annualDividend, dividendTotals } from './dividend.js';
 
 const here = dirname(fileURLToPath(import.meta.url));
+/* 앱과 공통 UI가 저마다 다른 react를 찾지 않게 한 벌로 묶는다(vite의 dedupe와 같다) */
+const reactDir = dirname(createRequire(import.meta.url).resolve('react/package.json'));
 
 const KR = { stockCode: '000001', keyId: 'K1', stockName: '지어낸전자', currency: 'KRW', quantity: 10 };
 const US = { stockCode: 'FAKE', keyId: 'K1', stockName: 'Fake Corp', currency: 'USD', quantity: 4 };
@@ -62,7 +65,9 @@ async function bundle() {
       loader: 'jsx',
     },
     bundle: true, write: false, format: 'esm', platform: 'browser', jsx: 'automatic', logLevel: 'silent',
-    define: { 'process.env.NODE_ENV': '"production"' },
+    alias: { react: reactDir },
+    loader: { '.js': 'jsx', '.css': 'empty', '.svg': 'empty', '.png': 'empty' },
+    define: { 'import.meta.env': '{}', 'process.env.NODE_ENV': '"production"' },
   });
   const dir = mkdtempSync(join(tmpdir(), 'invest-dividend-'));
   try {
@@ -90,6 +95,15 @@ test('화면: 환율이 없으면 안내 한 줄과 "≈ -", 환율이 돌아오
   assert.doesNotMatch(back, NOTICE);
   assert.match(back, />34,400원</);
   assert.match(back, />≈ 22,400원</);
+  /* 알림 칸은 늘 있고 글만 들고 난다 */
+  assert.match(back, /<div [^>]*role="status"><\/div>/);
+});
+
+test('화면: 입력칸과 주기 고르기에 종목 이름이 든 이름이 있다', async () => {
+  const { draw } = await load();
+  const html = draw({ positions: [{ ...KR, stockName: '지어낸전자' }], dividendData: {}, onDividendChange() {}, usdKrwRate: null });
+  assert.match(html, /<input[^>]*aria-label="지어낸전자 주당 배당금"/);
+  assert.match(html, /<select[^>]*aria-label="지어낸전자 지급 주기"/);
 });
 
 test('화면: 해외에만 배당을 넣고 환율이 없으면 합계와 월평균이 "-"이고 개수는 센다', async () => {
