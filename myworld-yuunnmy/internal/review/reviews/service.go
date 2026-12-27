@@ -131,8 +131,9 @@ type Review struct {
 	ConceptName *string        `json:"conceptName"`
 	SponsoredYn string         `json:"sponsoredYn"`
 	SponsorCode *string        `json:"sponsorCode"`
-	// SponsorTemplateID and SponsorCodeValue are the site template and the code value the sponsor
-	// code was merged from, nil for a pasted code or none; SponsorTemplateName is the template's name.
+	// SponsorTemplateID is the site template the sponsor code was made from, nil for a pasted code or
+	// none; SponsorTemplateName is the template's name. SponsorCodeValue is the code value a review
+	// made before T-139a was merged with, nil for every later one.
 	SponsorTemplateID   *string    `json:"sponsorTemplateId"`
 	SponsorCodeValue    *string    `json:"sponsorCodeValue"`
 	SponsorTemplateName *string    `json:"sponsorTemplateName"`
@@ -361,7 +362,7 @@ type Input struct {
 	Places      json.RawMessage `json:"places"`
 	ConceptID   *string         `json:"conceptId"`
 	SponsorCode json.RawMessage `json:"sponsorCode"`
-	/* SponsorTemplateID and SponsorCodeValue go together, instead of SponsorCode (T-40dd). */
+	/* SponsorTemplateID goes instead of SponsorCode. SponsorCodeValue next to it is ignored (T-139a). */
 	SponsorTemplateID json.RawMessage `json:"sponsorTemplateId"`
 	SponsorCodeValue  json.RawMessage `json:"sponsorCodeValue"`
 	ExtraRequest      json.RawMessage `json:"extraRequest"`
@@ -598,7 +599,7 @@ func (s *Service) Create(ctx context.Context, a Actor, in Input) (Review, error)
 	if err := s.checkConcept(ctx, in, &r); err != nil {
 		return Review{}, err
 	}
-	if err := s.mergeTemplate(ctx, in, &r); err != nil {
+	if err := s.useTemplate(ctx, in, &r); err != nil {
 		return Review{}, err
 	}
 	if err := s.store.CreateReview(ctx, r, a.ID); err != nil {
@@ -675,7 +676,7 @@ func (s *Service) Update(ctx context.Context, a Actor, id string, in Input) (Rev
 	if err := s.checkConcept(ctx, in, r); err != nil {
 		return Review{}, err
 	}
-	if err := s.mergeTemplate(ctx, in, r); err != nil {
+	if err := s.useTemplate(ctx, in, r); err != nil {
 		return Review{}, err
 	}
 	if err := s.store.UpdateReview(ctx, *r, a.ID); err != nil {

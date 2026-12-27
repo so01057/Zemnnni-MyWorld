@@ -28,13 +28,14 @@ func rawText(raw json.RawMessage) (v *string, sent bool, ok bool) {
 }
 
 /*
-sponsorInput applies the review's sponsor code sent one of two ways (T-40dd): sponsorCode, the
-site's HTML pasted whole, or sponsorTemplateId with sponsorCodeValue, a registered site template and
-the campaign's code value, which Service.mergeTemplate merges. By rawText's rules no key keeps the
-review's code, and null or an empty string clears it (both ways clear the same code). Setting both
-ways at once is 400, and so is one of the template pair without the other. Setting one way empties
-the other's fields. A pasted code is kept after blocks.CleanSponsorCode. A review with a code is
-sponsored and one without is not, so sponsoredYn follows the code (T-40bg): no other input sets it.
+sponsorInput applies the review's sponsor code sent one of two ways: sponsorCode, the site's HTML
+pasted whole, or sponsorTemplateId, a registered site template whose HTML Service.useTemplate puts
+in. By rawText's rules no key keeps the review's code, and null or an empty string clears it (both
+ways clear the same code). Setting both ways at once is 400. The old screens send the campaign's
+sponsorCodeValue next to the template: it is ignored whatever it holds (T-139a), and without a
+template it is 400. Setting one way empties the other's fields. A pasted code is kept after
+blocks.CleanSponsorCode. A review with a code is sponsored and one without is not, so sponsoredYn
+follows the code (T-40bg): no other input sets it.
 */
 func sponsorInput(in Input, r *Review, fields map[string]string) {
 	code, codeSent, codeOK := rawText(in.SponsorCode)
@@ -43,18 +44,14 @@ func sponsorInput(in Input, r *Review, fields map[string]string) {
 	switch {
 	case !codeOK:
 		fields["sponsorCode"] = "협찬 코드는 HTML 글자나 null로 넣어 주세요."
-	case !tidOK || !valOK:
-		fields["sponsorTemplateId"] = "협찬 템플릿과 코드 값은 글자나 null로 넣어 주세요."
-	case code != nil && (tid != nil || val != nil):
-		fields["sponsorCode"] = "협찬 코드는 직접 붙여 넣기(sponsorCode)와 템플릿(sponsorTemplateId, sponsorCodeValue) 가운데 하나로만 보내 주세요."
-	case tidSent != valSent || (tid == nil) != (val == nil):
-		fields["sponsorTemplateId"] = "협찬 템플릿(sponsorTemplateId)과 코드 값(sponsorCodeValue)은 함께 보내 주세요."
+	case !tidOK:
+		fields["sponsorTemplateId"] = "협찬 템플릿은 글자나 null로 넣어 주세요."
+	case code != nil && tid != nil:
+		fields["sponsorCode"] = "협찬 코드는 직접 붙여 넣기(sponsorCode)와 템플릿(sponsorTemplateId) 가운데 하나로만 보내 주세요."
 	case tid != nil:
-		if msg := blocks.CheckCodeValue(*val); msg != "" {
-			fields["sponsorCodeValue"] = msg
-			return
-		}
-		r.SponsorTemplateID, r.SponsorCodeValue, r.SponsorTemplateName = tid, val, nil
+		r.SponsorTemplateID, r.SponsorCodeValue, r.SponsorTemplateName = tid, nil, nil
+	case !valOK || val != nil || valSent && !tidSent:
+		fields["sponsorTemplateId"] = "코드 값(sponsorCodeValue)만 보낼 수 없습니다. 협찬 템플릿(sponsorTemplateId)을 골라 주세요."
 	case code != nil:
 		clean, _, msg := blocks.CleanSponsorCode(*code)
 		if msg != "" {
@@ -69,12 +66,13 @@ func sponsorInput(in Input, r *Review, fields map[string]string) {
 }
 
 /*
-mergeTemplate makes the sponsor code of a review that was just given a template and a code value
-(sponsorInput checked the pair): the template must be live, and blocks.MergeSponsorTemplate puts
-the value in and filters the result, which is what the review keeps. Later edits to the template, or
-turning it off, never touch that kept code. Nothing is fetched and nothing goes to the model.
+useTemplate makes the sponsor code of a review that was just given a template: the template must be
+live, and its HTML filtered by blocks.CleanSponsorCode is what the review keeps. A live template can
+still hold blocks.CodePlaceholder, when a server from before T-139a registered it after 00022 ran: its
+links would be broken, so it is refused. Later edits to the template, or turning it off, never touch
+the kept code. Nothing is fetched and nothing goes to the model.
 */
-func (s *Service) mergeTemplate(ctx context.Context, in Input, r *Review) error {
+func (s *Service) useTemplate(ctx context.Context, in Input, r *Review) error {
 	if tid, _, _ := rawText(in.SponsorTemplateID); tid == nil {
 		return nil
 	}
@@ -85,9 +83,13 @@ func (s *Service) mergeTemplate(ctx context.Context, in Input, r *Review) error 
 	if tmpl == nil {
 		return badRequest(map[string]string{"sponsorTemplateId": "쓸 수 있는 협찬 템플릿을 골라 주세요."})
 	}
-	clean, msg := blocks.MergeSponsorTemplate(*tmpl, *r.SponsorCodeValue)
+	clean, _, msg := blocks.CleanSponsorCode(*tmpl)
 	if msg != "" {
-		return badRequest(map[string]string{"sponsorCodeValue": msg})
+		return badRequest(map[string]string{"sponsorTemplateId": msg})
+	}
+	if strings.Contains(clean, blocks.CodePlaceholder) {
+		return badRequest(map[string]string{"sponsorTemplateId": "이 협찬 템플릿에는 " + blocks.CodePlaceholder +
+			"가 남아 있어 쓸 수 없습니다. 다른 템플릿을 고르거나 협찬 코드를 직접 붙여 넣어 주세요."})
 	}
 	r.SponsorCode = &clean
 	r.SponsoredYn = sponsoredYn(r.SponsorCode)

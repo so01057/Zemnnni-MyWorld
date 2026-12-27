@@ -1,7 +1,6 @@
 // Package sponsortemplates is the review sites' sponsor code templates (T-40dd). A site's sponsor
-// code HTML is the same for every campaign but its code, so an admin registers it once with
-// blocks.CodePlaceholder where the code goes, and a review picks the site and gives only the code
-// value (reviews merges the two). Members list the live templates to pick from; admins register,
+// code HTML is the same for every campaign (T-139a), so an admin registers it once with the site's
+// name, and a review only picks the site (reviews puts the HTML in). Members list the live templates to pick from; admins register,
 // edit and turn them off. Nothing here fetches an address in a template or sends one to the model.
 package sponsortemplates
 
@@ -48,7 +47,7 @@ type Template struct {
 	ModifiedAt time.Time `json:"modifiedAt"`
 }
 
-// Choice is what a member sees of a live template: its name and how to find the code, not its HTML.
+// Choice is what a member sees of a live template: its name and the admin's hint, not its HTML.
 type Choice struct {
 	TemplateID string  `json:"templateId"`
 	Name       string  `json:"name"`
@@ -72,7 +71,8 @@ type Service struct {
 
 func NewService(store Store) *Service { return &Service{store: store} }
 
-// Input is the register and edit body. An edit sends the whole template; no sortOrder is 0.
+// Input is the register and edit body: name and html are required, no codeHint is none and no
+// sortOrder is 0. An edit sends the whole template.
 type Input struct {
 	Name      string  `json:"name"`
 	HTML      string  `json:"html"`
@@ -80,7 +80,7 @@ type Input struct {
 	SortOrder int     `json:"sortOrder"`
 }
 
-/* check cleans in and refuses what cannot be a template: blocks.CheckSponsorTemplate tries it with a made-up value. */
+/* check cleans in and refuses what cannot be a template (blocks.CheckSponsorTemplate). */
 func (in Input) check() (Input, error) {
 	in.Name = strings.Join(strings.Fields(in.Name), " ")
 	in.HTML = strings.TrimSpace(in.HTML)
