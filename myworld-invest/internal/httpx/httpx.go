@@ -22,12 +22,10 @@ import (
 	"github.com/so01057/Zemnnni-MyWorld/myworld-invest/internal/logsafe"
 )
 
-// INV codes with the same status and wording as InvestErrorCode and messages.properties.
+// INV codes with the same status and wording as InvestErrorCode and messages.properties. INV002,
+// INV004 and INV005 were the order API's, which is gone; do not use them for something else.
 var (
 	ErrBrokerKeyNotFound   = &response.Error{Status: http.StatusNotFound, Code: "INV001", Detail: "등록된 증권사 키를 찾을 수 없습니다."}
-	ErrBrokerKeyInactive   = &response.Error{Status: http.StatusBadRequest, Code: "INV002", Detail: "비활성화된 증권사 키입니다."}
-	ErrOrderTypeInvalid    = &response.Error{Status: http.StatusBadRequest, Code: "INV004", Detail: "주문 유형은 BUY 또는 SELL이어야 합니다."}
-	ErrOrderQuantity       = &response.Error{Status: http.StatusBadRequest, Code: "INV005", Detail: "주문 수량은 1 이상이어야 합니다."}
 	ErrSettingNotFound     = &response.Error{Status: http.StatusNotFound, Code: "INV006", Detail: "알림 설정을 찾을 수 없습니다."}
 	ErrWatchStockNotFound  = &response.Error{Status: http.StatusNotFound, Code: "INV007", Detail: "등록된 종목을 찾을 수 없습니다."}
 	ErrKakaoNotConfigured  = &response.Error{Status: http.StatusServiceUnavailable, Code: "INV008", Detail: "카카오 연동이 설정되지 않아 사용할 수 없습니다."}

@@ -96,7 +96,7 @@ func TestIntegrationAPI(t *testing.T) {
 		_, _ = w.Write([]byte(`{"result":{"areas":[{"datas":[{"nv":1500,"sv":1400}]}]}}`))
 	}))
 	defer naver.Close()
-	cfg := platform.Config{URLs: platform.URLs{Toss: dead.URL, KIS: dead.URL, Kiwoom: dead.URL, Yahoo: dead.URL, Naver: naver.URL,
+	cfg := platform.Config{URLs: platform.URLs{Toss: dead.URL, Yahoo: dead.URL, Naver: naver.URL,
 		KIND: dead.URL, Nasdaq: dead.URL, KakaoAuth: kakao.URL, KakaoAPI: dead.URL},
 		Kakao: platform.Kakao{AppKey: itKakaoClientID, RedirectURI: "http://localhost/cb", FrontendURL: "http://localhost/notify"}}
 	srv := httptest.NewServer(Router(ctx, guard, Build(pool, cfg, cipher, paths)))
@@ -161,9 +161,6 @@ func TestIntegrationAPI(t *testing.T) {
 		if detail, _ := refused["detail"].(string); refused["code"] != "INV015" || !strings.Contains(detail, "토스증권 키만") {
 			t.Fatalf("register %s = %v", code, refused)
 		}
-	}
-	if list := call(user, "GET", "/api/v1/invest/broker-keys/supported-brokers", nil, 200)["data"].([]any); len(list) != 1 || list[0] != "TOSS" {
-		t.Fatalf("supported brokers = %v", list)
 	}
 	/* the accounts of a key come from the broker, which answers 503 here */
 	if down := call(user, "GET", "/api/v1/invest/broker-keys/"+keyID+"/accounts", nil, 502); down["code"] != "INV017" {
@@ -944,7 +941,7 @@ TestIntegrationAdoptFlyway builds a database the way the Java service left it (F
 
 	no goose table, the old one-key-per-broker constraint) and checks that Prepare records V1..V5
 	without rerunning them, runs 00006 over a state table that is already there and 00007 to
-	00010 after it, drops the constraint and keeps the data.
+	00011 after it, drops the constraint and keeps the data.
 */
 func TestIntegrationAdoptFlyway(t *testing.T) {
 	ctx := context.Background()
@@ -968,6 +965,13 @@ func TestIntegrationAdoptFlyway(t *testing.T) {
 		// nor the dividends of 00009, which 00010 adds columns to
 		`DROP TABLE inv_dividend_receipt`,
 		`DROP TABLE inv_dividend_sync`,
+		// the paths the Java service seeded for brokers that are no longer called; 00011 deletes them
+		`INSERT INTO inv_broker_api_config (config_id, broker_code, api_type, http_method, path, use_yn, create_dt) VALUES
+		 ('01ITOLDPATHKIS000000000000', 'KIS', 'TOKEN', 'POST', '/made-up', 'Y', now()),
+		 ('01ITOLDPATHKIWOOM000000000', 'KIWOOM', 'TOKEN', 'POST', '/made-up', 'Y', now()),
+		 ('01ITOLDPATHTOSS00000000000', 'TOSS', 'MADE_UP', 'GET', '/made-up', 'Y', now())`,
+		`INSERT INTO inv_user_broker_key (id, user_id, broker_code, app_key, app_secret, use_yn, create_dt)
+		 VALUES ('01KEEPKIWOOM00000000000000', '01U', 'KIWOOM', 'k', 's', 'Y', now())`,
 	} {
 		if _, err := pool.Exec(ctx, q); err != nil {
 			t.Fatalf("%s: %v", q, err)
@@ -978,7 +982,7 @@ func TestIntegrationAdoptFlyway(t *testing.T) {
 	}
 	rows, _ := pool.Query(ctx, `SELECT version_id FROM `+VersionTable+` WHERE version_id > 0 ORDER BY id`)
 	versions, err := pgx.CollectRows(rows, pgx.RowTo[int64])
-	if err != nil || len(versions) != migrations.LastFlyway+5 || versions[len(versions)-1] != 10 {
+	if err != nil || len(versions) != migrations.LastFlyway+6 || versions[len(versions)-1] != 11 {
 		t.Fatalf("goose versions = %v, %v", versions, err)
 	}
 	var constraintLeft, kept bool
@@ -990,6 +994,12 @@ func TestIntegrationAdoptFlyway(t *testing.T) {
 	}
 	if constraintLeft || !kept {
 		t.Fatalf("constraint left=%v, data kept=%v", constraintLeft, kept)
+	}
+	var unused, toss, oldKeys int
+	if err := pool.QueryRow(ctx, `SELECT count(*) FILTER (WHERE broker_code <> 'TOSS'), count(*) FILTER (WHERE broker_code = 'TOSS'),
+		(SELECT count(*) FROM inv_user_broker_key WHERE id = '01KEEPKIWOOM00000000000000') FROM inv_broker_api_config`).Scan(&unused, &toss, &oldKeys); err != nil ||
+		unused != 0 || toss != len(broker.DefaultConfigs)+1 || oldKeys != 1 {
+		t.Fatalf("after 00011: %d paths of other brokers, %d of Toss, %d old keys, %v", unused, toss, oldKeys, err)
 	}
 	var quantityType string
 	if err := pool.QueryRow(ctx, `SELECT format_type(atttypid, atttypmod) FROM pg_attribute
@@ -1085,7 +1095,7 @@ func TestIntegrationDividends(t *testing.T) {
 	toss := &itToss{lines: map[string][]string{}}
 	fake := httptest.NewServer(toss)
 	defer fake.Close()
-	services := Build(pool, platform.Config{URLs: platform.URLs{Toss: fake.URL, KIS: fake.URL, Kiwoom: fake.URL, Yahoo: fake.URL, Naver: fake.URL,
+	services := Build(pool, platform.Config{URLs: platform.URLs{Toss: fake.URL, Yahoo: fake.URL, Naver: fake.URL,
 		KIND: fake.URL, Nasdaq: fake.URL, KakaoAuth: fake.URL, KakaoAPI: fake.URL}}, cipher, paths)
 	srv := httptest.NewServer(Router(ctx, guard, services))
 	defer srv.Close()
@@ -1243,7 +1253,7 @@ func TestIntegrationDividends(t *testing.T) {
 	older than a week, so each time the account is read from the start, as on a Sunday. Two servers read
 	at once, each with two keys of the one account */
 	twoKey := register(ann, "two-app")
-	other := Build(pool, platform.Config{URLs: platform.URLs{Toss: fake.URL, KIS: fake.URL, Kiwoom: fake.URL, Yahoo: fake.URL, Naver: fake.URL,
+	other := Build(pool, platform.Config{URLs: platform.URLs{Toss: fake.URL, Yahoo: fake.URL, Naver: fake.URL,
 		KIND: fake.URL, Nasdaq: fake.URL, KakaoAuth: fake.URL, KakaoAPI: fake.URL}}, cipher, paths)
 	cancellation := itDividend(itStockKR, today, "KRW", "1000", "154", "846", true)
 	amended := itDividend(itStockUS, last+"-06-15", "USD", "2.5", "0.5", "2", false)

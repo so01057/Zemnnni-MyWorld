@@ -13,8 +13,7 @@ import (
 
 func codes() map[string]*response.Error {
 	return map[string]*response.Error{
-		"INV001": ErrBrokerKeyNotFound, "INV002": ErrBrokerKeyInactive, "INV003": ErrUnsupportedBroker("{0}").(*response.Error),
-		"INV004": ErrOrderTypeInvalid, "INV005": ErrOrderQuantity, "INV006": ErrSettingNotFound, "INV007": ErrWatchStockNotFound,
+		"INV001": ErrBrokerKeyNotFound, "INV003": ErrUnsupportedBroker("{0}").(*response.Error), "INV006": ErrSettingNotFound, "INV007": ErrWatchStockNotFound,
 		"INV008": ErrKakaoNotConfigured, "INV009": ErrNotificationSendErr, "INV010": ErrNotifyTimeInvalid(ptr("{0}")).(*response.Error),
 	}
 }

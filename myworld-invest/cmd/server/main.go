@@ -1,6 +1,6 @@
 // Command server runs myworld-invest: it migrates the database, then serves broker keys, the
-// dashboard (also as SSE), orders, stock search/chart/detail, notifications and the membership
-// API, and runs the stock sync, the morning brief and the withdrawn-user cleanup.
+// dashboard (also as SSE), stock search/chart/detail, notifications and the membership API,
+// and runs the stock sync, the morning brief and the withdrawn-user cleanup.
 package main
 
 import (

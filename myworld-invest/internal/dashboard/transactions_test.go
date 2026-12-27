@@ -91,11 +91,11 @@ func TestTransactionsGetTheirNameAndType(t *testing.T) {
 			{TradeDate: "2026-12-01", StockCode: "AAPL", Type: broker.TxDividend, Flow: broker.FlowIn, Amount: n("1.5"), Tax: n("0.2"),
 				Fee: n("0"), NetAmount: n("1.3"), SettlementDate: "2026-12-01", Currency: s(broker.USD)},
 		}}
-	kis := &fakeClient{code: broker.KIS, txs: []broker.Transaction{
+	kis := &fakeClient{code: "KIS", txs: []broker.Transaction{
 		{TradeDate: "2026-11-30", StockCode: "000660", StockName: s("증권사가 준 이름"), TradeType: "SELL", Quantity: 2, Price: n("10"), Amount: n("20")},
 	}}
 	master := &masterNames{names: map[string]string{"AAPL": "가짜애플", "005930": "마스터 이름"}}
-	svc := NewService(fakeKeys{key("k1", broker.Toss, "", false), key("k2", broker.KIS, "", false)}, broker.NewClients(toss, kis)).WithNames(master)
+	svc := NewService(fakeKeys{key("k1", broker.Toss, "", false), key("k2", "KIS", "", false)}, broker.NewClients(toss, kis)).WithNames(master)
 
 	res, err := svc.Build(context.Background(), "u1")
 	if err != nil || len(res.Transactions) != 4 {
@@ -134,7 +134,7 @@ func TestTransactionsGetTheirNameAndType(t *testing.T) {
 	}
 	/* a broker that only knows trades: the type comes from tradeType, which stays as it was */
 	if sold.Type != broker.TxSell || sold.TradeType != "SELL" || sold.Flow != broker.FlowIn || sold.QuantityExact.String() != "2" ||
-		sold.SettlementDate != nil || !sold.Settled || sold.BrokerCode != broker.KIS {
+		sold.SettlementDate != nil || !sold.Settled || sold.BrokerCode != "KIS" {
 		t.Errorf("KIS trade = %+v", sold)
 	}
 	/* the first screens' fields are still there under their names */
@@ -234,8 +234,8 @@ func TestUnsettledTransactionsComeFirstThenTheNewest(t *testing.T) {
 	captureLog(t)
 	one := &fakeClient{code: broker.Toss, txs: []broker.Transaction{
 		line("P-OLD", "2026-12-02", true), line("S-NEW", "2026-12-09", false), line("S-OLD", "2026-12-01", false)}}
-	two := &fakeClient{code: broker.KIS, txs: []broker.Transaction{line("P-NEW", "2026-12-08", true), line("S-MID", "2026-12-05", false)}}
-	svc := NewService(fakeKeys{key("k1", broker.Toss, "", false), key("k2", broker.KIS, "", false)}, broker.NewClients(one, two))
+	two := &fakeClient{code: "KIS", txs: []broker.Transaction{line("P-NEW", "2026-12-08", true), line("S-MID", "2026-12-05", false)}}
+	svc := NewService(fakeKeys{key("k1", broker.Toss, "", false), key("k2", "KIS", "", false)}, broker.NewClients(one, two))
 	res, err := svc.Build(context.Background(), "u1")
 	if err != nil {
 		t.Fatal(err)
@@ -281,7 +281,7 @@ func TestMoreTransactionsGoPageByPageOverEveryAccount(t *testing.T) {
 	}}
 	toss.pages["test-key-b"][""] = broker.TxPage{Next: "B-first"}
 	toss.pages["test-key-b"]["B-first"] = history("B", 31, 7, day.AddDate(0, 0, -3), 1)[""]
-	kis := &fakeClient{code: broker.KIS}
+	kis := &fakeClient{code: "KIS"}
 	for i := range 9 {
 		kis.txs = append(kis.txs, broker.Transaction{StockCode: fmt.Sprintf("K-%03d", i), TradeType: "SELL", Quantity: 1,
 			TradeDate: day.AddDate(0, 0, -10*i).Format(time.DateOnly)})
@@ -289,7 +289,7 @@ func TestMoreTransactionsGoPageByPageOverEveryAccount(t *testing.T) {
 	keys := userKeys{"u1": {
 		{ID: "ka", BrokerCode: broker.Toss, AppKey: "test-key-a", AppSecret: plainAppSecret},
 		{ID: "kb", BrokerCode: broker.Toss, AppKey: "test-key-b", AppSecret: plainAppSecret},
-		{ID: "kk", BrokerCode: broker.KIS, AppKey: "test-key-k", AppSecret: plainAppSecret},
+		{ID: "kk", BrokerCode: "KIS", AppKey: "test-key-k", AppSecret: plainAppSecret},
 	}}
 	svc := NewService(keys, broker.NewClients(toss, kis))
 	ctx := context.Background()
@@ -357,11 +357,11 @@ func TestMoreTransactionsKeepTheFilterOfTheFirstPage(t *testing.T) {
 	captureLog(t)
 	day := time.Date(2026, 12, 20, 0, 0, 0, 0, time.UTC)
 	toss := &pagedClient{fakeClient: fakeClient{code: broker.Toss}, pages: map[string]map[string]broker.TxPage{"test-key-a": history("A", 120, 50, day, 0)}}
-	kis := &fakeClient{code: broker.KIS, txs: []broker.Transaction{
+	kis := &fakeClient{code: "KIS", txs: []broker.Transaction{
 		{StockCode: "K-IN", TradeType: "BUY", TradeDate: "2026-12-10"}, {StockCode: "K-SELL", TradeType: "SELL", TradeDate: "2026-12-10"},
 		{StockCode: "K-EARLY", TradeType: "BUY", TradeDate: "2026-10-31"}, {StockCode: "K-LATE", TradeType: "BUY", TradeDate: "2027-01-01"},
 	}}
-	svc := NewService(userKeys{"u1": {{ID: "ka", BrokerCode: broker.Toss, AppKey: "test-key-a"}, {ID: "kk", BrokerCode: broker.KIS, AppKey: "test-key-k"}}},
+	svc := NewService(userKeys{"u1": {{ID: "ka", BrokerCode: broker.Toss, AppKey: "test-key-a"}, {ID: "kk", BrokerCode: "KIS", AppKey: "test-key-k"}}},
 		broker.NewClients(toss, kis))
 	ctx := context.Background()
 	filter := TxFilter{Types: []string{broker.TxBuy, broker.TxDividend}, From: "2026-11-01", To: "2026-12-31"}
@@ -383,7 +383,7 @@ func TestMoreTransactionsKeepTheFilterOfTheFirstPage(t *testing.T) {
 	/* a broker without pages is filtered here: by type and by trade date */
 	kisLines := 0
 	for _, x := range append(first.Transactions, second.Transactions...) {
-		if x.BrokerCode == broker.KIS {
+		if x.BrokerCode == "KIS" {
 			kisLines++
 			if x.StockCode != "K-IN" {
 				t.Fatalf("KIS line %s passed the filter", x.StockCode)

@@ -127,19 +127,6 @@ func ToString(v any) string {
 	return fmt.Sprint(v)
 }
 
-// ToLong is ExternalValues.toLong: commas removed, Long.parseLong, 0 when that fails.
-func ToLong(v any) int64 {
-	s := strings.ReplaceAll(Text(v), ",", "")
-	if s == "" {
-		return 0
-	}
-	n, err := strconv.ParseInt(s, 10, 64)
-	if err != nil {
-		return 0
-	}
-	return n
-}
-
 // ToDecimal is ExternalValues.toBigDecimal: commas removed, new BigDecimal, ZERO when that fails.
 func ToDecimal(v any) Decimal {
 	s := strings.ReplaceAll(Text(v), ",", "")

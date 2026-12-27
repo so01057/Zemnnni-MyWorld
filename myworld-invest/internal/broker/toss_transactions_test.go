@@ -466,9 +466,6 @@ func TestTossTokenFailuresThatAreNotAboutTheKey(t *testing.T) {
 			}
 		})
 	})
-	if got := classify(KIS, stepIssue, &httpx.StatusError{Status: 429}).Kind; got != FailLimited {
-		t.Fatalf("a 429 on another broker's token = %s", got)
-	}
 	if got := classify(Toss, stepBalance, &httpx.StatusError{Status: 404}).Kind; got != FailResponse {
 		t.Fatalf("a 404 on a data call = %s", got)
 	}
@@ -506,7 +503,7 @@ func TestDecryptedKeyIsOnlyTheUsersOwnActiveKey(t *testing.T) {
 		return Key{ID: id, UserID: user, BrokerCode: Toss, AppKey: sealed(t, cipher, "ak-"+id), AppSecret: sealed(t, cipher, "as-"+id), UseYn: use}
 	}
 	old := row("k5", "u1", "Y")
-	old.BrokerCode = KIS
+	old.BrokerCode = "KIS"
 	rows := keyRows{row("k1", "u1", "Y"), row("k2", "u2", "Y"), row("k3", "u1", "N"), old,
 		{ID: "k4", UserID: "u1", BrokerCode: Toss, AppKey: "test not sealed", AppSecret: "test not sealed", UseYn: "Y"}}
 	svc := NewKeyService(rows, cipher, NewClients())

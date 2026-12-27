@@ -28,8 +28,6 @@ type Config struct {
 
 	// EncryptionKey encrypts broker keys and Kakao tokens (myworld.encryption.key).
 	EncryptionKey string
-	// TradingEnabled sends orders to the brokers (invest.trading.enabled). Off: mock answers.
-	TradingEnabled bool
 
 	Kakao Kakao
 	Mail  Mail
@@ -61,7 +59,7 @@ type Mail struct {
 
 // URLs are the base URLs of every outside API the Java service called.
 type URLs struct {
-	Toss, KIS, Kiwoom string
+	Toss string
 	// TossWS is the Toss realtime WebSocket endpoint.
 	TossWS              string
 	Yahoo, Naver        string
@@ -73,8 +71,6 @@ type URLs struct {
 func DefaultURLs() URLs {
 	return URLs{
 		Toss:      "https://openapi.tossinvest.com",
-		KIS:       "https://openapi.koreainvestment.com:9443",
-		Kiwoom:    "https://api.kiwoom.com",
 		TossWS:    "wss://openapi-ws.tossinvest.com/ws/v1",
 		Yahoo:     "https://query1.finance.yahoo.com",
 		Naver:     "https://polling.finance.naver.com",
@@ -106,7 +102,6 @@ func Load() Config {
 		RedisPassword:   os.Getenv("REDIS_PASSWORD"),
 		WithdrawalEvery: millis("WITHDRAWAL_CONSUME_INTERVAL_MS", 30*time.Second),
 		EncryptionKey:   os.Getenv("INVEST_ENCRYPTION_KEY"),
-		TradingEnabled:  strings.EqualFold(os.Getenv("INVEST_TRADING_ENABLED"), "true"),
 		Kakao: Kakao{
 			AppKey:      os.Getenv("KAKAO_APP_KEY"),
 			AppSecret:   os.Getenv("KAKAO_APP_SECRET"),

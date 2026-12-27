@@ -48,9 +48,6 @@ func (c *fakeClient) FetchBalance(context.Context, string, string, *string) (bro
 func (c *fakeClient) FetchTransactions(context.Context, string, string, *string) ([]broker.Transaction, error) {
 	return c.txs, c.txErr
 }
-func (c *fakeClient) PlaceOrder(context.Context, string, string, *string, *string, *string, *string, int64, *jv.Decimal) (broker.OrderResult, error) {
-	return broker.OrderResult{}, nil
-}
 
 // countingClients fails the test if it is asked for a client.
 type countingClients struct {
