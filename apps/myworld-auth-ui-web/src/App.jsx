@@ -73,13 +73,14 @@ export default function App() {
   const goTo = (next) => { visits.leave(); setView(next); };
   const [providers, setProviders]     = useState(null);       /* 켜진 소셜 제공자. null: 읽는 중, []: 없음 또는 읽기 실패 */
 
-  /* 소셜 확인이나 가입이 거절돼 로그인 화면으로 돌아왔을 때만 제목이 포커스를 받는다. 오류 줄은 role="alert"라 스스로 읽히므로
-     포커스까지 그리로 옮기면 두 번 읽힌다. 아이디 칸의 autoFocus도 이때는 끈다 */
+  /* 소셜 확인이나 가입이 거절돼 로그인 화면으로 돌아왔거나, "다시 확인"으로 다른 화면에 옮겨 갔을 때만 그 화면의 제목이
+     포커스를 받는다. 오류 줄은 role="alert"라 스스로 읽히므로 포커스까지 그리로 옮기면 두 번 읽힌다. 이때는 입력 칸의
+     autoFocus도 끈다 */
   const [focusTitle, setFocusTitle] = useState(false);
-  const loginTitle = useRef(null);
+  const titleRef = useRef(null);
   useEffect(() => {
-    if (view !== 'login' || !focusTitle) return;
-    loginTitle.current?.focus();
+    if (!focusTitle || view === 'checking' || view === 'oauth-retry') return;
+    titleRef.current?.focus();
     setFocusTitle(false);
   }, [view, focusTitle]);
 
@@ -133,6 +134,7 @@ export default function App() {
       if (res.ok && json?.data) {
         setPendingInfo(json.data);
         setInputNickname(json.data.nickname || '');
+        if (again) setFocusTitle(true);
         goTo(PENDING_VIEW[json.data.status] ?? 'oauth-register');
         return;
       }
@@ -335,7 +337,7 @@ export default function App() {
         {/* ── 로그인 ── */}
         {view === 'login' && (
           <form onSubmit={handleLogin}>
-            <h1 className="auth-title" ref={loginTitle} tabIndex={-1}>로그인</h1>
+            <h1 className="auth-title" ref={titleRef} tabIndex={-1}>로그인</h1>
             <p className="auth-desc">myworld 통합 계정으로 로그인하세요.</p>
 
             <div className="auth-top">
@@ -390,7 +392,8 @@ export default function App() {
           <div>
             <h1 className="auth-title auth-title--sm">소셜 로그인 확인</h1>
             {errorMsg}
-            <button className="auth-btn auth-btn--spaced" disabled={submitting} onClick={() => loadPending(pendingToken, true)}>
+            {/* disabled로 막으면 누른 단추가 포커스를 잃는다. aria-disabled로 알리고 누름은 여기서 거른다 */}
+            <button type="button" className="auth-btn auth-btn--spaced" aria-disabled={submitting || undefined} onClick={() => { if (!submitting) loadPending(pendingToken, true); }}>
               {submitting ? '확인 중...' : '다시 확인'}
             </button>
             <p className="auth-foot auth-foot--compact">
@@ -403,7 +406,7 @@ export default function App() {
         {view === 'oauth-confirm' && pendingInfo && (
           <div>
             <ProviderAvatar provider={pendingInfo.provider} />
-            <h1 className="auth-title auth-title--sm">연동된 계정이 있어요</h1>
+            <h1 className="auth-title auth-title--sm" ref={titleRef} tabIndex={-1}>연동된 계정이 있어요</h1>
             <p className="auth-desc auth-desc--lg">
               <strong>{PROVIDER_LABEL[pendingInfo.provider] ?? pendingInfo.provider}</strong> 계정이 아래 myworld 통합 계정과 연결되어 있습니다.
             </p>
@@ -434,7 +437,7 @@ export default function App() {
         {view === 'oauth-link' && pendingInfo && (
           <div>
             <ProviderAvatar provider={pendingInfo.provider} />
-            <h1 className="auth-title auth-title--sm">같은 이메일의 계정이 있어요</h1>
+            <h1 className="auth-title auth-title--sm" ref={titleRef} tabIndex={-1}>같은 이메일의 계정이 있어요</h1>
             <p className="auth-desc auth-desc--lg">
               이 이메일로 가입한 myworld 통합 계정에 <strong>{PROVIDER_LABEL[pendingInfo.provider] ?? pendingInfo.provider}</strong> 계정을 이을까요?
               이으면 다음부터 {PROVIDER_LABEL[pendingInfo.provider] ?? pendingInfo.provider} 계정으로도 이 계정에 로그인됩니다.
@@ -462,7 +465,7 @@ export default function App() {
         {view === 'oauth-register' && pendingInfo && (
           <form onSubmit={handleOAuthRegister}>
             <ProviderAvatar provider={pendingInfo.provider} />
-            <h1 className="auth-title auth-title--sm">
+            <h1 className="auth-title auth-title--sm" ref={titleRef} tabIndex={-1}>
               {socialRegisterTitle(pendingInfo.provider)}
             </h1>
             <p className="auth-desc">
@@ -472,7 +475,7 @@ export default function App() {
 
             <div className="auth-field auth-field--last">
               <label className="auth-label" htmlFor="auth-social-nickname">닉네임</label>
-              <input id="auth-social-nickname" className="auth-input" autoFocus {...invalidProps(nicknameLine, 'auth-nickname-error')} value={inputNickname} onChange={e => setInputNickname(e.target.value)} placeholder="표시 이름을 입력해 주세요" />
+              <input id="auth-social-nickname" className="auth-input" autoFocus={!focusTitle} {...invalidProps(nicknameLine, 'auth-nickname-error')} value={inputNickname} onChange={e => setInputNickname(e.target.value)} placeholder="표시 이름을 입력해 주세요" />
               {nicknameError}
             </div>
             {errorMsg}

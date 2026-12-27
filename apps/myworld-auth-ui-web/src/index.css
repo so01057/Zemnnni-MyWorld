@@ -226,11 +226,12 @@ body {
   background: var(--color-primary);
   color: var(--color-on-brand);
 }
-.auth-btn:hover:not(:disabled) { background: var(--color-primary-hover); }
-.auth-btn:active:not(:disabled) { background: var(--color-primary-active); }
+.auth-btn:hover:not(:disabled):not([aria-disabled="true"]) { background: var(--color-primary-hover); }
+.auth-btn:active:not(:disabled):not([aria-disabled="true"]) { background: var(--color-primary-active); }
 .auth-btn:focus-visible { outline: 2px solid var(--color-primary-text); outline-offset: 2px; }
 .auth-btn--spaced { margin-top: 18px; }
-.auth-btn:disabled { opacity: 0.7; cursor: not-allowed; }
+.auth-btn:disabled,
+.auth-btn[aria-disabled="true"] { opacity: 0.7; cursor: not-allowed; }
 
 .auth-ghost {
   background: none;

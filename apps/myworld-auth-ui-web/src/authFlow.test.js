@@ -121,7 +121,7 @@ test('화면: 대기 조회를 다시 할 수 있으면 토큰을 버리지 않�
   const body = app.slice(start, app.indexOf('\n  };', start));
   assert.match(body, /if \(failed\.next === 'login'\) returnToLogin\(failed\.message, again\);\s*else \{ setError\(failed\.message\); goTo\('oauth-retry'\); \}/);
   assert.doesNotMatch(body, /setPendingToken|history|torage/);
-  assert.match(app, /onClick=\{\(\) => loadPending\(pendingToken, true\)\}/);
+  assert.match(app, /onClick=\{\(\) => \{ if \(!submitting\) loadPending\(pendingToken, true\); \}\}/);
 });
 
 test('새 오류 코드: AUTH046·AUTH047은 칸을 알려 주는 서버 문구를, 없으면 화면 문구를 보인다', () => {
