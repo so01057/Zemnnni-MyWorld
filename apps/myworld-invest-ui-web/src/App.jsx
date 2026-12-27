@@ -27,7 +27,7 @@ import PortfolioCharts from './dashboard/PortfolioCharts.jsx';
 import StartGuide from './dashboard/StartGuide.jsx';
 import BrokerKeyDialog from './keys/BrokerKeyDialog.jsx';
 import ManualHoldingsDialog from './holdings/ManualHoldingsDialog.jsx';
-import { focusContentIfLost } from './common/focusAfter.js';
+import { followOpener, usePendingFocus } from './common/focusAfter.js';
 import { INVEST_TOUR_STEPS } from './tour/tourSteps.js';
 
 const GATEWAY_URL    = import.meta.env.VITE_GATEWAY_URL  ?? 'http://localhost:8080';
@@ -1759,11 +1759,13 @@ export default function App() {
         return filteredSummary(filteredPositions, dashboard?.usdKrwRate);
     }, [filteredPositions, filterMarket, filterAccount, dashboard]);
 
-    /* 두 창이 모두 닫힌 뒤. Dialog가 연 자리로 돌려보내지 못한 경우(연 버튼이 사라짐)만 본문으로 옮긴다 */
+    /* 두 창이 모두 닫힌 뒤. 연 버튼이 닫을 때 이미 없거나 닫은 뒤에 사라지면 본문 제목으로 옮긴다 */
+    const setPendingFocus = usePendingFocus();
     const managing = showModal || showManual;
     const wasManaging = useRef(false);
     useEffect(() => {
-        if (wasManaging.current && !managing) focusContentIfLost(mainRef.current);
+        if (wasManaging.current && !managing) setPendingFocus(followOpener(() => mainRef.current));
+        if (managing) setPendingFocus(null);
         wasManaging.current = managing;
     }, [managing]);
 

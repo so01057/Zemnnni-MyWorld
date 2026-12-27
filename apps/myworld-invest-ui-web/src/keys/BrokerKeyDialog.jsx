@@ -7,10 +7,12 @@
  *        계좌번호는 적지 않는다. 토스가 준 계좌가 둘 이상일 때만 고르는 칸이 보인다
  *        (GET /broker-keys/{id}/accounts, 계좌 종류 이름과 끝 네 자리만 온다).
  *        목록의 명칭을 누르면 그 자리에서 명칭만 바로 고친다(PATCH /broker-keys/{id}/nickname. Enter 저장, Escape 취소).
+ *        키를 저장한 뒤에는 계좌 목록 조회로 토스가 받는 키인지 확인한다(keyCheck.js). 확인하는 동안에도 창을 닫을 수 있고,
+ *        닫거나 다른 키로 옮기면 요청을 끊는다. 확인하지 못한 키는 창이 열려 있는 동안 기억해 다음 저장 때 다시 확인한다.
  *        누른 버튼이 사라지는 자리(명칭 고치기 저장·취소, 키 고치기 취소, 지우기)는 포커스를 남은 자리로 옮긴다.
  */
 import { useEffect, useRef, useState } from 'react';
-import { Dialog, OnboardingGuide, errorMessage } from '@myworld/ui-common';
+import { Dialog, OnboardingGuide, errorMessage, prefersReducedMotion } from '@myworld/ui-common';
 import ConfirmDialog from '../common/ConfirmDialog.jsx';
 import Field from '../common/Field.jsx';
 import BrokerBadge from '../dashboard/BrokerBadge.jsx';
@@ -18,14 +20,17 @@ import { ACCOUNT_FALLBACK_NOTICE } from '../dashboard/positionDisplay.js';
 import { INVEST_BASIS_NOTE } from '../holdings/manualHolding.js';
 import { BROKER_KEY_TOUR_STEPS } from '../tour/tourSteps.js';
 import {
-  EMPTY_KEY_FORM, accountOptionText, changesCredentials, keyBody, keyCheckWarning, keyFailure, needsAccountChoice, nicknameError,
-  nicknameOf, selectedAccountSeq, splitKeys, validateKeyForm,
+  EMPTY_KEY_FORM, KEY_CHECKING, accountOptionText, changesCredentials, keyBody, keyCheckNotice, keyCheckWarning, keyFailure,
+  needsAccountChoice, nicknameError, nicknameOf, selectedAccountSeq, splitKeys, validateKeyForm,
 } from './brokerKeyForm.js';
+import { checkKey } from './keyCheck.js';
 import { focusAfterRemoval, focusWhenShown, usePendingFocus } from '../common/focusAfter.js';
 import '../dialogs.css';
 
 const TOSS_DEV_URL = 'https://developers.tossinvest.com';
 const NO_ACCOUNTS = { status: 'idle', list: [], message: '' };
+
+const ACCOUNTS_FAILED = '계좌 목록을 불러오지 못했습니다.';
 
 function Alert({ children }) {
   return (
@@ -49,7 +54,16 @@ export default function BrokerKeyDialog({ keys, investApi, onClose, onChanged, o
   const [deleting, setDeleting] = useState(false);
   const [deleteError, setDeleteError] = useState('');
   const [rename, setRename] = useState(null); /* null 또는 { id, value, saving, error } */
-  const turn = useRef(0);
+  const [checking, setChecking] = useState(false);
+  const [checkNote, setCheckNote] = useState(''); /* 확인하는 중, 다시 확인한 결과 */
+  /* 이 창이 열려 있는 동안 확인되지 않은 키 { 키 id: 경고 글 }. 확인이 끝나기 전에는 빈 글이다 */
+  const [unconfirmed, setUnconfirmed] = useState({});
+  const [failedChecks, setFailedChecks] = useState(0);
+  const request = useRef(null); /* 지금 읽는 계좌 목록을 끊는 AbortController */
+  const closed = useRef(false);
+  const latestForm = useRef(form);
+  latestForm.current = form;
+  const warningRef = useRef(null);
   const formRef = useRef(null);
   const bodyRef = useRef(null);
   const setPendingFocus = usePendingFocus();
@@ -59,38 +73,66 @@ export default function BrokerKeyDialog({ keys, investApi, onClose, onChanged, o
   const { supported, unsupported } = splitKeys(keys);
   const set = (key) => (e) => setForm((f) => ({ ...f, [key]: e.target.value }));
 
-  useEffect(() => () => { turn.current += 1; }, []);
+  /* 창을 닫으면 확인 요청도 끊는다. 늦게 온 결과는 checkKey가 stale로 준다 */
+  useEffect(() => {
+    closed.current = false;
+    return () => { closed.current = true; request.current?.abort(); };
+  }, []);
 
-  /*
-   * 고칠 키의 계좌 목록을 읽는다. 둘 이상이면 고르는 칸이 보인다. 저장 직후의 키 확인(checking)에도 쓰며,
-   * 그때의 실패는 부르는 쪽이 알리므로 서버 문구를 따로 보이지 않는다. 그 사이 다른 키로 옮겼으면 stale이다.
-   */
-  const loadAccounts = async (key, checking = false) => {
-    const mine = ++turn.current;
-    setAccounts({ status: 'loading', list: [], message: '' });
-    try {
-      const list = (await investApi.listBrokerKeyAccounts(key.id)) ?? [];
-      if (mine !== turn.current) return { ok: true, list, stale: true };
-      setAccounts({ status: 'ready', list, message: '' });
-      setAccountSeq(selectedAccountSeq(list, key.accountNo));
-      return { ok: true, list };
-    } catch (err) {
-      if (mine !== turn.current) return { ok: false, list: [], stale: true };
-      setAccounts(checking ? NO_ACCOUNTS : { status: 'failed', list: [], message: errorMessage(err, '계좌 목록을 불러오지 못했습니다.') });
-      return { ok: false, list: [] };
-    }
+  /* 확인하지 못했다는 글이 나올 때마다 창 안에서 그 글 전체가 보이게 한다. 포커스는 옮기지 않는다 */
+  useEffect(() => {
+    if (failedChecks === 0) return;
+    warningRef.current?.scrollIntoView({ block: 'nearest', behavior: prefersReducedMotion() ? 'auto' : 'smooth' });
+  }, [failedChecks]);
+
+  const forget = (id) => setUnconfirmed((map) => Object.fromEntries(Object.entries(map).filter(([key]) => key !== id)));
+
+  const stopReading = () => {
+    request.current?.abort();
+    request.current = null;
+    setChecking(false); setCheckNote('');
   };
 
-  const startEdit = (key) => {
+  /*
+   * 키의 계좌 목록을 읽는다. 둘 이상이면 고르는 칸이 보인다. 앞서 읽던 것은 끊는다.
+   * 읽히면 토스가 받는 키이므로 "확인 안 됨"을 지운다. 실패를 알리는 일은 부르는 쪽이 한다.
+   */
+  const readAccounts = async (key) => {
+    stopReading();
+    const mine = new AbortController();
+    request.current = mine;
+    setAccounts({ status: 'loading', list: [], message: '' });
+    const result = await checkKey((signal) => investApi.listBrokerKeyAccounts(key.id, { signal }), { signal: mine.signal });
+    if (result.stale) return result;
+    request.current = null;
+    setAccounts(result.ok ? { status: 'ready', list: result.list, message: '' } : NO_ACCOUNTS);
+    if (result.ok) {
+      setAccountSeq(selectedAccountSeq(result.list, key.accountNo));
+      forget(key.id);
+    }
+    return result;
+  };
+
+  /* 같은 키를 다시 본 것이면(again) 앞서 알게 된 "거절"을 "지금은 확인하지 못함"으로 덮지 않는다 */
+  const failCheck = (key, result, again) => {
+    setUnconfirmed((map) => ({ ...map, [key.id]: (again && !result.rejected && map[key.id]) || keyCheckWarning(result) }));
+    setFailedChecks((n) => n + 1);
+  };
+
+  const startEdit = async (key) => {
     setEditKey(key);
     setForm({ nickname: key.nickname ?? '', appKey: '', appSecret: '' });
     setErrors({}); setMessage(''); setNotice('');
-    loadAccounts(key);
     formRef.current?.querySelector('input')?.focus();
+    const wasUnconfirmed = key.id in unconfirmed;
+    const result = await readAccounts(key);
+    if (result.stale || result.ok) return;
+    if (wasUnconfirmed) failCheck(key, result, true);
+    else setAccounts({ status: 'failed', list: [], message: result.timedOut ? ACCOUNTS_FAILED : errorMessage(result.error, ACCOUNTS_FAILED) });
   };
 
   const reset = () => {
-    turn.current += 1;
+    stopReading();
     setEditKey(null); setForm(EMPTY_KEY_FORM); setErrors({}); setMessage('');
     setAccounts(NO_ACCOUNTS); setAccountSeq('');
   };
@@ -131,58 +173,83 @@ export default function BrokerKeyDialog({ keys, investApi, onClose, onChanged, o
     if (e.key === 'Escape') { e.preventDefault(); if (!rename?.saving) endRename(rename.id); }
   };
 
-  /* 저장한 키를 그대로 고치기 상태로 둔다(키·시크릿 칸은 비운다) */
+  /* 저장한 키를 그대로 고치기 상태로 둔다(App Key·App Secret 칸은 비운다) */
   const keepEditing = (key, nickname) => {
     setEditKey(key);
     setForm({ nickname: key.nickname ?? nickname, appKey: '', appSecret: '' });
   };
 
+  /*
+   * 저장된 키를 토스에 확인한다. 저장은 끝났으므로 그동안 창을 닫을 수 있고, 확인될 때까지 "확인 안 됨"으로 기억한다.
+   * 확인하는 사이 사용자가 칸을 고쳤으면(지금 폼이 baseline과 다르면) 성공해도 폼을 비우지 않는다.
+   */
+  const confirmKey = async (key, cause, { nicknameChanged = false, baseline } = {}) => {
+    if (cause !== 'recheck') setUnconfirmed((map) => ({ ...map, [key.id]: '' }));
+    const reading = readAccounts(key);
+    setChecking(true);
+    setCheckNote(KEY_CHECKING);
+    const result = await reading;
+    if (result.stale) return;
+    setChecking(false);
+    setCheckNote(result.ok ? '' : keyCheckNotice(cause, false, nicknameChanged));
+    if (!result.ok) { failCheck(key, result, cause === 'recheck'); return; }
+    if (cause === 'created' && needsAccountChoice(result.list)) {
+      setNotice('키를 등록했습니다. 계좌가 여러 개라 쓸 계좌를 골라 주세요.');
+      return;
+    }
+    const now = latestForm.current;
+    const touched = Object.keys(EMPTY_KEY_FORM).some((field) => now[field] !== baseline[field]);
+    if (!touched) reset();
+    setNotice(keyCheckNotice(cause, true, nicknameChanged));
+  };
+
   const save = async (e) => {
     e.preventDefault();
+    if (saving) return;
     const found = validateKeyForm(form, Boolean(editKey));
     if (Object.keys(found).length > 0) { setErrors(found); setMessage(''); return; }
+    stopReading();
     setSaving(true); setErrors({}); setMessage(''); setNotice('');
     const chosen = editKey && needsAccountChoice(accounts.list) ? accountSeq : '';
     const body = keyBody(form, chosen);
+    let saved;
     try {
-      if (editKey) {
-        const updated = (await investApi.updateBrokerKey(editKey.id, body)) ?? editKey;
-        onChanged?.();
-        if (changesCredentials(body)) {
-          setAccountSeq('');
-          const check = await loadAccounts(updated, true);
-          if (check.stale) return;
-          const warning = keyCheckWarning(check);
-          if (warning) { keepEditing(updated, body.nickname); setMessage(warning); return; }
-        }
-        reset();
-        setNotice('키를 고쳤습니다.');
-        return;
-      }
-      const created = await investApi.createBrokerKey(body);
-      onChanged?.();
-      /* 저장은 막지 않고, 이어서 읽는 계좌 목록으로 토스가 받는 키인지 본다. 계좌가 둘 이상이면 쓸 계좌를 고르게 한다 */
-      const check = created?.id ? await loadAccounts(created, true) : { ok: true, list: [] };
-      if (check.stale) return;
-      const warning = keyCheckWarning(check);
-      if (warning) {
-        keepEditing(created, body.nickname);
-        setMessage(warning);
-      } else if (needsAccountChoice(check.list)) {
-        keepEditing(created, body.nickname);
-        setNotice('키를 등록했습니다. 계좌가 여러 개라 쓸 계좌를 골라 주세요.');
-      } else {
-        reset();
-        setNotice('키를 등록했습니다.');
-      }
+      saved = editKey ? (await investApi.updateBrokerKey(editKey.id, body)) ?? editKey : await investApi.createBrokerKey(body);
     } catch (err) {
       const shown = ['nickname', 'appKey', 'appSecret', ...(chosen ? ['accountNo'] : [])];
       const failure = keyFailure(err?.fields, errorMessage(err, '저장하지 못했습니다.'), shown);
       setErrors(failure.fields);
       setMessage(failure.message);
+      return;
     } finally {
       setSaving(false);
     }
+    onChanged?.();
+    if (closed.current) return;
+    const credentials = changesCredentials(body);
+    const cause = !editKey ? 'created' : credentials ? 'edited' : 'recheck';
+    /* 확인된 키의 명칭·계좌만 바꾸면 토스를 부르지 않는다 */
+    if (!saved?.id || (cause === 'recheck' && !(editKey.id in unconfirmed))) {
+      reset();
+      setNotice(editKey ? '키를 고쳤습니다.' : '키를 등록했습니다.');
+      return;
+    }
+    keepEditing(saved, body.nickname);
+    await confirmKey(saved, cause, {
+      nicknameChanged: Boolean(editKey) && body.nickname !== nicknameOf(editKey.nickname),
+      baseline: { nickname: saved.nickname ?? body.nickname, appKey: '', appSecret: '' },
+    });
+  };
+
+  /* "다시 확인": 칸에 적은 값은 보내지 않고 저장된 키만 다시 본다. 성공하면 버튼이 사라지므로 포커스를 창 자체에 둔다 */
+  const recheck = () => {
+    if (checking) return;
+    setNotice('');
+    setPendingFocus(focusAfterRemoval(
+      () => within('[data-key-recheck]'),
+      () => bodyRef.current?.closest('[role="dialog"]') ?? null,
+    ));
+    confirmKey(editKey, 'recheck', { baseline: { nickname: editKey.nickname ?? '', appKey: '', appSecret: '' } });
   };
 
   const confirmDelete = async () => {
@@ -191,6 +258,7 @@ export default function BrokerKeyDialog({ keys, investApi, onClose, onChanged, o
       const { id } = deleteTarget;
       await investApi.deleteBrokerKey(id);
       if (editKey?.id === id) reset();
+      forget(id);
       if (rename?.id === id) setRename(null);
       /* 확인 창을 연 "지우기" 버튼은 줄과 함께 사라진다. 줄이 없어지면 포커스를 창 자체에 둔다 */
       setPendingFocus(focusAfterRemoval(
@@ -208,6 +276,7 @@ export default function BrokerKeyDialog({ keys, investApi, onClose, onChanged, o
 
   const askDelete = (key) => { setDeleteError(''); setDeleteTarget(key); };
   const nameOf = (key) => key.nickname || '이름 없는 키';
+  const warning = editKey ? unconfirmed[editKey.id] : '';
 
   return (
     <>
@@ -262,6 +331,7 @@ export default function BrokerKeyDialog({ keys, investApi, onClose, onChanged, o
                         </div>
                       )}
                       <span className="bk-item-masked">{key.appKeyMasked}</span>
+                      {unconfirmed[key.id] && <span className="bk-unsupported">확인 안 됨</span>}
                       {key.accountFallback === true && <p className="dlg-hint">{ACCOUNT_FALLBACK_NOTICE}</p>}
                     </div>
                     <div className="bk-item-actions">
@@ -307,7 +377,7 @@ export default function BrokerKeyDialog({ keys, investApi, onClose, onChanged, o
 
           <form className="dlg-form" noValidate onSubmit={save} ref={formRef}>
             <h3 className="dlg-section-title">{editKey ? '키 고치기' : '새 토스증권 키 등록'}</h3>
-            {notice && <p className="dlg-status" role="status">{notice}</p>}
+            <p className="dlg-status" role="status">{notice}</p>
             {!editKey && (
               <>
                 <p className="dlg-hint">실시간 잔고·시세·차트를 토스증권 Open API로 받습니다.</p>
@@ -336,7 +406,7 @@ export default function BrokerKeyDialog({ keys, investApi, onClose, onChanged, o
               </Field>
             </div>
 
-            {editKey && accounts.status === 'loading' && <p className="dlg-hint" role="status">계좌 목록을 불러오는 중…</p>}
+            {editKey && !checking && accounts.status === 'loading' && <p className="dlg-hint" role="status">계좌 목록을 불러오는 중…</p>}
             {editKey && accounts.status === 'failed' && <Alert>{accounts.message}</Alert>}
             {editKey && needsAccountChoice(accounts.list) && (
               <Field label="계좌" error={errors.accountNo} hint="이 키로 볼 계좌를 고릅니다.">
@@ -351,6 +421,13 @@ export default function BrokerKeyDialog({ keys, investApi, onClose, onChanged, o
             )}
 
             {message && <Alert>{message}</Alert>}
+            {warning && (
+              <div className="bk-warning" ref={warningRef}>
+                <Alert>{warning}</Alert>
+                <button type="button" className="btn-secondary dlg-btn" data-key-recheck="" aria-disabled={checking} onClick={recheck}>다시 확인</button>
+              </div>
+            )}
+            <p className="dlg-status" role="status">{checkNote}</p>
 
             <div className="dlg-actions">
               {editKey && <button type="button" className="btn-secondary dlg-btn" aria-disabled={saving} onClick={() => { if (!saving) cancelEdit(); }}>취소</button>}

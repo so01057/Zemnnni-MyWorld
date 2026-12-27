@@ -56,7 +56,9 @@
 .dlg-input:focus-visible { outline: 2px solid var(--color-primary); outline-offset: 1px; }
 .dlg-input[aria-invalid="true"] { border-color: var(--color-warning); }
 .dlg-hint { margin: 0; font-size: 0.78rem; color: var(--color-text-3); line-height: 1.6; word-break: keep-all; overflow-wrap: anywhere; }
-.dlg-status { margin: 0; font-size: 0.82rem; font-weight: 600; color: var(--color-text-1); }
+.dlg-status { margin: 0; font-size: 0.82rem; font-weight: 600; color: var(--color-text-1); word-break: keep-all; overflow-wrap: anywhere; }
+/* 늘 있는 알림 칸이라 비어 있을 때 묶음 사이 간격을 차지하지 않게 흐름에서 뺀다 */
+.dlg-status:empty { position: absolute; }
 
 .dlg-field-error, .dlg-alert {
   margin: 0; display: flex; align-items: flex-start; gap: 6px;
@@ -117,6 +119,10 @@
 .bk-item-name { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; font-size: 0.9rem; font-weight: 600; color: var(--color-text-1); overflow-wrap: anywhere; }
 .bk-item-masked { font-size: 0.78rem; font-family: monospace; color: var(--color-text-2); overflow-wrap: anywhere; }
 .bk-unsupported { font-size: 0.8rem; font-weight: 700; color: var(--color-warning); }
+/* 확인하지 못한 키의 경고와 "다시 확인" */
+.bk-warning { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; }
+.bk-warning .dlg-alert { align-self: stretch; }
+.bk-warning .dlg-btn[aria-disabled="true"] { opacity: 0.6; cursor: default; }
 /* 명칭 바로 고치기: 명칭이 곧 버튼이다(누를 곳 44px). 고칠 수 있다는 것은 색이 아니라 "명칭 고치기" 글자로 알린다 */
 .bk-name-btn {
   min-height: 44px; min-width: 0; padding: 4px 8px; margin: -4px 0; cursor: pointer; font-family: inherit; text-align: left;

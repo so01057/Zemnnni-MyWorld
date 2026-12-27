@@ -1,11 +1,11 @@
-/* 키 관리 창의 판단. 키·시크릿·계좌 값은 모두 지어낸 짧은 글자다 */
+/* 키 관리 창의 판단. 키와 계좌 값은 모두 지어낸 짧은 글자다 */
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  EMPTY_KEY_FORM, KEY_UNCONFIRMED, accountOptionText, changesCredentials, isSupportedKey, keyBody, keyCheckWarning, keyFailure,
+  EMPTY_KEY_FORM, accountOptionText, changesCredentials, isSupportedKey, keyBody, keyCheckNotice, keyCheckWarning, keyFailure,
   needsAccountChoice, nicknameError, nicknameOf, selectedAccountSeq, splitKeys, validateKeyForm,
 } from './brokerKeyForm.js';
-import { focusAfterRemoval, focusContentIfLost, focusWhenShown } from '../common/focusAfter.js';
+import { focusAfterRemoval, focusContentIfLost, focusWhenShown, followOpener } from '../common/focusAfter.js';
 import { createInvestApi } from '../api/investApi.js';
 
 test('명칭 바로 고치기는 PATCH /broker-keys/{id}/nickname으로 다듬은 명칭만 보낸다', () => {
@@ -114,13 +114,23 @@ test('서버의 칸별 오류는 화면에 있는 칸 아래로, 그 밖은 한 
   assert.deepEqual(keyFailure(undefined, '저장하지 못했습니다.', shown), { fields: {}, message: '저장하지 못했습니다.' });
 });
 
-test('키 확인 결과: 성공이면 경고가 없고, 거절이든 503이든(둘 다 INV017) 같은 한 문구다', () => {
+test('키 확인 결과: 거절일 때만 키를 다시 보라고 하고, 나머지 실패는 키 탓으로 말하지 않는다', () => {
   assert.equal(keyCheckWarning({ ok: true, list: [] }), '');
-  assert.equal(keyCheckWarning({ ok: false, list: [] }), KEY_UNCONFIRMED);
-  assert.equal(KEY_UNCONFIRMED, '키를 저장했지만 토스증권에서 확인하지 못했어요. App Key와 App Secret이 맞는지 확인해 주세요.');
+  assert.equal(keyCheckWarning({ ok: false, rejected: true }), '키를 저장했지만 토스증권이 받아 주지 않았어요. App Key와 App Secret을 다시 확인해 주세요.');
+  assert.equal(keyCheckWarning({ ok: false, rejected: false }), '키를 저장했어요. 지금은 토스증권에서 확인하지 못했으니 잠시 뒤 대시보드에서 확인해 주세요.');
 });
 
-test('앱키나 시크릿을 보낼 때만 다시 확인한다', () => {
+test('확인이 끝난 뒤의 한 줄: 다시 본 것이면 그 결과를, 명칭을 바꿨으면 저장된 것도 알린다', () => {
+  assert.equal(keyCheckNotice('created', true), '키를 등록했습니다.');
+  assert.equal(keyCheckNotice('edited', true), '키를 고쳤습니다.');
+  assert.equal(keyCheckNotice('recheck', true), '키를 확인했어요.');
+  assert.equal(keyCheckNotice('recheck', true, true), '키를 확인했어요. 명칭도 저장했어요.');
+  assert.equal(keyCheckNotice('created', false), '');
+  assert.equal(keyCheckNotice('recheck', false), '이번에도 확인하지 못했어요.');
+  assert.equal(keyCheckNotice('recheck', false, true), '명칭은 저장했어요. 키는 아직 확인하지 못했어요.');
+});
+
+test('App Key나 App Secret을 보낼 때만 다시 확인한다', () => {
   assert.equal(changesCredentials(keyBody({ ...EMPTY_KEY_FORM, nickname: '새 명칭' }, '2')), false);
   assert.equal(changesCredentials(keyBody({ ...EMPTY_KEY_FORM, appKey: 'made-up' }, '')), true);
   assert.equal(changesCredentials(keyBody({ ...EMPTY_KEY_FORM, appSecret: 'made-up' }, '')), true);
@@ -149,3 +159,39 @@ test('창을 닫고 포커스를 잃었으면 본문 제목, 없으면 본문에
   assert.equal(main.focused, 2);
 });
 
+test('창을 닫은 뒤에 연 버튼이 사라져도 본문 제목으로 가고, 사용자가 옮긴 포커스는 건드리지 않는다', () => {
+  const doc = { body: { isConnected: true }, activeElement: null };
+  const spot = () => { const el = { isConnected: true, setAttribute() {}, focus() { doc.activeElement = el; } }; return el; };
+  const remove = (el) => { el.isConnected = false; if (doc.activeElement === el) doc.activeElement = doc.body; };
+  let heading = spot();
+  const main = { ...spot(), querySelector: () => heading };
+
+  /* 닫을 때는 버튼이 있다가, 키 목록이 늦게 와 안내 화면이 바뀌며 사라진다 */
+  const opener = spot();
+  opener.focus();
+  const follow = followOpener(() => main, doc);
+  assert.equal(follow(), false);
+  assert.equal(doc.activeElement, opener);
+  remove(opener);
+  assert.equal(follow(), false);
+  assert.equal(doc.activeElement, heading);
+  /* 포커스를 받은 제목까지 바뀌면 새 제목으로 따라간다 */
+  const old = heading;
+  heading = spot();
+  remove(old);
+  follow();
+  assert.equal(doc.activeElement, heading);
+
+  /* 닫는 순간 이미 없으면 바로 옮긴다 */
+  doc.activeElement = doc.body;
+  followOpener(() => main, doc);
+  assert.equal(doc.activeElement, heading);
+
+  /* 버튼이 남아 있는데 사용자가 빈 곳을 누르거나 다른 곳으로 옮겼으면 끝낸다 */
+  const kept = spot();
+  kept.focus();
+  const done = followOpener(() => main, doc);
+  doc.activeElement = doc.body;
+  assert.equal(done(), true);
+  assert.equal(doc.activeElement, doc.body);
+});

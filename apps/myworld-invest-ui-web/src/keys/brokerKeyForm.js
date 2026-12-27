@@ -32,7 +32,7 @@ export function nicknameError(text) {
   return Array.from(nicknameOf(text)).length > NICKNAME_MAX ? '명칭은 100자까지 적을 수 있습니다.' : '';
 }
 
-/* 새 키는 앱 키와 시크릿이 모두 있어야 한다. 고칠 때는 비워 두면 기존 값을 쓴다. 명칭 길이는 둘 다 본다 */
+/* 새 키는 App Key와 App Secret이 모두 있어야 한다. 고칠 때는 비워 두면 기존 값을 쓴다. 명칭 길이는 둘 다 본다 */
 export function validateKeyForm(form, editing) {
   const errors = editing ? {} : Object.fromEntries(REQUIRED.filter(([field]) => !String(form?.[field] ?? '').trim()));
   const nickname = nicknameError(form?.nickname);
@@ -52,16 +52,33 @@ export function keyFailure(fields, message, shown) {
 }
 
 /*
- * 저장 뒤의 키 확인. 서버는 계좌 목록 실패를 토스의 거절이든 장애·한도든 모두 502 INV017로 주고 글만 다르다.
- * 코드로 가를 수 없으므로 글로 짐작하지 않고 실패는 한 문구로 알린다.
+ * 저장 뒤의 키 확인(keyCheck.js의 checkKey 결과)을 알리는 글. 서버가 토스의 거절(INV025)만 따로 알려 주므로
+ * 그때만 키를 다시 보라고 하고, 나머지(장애·한도·시간 초과)는 키 탓으로 말하지 않는다.
  */
-export const KEY_UNCONFIRMED = '키를 저장했지만 토스증권에서 확인하지 못했어요. App Key와 App Secret이 맞는지 확인해 주세요.';
+export const KEY_REJECTED = '키를 저장했지만 토스증권이 받아 주지 않았어요. App Key와 App Secret을 다시 확인해 주세요.';
+export const KEY_UNCONFIRMED = '키를 저장했어요. 지금은 토스증권에서 확인하지 못했으니 잠시 뒤 대시보드에서 확인해 주세요.';
+export const KEY_CHECKING = '키를 저장했어요. 토스증권에서 확인하는 중이에요.';
 
 export function keyCheckWarning(check) {
-  return check?.ok ? '' : KEY_UNCONFIRMED;
+  if (check?.ok) return '';
+  return check?.rejected ? KEY_REJECTED : KEY_UNCONFIRMED;
 }
 
-/* 앱키나 시크릿을 보내는 저장만 다시 확인한다(명칭·계좌만 바꾸면 하지 않는다) */
+/*
+ * 확인이 끝난 뒤의 한 줄. cause는 확인하게 된 까닭이다: 'created'(새로 등록), 'edited'(App Key·App Secret을 바꿈),
+ * 'recheck'(확인 안 된 키를 빈 칸으로 저장했거나 "다시 확인"을 누름). 처음 실패한 것은 경고가 알리므로 비운다.
+ */
+export function keyCheckNotice(cause, ok, nicknameChanged = false) {
+  if (ok) {
+    if (cause === 'created') return '키를 등록했습니다.';
+    if (cause === 'edited') return '키를 고쳤습니다.';
+    return nicknameChanged ? '키를 확인했어요. 명칭도 저장했어요.' : '키를 확인했어요.';
+  }
+  if (cause !== 'recheck') return '';
+  return nicknameChanged ? '명칭은 저장했어요. 키는 아직 확인하지 못했어요.' : '이번에도 확인하지 못했어요.';
+}
+
+/* App Key나 App Secret을 보내는 저장은 토스에 다시 확인한다(명칭·계좌만 바꾸면 하지 않는다) */
 export function changesCredentials(body) {
   return Boolean(body?.appKey || body?.appSecret);
 }

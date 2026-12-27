@@ -306,6 +306,8 @@ body {
 }
 /* 본문은 다시 연결을 누른 뒤 포커스를 받는 자리일 뿐이라 테두리를 그리지 않는다 */
 .dash-main:focus { outline: none; }
+/* 창을 닫고 포커스를 받는 제목이 고정 헤더(60px) 밑으로 들어가지 않게 한다 */
+.dash-main :is(h1, h2) { scroll-margin-top: 76px; }
 .stream-error-overlay p,
 .dashboard-failed-overlay p { color: var(--color-warning); font-weight: 600; }
 .stream-error-overlay p,
