@@ -138,6 +138,11 @@ body {
 .summary-parts li { min-width: 0; overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
 .summary-parts li:not(:last-child)::after { content: '·'; content: '·' / ''; margin: 0 8px; color: var(--color-text-3); }
 .summary-part-label { color: var(--color-text-3); }
+/* 폰에서는 한 줄에 하나씩. 줄이 바뀌며 점이 줄 끝에 홀로 남지 않게 점을 뺀다 */
+@media (max-width: 640px) {
+  .summary-parts { flex-direction: column; }
+  .summary-parts li:not(:last-child)::after { content: none; }
+}
 
 /* ── 카드 ── */
 .card {
@@ -270,7 +275,7 @@ body {
   flex-wrap: wrap;
   background: var(--color-bg-surface); border: 1px solid var(--color-primary);
   border-radius: var(--radius-md); padding: 12px 16px;
-  font-size: 0.86rem; color: var(--color-text-1);
+  font-size: 0.86rem; color: var(--color-text-1); word-break: keep-all;
 }
 .toss-key-banner strong { color: var(--color-primary); }
 .toss-key-banner-actions { display: flex; align-items: center; gap: 12px; flex-shrink: 0; }

@@ -304,7 +304,6 @@ function SettingsModal({ interval, themeMode, onIntervalChange, onThemeModeChang
     );
 }
 
-/* ── 계좌별 자산 패널 ── */
 /* ── 날짜 라벨: 인트라데이("yyyy-MM-dd HH:mm")는 시:분, 일봉은 월-일 ── */
 const xAxisLabel = (d) => !d ? '' : (d.length > 10 ? d.slice(11) : d.slice(5));
 
