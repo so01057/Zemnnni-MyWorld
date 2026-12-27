@@ -43,8 +43,8 @@ test('저장된 뒤 답만 잃었으면 다시 읽은 목록에서 찾아 올라
   assert.deepEqual([result.status, result.message, result.unsure, result.list.length], ['done', '', true, 2]);
 });
 
-test('502·503·504와 시간 초과도 목록을 다시 읽는다', async () => {
-  for (const status of [502, 503, 504, 408]) {
+test('5xx와 시간 초과도 목록을 다시 읽는다', async () => {
+  for (const status of [500, 502, 503, 504, 408]) {
     const s = server([[], [photo('new')]]);
     assert.equal((await send(checkOf(), s, () => { throw error(status); })).status, 'done', String(status));
     assert.equal(s.reads(), 2);
@@ -52,7 +52,7 @@ test('502·503·504와 시간 초과도 목록을 다시 읽는다', async () =>
 });
 
 test('서버가 분명히 거절했으면 다시 읽지 않는다', async () => {
-  for (const [status, code] of [[400, 'PLAN049'], [403, 'PLAN002'], [413], [409, 'PLAN053'], [500]]) {
+  for (const [status, code] of [[400, 'PLAN049'], [403, 'PLAN002'], [413], [409, 'PLAN053']]) {
     const s = server([[]]);
     const result = await send(checkOf(), s, () => { throw error(status, code); });
     assert.deepEqual([result.status, result.message, result.unsure, result.list], ['failed', `fake ${status}`, undefined, undefined]);
@@ -242,4 +242,78 @@ test('기프티콘은 가리지 않는다. 알 수 없는 실패는 "올라갔�
   const full = await gifticon(() => { throw error(409, FULL_CODE); });
   assert.equal(Boolean(full.halt), true);
   assert.equal(s.reads(), 1);
+});
+
+/* 500으로 답했고 저장은 됐을 수도, 아닐 수도 있다 */
+const broken = () => { throw error(500); };
+const PATH = 'CAL1/2026-12-01';
+const failedRow = (target, { saved, list, ...result }) => ({ id: target.uploadKey, ...target, ...result });
+
+test('저장되지 않은 500은 올리지 못한 것으로 세고, 자리가 없다는 503은 목록을 읽지 않는다', async () => {
+  const none = await send(checkOf(), server([[], []]), broken);
+  assert.deepEqual([none.status, none.message, none.unknown], ['failed', 'fake 500', undefined]);
+  const s = server([[]]);
+  await send(checkOf(), s, () => { throw error(503, BUSY_CODE); });
+  assert.equal(s.reads(), 1);
+});
+
+test('같은 파일을 새로 골라 보낸 것이 500이면 앞서 올라간 사진을 제 것으로 세지 않는다', async () => {
+  const file = { name: 'fake.png', size: 10 };
+  const again = await send(checkOf(), server([[photo('first')], [photo('first')]]), broken, row('fake-key-2', file));
+  assert.deepEqual([again.status, again.unknown], ['failed', undefined]);
+  const saved = await send(checkOf(), server([[photo('first')], [photo('first'), photo('second')]]), broken, row('fake-key-3', file));
+  assert.equal(saved.status, 'done');
+});
+
+test('500 뒤 목록 읽기도 실패하면 읽지 못한 목록을 남기고, 다시 불러오면 줄을 맞춘다', async () => {
+  for (const [photos, status, message, unknown] of [
+    [[photo('new')], 'done', '', false],
+    [[], 'failed', 'fake 500', false],
+    [[photo('a'), photo('b')], 'failed', UNSURE_MESSAGE, true],
+  ]) {
+    const check = checkOf();
+    const target = row();
+    const before = failedRow(target, await send(check, server([[], new Error('fake')]), broken, target));
+    assert.deepEqual([before.unknown, before.unread], [true, PATH]);
+    const lost = await check.reread([before], async () => { throw new Error('fake'); });
+    assert.deepEqual([lost.lists.size, lost.rows], [0, [before]], '다시 읽지 못하면 그대로다');
+    const read = [];
+    const { rows: [after], lists } = await check.reread([before], async (path) => { read.push(path); return photos; });
+    assert.deepEqual([read, lists.get(PATH)], [[PATH], photos]);
+    assert.deepEqual([after.status, after.message, after.unknown, after.unread], [status, message, unknown, null]);
+  }
+});
+
+test('시간 초과였던 장이 올라가지 않은 것으로 밝혀지면 "올리지 못했어요" 글로 돌아간다', async () => {
+  const check = checkOf();
+  const target = row();
+  const before = failedRow(target, await send(check, server([[], new Error('fake')]), () => { throw error(408); }, target));
+  assert.equal(before.message, UNSURE_MESSAGE);
+  assert.equal((await check.reread([before], async () => [])).rows[0].message, TIMEOUT_MESSAGE);
+});
+
+test('목록을 읽지 못한 채 다시 보낸 답이 거절이면 여전히 다시 불러올 수 있다. 가려진 뒤의 거절은 알 수 없음이 아니다', async () => {
+  const check = checkOf();
+  const target = row();
+  const full = () => { throw error(409, 'PLAN053'); };
+  await send(check, server([[], new Error('fake')]), broken, target);
+  const again = failedRow(target, await send(check, server([[]]), full, target));
+  assert.deepEqual([again.unknown, again.unread, again.reason], [true, PATH, 'fake 409']);
+  await check.reread([again], async () => []);
+  assert.equal((await send(check, server([[]]), full, target)).unknown, undefined);
+});
+
+test('여러 날짜 가운데 읽은 것만 맞춘다. 뒤 장이 읽은 같은 목록으로도 앞 장을 맞춘다', async () => {
+  const check = checkOf();
+  const [a, b] = [{ ...row('fake-key-a'), unread: 'one', unknown: true, reason: '까닭', status: 'failed' }, { ...row('fake-key-b'), unread: 'two', unknown: true, reason: '까닭', status: 'failed' }];
+  const { rows } = await check.reread([a, b], async (key) => { if (key === 'two') throw new Error('fake'); return []; });
+  assert.deepEqual(rows.map((r) => [r.unknown, r.unread]), [[false, null], [true, 'two']]);
+  assert.deepEqual(check.settle(rows, 'two', []).map((r) => r.unread), [null, null]);
+});
+
+test('기프티콘은 500 뒤에도 가리지 않고 알 수 없음이다. 다시 불러올 목록을 남기지 않는다', async () => {
+  for (const lists of [[[]], [new Error('fake')]]) {
+    const result = await send(createUploadCheck(), server(lists), broken, row(), { listKey: undefined, sender: sendGifticon });
+    assert.deepEqual([result.status, result.unknown, result.unread], ['failed', true, null]);
+  }
 });

@@ -680,14 +680,24 @@ span.day-photo-original { aspect-ratio: 4 / 3; }
 .day-photo-upload { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 12px; }
 /* 좁은 화면에서는 고르기 칸을 줄이지 않고 단추를 다음 줄로 넘긴다 */
 .day-photo-upload .day-photo-upload-target { flex: 1 1 140px; min-width: 0; width: auto; }
-.day-photo-upload .btn-primary, .day-photo-upload-stop { flex-shrink: 0; }
+.day-photo-upload .btn-primary { flex-shrink: 0; }
 .day-photo-sheet button[aria-disabled="true"], .day-photo-sheet select[aria-disabled="true"] { opacity: 0.55; cursor: not-allowed; }
 /* 처리 중인 사진 창의 ✕. PlanModal(ui-common Dialog)은 공통 CSS가 같은 모양으로 칠한다 */
 .modal-overlay button[aria-disabled="true"] { opacity: 0.55; cursor: not-allowed; }
 .day-photo-upload-status { margin: -4px 0 12px; }
 /* 안내가 없을 때도 aria-live 자리는 남겨 두되 틈을 만들지 않는다 */
 .day-photo-upload-status:empty { margin: 0; }
-.day-photo-upload-again { margin-top: -4px; }
+/* 올리는 동안과 결과가 나온 뒤의 높이를 같게 두어 위아래 단추가 "그만두기"가 있던 자리로 밀려오지 않게 한다 */
+.day-photo-upload-line { display: flex; align-items: center; gap: 12px; min-height: 44px; margin-bottom: 12px; }
+.day-photo-upload-line .day-photo-upload-status { margin: 0; }
+.day-photo-upload-status:focus, .album-upload-result:focus { outline: none; }
+/* 왼쪽 --upload-stop-width는 "그만두기"의 칸이다. 결과가 나온 뒤의 단추는 이 칸에 오지 않는다 */
+.day-photo-sheet, .upload-actions { --upload-stop-width: 80px; }
+.btn-secondary.upload-stop { flex: none; box-sizing: border-box; width: var(--upload-stop-width); padding-left: 0; padding-right: 0; }
+.day-photo-upload-again { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; margin: 0 0 12px; padding-left: calc(var(--upload-stop-width) + 6px); }
+.upload-unread { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 8px 0 12px; }
+.upload-unread button { flex-shrink: 0; }
+.upload-unread + .day-photo-upload-failures { margin-top: 0; }
 .day-photo-upload-progress { margin: 0; word-break: keep-all; font-size: 0.85rem; font-weight: 600; color: var(--color-text-2); }
 .day-photo-upload-failures { list-style: none; margin: -8px 0 12px; padding: 0; display: flex; flex-direction: column; gap: 6px; }
 /* 올리기·동작 실패 안내: 공통 경고색(앰버)과 ! 아이콘 */
@@ -796,6 +806,8 @@ button.album-check:hover { color: var(--photo-on-text); }
   list-style: none; margin: 0; padding: 0; max-height: max(120px, min(42vh, 88vh - 300px)); overflow-y: auto; overscroll-behavior: contain;
   border-top: 1px solid var(--color-border); border-bottom: 1px solid var(--color-border);
 }
+/* 다시 불러오기 안내가 뜬 만큼 목록을 줄여 단추가 늘 보이게 한다 */
+.myworld-dialog:has(.upload-unread) .album-upload-list { max-height: max(120px, min(42vh, 88vh - 420px)); }
 .album-upload-row { display: flex; align-items: flex-start; gap: 10px; padding: 10px 2px; }
 .album-upload-row + .album-upload-row { border-top: 1px solid var(--color-border); }
 .album-upload-preview { flex-shrink: 0; width: 56px; height: 56px; border-radius: var(--radius-sm); object-fit: cover; background: var(--photo-placeholder); }
@@ -803,6 +815,11 @@ button.album-check:hover { color: var(--photo-on-text); }
 .album-upload-name { margin: 0; max-width: 100%; font-size: 0.82rem; color: var(--color-text-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .album-upload-state { margin: 0; font-size: 0.82rem; font-weight: 600; color: var(--color-text-2); }
 .day-photo-error.album-upload-warning { margin: 0; }
+.myworld-dialog-actions.upload-actions { flex-wrap: nowrap; align-items: flex-end; }
+.upload-actions-end { flex: 1; min-width: 0; display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
+.upload-actions-end:first-child { padding-left: calc(var(--upload-stop-width) + 6px); }
+/* 빠르게 두 번 누를 때 옆 단추의 글이 선택되지 않게 한다 */
+.upload-actions button, .day-photo-upload-again button { user-select: none; }
 .album-upload-progress { word-break: keep-all; margin: 12px 0 0; min-height: 1.5em; font-size: 0.88rem; font-weight: 600; color: var(--color-text-2); }
 
 /* ── 앨범 사진 크게 보기 ── 공통 헤더(100) 위, 공통 Dialog(200, 지우기 확인) 아래 */
@@ -1379,7 +1396,7 @@ span.photo-viewer-img { display: flex; background: transparent; border: none; co
   .plan-view-tab { margin-right: 10px; white-space: nowrap; }
   .calendar-view-switch { margin: 0 0 3px auto; padding: 0; }
   .album-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 3px; }
-  .album-toolbar > button, .album-calendar, .album-month-btn, .album-upload-row button.btn-secondary, .day-photo-upload-failures button, .day-photo-upload-stop, .day-photo-upload-again button, .gifticon-expiry-row .btn-ghost { min-height: 44px; }
+  .album-toolbar > button, .album-calendar, .album-month-btn, .album-upload-row button.btn-secondary, .day-photo-upload-failures button, .upload-stop, .upload-unread button, .day-photo-upload-again button, .gifticon-expiry-row .btn-ghost { min-height: 44px; }
   .gifticon-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
   .album-month-btn { border-radius: 22px; }
   .calendar-view-switch .mw-segmented-option { min-width: 44px; padding: 0 8px; }
