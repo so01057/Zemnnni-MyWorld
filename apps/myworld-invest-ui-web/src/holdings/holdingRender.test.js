@@ -133,7 +133,7 @@ test('보유 종목: 표와 카드 모두 이름이 버튼이고 계좌는 이�
   assert.match(table, /role="region" aria-label="보유 종목 표" tabindex="0"/);
   assert.equal(table.match(/aria-sort="descending"/g)?.length, 1);
   for (const html of [table, render(h(PositionCards, { positions: POSITIONS, onOpen() {} }))]) {
-    assert.match(html, /<button type="button" class="holding-open">지어낸전자<\/button>/);
+    assert.match(html, /<button type="button" class="holding-open" data-position-key="K1\|KRW\|000001">지어낸전자<\/button>/);
     assert.match(html, /토스증권 · 토스 일반/);
     assert.match(html, /직접 입력 · 키움 일반/);
     assert.match(html, />0\.25</);

@@ -69,7 +69,7 @@ export function PositionsTable({ positions, onOpen }) {
                 <div className="holding-name">
                   <MarketBadge currency={p.currency} />
                   <div className="holding-name-text">
-                    <button type="button" className="holding-open">{nameOf(p)}</button>
+                    <button type="button" className="holding-open" data-position-key={positionKey(p)}>{nameOf(p)}</button>
                     <div className="stock-code">{p.stockCode}</div>
                     <div className="holding-account">{accountOf(p)}</div>
                   </div>
@@ -102,7 +102,7 @@ export function PositionCards({ positions, onOpen }) {
           <div className="position-card-top">
             <div className="holding-name-text">
               {/* 버튼의 누를 곳이 카드 전체를 덮는다(index.css의 .position-card .holding-open::after) */}
-              <button type="button" className="holding-open" onClick={() => onOpen(p)}>{nameOf(p)}</button>
+              <button type="button" className="holding-open" data-position-key={positionKey(p)} onClick={() => onOpen(p)}>{nameOf(p)}</button>
               <div className="position-card-meta"><MarketBadge currency={p.currency} /><span className="stock-code">{p.stockCode}</span></div>
               <div className="holding-account">{accountOf(p)}</div>
             </div>

@@ -15,11 +15,12 @@ import { useDividends } from './useDividends.js';
 import {
     colorPnl, dashboardScreen, failedBrokerActions, filteredSummary, hasValue, krwText, manualGroupsOf,
     moneyText, numberText, percentText, sharesText, signedMoneyText, tone,
-    PENDING_LABEL, positionWeightText, transactionDisplay,
+    PENDING_LABEL, positionKey, positionWeightText, transactionDisplay,
 } from './dashboard/positionDisplay.js';
 import { BROKER_LABELS, brokerColor } from './dashboard/brokers.js';
 import BrokerBadge from './dashboard/BrokerBadge.jsx';
 import DashboardSummary from './dashboard/DashboardSummary.jsx';
+import { enterDetail, leaveDetail } from './dashboard/detailFocus.js';
 import DividendCalculator from './dashboard/DividendCalculator.jsx';
 import Holdings from './dashboard/Holdings.jsx';
 import MarketBadge from './dashboard/MarketBadge.jsx';
@@ -724,7 +725,7 @@ function StockDetailPage({ stockCode, stockItem, position, investApi, hasTossKey
                 <div className="stock-page-hero-left">
                     <span className="stock-page-flag">{isUs ? '🇺🇸' : '🇰🇷'}</span>
                     <div>
-                        <div className="stock-page-stock-name">{stockName}</div>
+                        <h2 className="stock-page-stock-name" tabIndex={-1}>{stockName}</h2>
                         <div className="stock-page-stock-meta">
                             <span className="stock-chart-code-label">{stockCode}</span>
                             {market && <span className={`stock-mkt-badge ${mktBadgeClass(market)}`}>{market}</span>}
@@ -1525,6 +1526,8 @@ export default function App() {
     const [stealthTab, setStealthTab]     = useState('assets');
     const [showStockSearch, setShowStockSearch] = useState(false);
     const [stockDetailCtx, setStockDetailCtx]   = useState(null); /* null | { stockCode, stockItem?, position? } */
+    const detailOriginRef = useRef(null); /* 상세를 연 자리 { key(종목 검색이면 null), scrollY } */
+    const searchButtonRef = useRef(null);
     const [filterMarket, setFilterMarket]       = useState('ALL');
     const [filterAccount, setFilterAccount]     = useState('ALL');
     const [showNotifModal, setShowNotifModal]   = useState(false);
@@ -1787,6 +1790,16 @@ export default function App() {
     const errorNotice = errorNoticeLayout(streamError, failedBrokersOf(d), showDash);
     const openKeys   = () => { setShowManual(false); setShowModal(true); };
     const openManual = () => { setShowModal(false); setShowManual(true); };
+    /* 상세에서 다시 종목을 검색해 옮겨 가도, 닫으면 처음 떠난 자리로 돌아간다 */
+    const openDetail = (ctx) => {
+        if (!stockDetailCtx) detailOriginRef.current = { key: ctx.position ? positionKey(ctx.position) : null, scrollY: window.scrollY };
+        setStockDetailCtx(ctx);
+        setPendingFocus(enterDetail(() => mainRef.current));
+    };
+    const closeDetail = () => {
+        setStockDetailCtx(null);
+        setPendingFocus(leaveDetail(() => mainRef.current, detailOriginRef.current, () => searchButtonRef.current));
+    };
     /* 키나 직접 입력을 바꾼 뒤: 키 목록과 대시보드를 바로 다시 읽는다(스트림의 다음 회차를 기다리지 않는다) */
     const reloadAfterChange = () => { fetchKeys(); fetchDashboard(); };
 
@@ -1844,7 +1857,7 @@ export default function App() {
                 {lastUpdated && (
                     <span className="last-updated">{lastUpdated.toLocaleTimeString('ko-KR', { hour: '2-digit', minute: '2-digit', second: '2-digit' })}</span>
                 )}
-                <button className="btn-primary" data-tour="stock-search" onClick={() => setShowStockSearch(true)}>종목검색</button>
+                <button ref={searchButtonRef} className="btn-primary" data-tour="stock-search" onClick={() => setShowStockSearch(true)}>종목검색</button>
                 <OnboardingGuide steps={INVEST_TOUR_STEPS} />
             </AppHeader>
             {showWithdrawal && (
@@ -1870,7 +1883,7 @@ export default function App() {
                         investApi={investApi}
                         hasTossKey={hasTossKey}
                         onRegisterKey={openKeys}
-                        onBack={() => setStockDetailCtx(null)}
+                        onBack={closeDetail}
                     />
                 )}
 
@@ -1940,7 +1953,7 @@ export default function App() {
                             {activeTab === 'positions' && (
                                 <Holdings
                                     positions={filteredPositions}
-                                    onOpen={(p) => setStockDetailCtx({ stockCode: p.stockCode, position: p })}
+                                    onOpen={(p) => openDetail({ stockCode: p.stockCode, position: p })}
                                 />
                             )}
                             {activeTab === 'transactions' && <TransactionList transactions={d.transactions ?? []} />}
@@ -2002,7 +2015,7 @@ export default function App() {
                     investApi={investApi}
                     onClose={() => setShowStockSearch(false)}
                     onNavigate={(item) => {
-                        setStockDetailCtx({ stockCode: item.stockCode, stockItem: item });
+                        openDetail({ stockCode: item.stockCode, stockItem: item });
                         setShowStockSearch(false);
                     }}
                 />

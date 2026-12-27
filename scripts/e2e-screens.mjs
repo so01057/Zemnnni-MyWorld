@@ -231,6 +231,19 @@ const investDashboard = (data) => [
   { match: /\/api\/v1\/invest\/dashboard$/, method: 'GET', data },
   { match: /\/api\/v1\/invest\/dashboard\/stream$/, method: 'GET', respond: (route) => route.fulfill({ status: 200, contentType: 'text/event-stream', body: `event: dashboard\ndata: ${JSON.stringify(data)}\n\n` }) },
 ];
+/* 화면보다 긴 목록에서 상세를 열고 닫는 장면. 아래쪽 종목을 눌러야 스크롤 자리를 볼 수 있다 */
+const INVEST_MANY = {
+  ...INVEST_TWO_ACCOUNTS,
+  positions: Array.from({ length: 20 }, (_, i) => ({ ...INVEST_TWO_ACCOUNTS.positions[0], stockCode: String(100001 + i), stockName: `지어낸종목 ${i + 1}`, evaluationAmount: 400000 - i, evaluationAmountKrw: 400000 - i, weight: 5 })),
+};
+const INVEST_DETAIL_FULFILL = [
+  ...investDashboard(INVEST_MANY),
+  { match: /\/stocks\/search$/, method: 'GET', data: [{ stockCode: '200001', nameKr: '지어낸검색', nameEn: null, country: 'KR', market: 'KOSPI' }] },
+  { match: /\/stocks\/[^/]+\/(chart|price|detail)$/, method: 'GET', data: null },
+];
+const LOW_HOLDING = '.holding-open[data-position-key="K1|KRW|100018"]';
+const STOCK_SEARCH = '[data-tour="stock-search"]';
+const DETAIL_NAME = '.stock-page-stock-name';
 const PLACES_FULFILL = [{ match: /\/api\/v1\/yuunnmy\/review\/places$/, method: 'GET', data: FAKE_PLACES }];
 const MANUAL_ADDRESS = '지어낸시 지어낸구 지어낸로 12, 2층';
 const MANUAL_SHARE = `[네이버 지도]\n지어낸 국수집\n${MANUAL_ADDRESS}\nhttps://naver.me/fake-share`;
@@ -1362,6 +1375,16 @@ const APPS = {
       { name: 'dashboard' },
       { name: 'holdings', expectText: '증권사별 자산', noText: ['매수', '매도', '적용 환율', '토스 결제환율', 'NaN', 'undefined'], fulfill: investDashboard(INVEST_TWO_ACCOUNTS) },
       { name: 'holdings-no-rate', expectText: '환율을 받지 못해 해외 종목은 합계에서 빠졌어요', noText: ['증권사별 자산', 'NaN', 'undefined'], fulfill: investDashboard(INVEST_NO_RATE) },
+      {
+        name: 'holdings-detail-focus', expectText: '지어낸종목 18', noText: ['← 뒤로', 'NaN', 'undefined'], fulfill: INVEST_DETAIL_FULFILL,
+        actions: [
+          { focus: LOW_HOLDING }, { scrollAt: 'keep' }, { press: 'Enter' }, { wait: 500 }, { focusedOn: DETAIL_NAME }, { scrollAt: 'top' },
+          { press: 'Escape' }, { wait: 500 }, { focusedOn: LOW_HOLDING }, { scrollAt: 'kept' },
+          { css: LOW_HOLDING }, { focusedOn: DETAIL_NAME }, { click: '← 뒤로' }, { focusedOn: LOW_HOLDING }, { scrollAt: 'kept' },
+          { css: STOCK_SEARCH }, { fill: ['.stock-search-input', '지어낸'] }, { wait: 800 }, { css: '.stock-dropdown-item' }, { focusedOn: DETAIL_NAME }, { scrollAt: 'top' },
+          { press: 'Escape' }, { wait: 500 }, { focusedOn: STOCK_SEARCH }, { scrollAt: 'kept' },
+        ],
+      },
       { name: 'loading', mock: 'loading' },
       { name: 'error', mock: 'error' },
       { name: 'silent-login', login: 'silent' },
@@ -3293,6 +3316,17 @@ async function holdKey(page, key) {
   await page.keyboard.up(key);
 }
 
+/* 스크롤 자리: keep은 지금 자리를 적어 두고(0이면 볼 것이 없으니 실패), kept는 그 자리인지, top은 맨 위인지 본다 */
+async function checkScroll(page, how) {
+  const { now, kept } = await page.evaluate((keep) => {
+    if (keep) window.__scrollKept = window.scrollY;
+    return { now: window.scrollY, kept: window.__scrollKept };
+  }, how === 'keep');
+  if (how === 'keep' && now === 0) throw new Error('아래로 내려가지 않아 스크롤 자리를 볼 수 없다');
+  const want = how === 'top' ? 0 : kept;
+  if (Math.abs(now - want) > 1) throw new Error(`스크롤 자리가 다르다: ${now} != ${want}`);
+}
+
 async function act(page, a, variant) {
   if (a.mobile && !variant.mobile) return undefined;
   if (a.wait) return page.waitForTimeout(a.wait);
@@ -3307,6 +3341,7 @@ async function act(page, a, variant) {
   if (a.watch) return watchText(page, a.watch);
   if (a.heard) return expectHeard(page, a.heard);
   if (a.focused) return expectFocused(page, a.focused);
+  if (a.scrollAt) return checkScroll(page, a.scrollAt);
   if (a.focusedOn) return expectFocusedOn(page, a.focusedOn);
   if (a.focus) return page.locator(a.focus).first().focus({ timeout: 5000 });
   if (a.fill) return page.locator(a.fill[0]).first().fill(a.fill[1], { timeout: 5000 });
