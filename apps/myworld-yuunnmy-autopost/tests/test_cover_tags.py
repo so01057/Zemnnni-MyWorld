@@ -14,6 +14,7 @@ from autopost.flow import Job
 from autopost.poster import COVER_FAILED
 from autopost.report import ReviewReport, RunReport
 from autopost.testdraft import sample_draft
+from autopost.version import VERSION
 from conftest import needs_chrome
 from fake_server import sample_review
 from test_browser import editor_lines, login_myworld, make_worker  # noqa: F401  (fixture)
@@ -116,7 +117,7 @@ def test_cover_failure_still_saves_and_warns(make_worker, server):  # noqa: F811
     assert rr.result == "SAVED" and rr.saved
     assert rr.reason is None
     assert rr.warnings == [f"{COVER_FAILED}(대표 버튼을 눌러도 켜지지 않음)"]
-    assert server.save_results == [{"reviewId": "R1", "draftVersion": 2, "result": "SAVED", "appVersion": "0.1.13"}]
+    assert server.save_results == [{"reviewId": "R1", "draftVersion": 2, "result": "SAVED", "appVersion": VERSION}]
     assert server.published == 0
     assert "!!! 확인 필요: 대표사진을 지정하지 못했어요" in report.render()
 

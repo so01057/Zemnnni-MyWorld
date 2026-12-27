@@ -9,7 +9,7 @@ import pytest
 from autopost.blocks import Draft
 from autopost.flow import GUARD_STOPPED, Job, run_reviews
 from autopost.guard import PublishRefused
-from autopost.myworld import ApiError, MyWorldApi, UrlTransport
+from autopost.myworld import ApiError, LoginPacer, MyWorldApi, Response, UrlTransport
 from autopost.report import ReportWriter, ReviewReport
 from fake_server import TOKEN, sample_review
 
@@ -63,6 +63,80 @@ def test_not_logged_in(server):
     with pytest.raises(ApiError) as e:
         api.list_reviews(False)
     assert e.value.status == 401
+
+
+class Clock:
+    now = 1000.0
+
+    def __call__(self) -> float:
+        return self.now
+
+
+def silent_times(api, clock, seconds: int) -> list[int]:
+    """1초마다 로그인을 물을 때 실제로 silent를 부른 때(초)."""
+    start, times = clock.now, []
+    for second in range(seconds):
+        clock.now = start + second
+        before = api.transport.requests
+        api.check_login()
+        if api.transport.requests > before:
+            times.append(second)
+    return times
+
+
+class CountingTransport:
+    """늘 정해진 상태로 답하는 silent. 답을 바꾸려면 replies에 (상태, Retry-After)를 넣는다."""
+
+    def __init__(self, *replies):
+        self.replies = list(replies)
+        self.requests = 0
+
+    def request(self, method, url, token, body):
+        self.requests += 1
+        status, retry_after = self.replies.pop(0) if self.replies else (401, None)
+        content = b'{"data": {"accessToken": "test-token-not-real"}}' if status == 200 else b""
+        return Response(status, "application/json", content, retry_after)
+
+
+def test_login_wait_calls_silent_every_5s_then_every_15s():
+    clock = Clock()
+    times = silent_times(MyWorldApi(CountingTransport(), "http://x", pacer=LoginPacer(clock)), clock, 181)
+    assert times == [*range(0, 121, 5), 135, 150, 165, 180]
+
+
+@pytest.mark.parametrize("retry_after,rest", [("12", 12), (None, 30), ("Wed, 21 Oct 2026 07:28:00 GMT", 30), ("2", 5)])
+def test_login_wait_rests_after_429(retry_after, rest):
+    clock = Clock()
+    api = MyWorldApi(CountingTransport((429, retry_after)), "http://x", pacer=LoginPacer(clock))
+    assert silent_times(api, clock, rest + 6) == [0, rest, rest + 5]
+
+
+def test_coming_back_checks_login_at_once_except_while_resting():
+    clock = Clock()
+    transport = CountingTransport((401, None), (429, "20"), (200, None))
+    api = MyWorldApi(transport, "http://x", pacer=LoginPacer(clock))
+    assert not api.check_login()
+    clock.now += 1
+    assert not api.check_login() and transport.requests == 1
+    assert not api.check_login(eager=True) and transport.requests == 2
+    clock.now += 19
+    assert not api.check_login(eager=True) and transport.requests == 2
+    clock.now += 1
+    assert api.check_login(eager=True) and transport.requests == 3
+    assert api.check_login(eager=True) and transport.requests == 3
+
+
+def test_retry_after_header_is_read_from_server(server):
+    server.silent_retry_after = ["40"]
+    clock = Clock()
+    api = MyWorldApi(UrlTransport(10), server.base, pacer=LoginPacer(clock))
+    assert not api.check_login()
+    clock.now += 39
+    assert not api.check_login(eager=True)
+    assert server.requests.count("POST /api/v1/auth/silent") == 1
+    clock.now += 1
+    api.check_login()
+    assert server.requests.count("POST /api/v1/auth/silent") == 2
 
 
 def test_saves_review_and_reports_saved(server, tmp_path):

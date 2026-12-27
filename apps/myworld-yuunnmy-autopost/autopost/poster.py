@@ -29,6 +29,8 @@ OVERFLOW_CHECK = "서식 넘침 없음"
 OVERFLOW_ERROR = "원본보다 서식이 넘침: "
 COVER_FAILED = "대표사진을 지정하지 못했어요. 네이버에서 직접 골라 주세요"
 HASHTAG_CHECK = "해시태그"
+PLACE_AS_TEXT = "지도 대신 주소를 글로 넣었어요"
+PLACE_AS_NAME = "지도 대신 가게 이름을 글로 넣었어요"
 
 
 def group_failed(k: str) -> str:
@@ -72,6 +74,8 @@ class Poster:
                                  files=B.image_files(block))
             rr.blocks.append(result)
             self.insert_block(editor, block, photos, result)
+            if result.notice and result.notice not in rr.notices:
+                rr.notices.append(result.notice)
             if i == total and B.hashtags(block) and result.inserted:
                 self._check_hashtags(editor, block, result, rr)
             k = B.kind(block)
@@ -192,7 +196,9 @@ class Poster:
             if result.skipped or not result.inserted:
                 continue
             k = B.kind(block)
-            if k == "sponsorCode":
+            if result.placed_as:
+                types += result.placed_as
+            elif k == "sponsorCode":
                 types.append("image")
             elif k in B.GROUP_KINDS:
                 types += [ck for ck, _ in B.group_chunks(k, result.files, int(self.config.get("imageGroupMax", 10)))]
@@ -377,6 +383,7 @@ class Poster:
         return editor.outline(), True
 
     def _insert_place(self, editor: EditorPage, block: dict, result: BlockResult) -> None:
+        """장소 검색으로 지도를 넣고, 맞는 곳이 없거나 넣지 못하면 그 자리에 이름과 주소를 글로 넣는다."""
         name, address = B.place_target(block)
         if not name:
             result.skipped = "가게 이름이 없는 장소 블록"
@@ -384,6 +391,7 @@ class Poster:
         attempt = Attempt("PLACE_SEARCH", label("PLACE_SEARCH"))
         result.attempts.append(attempt)
         start = time.monotonic()
+        before: Outline | None = None
         try:
             attempt.caret_start = editor.caret().describe()
             self._note(editor, attempt, "넣기 전")
@@ -394,28 +402,51 @@ class Poster:
             if self.diagnose:
                 attempt.diagnosis += ["검색 단계 " + st.diagnosis() for st in placed.stages]
             self._note(editor, attempt, "넣은 직후")
-            if placed.reason:
-                result.skipped = placed.reason
-                return
-            deadline = time.monotonic() + self.config.placeTimeoutMs / 1000
-            after = editor.outline()
-            while after.count("place") <= before.count("place") and time.monotonic() < deadline:
-                editor.page.wait_for_timeout(300)
-                after = editor.outline()
-            editor.settle()
-            judge(attempt, block, "place", before, editor.outline(), 1)
-            attempt.caret_after = editor.caret().describe()
-            result.inserted = attempt.inserted
-            if not attempt.inserted:
-                result.skipped = "장소를 넣지 못해 건너뜀"
+            result.detail = placed.reason
+            if placed.reason is None:
+                self._wait_for_place(editor, before)
+                judge(attempt, block, "place", before, editor.outline(), 1)
+                attempt.caret_after = editor.caret().describe()
+                if not attempt.inserted:
+                    result.detail = "장소를 골랐지만 본문에 지도가 생기지 않음"
         except PublishRefused as e:
             attempt.error = str(e)
             raise
         except (PlaywrightError, EditorError) as e:
             attempt.error = self._clean(e)
-            result.skipped = "장소를 넣지 못해 건너뜀"
+            result.detail = "장소 검색을 끝내지 못함"
+            attempt.inserted = before is not None and self._place_arrived(editor, before)
         finally:
             attempt.millis = int((time.monotonic() - start) * 1000)
+        result.inserted = attempt.inserted
+        if not result.inserted:
+            self._insert_place_text(editor, name, address, result)
+
+    def _wait_for_place(self, editor: EditorPage, before: Outline) -> None:
+        deadline = time.monotonic() + self.config.placeTimeoutMs / 1000
+        while editor.outline().count("place") <= before.count("place") and time.monotonic() < deadline:
+            editor.page.wait_for_timeout(300)
+        editor.settle()
+
+    @staticmethod
+    def _place_arrived(editor: EditorPage, before: Outline) -> bool:
+        """오류가 났어도 지도가 이미 들어갔는지. 들어갔으면 글로 또 넣지 않는다."""
+        try:
+            editor.settle()
+            return editor.outline().count("place") > before.count("place")
+        except PlaywrightError:
+            return False
+
+    def _insert_place_text(self, editor: EditorPage, name: str, address: str, result: BlockResult) -> None:
+        try:
+            editor.close_place_window()
+            editor.refocus_end()
+        except (PlaywrightError, EditorError) as e:
+            result.attempts[-1].error = result.attempts[-1].error or self._clean(e)
+        result.placed_as = ["text"]
+        result.inserted = self._insert_with_methods(editor, B.place_text_block(name, address), "text", [], result)
+        if result.inserted:
+            result.notice = PLACE_AS_TEXT if address else PLACE_AS_NAME
 
     def _insert_sponsor_code(self, editor: EditorPage, block: dict, result: BlockResult) -> None:
         """협찬 코드(거른 HTML)를 클립보드 text/html로 올려 끝 문단에서 Ctrl+V. 이미지·링크가 산 채로 들어갔는지 본다."""

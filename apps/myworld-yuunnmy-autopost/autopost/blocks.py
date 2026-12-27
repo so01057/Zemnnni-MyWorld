@@ -326,6 +326,12 @@ def place_queries(name: str, address: str) -> list[tuple[str, str]]:
     return out
 
 
+def place_text_block(name: str, address: str) -> dict:
+    """지도에 없는 장소를 대신할 글 블록: 가운데 정렬 한 문단에 굵은 이름, 다음 줄에 주소. 링크는 넣지 않는다."""
+    second = f"<br>{escape(address)}" if address else ""
+    return {"type": "text", "html": f"<p style=\"text-align:center\"><b>{escape(name)}</b>{second}</p>"}
+
+
 def _place_name_key(name: str) -> str:
     return _NAME_IGNORED.sub("", html_lib.unescape(name or "")).lower()
 
@@ -469,14 +475,14 @@ def _stage_counts(stages: list[PlaceStage]) -> str:
     return " / ".join(parts)
 
 
-def place_skip_reason(stages: list[PlaceStage]) -> str:
+def place_not_found_reason(stages: list[PlaceStage]) -> str:
     """모든 단계에서 맞는 결과가 없을 때의 이유. 단계마다 결과 수와 첫 결과 이름(검색 결과의 장소 이름), 그리고 이름이
     같거나 비슷한 후보가 있었으면 가장 가까운 후보와 어긋난 점."""
-    reason = "장소 검색에서 이름·주소가 맞는 결과가 없어 건너뜀 (" + _stage_counts(stages) + ")"
+    reason = "장소 검색에서 이름·주소가 맞는 결과가 없음 (" + _stage_counts(stages) + ")"
     closest = next((s.closest for s in stages if s.closest), None)
     return reason + (f" 가장 가까운 후보: {closest}" if closest else "")
 
 
 def place_add_failed_reason(stages: list[PlaceStage]) -> str:
     """맞는 결과를 찾았지만 넣지 못했을 때(추가 버튼이 안 보이는 등)의 이유. 단계별 결과 수를 같이 남긴다."""
-    return "장소 검색 결과를 넣지 못해 건너뜀 (" + _stage_counts(stages) + ")"
+    return "장소 검색 결과를 넣지 못함 (" + _stage_counts(stages) + ")"
