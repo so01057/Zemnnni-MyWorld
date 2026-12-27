@@ -93,15 +93,13 @@ func pairOf(appKey, appSecret string) pairID {
 // tokenCache keeps one token per registered pair of app key and secret: a token is given only to
 // a request that carries the pair it was issued for. One issue runs per pair at a time, and
 // concurrent requests with an empty cache share it. A token the broker rejects is dropped
-// with invalidate, and forget drops a pair that was changed or deleted. minReissue is the
-// shortest gap between two issues for one pair (KIS allows one a minute); a token asked for
-// sooner is errReissueTooSoon.
+// with invalidate, and forget drops a pair that was changed or deleted. Neither map grows with
+// every pair ever used: storing a token drops the ones that expired, and an issue leaves issuing
+// when it ends.
 type tokenCache struct {
-	mu         sync.Mutex
-	m          map[pairID]cachedToken
-	issuing    map[pairID]*tokenIssue
-	issuedAt   map[pairID]time.Time
-	minReissue time.Duration
+	mu      sync.Mutex
+	m       map[pairID]cachedToken
+	issuing map[pairID]*tokenIssue
 }
 
 // tokenIssue is one issue under way and the requests waiting for it. token and err are set
@@ -119,9 +117,6 @@ type cachedToken struct {
 	expiresAt time.Time
 }
 
-// errReissueTooSoon is a new token asked for before minReissue passed since the last one.
-var errReissueTooSoon = errors.New("토큰 재발급 최소 간격 전")
-
 func (c *tokenCache) get(id pairID) (string, bool) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
@@ -135,6 +130,17 @@ func (c *tokenCache) get(id pairID) (string, bool) {
 func (c *tokenCache) put(id pairID, value string, expiresAt time.Time) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
+	c.store(id, value, expiresAt)
+}
+
+// store keeps the pair's token and drops every expired one. The caller holds c.mu.
+func (c *tokenCache) store(id pairID, value string, expiresAt time.Time) {
+	now := time.Now()
+	for k, t := range c.m {
+		if !now.Before(t.expiresAt) {
+			delete(c.m, k)
+		}
+	}
 	if c.m == nil {
 		c.m = map[pairID]cachedToken{}
 	}
@@ -151,7 +157,7 @@ func (c *tokenCache) invalidate(id pairID, token string) {
 	}
 }
 
-// forget drops the pair's token. The time of its last issue stays, so minReissue still holds.
+// forget drops the pair's token.
 func (c *tokenCache) forget(id pairID) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
@@ -178,10 +184,6 @@ func (c *tokenCache) obtain(ctx context.Context, id pairID, issue func(ctx conte
 	}
 	f := c.issuing[id]
 	if f == nil {
-		if last := c.issuedAt[id]; c.minReissue > 0 && !last.IsZero() && time.Since(last) < c.minReissue {
-			c.mu.Unlock()
-			return "", errReissueTooSoon
-		}
 		ictx, cancel := context.WithCancel(context.WithoutCancel(ctx))
 		f = &tokenIssue{done: make(chan struct{}), cancel: cancel}
 		if c.issuing == nil {
@@ -220,14 +222,7 @@ func (c *tokenCache) run(ctx context.Context, id pairID, f *tokenIssue, issue fu
 	if c.issuing[id] == f {
 		delete(c.issuing, id)
 		if err == nil {
-			if c.issuedAt == nil {
-				c.issuedAt = map[pairID]time.Time{}
-			}
-			if c.m == nil {
-				c.m = map[pairID]cachedToken{}
-			}
-			c.issuedAt[id] = time.Now()
-			c.m[id] = cachedToken{value: t, expiresAt: expiresAt}
+			c.store(id, t, expiresAt)
 		}
 	}
 	close(f.done)
