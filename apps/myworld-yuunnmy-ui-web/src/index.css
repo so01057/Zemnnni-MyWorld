@@ -173,6 +173,9 @@ a { color: var(--mw-color-primary-text); }
   font-size: 0.8rem;
 }
 .notice .btn { flex: none; }
+/* 겹친 안내: 좁은 화면에서는 단추를 글 아래로 내려 글이 눌리지 않게 한다 */
+.clash-notice .notice { flex-wrap: wrap; }
+.clash-notice .notice-text { flex: 1 1 16rem; }
 .inline-warning { color: var(--mw-color-warning); margin: var(--space-xs) 0 0; font-size: 0.9rem; }
 .lock-reason { color: var(--mw-color-warning); font-size: 0.9rem; margin: var(--space-xs) 0; }
 .failure-list, .issue-list { margin: 0; padding-left: 1.2em; }

@@ -16,7 +16,7 @@ import { cleanMenus, menuErrors, menusFromReview, sameMenus } from './menus.js';
 import { cleanPlace, emptyManualPlace, followStoreName, manualPlaceErrors, placeToSave, placeView, samePlace, usesManualText, withoutUndo } from './place.js';
 import { cleanPoints, pointErrors, pointsFromReview, samePoints } from './points.js';
 import { sponsorCreateFields, sponsorErrors, sponsorFormFromReview, sponsorPatchFields } from './sponsors.js';
-import { DAY_WHAT, PLACES_MAX, PLACE_WHAT, POST_REVIEW, droppedPlacesText, headSlot, isEmptySlot, isVlog, newSlot, otherPlaceCount, placesErrors, placesToSave, samePlaces, slotField, slotToSave, slotsAfterSave, slotsFromPlaces } from './vlog.js';
+import { DAY_WHAT, PLACE_WHAT, POST_REVIEW, droppedPlacesText, headSlot, isEmptySlot, isVlog, otherPlaceCount, placesErrors, placesToSave, samePlaces, slotField, slotToSave, slotsAfterSave, slotsFromPlaces } from './vlog.js';
 
 export { placeToSave };
 
@@ -116,54 +116,7 @@ export function placesNote(review, form) {
 /* 저장된 장소가 둘 이상인 vlog를 맛집 리뷰로 바꾸려는 중이라 서버가 거절할 저장인가 */
 export const isTurnRefused = (review, form) => !isVlog(form) && isVlog(review) && (review.places?.length ?? 0) > 1;
 
-/*
- * 다른 탭에서 바뀐 장소 수를 알려고 다시 읽은 리뷰(fresh)에서 글 종류·장소·초안 상태만 옮긴다. 나머지 칸까지 옮기면
- * 다른 탭에서 고친 글이 이 화면의 옛 글과 달라 보여, 다음 저장이 고치지 않은 칸까지 보내 되돌린다
- */
-export function withSavedPlaces(review, fresh) {
-  const { status, draftingYn, draftError, latestDraftVersion } = fresh;
-  return { ...review, postType: fresh.postType ?? POST_REVIEW, places: fresh.places ?? null, place: fresh.place ?? null, status, draftingYn, draftError, latestDraftVersion };
-}
-
-/* 저장된 장소를 간 순서대로. 맛집 리뷰는 한 곳이거나 없다 */
-const savedPlaces = (review) => (isVlog(review) ? review.places ?? [] : [review?.place]).map(cleanPlace).filter(Boolean);
-/* 화면의 장소. 적다 만 칸은 null이라 저장된 어느 장소와도 같지 않다(카드 위에 적다 만 글도 고친 것이다) */
-const shownPlaces = (form) => form.places.filter((slot) => !isEmptySlot(slot)).map((slot) => {
-  const storeName = isVlog(form) || slot !== form.places[0] ? '' : form.storeName;
-  const unfinished = usesManualText(slot, slot.mode) && Object.keys(manualPlaceErrors(slot.manualPlace, storeName)).length > 0;
-  return unfinished ? null : cleanPlace(placeToSave({ ...slot, storeName }, slot.mode));
-});
-
-export const PLACES_LOADED = 'loaded';
-export const PLACES_CLASH = 'clash';
-export const PLACES_NEWS_TEXT = {
-  [PLACES_LOADED]: '다른 곳에서 바뀐 장소를 불러왔어요.',
-  [PLACES_CLASH]: '다른 곳에서도 장소가 바뀌었어요. 저장하면 이 화면의 장소로 바뀌어요.',
-};
-
-/* 화면의 장소를 저장된 것으로 바꾼 폼. 글 종류와 다른 칸은 그대로다. 같은 장소의 칸은 다시 그리지 않고, 아직 비어 있는 칸은 뒤에 남긴다 */
-export function loadSavedPlaces(review, form) {
-  const left = [...form.places];
-  const places = savedPlaces(review).map((place) => {
-    const at = left.findIndex((slot) => !usesManualText(slot, slot.mode) && samePlace(slot.place, place));
-    return at < 0 ? newSlot({ place }) : left.splice(at, 1)[0];
-  });
-  return { ...form, places: [...places, ...left.filter(isEmptySlot)].slice(0, Math.max(PLACES_MAX, places.length)) };
-}
-
-/*
- * 리뷰를 다시 읽어 저장된 장소가 달라졌을 때(before → now) 화면의 장소를 어떻게 할지. { load, news }를 돌려준다.
- * 화면에서 고쳤는지는 before의 장소와 견준다. 글 종류만 바꾼 것은 목록이 그대로라 고친 것이 아니다.
- *   고치지 않았으면 load가 true이고 PLACES_LOADED를 알린다
- *   고쳤으면 화면의 장소를 두고 PLACES_CLASH를 알린다. 저장하면 다른 곳에서 바꾼 장소가 사라지기 때문이다
- *   저장된 장소가 그대로면 news는 undefined(보이던 안내를 둔다), 화면과 같은 장소로 바뀌었으면 null(알릴 것이 없다)
- */
-export function settlePlaces(before, now, form) {
-  const [was, saved, shown] = [savedPlaces(before), savedPlaces(now), shownPlaces(form)];
-  if (samePlaces(was, saved)) return { load: false, news: undefined };
-  if (samePlaces(shown, saved)) return { load: false, news: null };
-  return samePlaces(shown, was) ? { load: true, news: PLACES_LOADED } : { load: false, news: PLACES_CLASH };
-}
+export const PLACES_LOADED_TEXT = '다른 곳에서 바뀐 장소를 불러왔어요.';
 
 /* 다시 읽어 보니 다른 곳에서 초안이 생겨, 화면에서 고른 글 종류로는 바꿀 수 없게 됐는가(REVIEW046) */
 export const isTypeTaken = (review, form) => isVlog(review) !== isVlog(form) && (review.draftingYn === 'Y' || Boolean(review.latestDraftVersion));
@@ -182,7 +135,9 @@ export async function checkTurn(review, form, reread) {
   return isTurnRefused(now, form) ? 'refused' : 'changed';
 }
 
-/* 새 리뷰를 만들면 화면이 새로 열린다. 만든 뒤의 폼(보내지 않은 것까지)과 검색어만 적은 칸이 빠졌는지를 { form, lostQuery }로 그 화면에 넘긴다 */
+/*
+ * 새 리뷰를 만들면 화면이 새로 열린다. 그 화면에 { review(만든 리뷰), form(만드는 동안 고친 것까지), lostQuery(검색어만 적은 칸이 빠졌는지), message }를 넘긴다
+ */
 export const parkedForms = new Map();
 
 /* 새 글에 적거나 고른 것이 있는가. 글 종류만 바꾼 것과 빈 장소 칸은 치지 않는다 */
@@ -462,19 +417,25 @@ export const draftPath = (id, version) => `${reviewPath(id)}/drafts/${version}`;
 
 /*
  * 리뷰 화면의 두 가지 다시 읽기.
- *   load          처음 열 때·다시 시도: 리뷰·초안 목록을 받고 폼도 서버 값으로 채운다
- *   reloadReview  사진을 올리거나 지운 뒤: 리뷰(사진 목록)만 다시 받는다. 저장하지 않은 폼은 건드리지 않는다
+ *   load          처음 열 때·다시 시도: 리뷰·초안 목록을 받고 폼도 서버 값으로 채운다. 이미 연 글(isOpen)이면 고치던 것이 있을 수 있어 takeReview로 맞춘다
+ *   reloadReview  사진을 올리거나 지운 뒤: 리뷰(사진 목록)를 다시 받아 takeReview로 맞춘다. 고친 칸은 건드리지 않는다
+ * read는 저장과 엇갈린 답을 null로 버린다(readGate.js)
  */
-export function createReviewLoader({ reviews, reviewId, setReview, takeReview = setReview, setForm, setDrafts }) {
+export function createReviewLoader({ reviews, reviewId, setReview, takeReview = setReview, setForm, setDrafts, isOpen = () => false, read = (get) => get() }) {
+  const get = () => read(() => reviews.get(reviewId));
   return {
     async load() {
-      const [r, d] = await Promise.all([reviews.get(reviewId), reviews.drafts(reviewId)]);
-      setReview(r);
-      setForm(formFromReview(r));
+      const [r, d] = await Promise.all([get(), reviews.drafts(reviewId)]);
+      if (r && isOpen()) takeReview(r);
+      else if (r) {
+        setReview(r);
+        setForm(formFromReview(r));
+      }
       setDrafts(d ?? []);
     },
     async reloadReview() {
-      takeReview(await reviews.get(reviewId));
+      const r = await get();
+      if (r) takeReview(r);
     },
   };
 }
