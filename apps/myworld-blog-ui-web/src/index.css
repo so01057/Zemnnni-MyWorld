@@ -87,7 +87,7 @@ button { font: inherit; cursor: pointer; }
 .blog-foot p { margin: 0; }
 
 /* ── 상태 문구 ── */
-.state-loading, .state-empty { color: var(--color-text-3); padding: 24px 0; }
+.state-loading, .state-empty { color: var(--color-text-3); padding: 24px 0; word-break: keep-all; overflow-wrap: anywhere; }
 .state-error { display: flex; gap: 6px; align-items: flex-start; color: var(--color-warning); padding: 12px 0; }
 .state-page { max-width: var(--content-width); margin: 0 auto; }
 
@@ -97,13 +97,15 @@ button { font: inherit; cursor: pointer; }
   background: var(--color-bg-surface); border: 1px solid var(--color-border); border-radius: var(--radius-lg);
 }
 .state-notice-title { margin: 0 0 8px; font-size: 20px; color: var(--color-text-1); }
-.state-notice-body { margin: 0; color: var(--color-text-2); line-height: 1.6; }
+.state-notice-body { margin: 0; color: var(--color-text-2); line-height: 1.6; word-break: keep-all; overflow-wrap: anywhere; }
 .state-notice-actions { display: flex; gap: 8px; justify-content: center; flex-wrap: wrap; margin-top: 20px; }
 .button-primary {
   min-height: 44px; padding: 10px 24px; border-radius: 999px; font-weight: 600;
   border: 1px solid var(--color-primary); background: var(--color-primary); color: var(--color-on-primary);
 }
 .button-primary:hover { background: var(--color-primary-hover); border-color: var(--color-primary-hover); }
+.button-primary[aria-disabled='true'] { cursor: default; }
+.button-primary[aria-disabled='true']:hover { background: var(--color-primary); border-color: var(--color-primary); }
 .button-primary:focus-visible { outline: 2px solid var(--color-primary); outline-offset: 2px; }
 
 /* ── 공통 칩 ── */

@@ -61,17 +61,25 @@ export async function requestSilentLogin(gatewayUrl, fetchImpl = fetch) {
  * 확인하지 못하면 1초, 3초, 8초 뒤 스스로 다시 보내고, 429면 그 대신 Retry-After만큼 기다린다.
  * 여러 앱이 한꺼번에 몰리지 않게 기다리는 시간을 최대 30% 늘려 흩는다.
  * RETRY_WINDOW_MS가 지났으면, 분명한 답을 받을 때까지는 부를 때마다 한 번씩만 보낸다.
+ * 429를 받고 Retry-After가 지나기 전에 다시 부르면 요청 없이 바로 확인 못 함이다.
  */
 export function createSilentLogin(gatewayUrl, { fetchImpl, random = Math.random } = {}) {
   let running = null;
   /* 서버가 처리했을 수 있는데 답을 모르는 첫 요청을 보낸 시각. 429는 auth까지 가지 않아 넣지 않는다 */
   let lostSince = null;
+  /* 429의 Retry-After가 끝나는 시각. 그 전에는 누가 불러도 보내지 않는다 */
+  let limitedUntil = 0;
 
   /* 시계는 PC가 잠든 시간도 센다. 시계가 거꾸로 갔으면 얼마나 지났는지 모르므로 보내지 않는다 */
   const mayRetryAt = (at) => lostSince === null || (at >= lostSince && at - lostSince <= RETRY_WINDOW_MS);
   const spread = (ms) => ms * (1 + random() * 0.3);
 
+  const unverifiedError = () => new ApiError({ status: 503, code: LOGIN_UNVERIFIED_CODE, detail: LOGIN_UNVERIFIED_MESSAGE });
+
   const run = async () => {
+    const wait = limitedUntil - Date.now();
+    /* 남은 시간이 상한보다 길면 시계가 거꾸로 간 것이라 막지 않는다 */
+    if (wait > 0 && wait <= LIMITED_MAX_MS) throw unverifiedError();
     for (let retries = 0; ; retries += 1) {
       const sentAt = Date.now();
       const result = await requestSilentLogin(gatewayUrl, fetchImpl);
@@ -80,7 +88,8 @@ export function createSilentLogin(gatewayUrl, { fetchImpl, random = Math.random 
         return result.token ?? null;
       }
       const limited = result.limitedMs !== undefined;
-      if (!limited) lostSince ??= sentAt;
+      if (limited) limitedUntil = Date.now() + result.limitedMs;
+      else lostSince ??= sentAt;
 
       if (retries < RETRY_DELAYS_MS.length) {
         const delay = limited ? Math.min(spread(result.limitedMs), LIMITED_MAX_MS) : spread(RETRY_DELAYS_MS[retries]);
@@ -90,7 +99,7 @@ export function createSilentLogin(gatewayUrl, { fetchImpl, random = Math.random 
           if (mayRetryAt(Date.now())) continue;
         }
       }
-      throw new ApiError({ status: 503, code: LOGIN_UNVERIFIED_CODE, detail: LOGIN_UNVERIFIED_MESSAGE });
+      throw unverifiedError();
     }
   };
 

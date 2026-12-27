@@ -16,6 +16,9 @@
   margin: 0;
   font-size: 0.95rem;
   color: var(--mw-color-text-secondary);
+  text-align: center;
+  word-break: keep-all;
+  overflow-wrap: anywhere;
   animation: mw-login-required-appear 0.2s ease-out 0.4s both;
 }
 
@@ -49,6 +52,7 @@
   line-height: 1.6;
   color: var(--mw-color-text-secondary);
   word-break: keep-all;
+  overflow-wrap: anywhere;
 }
 
 .mw-login-required-button {
@@ -67,6 +71,8 @@
 .mw-login-required-button:active { background: var(--mw-color-primary-active); }
 
 .mw-login-required-button[aria-disabled='true'] { cursor: default; }
+.mw-login-required-button[aria-disabled='true']:hover,
+.mw-login-required-button[aria-disabled='true']:active { background: var(--mw-color-primary); }
 
 .mw-login-required-button:focus-visible {
   outline: 2px solid var(--mw-color-primary-text);
