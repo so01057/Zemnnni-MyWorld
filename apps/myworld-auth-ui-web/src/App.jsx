@@ -34,8 +34,10 @@ export default function App() {
   useThemePreference();
 
   const urlParams   = new URLSearchParams(window.location.search);
-  /* 소셜 로그인에서 돌아온 주소에는 redirect_uri가 없어, 저장해 둔 값을 지우면서 여기와 주소로 옮긴다(dropOauthRedirect) */
-  const [redirectUri, setRedirectUri] = useState(() => urlParams.get('redirect_uri'));
+  /* 돌아갈 주소는 이 탭의 주소창에 있는 redirect_uri다. 여기의 것은 화면을 그릴 때 쓰는 사본이다. 소셜 로그인에서 돌아온
+     주소에는 없어, 저장해 둔 값을 지우면서 주소와 여기로 옮긴다(dropOauthRedirect) */
+  const redirectInUrl = () => new URLSearchParams(window.location.search).get('redirect_uri');
+  const [redirectUri, setRedirectUri] = useState(redirectInUrl);
   const oauthPending = urlParams.get('oauth_pending');
 
   const [view, setView]               = useState('checking'); /* checking | login | register | oauth-retry | oauth-confirm | oauth-link | oauth-register */
@@ -96,29 +98,32 @@ export default function App() {
     return cookieBlocked;
   };
 
-  const storedRedirect = () => safeRedirect(readOauthRedirect()) || safeRedirect(redirectUri) || ADMIN_URL;
+  /* 떠난 화면의 요청이 뒤늦게 성공해도 원래 앱으로 가게, 요청을 보낼 때 그린 값(redirectUri)이 아니라 지금 주소창을 읽는다.
+     주소창이 먼저다. 저장해 둔 것이 함께 있으면 그것은 앞서 끝내지 않은 다른 로그인의 것이다 */
+  const returnTarget = () => safeRedirect(redirectInUrl()) || safeRedirect(readOauthRedirect()) || ADMIN_URL;
 
   /* 돌려보낼 주소에 토큰을 붙이지 않는다. 주소의 토큰은 화면 서버 접근 로그, 브라우저 기록, 첫 JS·CSS 요청의
      Referer에 남는다. 앱은 돌아온 뒤 refresh 쿠키로 /api/v1/auth/silent를 불러 스스로 토큰을 받는다.
      그래서 여기로 오기 전의 로그인 요청은 모두 credentials: 'include'여야 한다(쿠키가 저장되지 않으면 앱이 들어가지 못한다) */
   const goToService = () => {
-    const target = storedRedirect();
+    const target = returnTarget();
     clearOauthRedirect();
     window.location.href = target;
   };
 
-  /* 저장해 둔 돌아갈 주소는 소셜 로그인이 이어지는 동안에만 둔다. 로그인 화면으로 돌아오면 지운다.
-     carry: 그만두거나 실패해 돌아온 것이라, 이어서 다른 방법으로 로그인해도 원래 앱으로 가게 이 탭의 주소로 옮긴다 */
-  const dropOauthRedirect = (carry) => {
+  /* 저장해 둔 돌아갈 주소는 소셜 로그인이 이어지는 동안에만 둔다. 로그인 화면으로 돌아오면(그만둠, 실패, 소셜 화면에서
+     새로 고침) 지우고, 이어서 다른 방법으로 로그인해도 원래 앱으로 가게 이 탭의 주소로 옮긴다. 주소에 이미 있거나
+     허용하지 않은 주소면 옮기지 않는다 */
+  const dropOauthRedirect = () => {
     const kept = readOauthRedirect();
     clearOauthRedirect();
-    if (!carry || redirectUri || !safeRedirect(kept)) return;
+    if (redirectInUrl() || !safeRedirect(kept)) return;
     const params = new URLSearchParams(window.location.search);
     params.set('redirect_uri', kept);
     window.history.replaceState({}, '', `${window.location.pathname}?${params}`);
     setRedirectUri(kept);
   };
-  const giveUpSocial = () => { goTo('login'); setPendingToken(''); dropOauthRedirect(true); };
+  const giveUpSocial = () => { goTo('login'); setPendingToken(''); dropOauthRedirect(); };
 
   /* ── 소셜 대기 정보 조회 ──
      대기 토큰은 화면 메모리에만 둔다. 다시 확인할 수 있는 실패면 버리지 않는다. again은 "다시 확인"을 눌렀을 때다 */
@@ -159,12 +164,11 @@ export default function App() {
     }
 
     /* 안내 코드는 위에서 읽었다. 새로 고침 때 다시 뜨지 않게 주소에서 error만 지운다 */
-    const failedSocial = urlParams.has('error');
-    if (failedSocial) {
+    if (urlParams.has('error')) {
       window.history.replaceState({}, '', window.location.pathname + searchWithoutError(window.location.search));
     }
 
-    const showLogin = () => { dropOauthRedirect(failedSocial); setView('login'); };
+    const showLogin = () => { dropOauthRedirect(); setView('login'); };
     /* 기존 세션 확인 */
     fetch(`${AUTH_URL}/api/v1/auth/silent`, { method: 'POST', credentials: 'include' })
       .then(r => r.ok ? r.json() : null)
@@ -247,7 +251,7 @@ export default function App() {
     setError(message);
     setFocusTitle(focus);
     goTo('login');
-    dropOauthRedirect(true);
+    dropOauthRedirect();
   };
 
   /* ── OAuth 기존 계정 로그인 확인, 같은 이메일의 계정에 잇기 확인 ──
