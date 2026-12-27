@@ -46,13 +46,19 @@
   font-size: 0.9rem;
   color: var(--color-text-1);
   padding: 9px 1px;
-  width: 24px;
+  /* 칸 폭은 글자를 따른다. "MM"은 글자 크기의 1.7배, "YYYY"는 2.54배다 */
+  width: max(24px, calc(1.8em + 2px));
   min-width: 0;
   transition: background-color 0.12s ease;
 }
 
 .myworld-seg--year {
-  width: 42px;
+  width: max(42px, calc(2.6em + 2px));
+}
+
+/* 앱이 날짜 칸 바깥 상자에 max-width를 줘도 조각과 달력 버튼이 다 들어가게 한다 */
+.react-datepicker-wrapper:has(.myworld-segmented-date) {
+  min-width: max-content;
 }
 
 .myworld-seg:focus {
@@ -380,12 +386,12 @@
 @media (max-width: 480px) {
   .myworld-seg {
     font-size: 16px;
-    width: 30px;
+    width: max(30px, calc(1.8em + 4px));
     padding: 11px 2px;
   }
 
   .myworld-seg--year {
-    width: 50px;
+    width: max(50px, calc(2.6em + 4px));
   }
 
   .myworld-seg-calendar-btn {
