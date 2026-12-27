@@ -1631,7 +1631,9 @@ const APPS = {
         actions: [
           { css: '.calendar-view-switch [role="radio"]:has-text("주간")' }, { css: '.calendar-view-switch [role="radio"]:has-text("월간")' },
           ...OPEN_DAY_PHOTOS, { wait: 4500 }, PICK_DAY_PHOTOS(2), { back: true }, { focus: `.day-photo-sheet:has-text("${NONE_SENT}") .day-photo-upload-again button` },
-          { back: true }, { focus: 'body:not(:has(.day-photo-sheet)) .day-sheet button' }, { press: 'Escape' }, { back: true },
+          { back: true }, { focus: 'body:not(:has(.day-photo-sheet)) .day-sheet button' },
+          /* 그날 창도 닫히며 쌓은 칸을 되돌린다. 되돌리기 전에 온 뒤로 가기는 그것과 겹친다(사람은 낼 수 없는 간격) */
+          { press: 'Escape' }, { focus: NO_DIALOG }, { wait: 300 }, { back: true },
           { focus: '.calendar-view-switch [role="radio"][aria-checked="true"]:has-text("주간")' },
         ],
       },
