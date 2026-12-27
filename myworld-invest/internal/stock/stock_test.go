@@ -6,7 +6,9 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -31,7 +33,8 @@ func TestIsKrEtfName(t *testing.T) {
 
 // Java: ExternalValuesTest.countryOfStockCode
 func TestCountryOf(t *testing.T) {
-	for code, want := range map[string]string{"005930": "KR", "AAPL": "US", "": "US", "0059301": "US", "٠٠٥٩٣٠": "US"} {
+	for code, want := range map[string]string{"005930": "KR", "0101N0": "KR", "0101n0": "KR", "AAPL": "US", "BRK.B": "US",
+		"ABCDEF": "US", "0101.0": "US", "": "US", "0059301": "US", "٠٠٥٩٣٠": "US"} {
 		if got := CountryOf(code); got != want {
 			t.Errorf("CountryOf(%q) = %s", code, got)
 		}
@@ -45,6 +48,8 @@ func TestParseKind(t *testing.T) {
 <tr><td>카카오게임즈</td><td>코스닥</td><td>293490</td></tr>
 <tr><td>스팩</td><td>코스닥</td><td>12345</td></tr>
 <tr><td></td><td>코스닥</td><td>000001</td></tr>
+<tr><td>KODEX 가짜</td><td>유가증권</td><td>0101n0</td></tr>
+<tr><td>글자로 시작</td><td>코스닥</td><td>A01010</td></tr>
 <tr><td>짧음</td><td>코스닥</td></tr></table>`
 	raw, err := korean.EUCKR.NewEncoder().Bytes([]byte(html))
 	if err != nil {
@@ -58,7 +63,7 @@ func TestParseKind(t *testing.T) {
 	for _, r := range rows {
 		got = append(got, strings.Join([]string{r.Code, r.NameKr, r.NameEn, r.Market, r.Country, r.StockType}, "/"))
 	}
-	want := "005930/삼성전자//KOSPI/KR/STOCK,069500/KODEX 200//KOSPI/KR/ETF,293490/카카오게임즈//KOSDAQ/KR/STOCK"
+	want := "005930/삼성전자//KOSPI/KR/STOCK,069500/KODEX 200//KOSPI/KR/ETF,293490/카카오게임즈//KOSDAQ/KR/STOCK,0101N0/KODEX 가짜//KOSPI/KR/ETF"
 	if strings.Join(got, ",") != want {
 		t.Fatalf("rows = %v", got)
 	}
@@ -76,13 +81,19 @@ func TestParseNasdaq(t *testing.T) {
 		"IBM|International Business Machines|N|IBM|N|100|N|IBM\r\n" +
 		"SPY|SPDR S&P 500|P|SPY|Y|100|N|SPY\r\n" +
 		"XYZ|Odd|Z|XYZ|N|100|N|XYZ\r\n" +
-		"TST|Test|A|TST|N|100|Y|TST\r\n"
+		"TST|Test|A|TST|N|100|Y|TST\r\n" +
+		"BRK.B|Fake Class B|N|BRK.B|N|100|N|BRK.B\r\n" +
+		"FAKE.U|Fake Units|N|FAKE.U|N|100|N|FAKE=\r\n" +
+		"FAKE.W|Fake Warrant|N|FAKE.W|N|100|N|FAKE+\r\n" +
+		"FAKE.WS|Fake Warrants|N|FAKE.WS|N|100|N|FAKE+\r\n" +
+		"FAKE.R|Fake Right|N|FAKE.R|N|100|N|FAKE^\r\n" +
+		"FAKE$A|Fake Preferred|N|FAKEpA|N|100|N|FAKE-A\r\n"
 	var got []string
 	for _, r := range append(ParseNasdaq(nasdaq, true), ParseNasdaq(other, false)...) {
 		got = append(got, strings.Join([]string{r.Code, r.NameEn, r.Market, r.StockType}, "/"))
 	}
-	want := "AAPL/Apple Inc. - Common Stock/NASDAQ/STOCK,QQQ/Invesco QQQ Trust/NASDAQ/ETF," +
-		"IBM/International Business Machines/NYSE/STOCK,SPY/SPDR S&P 500/NYSE ARCA/ETF,XYZ/Odd/US/STOCK"
+	want := "AAPL/Apple Inc. - Common Stock/NASDAQ/STOCK,QQQ/Invesco QQQ Trust/NASDAQ/ETF,BRK.A/Berkshire/NASDAQ/STOCK," +
+		"IBM/International Business Machines/NYSE/STOCK,SPY/SPDR S&P 500/NYSE ARCA/ETF,XYZ/Odd/US/STOCK,BRK.B/Fake Class B/NYSE/STOCK"
 	if strings.Join(got, ",") != want {
 		t.Fatalf("rows = %v", got)
 	}
@@ -216,6 +227,112 @@ func TestDetailAndQuote(t *testing.T) {
 	if !strings.HasPrefix(string(raw), `{"stockCode":"AAPL","currency":"USD","currentPrice":201.5,"prevClosePrice":200.0,"priceChange":1.5,`+
 		`"priceChangeRate":0.750000,"highPrice":202.0,"lowPrice":199.25,"marketState":"POST","asOf":`) {
 		t.Fatalf("quote = %s", raw)
+	}
+}
+
+func TestCodeForms(t *testing.T) {
+	for _, c := range []struct{ code, master, yahoo string }{
+		{"005930", "005930", "005930"},
+		{"0101n0", "0101N0", "0101N0"},
+		{"0101N0.KS", "0101N0.KS", "0101N0.KS"},
+		{"AAPL", "AAPL", "AAPL"},
+		{"aapl", "AAPL", "AAPL"},
+		{"BRK.B", "BRK.B", "BRK-B"},
+		{"brk-b", "BRK.B", "BRK-B"},
+		{"brk/b", "BRK.B", "BRK-B"},
+		{"KRW=X", "KRW=X", "KRW=X"},
+	} {
+		if got := masterCode(c.code); got != c.master {
+			t.Errorf("masterCode(%q) = %q", c.code, got)
+		}
+		if got := yahooSymbol(c.code); got != c.yahoo {
+			t.Errorf("yahooSymbol(%q) = %q", c.code, got)
+		}
+	}
+}
+
+/* askedMarkets is a made-up Yahoo and Naver that keeps what was asked. */
+func askedMarkets(t *testing.T) (*httptest.Server, func() []string) {
+	var mu sync.Mutex
+	var asked []string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		what := r.URL.Path
+		if what == "/api/realtime" {
+			what += "?" + r.URL.RawQuery
+		}
+		mu.Lock()
+		asked = append(asked, what)
+		mu.Unlock()
+		if r.URL.Path == "/api/realtime" {
+			_, _ = w.Write([]byte(`{"result":{"areas":[{"datas":[{"nv":10000,"sv":9900,"dv":120}]}]}}`))
+			return
+		}
+		paid := time.Now().AddDate(0, 0, -10).Unix()
+		_, _ = fmt.Fprintf(w, `{"chart":{"result":[{"meta":{"regularMarketPrice":100,"chartPreviousClose":99},
+			"events":{"dividends":{"%[1]d":{"amount":0.5,"date":%[1]d}}},
+			"timestamp":[1765411200],"indicators":{"quote":[{"open":[1],"high":[1],"low":[1],"close":[1],"volume":[1]}]}}]}}`, paid)
+	}))
+	t.Cleanup(srv.Close)
+	return srv, func() []string {
+		mu.Lock()
+		defer mu.Unlock()
+		out := slices.Clone(asked)
+		asked = nil
+		return out
+	}
+}
+
+func TestClassShareIsFoundHoweverItIsWritten(t *testing.T) {
+	srv, asked := askedMarkets(t)
+	m := masters{"BRK.B": {StockCode: "BRK.B", NameEn: p("Fake Class B"), Country: p("US"), StockType: p("STOCK")}}
+	ctx := context.Background()
+	for _, code := range []string{"BRK.B", "brk.b", "BRK-B", "brk/b"} {
+		svc := NewDetailService(m, srv.URL, srv.URL)
+		d, err := svc.Detail(ctx, code)
+		if err != nil || d.StockCode != code || *d.StockName != "Fake Class B" || d.Currency != "USD" ||
+			d.DividendPerShare == nil || d.DividendPerShare.String() != "0.5" {
+			t.Fatalf("%s: detail = %+v, %v", code, d, err)
+		}
+		q, err := svc.Quote(ctx, code)
+		if err != nil || q.StockCode != code || q.CurrentPrice == nil {
+			t.Fatalf("%s: quote = %+v, %v", code, q, err)
+		}
+		c, err := NewChartService(m, noKeys{}, noCandles{}, srv.URL).Get(ctx, "u1", code, "1M")
+		if err != nil || c.StockCode != code || *c.StockName != "Fake Class B" || len(c.Candles) != 1 {
+			t.Fatalf("%s: chart = %+v, %v", code, c, err)
+		}
+		got := asked()
+		if len(got) != 4 || slices.ContainsFunc(got, func(s string) bool { return s != "/v8/finance/chart/BRK-B" }) {
+			t.Fatalf("%s: asked %q", code, got)
+		}
+	}
+}
+
+func TestKoreanCodeWithLettersTheMasterLacksIsAskedInKorea(t *testing.T) {
+	srv, asked := askedMarkets(t)
+	ctx := context.Background()
+	const naver, yahoo = "/api/realtime?query=SERVICE_ITEM:0101N0", "/v8/finance/chart/0101N0.KS"
+	for _, code := range []string{"0101N0", "0101n0"} {
+		svc := NewDetailService(masters{}, srv.URL, srv.URL)
+		d, err := svc.Detail(ctx, code)
+		if err != nil || d.StockCode != code || d.Country != "KR" || d.Currency != "KRW" ||
+			d.CurrentPrice == nil || d.DividendPerShare == nil || d.DividendPerShare.String() != "120" {
+			t.Fatalf("%s: detail = %+v, %v", code, d, err)
+		}
+		q, err := svc.Quote(ctx, code)
+		if err != nil || q.Currency != "KRW" || q.CurrentPrice == nil {
+			t.Fatalf("%s: quote = %+v, %v", code, q, err)
+		}
+		if got, ok := svc.AnnualDividend(ctx, code); !ok || got == nil || got.String() != "120" {
+			t.Fatalf("%s: dividend = %v, %v", code, got, ok)
+		}
+		c, err := NewChartService(masters{}, noKeys{}, noCandles{}, srv.URL).Get(ctx, "u1", code, "1M")
+		if err != nil || c.Currency != "KRW" || len(c.Candles) != 1 {
+			t.Fatalf("%s: chart = %+v, %v", code, c, err)
+		}
+		if got, want := asked(), []string{naver, yahoo, naver, naver, yahoo}; !slices.Equal(got, want) {
+			t.Fatalf("%s: asked %q, want %q", code, got, want)
+		}
 	}
 }
 

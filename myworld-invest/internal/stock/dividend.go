@@ -23,7 +23,7 @@ func yieldOf(dividend, price *jv.Decimal) *jv.Decimal {
 // in the stock's currency. Yahoo's chart answer has no yearly figure or yield of its own. Nil
 // with true is a stock Yahoo knows that paid none; false is an answer that did not come.
 func (s *DetailService) yahooDividend(ctx context.Context, code string) (*jv.Decimal, bool) {
-	result, err := yahooResult(ctx, s.yahoo+jv.PathTemplate("/v8/finance/chart/"+code)+"?interval=1mo&range=1y&events=div")
+	result, err := yahooResult(ctx, s.yahoo+jv.PathTemplate("/v8/finance/chart/"+yahooSymbol(code))+"?interval=1mo&range=1y&events=div")
 	if err != nil {
 		kind, _ := failKind(err)
 		slog.DebugContext(ctx, "[StockDetailService] Yahoo 배당 조회 실패", "symbol", code, "kind", kind)

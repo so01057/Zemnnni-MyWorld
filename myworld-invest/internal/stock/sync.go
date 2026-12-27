@@ -7,6 +7,7 @@ import (
 	"io"
 	"log/slog"
 	"regexp"
+	"slices"
 	"strings"
 
 	"golang.org/x/text/encoding/korean"
@@ -92,7 +93,7 @@ var (
 )
 
 // ParseKind reads the KIND listed-company table (EUC-KR HTML): name, market, code columns
-// after a header row. Only six-digit codes with a name are kept.
+// after a header row. Only KRX codes (see CountryOf) with a name are kept.
 func ParseKind(raw []byte) ([]Row, error) {
 	html, err := io.ReadAll(transform.NewReader(bytes.NewReader(raw), korean.EUCKR.NewDecoder()))
 	if err != nil {
@@ -111,7 +112,8 @@ func ParseKind(raw []byte) ([]Row, error) {
 			continue
 		}
 		name, mkt, code := cells[0], cells[1], cells[2]
-		if !sixDigits.MatchString(code) || jv.IsBlank(name) {
+		code = strings.ToUpper(code)
+		if !isKoreanCode(code) || jv.IsBlank(name) {
 			continue
 		}
 		market := "KOSPI"
@@ -152,7 +154,18 @@ func (s *Syncer) syncKind(ctx context.Context) int {
 	return n
 }
 
-var tickerPat = regexp.MustCompile(`^[A-Za-z]{1,7}$`)
+// tickerPat takes a plain ticker and one with a one-letter share class (BRK.B). Preferred shares
+// ($) and longer suffixes (.WS) do not match.
+var tickerPat = regexp.MustCompile(`^[A-Za-z]{1,7}(\.[A-Za-z])?$`)
+
+// notShareClass are the suffixes of units, warrants and rights, which the search leaves out.
+var notShareClass = []string{".U", ".W", ".R"}
+
+func isTicker(symbol string) bool {
+	upper := strings.ToUpper(symbol)
+	return tickerPat.MatchString(symbol) &&
+		!slices.ContainsFunc(notShareClass, func(s string) bool { return strings.HasSuffix(upper, s) })
+}
 
 // ParseNasdaq reads a pipe-separated symbol directory file. nasdaqlisted.txt has Test Issue in
 // column 3 and ETF in 6; otherlisted.txt has the exchange in 2, ETF in 4 and Test Issue in 6.
@@ -172,7 +185,7 @@ func ParseNasdaq(body string, nasdaqFile bool) []Row {
 			continue
 		}
 		symbol, name := jv.Trim(cols[0]), jv.Trim(cols[1])
-		if !tickerPat.MatchString(symbol) {
+		if !isTicker(symbol) {
 			continue
 		}
 		col := func(i int) string {
