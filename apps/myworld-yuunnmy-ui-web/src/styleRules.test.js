@@ -55,3 +55,10 @@ test('두 단 배치에서도 입력, 사진, 초안의 순서가 그대로다',
   inOrder(vlog, ['<TopicCard', '<PlaceList', '{photoCard}', '{pointsCard}', '{conceptCard}', '{menusEditor}', '{extraCard}', '<SponsorField', '</form>', '{draftCard}']);
   inOrder(review, ['<StoreCard', '{menusEditor}', '{pointsCard}', '{conceptCard}', '{extraCard}', '</form>', 'review-side', '{photoCard}', '{draftCard}', 'className="action-bar"']);
 });
+
+test('안내 글은 낱말 단위로 줄을 바꾼다', () => {
+  const keep = rules.filter((r) => /word-break: keep-all/.test(r.body)).flatMap((r) => r.selector.split(/,\s*/));
+  for (const name of ['.field-hint', '.place-notice', '.keep-words']) assert.ok(keep.includes(name), name);
+  assert.match(read('./components/PlacePicker.jsx'), /keep-words" id=\{`\$\{idBase\}-place-hint`\}/);
+  assert.match(read('./components/AdminSponsorTemplates.jsx'), /keep-words">리뷰 사이트마다/);
+});

@@ -461,7 +461,7 @@ export function PlacePicker({ idBase, reviews, storeName, value, onChange, readO
       ) : searchWay && (
         <div className="place-actions">
           {findButton(findRef, 'btn btn-secondary', `${idBase}-place-hint`)}
-          <span className="muted small" id={`${idBase}-place-hint`}>{searchHint(off, listed)}</span>
+          <span className="muted small keep-words" id={`${idBase}-place-hint`}>{searchHint(off, listed)}</span>
         </div>
       )}
       {!value && raised && (

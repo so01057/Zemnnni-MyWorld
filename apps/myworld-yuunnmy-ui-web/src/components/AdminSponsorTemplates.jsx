@@ -203,7 +203,7 @@ function TemplatesPanel({ api }) {
         <h1 className="page-title" tabIndex={-1} ref={headingRef}>협찬 템플릿</h1>
         <button type="button" className="btn btn-primary" onClick={() => { setNotice(''); setEditing('new'); }}>+ 새 템플릿</button>
       </div>
-      <p className="muted small">리뷰 사이트마다 고정인 협찬 코드 HTML이에요. 등록해 두면 리뷰 입력에서 사이트만 고르면 돼요.</p>
+      <p className="muted small keep-words">리뷰 사이트마다 고정인 협찬 코드 HTML이에요. 등록해 두면 리뷰 입력에서 사이트만 고르면 돼요.</p>
       {notice && <Notice tone="info">{notice}</Notice>}
       {actionError && !disabling && <Notice>{errorText(actionError, 'admin')}</Notice>}
       {error && (
