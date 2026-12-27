@@ -220,7 +220,7 @@ body {
 .plan-view-tab.active { color: var(--mw-color-primary-text); border-bottom-color: var(--color-primary); }
 
 /* 월간·주간 고르기. 고른 칸 글자는 탭과 같은 읽는 색을 쓴다 */
-.calendar-view-switch { --mw-segmented-accent: var(--mw-color-primary-text); flex-shrink: 0; }
+.calendar-view-switch { flex-shrink: 0; }
 
 /* ── 캘린더 드롭다운 + 공휴일/기념일 표시 토글을 한 줄에 배치하는 상단 툴바 ── */
 .plan-toolbar-top {
@@ -856,7 +856,6 @@ span.photo-viewer-img { display: flex; background: transparent; border: none; co
 /* ── 앨범 탭의 기프티콘 보관함 ── */
 .album-kind, .gifticon-filter { align-self: flex-start; }
 .gifticon-filter { margin: 6px 0; }
-.mw-segmented.album-kind, .mw-segmented.gifticon-filter { --mw-segmented-accent: var(--mw-color-primary-text); }
 .gifticon-grid { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(168px, 1fr)); gap: 12px; }
 .gifticon-grid > li { min-width: 0; display: flex; }
 .gifticon-card {
