@@ -226,7 +226,7 @@ export default function AppHeader({
         </div>
 
         {/* 중앙: 탭 네비게이션 등 */}
-        {center}
+        {center && <div className="header-center">{center}</div>}
 
         {/* 오른쪽: 항상 노출되는 컨트롤 + 유틸리티는 전부 "더보기"로 모음 */}
         <div className="header-controls">

@@ -183,3 +183,27 @@ test('헤더 아이콘 버튼은 보이는 크기 32px에 누를 곳 44px이고,
   assert.match(css, /@media \(max-width: 720px\) \{\s*\.app-header \{ --header-btn-size: var\(--header-hit-size\); \}\s*\}/);
   assert.match(rule('.app-header-icon-btn:focus-visible,\n.svc-menu-btn:focus-visible,\n.svc-menu-item:focus-visible'), /outline:\s*2px solid/);
 });
+
+test('헤더 탭(.nav-tab)은 보이는 모양을 두고 누를 곳을 44px로 넓히며, 스크롤 영역이 그것을 자르지 않는다', () => {
+  const tab = rule('.nav-tab::before');
+  assert.ok(tab, '.nav-tab::before 규칙이 없다');
+  assert.match(tab, /height:\s*var\(--header-hit-size,/);
+  assert.match(rule('.nav-tab'), /position:\s*relative/);
+  const tabs = rule('.header-nav-tabs');
+  const pad = Number(tabs.match(/padding:\s*(\d+)px\s+\d+px/)?.[1]);
+  const pull = Number(tabs.match(/margin:\s*-(\d+)px\s+0/)?.[1]);
+  /* 보이는 탭 줄은 그대로다: 늘린 padding에서 음수 margin을 빼면 전의 3px이다 */
+  assert.equal(pad - pull, 3);
+  /* 글자 100%의 낮은 탭(28px)도 누를 곳이 스크롤 영역 안에 든다 */
+  assert.ok(28 + pad * 2 >= 44, `스크롤 영역이 ${28 + pad * 2}px이다`);
+  assert.match(rule('.header-center:has(> .header-nav-tabs)'), /border:\s*1px solid/);
+  const jsx = readFileSync(new URL('./Header.jsx', import.meta.url), 'utf8');
+  assert.match(jsx, /<div className="header-center">\{center\}<\/div>/);
+});
+
+test('로고 글자는 line-height 1이라 글자를 200%로 키워도 32px 칸에서 위아래로 잘리지 않는다', () => {
+  const body = rule('.brand-logo');
+  assert.match(body, /line-height:\s*1;/);
+  const size = Number(body.match(/font-size:\s*([\d.]+)rem/)[1]);
+  assert.ok(size * 16 * 2 <= 32, `200%에서 줄 상자가 ${size * 32}px이다`);
+});
