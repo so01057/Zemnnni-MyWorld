@@ -4,7 +4,7 @@
  * @작성일 : 2026-12-16
  * @설명 : 휴대폰에서 날짜를 누르면 아래에서 올라오는 그날 창. 날짜 머리, 사진 버튼, 대표사진 줄, 공휴일, 일정 목록, + 일정 추가.
  *        대화상자 의미(role=dialog, aria-modal, 날짜 머리 이름)를 주고, 열면 닫기 버튼으로 포커스를 옮기며,
- *        Escape·닫기·바탕 누르기로 닫는다. 열려 있는 동안 뒤 화면은 inert로 막는다.
+ *        Escape·닫기·바탕 누르기·뒤로 가기로 닫는다. 열려 있는 동안 뒤 화면은 inert로 막는다.
  *
  * Props:
  *   date, dayKey   — 그날(Date)과 "YYYY-MM-DD"
@@ -19,6 +19,7 @@ import {
 } from '@myworld/ui-common';
 import { eventTimeLabel } from './eventDisplay.js';
 import { dayHeading } from './daySheet.js';
+import { useBackClose } from './useBackClose.js';
 
 export default function DayDetailSheet({
   date, dayKey, events, holidays, loading, photo, accessToken, onClose, returnFocus, onEventClick, onCreate, onOpenPhotos,
@@ -33,6 +34,7 @@ export default function DayDetailSheet({
   returnFocusRef.current = returnFocus;
 
   useModalLayer(overlayRef);
+  useBackClose(onClose);
 
   /*
    * 열면 닫기 버튼으로, 사라지면 누른 날짜 칸으로 포커스를 옮긴다. layout 단계에서 돌려야

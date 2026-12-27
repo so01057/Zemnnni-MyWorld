@@ -21,7 +21,6 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { blockRows, canSend, cancelRows, countOf, hasFailure, patchRow, skipRows, stoppedWhileBusy } from './albumUpload.js';
 import { focusLost } from './eventFocus.js';
-import { useBackClose } from './useBackClose.js';
 import { useHeldEscape } from './useHeldEscape.js';
 import { useKeepResultFocus } from './useKeepResultFocus.js';
 
@@ -156,13 +155,13 @@ export function useUploadRun({ initialRows, lost, sendRow, reread, orderOf, noti
   };
   const interrupt = () => { if (runRef.current.sending) setAsking(true); else cancel(); };
   const requestClose = () => { if (running) interrupt(); else onClose(noticeOf(rows)); };
-  /* 묻는 창이 떠 있을 때의 뒤로 가기는 그 창만 닫는다(계속 올리기) */
-  useBackClose(() => {
+  /* 창(PlanModal)이 받은 뒤로 가기. 묻는 창이 떠 있으면 그 창만 닫는다(계속 올리기) */
+  const onBack = () => {
     if (!running) { requestClose(); return true; }
     if (asking) setAsking(false);
     else if (!stopping) interrupt();
     return false;
-  });
+  };
   /* 묻는 사이 보내던 장이 끝나 다음 목록을 읽고 있으면 기다릴 것이 없다 */
   const stop = () => {
     if (!runRef.current.sending) { cancel(); return; }
@@ -190,7 +189,7 @@ export function useUploadRun({ initialRows, lost, sendRow, reread, orderOf, noti
   };
 
   return {
-    rows, update, lost, running, progress, cancelled, warning, asking, stopping, rereading, submitRef, closeRef, resultRef, requestClose, stop, retry, reload,
+    rows, update, lost, running, progress, cancelled, warning, asking, stopping, rereading, submitRef, closeRef, resultRef, requestClose, onBack, stop, retry, reload,
     locked: running || rereading, /* 줄을 고치거나 보낼 수 없는 동안 */
     submit: () => send(orderOf(latest.current)),
     keepGoing: () => setAsking(false),
