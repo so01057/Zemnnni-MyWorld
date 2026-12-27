@@ -140,6 +140,9 @@ body {
   padding: 40px;
   box-shadow: var(--shadow-card);
   border: 1px solid var(--color-border);
+  /* 한글이 낱말 중간에서 끊기지 않게 한다. 띄어 쓸 곳이 없는 긴 글(이메일 등)만 중간에서 바꾼다 */
+  word-break: keep-all;
+  overflow-wrap: anywhere;
 }
 
 .auth-brand { display: flex; align-items: center; gap: 8px; margin-bottom: 32px; }
