@@ -151,12 +151,12 @@ body {
 .chart-row.chart-row-one { grid-template-columns: minmax(0, 1fr); }
 
 /* ── 파이 패널 ── */
-.pie-panel { display: flex; align-items: center; gap: 24px; padding: 16px 20px 20px; min-height: 0; }
+.pie-panel { position: relative; display: flex; align-items: center; gap: 24px; padding: 16px 20px 20px; min-height: 0; }
 .donut { flex-shrink: 0; }
-.pie-legend { list-style: none; display: flex; flex-direction: column; gap: 10px; flex: 1; min-width: 0; max-width: 420px; }
+.pie-legend { list-style: none; display: flex; flex-direction: column; gap: 10px; flex: 1 1 180px; min-width: 0; max-width: 420px; }
 .legend-row { display: flex; align-items: center; gap: 8px; }
 .legend-dot { width: 9px; height: 9px; border-radius: 50%; flex-shrink: 0; }
-.legend-name { font-size: 0.82rem; color: var(--color-text-2); flex: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.legend-name { font-size: 0.82rem; color: var(--color-text-2); flex: 1; min-width: 0; overflow-wrap: anywhere; }
 .legend-pct { font-size: 0.82rem; font-weight: 700; color: var(--color-text-1); }
 
 /* ── 브로커 패널 ── */
@@ -199,13 +199,13 @@ body {
 /* ── 탭 ── */
 .tab-bar { display: flex; border-bottom: 1px solid var(--color-border); padding: 0 4px; }
 .tab {
-  background: none; border: none; padding: 12px 16px; font-size: 0.85rem;
+  background: none; border: none; min-height: 44px; padding: 12px 16px; font-size: 0.85rem; white-space: nowrap;
   font-weight: 600; color: var(--color-text-3); cursor: pointer; font-family: inherit;
   border-bottom: 2px solid transparent; margin-bottom: -1px; transition: var(--transition);
   display: flex; align-items: center; gap: 6px;
 }
 .tab:hover { color: var(--color-text-1); }
-.tab.active { color: var(--color-primary); border-bottom-color: var(--color-primary); }
+.tab.active { color: var(--color-text-1); border-bottom-color: var(--color-primary); }
 .badge {
   background: var(--color-bg-alt); color: var(--color-text-3); font-size: 0.7rem;
   font-weight: 700; padding: 1px 6px; border-radius: 10px;
@@ -522,7 +522,7 @@ body {
 
 .stock-search-body { padding: 14px 16px 18px; display: flex; flex-direction: column; gap: 14px; }
 
-.period-pills { display: flex; gap: 5px; }
+.period-pills { display: flex; flex-wrap: wrap; gap: 5px; }
 .period-pill {
   padding: 5px 14px; border-radius: 100px; font-size: 0.79rem; font-weight: 600;
   border: 1.5px solid var(--color-border); background: transparent;
@@ -913,6 +913,8 @@ body {
 }
 @media (max-width: 560px) {
   .summary-card { padding: 16px; }
+  .tab { padding: 12px 10px; }
+  .pie-panel { flex-wrap: wrap; }
   .stock-detail-stats { grid-template-columns: 1fr 1fr; }
 }
 
@@ -1028,7 +1030,7 @@ body {
 }
 .sort-btn:hover { color: var(--color-text-1); }
 .sort-btn:focus-visible { outline: 2px solid var(--color-primary); outline-offset: -2px; }
-.sort-arrow { display: inline-block; min-width: 1em; margin-left: 2px; }
+.sort-arrow { display: inline-block; min-width: 1em; margin-right: 2px; }
 
 .position-cards { list-style: none; display: flex; flex-direction: column; }
 .position-card {
@@ -1085,8 +1087,7 @@ body {
   gap: 4px;
   border: 1px solid var(--color-border);
   border-radius: var(--radius-sm);
-  min-height: 44px;
-  padding: 4px 8px;
+  padding: 0 8px;
   background: var(--color-bg-surface);
   width: 120px;
   transition: var(--transition);
@@ -1097,6 +1098,7 @@ body {
 }
 .dividend-currency { font-size: 0.78rem; color: var(--color-text-3); flex-shrink: 0; }
 .dividend-input {
+  min-height: 44px;
   border: none;
   outline: none;
   background: transparent;

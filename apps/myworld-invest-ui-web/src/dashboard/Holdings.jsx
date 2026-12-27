@@ -35,7 +35,7 @@ function SortHeader({ column, sort, onSort }) {
   return (
     <th scope="col" aria-sort={active ? direction : undefined}>
       <button type="button" className="sort-btn" onClick={() => onSort(column.key)}>
-        {column.label}<span className="sort-arrow" aria-hidden="true">{active ? (sort.dir === -1 ? '↓' : '↑') : ''}</span>
+        <span className="sort-arrow" aria-hidden="true">{active ? (sort.dir === -1 ? '↓' : '↑') : ''}</span>{column.label}
       </button>
     </th>
   );

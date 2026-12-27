@@ -44,13 +44,16 @@ export function StockComposition({ positions, chartKey }) {
           </li>
         ))}
       </ul>
-      <table className="visually-hidden">
-        <caption>종목별 비중</caption>
-        <thead><tr><th scope="col">종목</th><th scope="col">비중</th></tr></thead>
-        <tbody>
-          {shares.map((share, i) => <tr key={i}><th scope="row">{share.label}</th><td>{weightText(share.pct)}</td></tr>)}
-        </tbody>
-      </table>
+      {/* 표는 폭 1px을 따르지 않아 폰 폭을 넘긴다. 감싼 칸을 숨긴다 */}
+      <div className="visually-hidden">
+        <table>
+          <caption>종목별 비중</caption>
+          <thead><tr><th scope="col">종목</th><th scope="col">비중</th></tr></thead>
+          <tbody>
+            {shares.map((share, i) => <tr key={i}><th scope="row">{share.label}</th><td>{weightText(share.pct)}</td></tr>)}
+          </tbody>
+        </table>
+      </div>
     </div>
   );
 }
