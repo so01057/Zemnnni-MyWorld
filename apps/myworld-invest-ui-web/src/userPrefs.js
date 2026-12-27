@@ -38,6 +38,25 @@ export function loadDividends(userKey, storage = localStorageOrNull()) {
     return userKey ? readStoredJson(userKey, {}, storage) : {};
 }
 
+/* 배당을 아직 넣지 않은 줄 */
+const EMPTY_DIVIDEND = { dps: '', frequency: 'QUARTERLY' };
+
+/* 고친 칸(edits, { 줄: { 칸: 값 } })만 rows에 합친 새 값. 다른 줄과 그 줄의 다른 칸은 그대로다 */
+export function mergeDividendEdits(rows, edits) {
+    const next = { ...rows };
+    Object.entries(edits).forEach(([row, fields]) => { next[row] = { ...EMPTY_DIVIDEND, ...next[row], ...fields }; });
+    return next;
+}
+
+/*
+ * 고친 칸을 내 자리에 쓴다. 쓰기 바로 앞에 내 자리를 다시 읽어 합치므로, 화면(shown)이 모르는 줄이나 옛 값으로 알고 있는
+ * 줄을 덮지 않는다. 칸을 비운 것도 줄을 빼지 않고 빈 값으로 남긴다. { rows: 화면에 보일 값, saved: 썼는지 }
+ */
+export function saveDividendEdits(userKey, shown, edits, storage = localStorageOrNull()) {
+    const rows = mergeDividendEdits({ ...shown, ...loadDividends(userKey, storage) }, edits);
+    return { rows, saved: !!userKey && writeStored(userKey, JSON.stringify(rows), storage) };
+}
+
 export function saveUserValue(userKey, value, storage = localStorageOrNull()) {
     if (userKey) writeStored(userKey, value, storage);
 }
@@ -49,7 +68,8 @@ const MANUAL_KEY = '_MANUAL:';
  * 옛 배당 값(키 investDividend, 줄은 `<종목코드>_<keyId>`)에서 내 줄만 내 자리로 옮긴다. 내 줄은 내 키 목록에 있는
  * keyId의 것(myKeyIds)과, 종목코드와 계좌 이름이 모두 내 직접 입력 보유 종목과 맞는 것(myManualRows)이다.
  * 남의 줄은 옛 키에 남아 그 사람이 로그인하면 옮겨진다. 내 자리에 이미 있는 줄은 덮지 않고 옛 키에도 그대로 둔다.
- * 직접 넣은 값이라, 내 자리에 쓰지 못하면 옛 키를 건드리지 않는다. 옮긴 것이 있으면 합친 값을, 없으면 null을 돌려준다
+ * 직접 넣은 값이라, 내 자리를 다시 읽어 옮긴 줄이 모두 있을 때만 옛 키에서 뺀다. 옮긴 것이 있으면 합친 값을, 없으면
+ * null을 돌려준다. null은 "내 값이 없다"가 아니다(다른 탭이 먼저 옮겼을 수 있다). 부르는 쪽은 내 자리를 다시 읽는다
  */
 export function claimDividends(userKey, myKeyIds, myManualRows = [], storage = localStorageOrNull()) {
     if (!userKey) return null;
@@ -67,7 +87,9 @@ export function claimDividends(userKey, myKeyIds, myManualRows = [], storage = l
     });
     if (Object.keys(moved).length === 0) return null;
     const merged = { ...current, ...moved };
-    if (writeStored(userKey, JSON.stringify(merged), storage)) {
+    writeStored(userKey, JSON.stringify(merged), storage);
+    const kept = loadDividends(userKey, storage);
+    if (Object.entries(moved).every(([row, value]) => JSON.stringify(kept[row]) === JSON.stringify(value))) {
         if (Object.keys(rest).length > 0) writeStored(DIVIDEND_KEY, JSON.stringify(rest), storage);
         else {
             try {

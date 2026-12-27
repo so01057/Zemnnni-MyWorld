@@ -10,7 +10,8 @@ import { DASHBOARD_STREAM_PATH, createInvestApi } from './api/investApi.js';
 import { openDashboardStream } from './dashboard/dashboardStream.js';
 import { STREAM_STATUS, nextStreamAnnouncement, streamIdleTimeoutMs } from './dashboard/streamStatus.js';
 import { REASON_DECRYPT_FAILED, errorNoticeLayout, failedBrokersOf, parseStreamError } from './dashboard/streamEvents.js';
-import { DIVIDEND_KEY, INTERVAL_KEY, STEALTH_KEY, claimOwnDividends, loadDividends, loadInterval, loadStealth, saveUserValue } from './userPrefs.js';
+import { DIVIDEND_KEY, INTERVAL_KEY, STEALTH_KEY, loadInterval, loadStealth, saveUserValue } from './userPrefs.js';
+import { useDividends } from './useDividends.js';
 import {
     canOrder, comparePositions, dashboardScreen, failedBrokerActions, filteredSummary, hasValue, krwText, manualGroupsOf,
     moneyText, numberText, percentText, signedMoneyText, tone,
@@ -1999,15 +2000,14 @@ export default function App() {
     const [positionView, setPositionView]       = useState('table');
     const [showNotifModal, setShowNotifModal]   = useState(false);
     const [kakaoConnectMsg, setKakaoConnectMsg] = useState('');
-    const [dividendData, setDividendData]       = useState(() => loadDividends(dividendKey));
     /* 옛 배당 값을 옮길 때 내 것을 가리는 keyId. 키 목록을 받기 전에는 비어 있어 옮기지 않는다 */
     const [ownKeys, setOwnKeys]                 = useState({ owner: null, ids: [] });
+    const [dividendData, changeDividend]        = useDividends(dividendKey, ownKeys, investApi.listManualHoldings);
     /* 사용자가 정해지면 effect보다 먼저(그리는 중에) 그 사람의 값으로 바꾼다. 스트림이 옛 주기로 붙었다 다시 붙지 않는다 */
     if (prefsOwner !== dividendKey) {
         setPrefsOwner(dividendKey);
         setRefreshInterval(loadInterval(intervalKey));
         setStealthMode(loadStealth(stealthKey));
-        setDividendData(loadDividends(dividendKey));
     }
     /* SSE 차트 점멸 방지용 — 이전 포지션 구성 핑거프린트 저장 */
     const prevFingerprintRef = useRef('');
@@ -2214,20 +2214,6 @@ export default function App() {
     const handleIntervalChange = (val) => {
         setRefreshInterval(val);
         saveUserValue(intervalKey, String(val));
-    };
-
-    useEffect(() => {
-        if (!dividendKey || ownKeys.owner !== dividendKey) return undefined;
-        let current = true;
-        claimOwnDividends(dividendKey, ownKeys.ids, investApi.listManualHoldings)
-            .then(claimed => { if (current && claimed) setDividendData(claimed); })
-            .catch(() => { /* 직접 입력 종목을 읽지 못했다. 옛 값은 그대로 두고 다음에 다시 한다 */ });
-        return () => { current = false; };
-    }, [dividendKey, ownKeys, investApi]);
-
-    const changeDividends = (next) => {
-        setDividendData(next);
-        saveUserValue(dividendKey, JSON.stringify(next));
     };
 
     const filteredPositions = useMemo(() => {
@@ -2538,7 +2524,7 @@ export default function App() {
                                 <DividendCalculator
                                     positions={filteredPositions}
                                     dividendData={dividendData}
-                                    onDividendChange={changeDividends}
+                                    onDividendChange={changeDividend}
                                     usdKrwRate={d?.usdKrwRate}
                                 />
                             )}

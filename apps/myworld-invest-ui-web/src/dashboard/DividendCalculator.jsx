@@ -12,11 +12,6 @@ export default function DividendCalculator({ positions, dividendData, onDividend
 
     const totals = dividendTotals(rows, dividendData, usdKrwRate);
 
-    const handleChange = (key, field, value) => {
-        const next = { ...dividendData, [key]: { ...(dividendData[key] ?? { dps: '', frequency: 'QUARTERLY' }), [field]: value } };
-        onDividendChange(next);
-    };
-
     if (rows.length === 0) return <div className="empty-table">보유 종목이 없습니다.</div>;
 
     return (
@@ -79,7 +74,7 @@ export default function DividendCalculator({ positions, dividendData, onDividend
                                                 step={isUs ? '0.01' : '1'}
                                                 placeholder="0"
                                                 value={d.dps}
-                                                onChange={e => handleChange(key, 'dps', e.target.value)}
+                                                onChange={e => onDividendChange(key, 'dps', e.target.value)}
                                             />
                                         </div>
                                     </td>
@@ -87,7 +82,7 @@ export default function DividendCalculator({ positions, dividendData, onDividend
                                         <select
                                             className="dividend-freq-select"
                                             value={d.frequency ?? 'QUARTERLY'}
-                                            onChange={e => handleChange(key, 'frequency', e.target.value)}
+                                            onChange={e => onDividendChange(key, 'frequency', e.target.value)}
                                         >
                                             {FREQ_OPTIONS.map(f => (
                                                 <option key={f.value} value={f.value}>{f.label}</option>

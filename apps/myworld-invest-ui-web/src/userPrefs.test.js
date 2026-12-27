@@ -124,3 +124,16 @@ test('저장소를 못 쓰는 브라우저: 예외 없이 기본값이고, 내 �
     assert.equal(full.data.get(DIVIDEND_KEY), OLD);
     assert.equal(full.data.get(STEALTH_KEY), 'Y');
 });
+
+test('옛 줄이 모두 내 것이어도, 내 자리에 남은 것을 확인하지 못하면 옛 키를 지우지 않는다', () => {
+    const key = userKey(DIVIDEND_KEY, 'user-a');
+    const old = JSON.stringify({ '000001_key-a': ENTRY_A, '000002_key-a': ENTRY_B });
+    const throwing = fakeStorage({ [DIVIDEND_KEY]: old });
+    throwing.setItem = () => { throw new Error('quota'); };
+    const silent = fakeStorage({ [DIVIDEND_KEY]: old });
+    silent.setItem = () => {};
+    for (const storage of [throwing, silent]) {
+        assert.deepEqual(claimDividends(key, ['key-a'], [], storage), JSON.parse(old));
+        assert.deepEqual([...storage.data], [[DIVIDEND_KEY, old]]);
+    }
+});
