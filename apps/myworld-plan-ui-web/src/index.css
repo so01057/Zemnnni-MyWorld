@@ -306,8 +306,8 @@ body {
   color: var(--color-text-2);
 }
 
-.calendar-weekday.sun { color: #E03131; }
-.calendar-weekday.sat { color: #3172E0; }
+.calendar-weekday.sun { color: var(--mw-color-sunday); }
+.calendar-weekday.sat { color: var(--mw-color-saturday); }
 
 .calendar-cell {
   min-height: 84px; /* 화면이 아주 짧을 때의 최소 보장값 - 평소엔 grid-auto-rows:1fr이 실제 높이를 결정 */
@@ -337,10 +337,10 @@ body {
 }
 
 .calendar-cell-date.today { background: var(--color-today); color: #fff; }
-.calendar-cell-date.holiday { color: #E03131; }
+.calendar-cell-date.holiday { color: var(--mw-color-sunday); }
 .calendar-cell-date.holiday.today { background: #E03131; color: #fff; }
-.calendar-cell-date.sun { color: #E03131; }
-.calendar-cell-date.sat { color: #3172E0; }
+.calendar-cell-date.sun { color: var(--mw-color-sunday); }
+.calendar-cell-date.sat { color: var(--mw-color-saturday); }
 
 /* 날짜 숫자와 같은 줄에 배치 - 이 줄은 기념일 유무와 무관하게 항상 존재하므로
    일정 표시 영역(.calendar-cell-events)의 높이에는 전혀 영향을 주지 않는다 */
@@ -563,8 +563,8 @@ body {
   font: inherit; font-size: 0.92rem; font-weight: 700; text-align: left; cursor: pointer;
 }
 .week-list-day > span:first-child { flex-shrink: 0; }
-.week-list-day.holiday, .week-list-day.sun { color: #E03131; }
-.week-list-day.sat { color: #3172E0; }
+.week-list-day.holiday, .week-list-day.sun { color: var(--mw-color-sunday); }
+.week-list-day.sat { color: var(--mw-color-saturday); }
 .week-list-today { flex-shrink: 0; padding: 1px 8px; border-radius: 999px; background: var(--color-today); color: #fff; font-size: 0.72rem; }
 .week-list-holiday { min-width: 0; font-size: 0.8rem; font-weight: 500; color: var(--color-text-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .week-list-empty { margin: 0 0 6px; font-size: 0.86rem; color: var(--color-text-2); }
@@ -981,7 +981,7 @@ span.photo-viewer-img { display: flex; background: transparent; border: none; co
   font: inherit; font-size: 0.88rem; text-align: left; cursor: pointer;
 }
 .day-sheet-photo-img { width: 48px; height: 48px; flex-shrink: 0; border-radius: var(--radius-sm); object-fit: cover; }
-.day-sheet-holiday { margin: 2px 0 6px; font-size: 0.82rem; color: var(--color-today); }
+.day-sheet-holiday { margin: 2px 0 6px; font-size: 0.82rem; color: var(--mw-color-sunday); }
 .day-sheet-empty { margin: 8px 0 2px; font-size: 0.88rem; color: var(--color-text-2); }
 .day-sheet-create { width: 100%; min-height: 44px; margin-top: 10px; }
 .day-events-list { list-style: none; margin: 4px 0 0; padding: 0; display: flex; flex-direction: column; }
