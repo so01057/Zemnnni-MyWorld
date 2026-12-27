@@ -80,7 +80,24 @@ type Service struct {
 // https://maps.apigw.ntruss.com for maps, or fake servers in tests. Each works without the other's keys.
 func New(search, maps Config) *Service {
 	return &Service{search: search.trimmed(), maps: maps.trimmed(),
-		client: &http.Client{Timeout: timeout}, now: time.Now, calls: map[string][]time.Time{}}
+		client: newClient(), now: time.Now, calls: map[string][]time.Time{}}
+}
+
+/* newClient is the client of both searches. It follows no redirects: a 3xx is an answer that was not 200. */
+func newClient() *http.Client {
+	return &http.Client{Timeout: timeout, Transport: withoutLocation{http.DefaultTransport},
+		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+}
+
+/* withoutLocation drops the Location of an answer. */
+type withoutLocation struct{ next http.RoundTripper }
+
+func (t withoutLocation) RoundTrip(req *http.Request) (*http.Response, error) {
+	res, err := t.next.RoundTrip(req)
+	if res != nil {
+		res.Header.Del("Location")
+	}
+	return res, err
 }
 
 /*

@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/url"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -20,6 +21,8 @@ const (
 	coordDecimals   = 7
 	geocodePath     = "/map-geocode/v2/geocode"
 	buildingName    = "BUILDING_NAME"
+	maxLongitude    = 180
+	maxLatitude     = 90
 )
 
 // Errors of the address search. Its limit is the store search's (ErrTooMany).
@@ -92,7 +95,10 @@ type element struct {
 	LongName string   `json:"longName"`
 }
 
-/* geocode gives the results as they came. A 200 answer whose status is one of the documented errors is a failure, not an empty list. */
+/* geocodeStatus is the shape of a status that may go to the log. */
+var geocodeStatus = regexp.MustCompile(`^[A-Z_]{1,20}$`)
+
+/* geocode gives the results as they came. A 200 answer whose status is not OK is a failure, not an empty list. */
 func (s *Service) geocode(ctx context.Context, query string) ([]geocoded, error) {
 	var body struct {
 		Status    string     `json:"status"`
@@ -101,8 +107,12 @@ func (s *Service) geocode(ctx context.Context, query string) ([]geocoded, error)
 	if err := s.call(ctx, s.maps, geocodePath, url.Values{"query": {query}, "count": {strconv.Itoa(Display)}}, &body); err != nil {
 		return nil, err
 	}
-	if body.Status == "INVALID_REQUEST" || body.Status == "SYSTEM_ERROR" {
-		return nil, &hubError{status: http.StatusOK, code: body.Status}
+	if body.Status != "OK" {
+		e := &hubError{status: http.StatusOK}
+		if geocodeStatus.MatchString(body.Status) {
+			e.code = body.Status
+		}
+		return nil, e
 	}
 	return body.Addresses, nil
 }
@@ -118,14 +128,12 @@ func (g geocoded) address() (Address, bool) {
 		Address:     cut(withoutBuilding(clean(g.JibunAddress), building), blocks.MaxPlaceAddress),
 		RoadAddress: cut(withoutBuilding(clean(g.RoadAddress), building), blocks.MaxPlaceAddress),
 		Building:    cut(building, blocks.MaxPlaceName),
-		Mapx:        shortCoord(g.X),
-		Mapy:        shortCoord(g.Y),
 	}
 	if a.Address == "" && a.RoadAddress == "" {
 		return Address{}, false
 	}
-	if _, bad := (blocks.Place{Name: "x", Mapx: a.Mapx, Mapy: a.Mapy}).Clean(); len(bad) > 0 {
-		a.Mapx, a.Mapy = "", ""
+	if x, y := shortCoord(g.X, maxLongitude), shortCoord(g.Y, maxLatitude); x != "" && y != "" {
+		a.Mapx, a.Mapy = x, y
 	}
 	return a, true
 }
@@ -139,9 +147,15 @@ func (g geocoded) building() string {
 	return ""
 }
 
-/* withoutBuilding takes the building's name off the end of address when it stands there as words of its own after something else. */
+/* lotNumber is a name that reads as the number of an address: 10, 10-3, 산 10-3, 10번지. */
+var lotNumber = regexp.MustCompile(`^(산 ?)?[0-9]+(-[0-9]+)?(번지)?$`)
+
+/*
+withoutBuilding takes the building's name off the end of address when it stands there as words of
+its own after something else. A name that reads as a number stays, as it may be the address's own.
+*/
 func withoutBuilding(address, building string) string {
-	if building == "" {
+	if building == "" || lotNumber.MatchString(building) {
 		return address
 	}
 	if rest, ok := strings.CutSuffix(address, " "+building); ok && rest != "" {
@@ -150,11 +164,22 @@ func withoutBuilding(address, building string) string {
 	return address
 }
 
-/* shortCoord cuts a coordinate to coordDecimals decimals (about a centimeter), so it fits blocks.MaxPlaceCoord. */
-func shortCoord(s string) string {
+var degrees = regexp.MustCompile(`^-?[0-9]+(\.[0-9]+)?$`)
+
+/*
+shortCoord cuts a coordinate to coordDecimals decimals (about a centimeter), so it fits
+blocks.MaxPlaceCoord. One that is not a plain number of degrees from -most to most is empty.
+*/
+func shortCoord(s string, most float64) string {
 	s = strings.TrimSpace(s)
+	if v, err := strconv.ParseFloat(s, 64); err != nil || !degrees.MatchString(s) || v < -most || v > most {
+		return ""
+	}
 	if whole, decimals, ok := strings.Cut(s, "."); ok && len(decimals) > coordDecimals {
-		return whole + "." + decimals[:coordDecimals]
+		s = whole + "." + decimals[:coordDecimals]
+	}
+	if len(s) > blocks.MaxPlaceCoord {
+		return ""
 	}
 	return s
 }
