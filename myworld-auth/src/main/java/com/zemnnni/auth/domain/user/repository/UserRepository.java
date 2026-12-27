@@ -42,7 +42,7 @@ public interface UserRepository extends JpaRepository<User, String> {
             + "and function('btrim', u.email) <> ''")
     List<User> findAllByNormalizedEmail(@Param("normalizedEmail") String normalizedEmail);
 
-    /* 연동을 더하는 동안 그 계정 행을 잠근다. 같은 계정에 동시에 오는 연동 요청이 차례로 지나가게 한다 */
+    /* 소셜 로그인을 마치거나 연동을 더하는 동안 그 계정 행을 잠근다. 같은 계정에 동시에 오는 요청이 차례로 지나가게 한다 */
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select u from User u where u.id = :id")
     Optional<User> findByIdForUpdate(@Param("id") String id);

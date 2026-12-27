@@ -4,6 +4,7 @@ import com.zemnnni.auth.domain.auth.dto.LoginRequest;
 import com.zemnnni.auth.domain.auth.dto.LoginResponse;
 import com.zemnnni.auth.domain.auth.support.LoginAttemptLimiter;
 import com.zemnnni.auth.domain.auth.support.LogoutTimeRecorder;
+import com.zemnnni.auth.domain.auth.support.UserRowLock;
 import com.zemnnni.auth.domain.auth.support.UserRowLockTimeoutException;
 import com.zemnnni.auth.domain.user.entity.User;
 import com.zemnnni.auth.domain.user.repository.UserRepository;
@@ -65,6 +66,9 @@ class AuthServiceTest {
     @Mock
     private RefreshTokenService refreshTokenService;
 
+    @Mock
+    private UserRowLock userRowLock;
+
     private AuthService authService;
 
     @BeforeEach
@@ -75,7 +79,7 @@ class AuthServiceTest {
     private AuthService authServiceWithWriteLimit(final long writeLimitMs) {
         return new AuthService(userRepository, userPreferenceRepository, passwordEncoder,
                 LogoutTimeRecorder.withWriteLimit(stringRedisTemplate, writeLimitMs), refreshTokenService, userRoleResolver,
-                new LoginAttemptLimiter());
+                new LoginAttemptLimiter(), userRowLock);
     }
 
     @Test
@@ -94,6 +98,7 @@ class AuthServiceTest {
 
         given(userRepository.findByLoginId("testuser")).willReturn(Optional.of(mockUser));
         given(passwordEncoder.matches("correct_pwd", "hashed_pwd")).willReturn(true);
+        given(userRowLock.lockActiveUser(mockUser.getId())).willReturn(Optional.of(mockUser));
         given(userRoleResolver.resolvePrimaryRole(mockUser.getId())).willReturn("USER");
         given(userPreferenceRepository.findByUserId(mockUser.getId())).willReturn(Optional.empty());
         given(refreshTokenService.issue(mockUser.getId())).willReturn("raw-refresh-token");
@@ -182,6 +187,7 @@ class AuthServiceTest {
 
         given(userRepository.findByLoginId("testuser")).willReturn(Optional.of(mockUser));
         given(passwordEncoder.matches("correct_pwd", "hashed_pwd")).willReturn(true);
+        given(userRowLock.lockActiveUser(mockUser.getId())).willReturn(Optional.of(mockUser));
 
         /* when & then */
         ZemnnniException exception = assertThrows(ZemnnniException.class, () -> {

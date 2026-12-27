@@ -1,5 +1,6 @@
 package com.zemnnni.auth.domain.user.service;
 
+import com.zemnnni.auth.domain.auth.support.UserRowLock;
 import com.zemnnni.auth.domain.user.constants.IconStatus;
 import com.zemnnni.auth.domain.user.dto.UserAppIconResponse;
 import com.zemnnni.auth.domain.user.entity.AppDefaultIcon;
@@ -59,6 +60,7 @@ public class UserAppIconService {
 
     private final UserAppIconRepository userAppIconRepository;
     private final AppDefaultIconRepository appDefaultIconRepository;
+    private final UserRowLock userRowLock;
 
     /* 오브젝트 스토리지 미설정(STORAGE_ENDPOINT 공백) 시 StorageAutoConfiguration이 빈 자체를
        생성하지 않으므로 Optional로 주입받는다 - 없으면 업로드/조회 API만 명확히 실패시킨다 */
@@ -66,12 +68,14 @@ public class UserAppIconService {
 
     public UserAppIconService(UserAppIconRepository userAppIconRepository,
                                AppDefaultIconRepository appDefaultIconRepository,
+                               UserRowLock userRowLock,
                                Optional<StorageClient> storageClient,
                                @Value("${myworld.frontend.invest-url:https://invest.zemnnni.com}") String investFrontendUrl,
                                @Value("${myworld.frontend.portfolio-url:https://portfolio.zemnnni.com}") String portfolioFrontendUrl,
                                @Value("${myworld.frontend.plan-url:https://plan.zemnnni.com}") String planFrontendUrl) {
         this.userAppIconRepository = userAppIconRepository;
         this.appDefaultIconRepository = appDefaultIconRepository;
+        this.userRowLock = userRowLock;
         this.storageClient = storageClient;
         this.appManifestMeta = Map.of(
                 "invest", buildMeta("myworld Invest", "Invest", "#0d1117", "#059669", investFrontendUrl),
@@ -97,8 +101,9 @@ public class UserAppIconService {
     }
 
     /**
-     * 새 아이콘을 업로드합니다. 기존 ACTIVE 레코드가 있으면 같은 트랜잭션에서 ORPHANED로 전환한 뒤
-     * 192/512/180 3개 사이즈의 PNG를 리사이즈하여 스토리지에 업로드하고 신규 ACTIVE 레코드를 생성합니다.
+     * 새 아이콘을 업로드합니다. 192/512/180 3개 사이즈의 PNG를 리사이즈하여 스토리지에 올린 뒤,
+     * 사용자 행을 잠그고 기존 ACTIVE 레코드를 ORPHANED로 전환하며 신규 ACTIVE 레코드를 생성합니다.
+     * 스토리지에 올리는 동안에는 잠그지 않습니다. 이미 탈퇴한 회원이면 올린 파일을 지우고 없는 회원과 같게 답합니다.
      */
     @Transactional
     public UserAppIconResponse uploadIcon(final String userId, final String appKey, final MultipartFile file) {
@@ -106,9 +111,6 @@ public class UserAppIconService {
         log.debug("[UserAppIconService] 아이콘 업로드 시작 - User: {}, App: {}", userId, appKey);
 
         BufferedImage source = validateAndReadImage(file);
-
-        userAppIconRepository.findByUserIdAndAppKeyAndStatus(userId, appKey, IconStatus.ACTIVE.value())
-                .ifPresent(this::markOrphaned);
 
         final String id = UlidUtils.generate();
         final String storagePrefix = "icons/" + userId + "/" + appKey + "/" + id + "/";
@@ -118,6 +120,20 @@ public class UserAppIconService {
             byte[] resized = resizeSquare(source, size);
             client.upload(storagePrefix + "icon-" + size + ".png", resized, "image/png");
         }
+
+        try {
+            return toResponse(replaceIcon(userId, appKey, id, storagePrefix));
+        } catch (RuntimeException e) {
+            deleteUploadedFiles(client, id, storagePrefix);
+            throw e;
+        }
+    }
+
+    private UserAppIcon replaceIcon(final String userId, final String appKey, final String id, final String storagePrefix) {
+        userRowLock.lockActiveUser(userId)
+                .orElseThrow(() -> new ZemnnniException(AuthErrorCode.USER_NOT_FOUND));
+        userAppIconRepository.findByUserIdAndAppKeyAndStatus(userId, appKey, IconStatus.ACTIVE.value())
+                .ifPresent(this::markOrphaned);
 
         UserAppIcon icon = UserAppIcon.builder()
                 .id(id)
@@ -129,7 +145,19 @@ public class UserAppIconService {
 
         UserAppIcon saved = userAppIconRepository.save(icon);
         log.info("[UserAppIconService] 아이콘 업로드 완료 - User: {}, App: {}, Id: {}", userId, appKey, id);
-        return toResponse(saved);
+        return saved;
+    }
+
+    /* 저장하지 못한 아이콘의 파일은 줄이 없어 정리 배치가 찾지 못하므로 바로 지운다. 지우지 못해도 처음 오류로 답한다.
+       로그에는 아이콘 id와 예외 종류만 남긴다 */
+    private void deleteUploadedFiles(final StorageClient client, final String id, final String storagePrefix) {
+        try {
+            for (int size : ICON_SIZES) {
+                client.delete(storagePrefix + "icon-" + size + ".png");
+            }
+        } catch (RuntimeException e) {
+            log.warn("[UserAppIconService] 저장하지 못한 아이콘의 파일 삭제 실패 - Id: {}, 원인: {}", id, e.getClass().getSimpleName());
+        }
     }
 
     /**

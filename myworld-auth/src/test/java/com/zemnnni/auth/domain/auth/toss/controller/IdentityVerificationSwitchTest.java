@@ -1,5 +1,6 @@
 package com.zemnnni.auth.domain.auth.toss.controller;
 
+import com.zemnnni.auth.domain.auth.support.UserRowLock;
 import com.zemnnni.auth.domain.auth.toss.repository.TossVerificationRepository;
 import com.zemnnni.auth.domain.auth.toss.service.TossVerificationService;
 import com.zemnnni.auth.domain.user.repository.UserRepository;
@@ -12,6 +13,7 @@ import org.springframework.boot.autoconfigure.ImportAutoConfiguration;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest;
 import org.springframework.boot.test.context.runner.ApplicationContextRunner;
+import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.test.web.servlet.MockMvc;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -33,6 +35,8 @@ class IdentityVerificationSwitchTest {
     private final ApplicationContextRunner context = new ApplicationContextRunner()
             .withBean(TossVerificationRepository.class, () -> mock(TossVerificationRepository.class))
             .withBean(UserRepository.class, () -> mock(UserRepository.class))
+            .withBean(UserRowLock.class, () -> mock(UserRowLock.class))
+            .withBean(PlatformTransactionManager.class, () -> mock(PlatformTransactionManager.class))
             .withUserConfiguration(TossVerificationService.class, TossVerificationController.class);
 
     @Test
