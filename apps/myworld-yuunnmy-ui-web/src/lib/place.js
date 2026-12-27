@@ -28,6 +28,16 @@ export const NAME_OFF_TEXT = '가게 이름 검색을 쓸 수 없어요. 주소�
 export const ADDRESS_OFF_TEXT = '주소 검색을 쓸 수 없어요. 주소를 직접 넣어 주세요.';
 export const NO_NAME_TEXT = '이 이름으로 찾은 가게가 없어요. 주소를 직접 넣어 주세요.';
 
+/* 찾기 단추 곁의 안내. 키가 없어 꺼진 쪽(off)은 말하지 않는다. listed는 vlog의 간 곳(따라갈 가게 이름이 없다) */
+export function searchHint(off, listed = false) {
+  if (listed) {
+    if (off.name) return '도로명과 번호로 찾아요.';
+    return `동네나 지점 이름을 함께 적으면 잘 찾아요.${off.address ? '' : ' 주소로도 찾아요.'}`;
+  }
+  if (off.name) return '도로명과 번호로 찾아요. 고르면 초안 끝에 지도가 붙어요.';
+  return `처음엔 가게 이름이에요. 동네·지점명${off.address ? '으로' : '이나 주소로'} 바꿔 찾을 수 있고, 고르면 초안 끝에 지도가 붙어요.`;
+}
+
 /* 보낼 place 값: 알려진 칸만 글자로. 이름이 없으면 null(지움) */
 export function cleanPlace(place) {
   if (!place || !String(place.name ?? '').trim()) return null;

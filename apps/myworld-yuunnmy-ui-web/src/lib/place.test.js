@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { cleanPlace, placeQuery, placeResults, placeView, samePlace, searchOutcome, NO_QUERY_TEXT, ADDRESS_OFF_TEXT, NAME_OFF_TEXT, NO_ADDRESS_TEXT, NO_NAME_TEXT, TRY_ADDRESS_TEXT,
-  addressBase, addressPlace, addressResults, findPlaces, isAddressPlace, isEditablePlace, looksLikeAddress, manualFromAddress, placeMapHref, placeToSave, usesManualText, SEARCH_FAILED_TEXT, SEARCH_UNAVAILABLE_TEXT,
+  searchHint, addressBase, addressPlace, addressResults, findPlaces, isAddressPlace, isEditablePlace, looksLikeAddress, manualFromAddress, placeMapHref, placeToSave, usesManualText, SEARCH_FAILED_TEXT, SEARCH_UNAVAILABLE_TEXT,
   editManualPlace, emptyManualPlace, isManualPlace, joinLines, manualFromPlace, manualPlaceErrors, manualPlaceName, manualPlaceValue, parseShareText,
   manualNotice, nameEnterAction, hasManualText, manualLink, manualAfterPlaceChange, isUnsplitShare, placeSaveNotice, followStoreName, undoManualPlace } from './place.js';
 
@@ -78,6 +78,14 @@ test('찾기: 503은 키가 없는 쪽만 끄고 다른 쪽은 그대로 된다'
   assert.deepEqual([byName.kind, byName.text, byName.manual, byName.off], ['empty', NAME_OFF_TEXT, true, { name: true }]);
   const none = await findPlaces('지어낸 국수집', server({ name: off('REVIEW030'), address: off('REVIEW048') }));
   assert.deepEqual(none, { kind: 'unavailable', off: { name: true, address: true } });
+});
+
+test('찾기 안내: 꺼진 쪽 검색은 말하지 않는다', () => {
+  for (const listed of [false, true]) {
+    assert.match(searchHint({}, listed), /지점.*주소로/);
+    assert.doesNotMatch(searchHint({ address: true }, listed), /주소/);
+    assert.doesNotMatch(searchHint({ name: true }, listed), /가게 이름|지점/);
+  }
 });
 
 test('찾기: 502·429·네트워크는 실패이고 다른 쪽을 부르지 않는다. 앞이 0개이고 두 번째가 실패해도 실패다', async () => {

@@ -2200,12 +2200,12 @@ const APPS = {
       },
       /* 지도 키만 없으면(503 REVIEW048) 주소는 직접 넣기로, 검색 키만 없으면(503 REVIEW030) 주소로는 찾는다 */
       {
-        name: 'place-address-unavailable', seed: true, only: 'mobile', expectText: '주소 검색을 쓸 수 없어요. 주소를 직접 넣어 주세요.',
+        name: 'place-address-unavailable', seed: true, only: 'mobile', expectText: '주소 검색을 쓸 수 없어요. 주소를 직접 넣어 주세요.', noText: ['지점명이나 주소로'],
         fulfill: [{ match: PLACE_BY_NAME, method: 'GET', data: [] }, PLACE_SEARCH_OFF(PLACE_BY_ADDRESS, 'REVIEW048')],
         actions: [...FIND_IN_STORE('지어낸로 1'), { focus: '.place-picker button:has-text("네이버에서 찾기")' }],
       },
       {
-        name: 'place-name-unavailable', seed: true, only: 'mobile', expectText: '지번 지어낸시 지어낸동 1-1',
+        name: 'place-name-unavailable', seed: true, only: 'mobile', expectText: '지번 지어낸시 지어낸동 1-1', noText: ['처음엔 가게 이름이에요.'],
         fulfill: [PLACE_SEARCH_OFF(PLACE_BY_NAME, 'REVIEW030'), { match: PLACE_BY_ADDRESS, method: 'GET', data: FAKE_ADDRESSES }],
         actions: [{ click: '가상 국수집' }, { wait: 600 }, { click: '네이버에서 찾기' }, { wait: 500 }, { focus: '.place-notice:has-text("가게 이름 검색을 쓸 수 없어요.")' }, { fill: [PLACE_QUERY, '지어낸로 1'] }, { press: 'Enter' }, { wait: 500 }],
       },

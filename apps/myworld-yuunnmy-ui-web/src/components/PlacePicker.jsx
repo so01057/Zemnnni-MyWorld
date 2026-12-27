@@ -28,17 +28,14 @@ import {
   ADDRESS_QUERY_MAX, LINK_REMOVED_TEXT, NAME_OFF_TEXT, PLACE_ADDRESS_MAX, PLACE_NAME_MAX, SEARCH_UNAVAILABLE_TEXT, UNSPLIT_TEXT, addressPlace, editManualPlace, emptyManualPlace, findPlaces,
   isAddressPlace, isEditablePlace, isManualPlace, isUnsplitShare, manualFromAddress, placeMapHref,
   manualAfterPlaceChange, manualLink, placeSaveNotice,
-  joinLines, manualFromPlace, manualNotice, manualPlaceErrors, manualPlaceName, manualPlaceValue, nameEnterAction, parseShareText, placeQuery, placeView, searchOutcome,
+  joinLines, manualFromPlace, manualNotice, manualPlaceErrors, manualPlaceName, manualPlaceValue, nameEnterAction, parseShareText, placeQuery, placeView, searchHint, searchOutcome,
   LINK_RESTORED_TEXT, NAME_LINK_LOST_TEXT, PASTE_UNDONE_TEXT, undoManualPlace, usesManualText,
 } from '../lib/place.js';
 import { PLACE_WHAT } from '../lib/vlog.js';
 
 /* 맛집 리뷰는 위의 가게 이름을 따라가고, vlog의 간 곳은 따라갈 이름이 없다 */
-const STORE_TEXTS = {
-  what: '가게 이름', name: '장소 가게 이름', nameHint: '처음엔 위의 가게 이름이에요.',
-  search: '처음엔 가게 이름이에요. 동네·지점명이나 주소로 바꿔 찾을 수 있고, 고르면 초안 끝에 지도가 붙어요.',
-};
-const LISTED_TEXTS = { what: PLACE_WHAT, name: '장소 이름 (필수)', nameHint: '', search: '동네나 지점 이름을 함께 적으면 잘 찾아요. 주소로도 찾아요.' };
+const STORE_TEXTS = { what: '가게 이름', name: '장소 가게 이름', nameHint: '처음엔 위의 가게 이름이에요.' };
+const LISTED_TEXTS = { what: PLACE_WHAT, name: '장소 이름 (필수)', nameHint: '' };
 
 const PLACE_MODES = [{ value: 'search', label: '검색해서 고르기' }, { value: 'manual', label: '직접 넣기' }];
 
@@ -464,7 +461,7 @@ export function PlacePicker({ idBase, reviews, storeName, value, onChange, readO
       ) : searchWay && (
         <div className="place-actions">
           {findButton(findRef, 'btn btn-secondary', `${idBase}-place-hint`)}
-          <span className="muted small" id={`${idBase}-place-hint`}>{texts.search}</span>
+          <span className="muted small" id={`${idBase}-place-hint`}>{searchHint(off, listed)}</span>
         </div>
       )}
       {!value && raised && (
