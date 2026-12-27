@@ -8,6 +8,8 @@
 :root {
   --color-primary:       #0CA678;
   --color-primary-hover: #099268;
+  /* 흰 바탕의 작은 글자용 초록(5.0:1). 다크는 --color-primary가 그대로 4.5:1을 넘는다 */
+  --color-primary-text:  #087F5B;
   --color-primary-soft:  rgba(12, 166, 120, 0.08);
   --color-on-primary:    #FFFFFF;
 
@@ -47,6 +49,7 @@
 [data-theme="dark"] {
   --color-primary:       #20C997;
   --color-primary-hover: #38D9A9;
+  --color-primary-text:  var(--color-primary);
   --color-primary-soft:  rgba(32, 201, 151, 0.10);
   --color-on-primary:    #0d1117;
 
@@ -448,6 +451,7 @@ a.button-primary:hover { text-decoration: none; }
 
 .admin-list-head { display: flex; gap: 12px; align-items: center; justify-content: space-between; flex-wrap: wrap; }
 .admin-status-filter { margin: 16px 0; }
+.mw-segmented.admin-status-filter { --mw-segmented-accent: var(--color-primary-text); }
 .admin-post-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 10px; }
 .admin-post {
   display: flex; gap: 16px; align-items: center; justify-content: space-between;
