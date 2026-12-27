@@ -207,7 +207,7 @@ func seedWithdrawal(w withdrawalWorld, leaving, staying []string) {
 	w.exec(`INSERT INTO yu_review_style_guide (guide_id, version, status, content, batch_summaries, stats, based_on_post_count, post_filter, creator)
 		VALUES ('01JITWGUIDE000000000000001', 1, 'APPROVED', '지어낸 가이드', '[]', '{}', 1, '{}', $1)`, itLeaving)
 	w.exec(`INSERT INTO yu_review_sponsor_template (template_id, name, html, creator)
-		VALUES ('01JITWTEMPLATE000000000001', '지어낸 템플릿', '<p>{{code}}</p>', $1)`, itLeaving)
+		VALUES ('01JITWTEMPLATE000000000001', '지어낸 템플릿', '<p>지어낸 코드</p>', $1)`, itLeaving)
 	w.exec(`INSERT INTO yu_review_desktop_release (release_id, version, file_name, object_key, byte_size, sha256, creator)
 		VALUES ('01JITWRELEASE0000000000001', '9.9.9', 'autopost-9.9.9-win64.zip', 'desktop/autopost/9.9.9/autopost-9.9.9-win64.zip', 3, $1, $2)`,
 		strings.Repeat("a", 64), itLeaving)

@@ -32,7 +32,7 @@ const FIELDS = {
   places: { keys: ['places'], same: (a, b) => samePlaces(shownPlaces(a), shownPlaces(b)), sentIn: always, label: () => '장소' },
   conceptId: { keys: ['conceptId'], same: (a, b) => a.conceptId === b.conceptId, sentIn: always, label: () => '컨셉' },
   sponsor: {
-    keys: ['sponsorMode', 'sponsorTemplateId', 'sponsorCodeValue', 'sponsorCode'], sentIn: always, label: () => '협찬',
+    keys: ['sponsorMode', 'sponsorTemplateId', 'sponsorCode'], sentIn: always, label: () => '협찬',
     same: (a, b) => JSON.stringify(sponsorState(a)) === JSON.stringify(sponsorState(b)),
   },
   extraRequest: { keys: ['extraRequest'], same: (a, b) => cleanExtraRequest(a.extraRequest) === cleanExtraRequest(b.extraRequest), sentIn: always, label: () => '추가 요청' },
@@ -42,7 +42,7 @@ export const FIELD_NAMES = Object.keys(FIELDS);
 const pick = (form, field) => Object.fromEntries(FIELDS[field].keys.map((key) => [key, form[key]]));
 
 /* PATCH 본문에 든 칸 */
-const BODY_FIELDS = { place: 'places', sponsorTemplateId: 'sponsor', sponsorCodeValue: 'sponsor', sponsorCode: 'sponsor' };
+const BODY_FIELDS = { place: 'places', sponsorTemplateId: 'sponsor', sponsorCode: 'sponsor' };
 export const sentFields = (body) => [...new Set(Object.keys(body).map((key) => BODY_FIELDS[key] ?? key))];
 
 /* 저장된 리뷰를 화면에 보이는 폼으로. 고친·보관된 컨셉은 화면이 스스로 지금 컨셉으로 바꾸므로 사람이 고친 것으로 보지 않게 여기서도 바꾼다 */

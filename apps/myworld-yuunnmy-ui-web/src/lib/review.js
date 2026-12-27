@@ -3,7 +3,7 @@
  * @설명 : 리뷰 화면 규칙(순수 함수). 입력 폼(가게·카테고리·지도 장소·시킨 메뉴·포인트·컨셉·협찬 코드·작가에게 추가 요청)과 서버 값 오가기, 보낸 칸만 담는 PATCH 본문,
  *        직접 적는 위치 칸은 없다(T-40an, 지도 장소로 고른다). 예전 리뷰의 위치는 읽기 글로만 두고 지우기만 할 수 있다(PATCH location: "").
  *        협찬은 협찬 코드 하나다(T-40bo). 코드가 있으면 협찬 리뷰이고, 서버가 거른 값을 돌려준다(비우면 지운다).
- *        코드는 사이트 템플릿 + 코드 값, 또는 통째로 붙여 넣기 가운데 하나로 넣는다(T-40de, lib/sponsors.js sponsorState).
+ *        코드는 사이트 템플릿, 또는 통째로 붙여 넣기 가운데 하나로 넣는다(T-40de, lib/sponsors.js sponsorState).
  *        협찬처(sponsorId)·협찬 문구(sponsorText)·sponsoredYn은 보내지 않는다(서버가 코드 유무로 정한다, T-40bg).
  *        작가에게 추가 요청(extraRequest, T-40bi)은 선택 여러 줄 글이고 비우면 지운다.
  *        글 종류(postType, T-128b)가 vlog면 간 곳(places) 여러 개를 쓰고 카테고리·위치는 쓰지 않는다. 장소는 폼의 places 하나이고 맛집 리뷰는 첫 번째 곳을 쓴다. 맛집 리뷰로 저장된 뒤에는 서버에 남는 한 곳만 남긴다(T-128c). 폼은 두 종류의 칸을 모두 들고,
@@ -289,12 +289,12 @@ export function validateForm(form, { concepts = [] } = {}) {
 }
 
 /*
- * 폼 오류 중 화면에서 가장 위에 있는 칸(포커스를 옮길 곳). 폰 화면 순서: 가게 → 장소 직접 넣기(이름 → 주소) → 카테고리 → 협찬(고르기 → 코드 값 → 붙여 넣기) → 메뉴 → 포인트 → 컨셉 → 추가 요청.
+ * 폼 오류 중 화면에서 가장 위에 있는 칸(포커스를 옮길 곳). 폰 화면 순서: 가게 → 장소 직접 넣기(이름 → 주소) → 카테고리 → 협찬(고르기 → 붙여 넣기) → 메뉴 → 포인트 → 컨셉 → 추가 요청.
  * vlog는 주제 → 간 곳(칸마다 이름 → 주소) → 포인트 → 컨셉 → 메뉴 → 추가 요청 → 협찬.
  * 메뉴는 줄마다 이름(menus.N)과 가격(menuPrice.N)이 있어 줄 번호가 앞선 칸이 먼저다.
  */
-const FIELD_ORDER = ['storeName', 'placeName', 'placeAddress', 'category', 'sponsorTemplateId', 'sponsorCodeValue', 'sponsorCode', 'menus', 'points', 'conceptId', 'extraRequest'];
-const VLOG_FIELD_ORDER = ['storeName', 'places', 'points', 'conceptId', 'menus', 'extraRequest', 'sponsorTemplateId', 'sponsorCodeValue', 'sponsorCode'];
+const FIELD_ORDER = ['storeName', 'placeName', 'placeAddress', 'category', 'sponsorTemplateId', 'sponsorCode', 'menus', 'points', 'conceptId', 'extraRequest'];
+const VLOG_FIELD_ORDER = ['storeName', 'places', 'points', 'conceptId', 'menus', 'extraRequest', 'sponsorTemplateId', 'sponsorCode'];
 const lineOf = (keys, name) => keys.filter((k) => k.startsWith(`${name}.`)).map((k) => Number(k.slice(name.length + 1))).sort((a, b) => a - b)[0];
 export function firstErrorField(errors, postType = POST_REVIEW) {
   const keys = Object.keys(errors ?? {});

@@ -32,7 +32,7 @@ export const accessApi = (api) => ({
 export const reviewApi = (api) => ({
   /* 고를 수 있는 포스팅 컨셉(ACTIVE) [{ id, name, description, sort }]. 프롬프트는 오지 않는다 */
   concepts: () => api.get(`${REVIEW}/concepts`),
-  /* 고를 수 있는 협찬 코드 템플릿(켜진 것) [{ templateId, name, codeHint, sortOrder }]. HTML은 오지 않는다(T-40dd) */
+  /* 고를 수 있는 협찬 코드 템플릿(켜진 것) [{ templateId, name }]. HTML은 오지 않는다(T-40dd) */
   sponsorTemplates: () => api.get(`${REVIEW}/sponsor-templates`),
   /* 네이버 지역 검색 [{ name, category, address, roadAddress, mapx, mapy, link }] 5개까지. 키가 없으면 503 REVIEW030 */
   places: (query) => api.get(`${REVIEW}/places?query=${id(query)}`),
