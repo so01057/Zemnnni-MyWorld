@@ -18,6 +18,8 @@ import com.zemnnni.auth.domain.user.dto.UserPreferenceUpdateRequest;
 import com.zemnnni.auth.domain.user.entity.AuthProvider;
 import com.zemnnni.auth.domain.user.entity.User;
 import com.zemnnni.auth.domain.user.entity.UserOauth;
+import com.zemnnni.auth.domain.user.entity.UserRole;
+import com.zemnnni.auth.domain.user.repository.RoleRepository;
 import com.zemnnni.auth.domain.user.repository.UserAppIconRepository;
 import com.zemnnni.auth.domain.user.repository.UserOauthRepository;
 import com.zemnnni.auth.domain.user.repository.UserPreferenceRepository;
@@ -38,6 +40,7 @@ import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.autoconfigure.ImportAutoConfiguration;
@@ -168,6 +171,7 @@ class UserChangeOverlapPostgresTest {
     @Autowired private TossVerificationService tossVerificationService;
     @Autowired private UserRepository userRepository;
     @Autowired private UserRoleRepository userRoleRepository;
+    @Autowired private RoleRepository roleRepository;
     @Autowired private UserOauthRepository userOauthRepository;
     @Autowired private UserPreferenceRepository userPreferenceRepository;
     @Autowired private UserAppIconRepository userAppIconRepository;
@@ -333,6 +337,30 @@ class UserChangeOverlapPostgresTest {
         overlap(() -> run(Change.TOGGLE_STATUS, userId), () -> run(Change.TOGGLE_STATUS, userId)).get(30, TimeUnit.SECONDS);
 
         assertThat(userRepository.findById(userId).orElseThrow().getUseYn()).isEqualTo(YnUtils.Y);
+    }
+
+    /* second가 비어 있지 않으면 역할 행을 둘로 만들어 놓고 바꾼다. 처음 역할은 USER다 */
+    @ParameterizedTest(name = "더 가진 역할 {0} → 고른 역할 {1}")
+    @CsvSource({",USER", ",ADMIN", "ADMIN,USER", "ADMIN,ADMIN"})
+    @DisplayName("역할을 바꾸면 고른 역할 하나만 남고, 이미 가진 역할의 행은 그대로 둔다")
+    void changeRoleLeavesChosenRole(final String second, final String chosen) {
+        if (second != null) {
+            userRoleRepository.save(UserRole.builder().id(UlidUtils.generate()).userId(userId).roleId(roleId(second)).build());
+        }
+        List<String> kept = userRoleRepository.findAllByUserId(userId).stream()
+                .filter(row -> row.getRoleId().equals(roleId(chosen))).map(UserRole::getId).toList();
+
+        assertThat(userService.changeRole(userId, chosen).getRole()).isEqualTo(chosen);
+
+        List<UserRole> rows = userRoleRepository.findAllByUserId(userId);
+        assertThat(rows).extracting(UserRole::getRoleId).containsExactly(roleId(chosen));
+        if (!kept.isEmpty()) {
+            assertThat(rows).extracting(UserRole::getId).containsExactlyElementsOf(kept);
+        }
+    }
+
+    private String roleId(final String role) {
+        return roleRepository.findByRoleName("ROLE_" + role).orElseThrow().getId();
     }
 
     @Test
