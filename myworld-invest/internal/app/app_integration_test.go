@@ -249,13 +249,25 @@ func TestIntegrationAPI(t *testing.T) {
 		"stockCode": "005930", "stockName": "삼성전자", "country": "KR", "include": true}, 200)["data"].(map[string]any)
 	call(user, "POST", "/api/v1/invest/notification/settings/"+sid+"/watchlist", map[string]any{
 		"stockCode": "005930", "stockName": "삼성전자", "country": "KR", "include": false}, 200)
-	if list := call(user, "GET", "/api/v1/invest/notification/settings/"+sid+"/watchlist", nil, 200)["data"].([]any); len(list) != 1 ||
-		list[0].(map[string]any)["include"] != false {
-		t.Fatalf("watch list after upsert = %v", list)
+	settings := call(user, "GET", "/api/v1/invest/notification/settings", nil, 200)["data"].([]any)
+	if len(settings) != 1 {
+		t.Fatalf("settings = %v", settings)
 	}
+	if list := settings[0].(map[string]any)["stocks"].([]any); len(list) != 1 ||
+		list[0].(map[string]any)["id"] != watch["id"] || list[0].(map[string]any)["include"] != false {
+		t.Fatalf("stocks of the setting after upsert = %v", list)
+	}
+	call(user, "GET", "/api/v1/invest/notification/settings/"+sid+"/watchlist", nil, 405)
 	call(other, "DELETE", "/api/v1/invest/notification/settings/"+sid+"/watchlist/"+watch["id"].(string), nil, 403)
 	if code := call(user, "DELETE", "/api/v1/invest/notification/settings/"+sid+"/watchlist/nope", nil, 404)["code"]; code != "INV007" {
 		t.Fatalf("missing watch code %v", code)
+	}
+	second := call(user, "POST", "/api/v1/invest/notification/settings/"+sid+"/watchlist", map[string]any{
+		"stockCode": "000660", "stockName": "SK하이닉스", "country": "KR", "include": true}, 200)["data"].(map[string]any)
+	call(user, "DELETE", "/api/v1/invest/notification/settings/"+sid+"/watchlist/"+second["id"].(string), nil, 200)
+	settings = call(user, "GET", "/api/v1/invest/notification/settings", nil, 200)["data"].([]any)
+	if list := settings[0].(map[string]any)["stocks"].([]any); len(list) != 1 || list[0].(map[string]any)["id"] != watch["id"] {
+		t.Fatalf("stocks of the setting after delete = %v", list)
 	}
 
 	// Kakao connect through inv_kakao_oauth_state: the state is stored, taken once by the
