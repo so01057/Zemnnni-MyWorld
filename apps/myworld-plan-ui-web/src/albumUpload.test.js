@@ -228,6 +228,15 @@ test('단추의 장 수는 누르면 나갈 장 수다. 실패와 그만둠이 �
   assert.deepEqual([sendLabel(mixed, true), sendOrder(mixed).length], ['실패한 1장 다시 시도', 1]);
 });
 
+test('올라갔는지 알 수 없는 장이 섞이면 단추에서 실패했다고 하지 않는다. 나갈 장 수는 같다', () => {
+  const failed = rowsOf().filter((r) => r.status === 'ready').map((r) => ({ ...r, status: 'failed' }));
+  assert.equal(sendLabel(failed, false), '실패한 3장 다시 시도');
+  const mixed = patchRow(failed, 0, { unknown: true });
+  assert.deepEqual([sendLabel(mixed, false), sendOrder(mixed).length], ['3장 다시 시도', 3]);
+  assert.equal(sendLabel(mixed.map((r) => ({ ...r, unknown: true })), false), '3장 다시 시도');
+  assert.equal(sendLabel(patchRow(mixed, 0, { status: 'done' }), false), '실패한 2장 다시 시도');
+});
+
 test('날짜를 바꾼 장은 앞서 읽지 못한 목록으로 가리지 않는다', () => {
   const rows = patchRow(rowsOf(), 0, { status: 'failed', unknown: true, unread: 'fake-list' });
   assert.equal(setDay(rows, 0, '2030-01-01')[0].unread, null);

@@ -16,7 +16,6 @@ import AlbumWarning from './AlbumWarning.jsx';
 import ExpiryField from './ExpiryField.jsx';
 import { TITLE_MAX } from './gifticon.js';
 import PlanModal from './PlanModal.jsx';
-import { useBackClose } from './useBackClose.js';
 
 const EXPIRY_ID = 'gifticon-edit-expiry';
 
@@ -28,12 +27,6 @@ export default function GifticonEdit({ gifticon, onSave, onClose }) {
   const titleId = useId();
   const title = typedTitle ?? gifticon.title ?? '';
   const expiry = typedExpiry ?? { day: gifticon.expireDate, state: gifticon.expireDate ? 'full' : 'empty' };
-
-  useBackClose(() => {
-    if (saving) return false;
-    onClose();
-    return true;
-  });
 
   const submit = async (e) => {
     e.preventDefault();

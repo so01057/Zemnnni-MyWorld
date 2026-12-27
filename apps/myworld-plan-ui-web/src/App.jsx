@@ -15,13 +15,16 @@ import AlbumTab from './AlbumTab.jsx';
 import { rememberCalendar } from './album.js';
 import PlanModal from './PlanModal.jsx';
 import DayDetailSheet from './DayDetailSheet.jsx';
+import DiscardDraftDialog from './DiscardDraftDialog.jsx';
 import { dropdownPlacement } from './dropdownPlacement.js';
+import { isDraftChanged } from './eventDraft.js';
 import { dayAnchor, eventReturnTarget, focusLost } from './eventFocus.js';
 import WeekView from './WeekView.jsx';
 import { loadRange, stepCursor, weekDays, weekTitle, weekTitleShort } from './weekLayout.js';
 import { CALENDAR_VIEWS, searchWithout } from './calendarView.js';
 import { abandonBackEntry } from './useBackClose.js';
 import { useCalendarView } from './useCalendarView.js';
+import { useHeldEscape } from './useHeldEscape.js';
 import { settingsPayload } from './planSettings.js';
 import { handleMenuEscape } from './menuEscape.js';
 import { PUSH_FAILED_MESSAGE, isPushOn, turnOnPush } from './pushSubscription.js';
@@ -1500,6 +1503,16 @@ function EventModal({ mode, initial, calendars, myUserId, api, onClose, onSaved,
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
   const [members, setMembers] = useState([]);
+  const [asking, setAsking] = useState(false); /* 적던 것을 버릴지 묻는 창 */
+  /* 꾹 누른 Escape에 묻는 창이 열렸다 닫혔다 하지 않게 한다 */
+  useHeldEscape();
+
+  /* ✕, 바탕 누름, Escape, 뒤로 가기. "취소"와 저장·삭제가 끝난 뒤는 묻지 않고 onClose를 바로 부른다 */
+  const requestClose = () => {
+    if (commentText === '' && !isDraftChanged(initial, form)) return onClose();
+    setAsking(true);
+    return false;
+  };
 
   useEffect(() => {
     if (mode === 'edit') {
@@ -1625,8 +1638,9 @@ function EventModal({ mode, initial, calendars, myUserId, api, onClose, onSaved,
   };
 
   return (
+    <>
     <PlanModal
-      onClose={onClose}
+      onClose={requestClose}
       busy={saving}
       wide
       title={(
@@ -1902,6 +1916,8 @@ function EventModal({ mode, initial, calendars, myUserId, api, onClose, onSaved,
           </div>
         </div>
     </PlanModal>
+    {asking && <DiscardDraftDialog onKeep={() => setAsking(false)} onDiscard={onClose} />}
+    </>
   );
 }
 

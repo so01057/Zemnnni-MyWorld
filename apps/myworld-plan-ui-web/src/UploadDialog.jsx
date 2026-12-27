@@ -95,7 +95,7 @@ export default function UploadDialog({ run, noun, calendarName, head, onSubmit, 
   return (
     <>
       {createPortal(
-        <PlanModal title={`${noun} ${rows.length}장 올리기`} onClose={run.requestClose}>
+        <PlanModal title={`${noun} ${rows.length}장 올리기`} onClose={run.requestClose} onBack={run.onBack}>
           <p className="album-upload-target">{calendarName} 캘린더에 올려요.</p>
           {head}
           <ul className="album-upload-list">{children}</ul>
