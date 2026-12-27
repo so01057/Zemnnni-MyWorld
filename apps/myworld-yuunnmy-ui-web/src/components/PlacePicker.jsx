@@ -236,10 +236,12 @@ export function PlacePicker({ idBase, reviews, storeName, value, onChange, readO
     onModeChange('manual');
   };
 
+  /* 고칠 수 없는 카드(네이버 가게)를 바꾸다 그만두면 검색 길로 돌아간다. "다시 찾기"가 그 길에만 있어 포커스가 갈 곳이 된다 */
   const cancelEdit = () => {
     focusNext.current = editable ? 'edit' : 'change';
     setExpanded(false);
     resetManual();
+    if (!listed && !editable && !unavailable) onModeChange('search');
   };
 
   const submitManual = () => {

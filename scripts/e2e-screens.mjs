@@ -2170,6 +2170,13 @@ const APPS = {
         actions: [...FIND_IN_STORE('지어낸시 새빛동'), { press: 'Enter' }, { wait: 300 }, { click: '고치기' }, { wait: 300 },
           { fill: ['input[id$="placeAddress"]', '지어낸시 새빛동 31'] }, { press: 'Enter' }, { wait: 300 }],
       },
+      /* 가게를 고른 뒤 이름을 비우고 주소를 골랐다가 취소하면 검색 길로 돌아가 "다시 찾기"에 포커스가 간다 */
+      {
+        name: 'place-address-cancel', seed: true, only: 'mobile', expectText: '다시 찾기', noText: ['이 주소로 넣기'], fulfill: PLACES_FULFILL,
+        actions: [{ click: '가상 국수집' }, { wait: 600 }, { click: '네이버에서 찾기' }, { wait: 500 }, { click: '가상 국수집 본점' }, { wait: 300 }, { fill: ['input[required]', ''] },
+          { click: '다시 찾기' }, { wait: 300 }, { fill: [PLACE_QUERY, '지어낸로 1'] }, { press: 'Enter' }, { wait: 500 }, { press: 'Enter' }, { wait: 300 }, { focusedOn: 'input[id$="placeName"]' },
+          { css: '.place-manual button:has-text("취소")' }, { wait: 300 }, { focusedOn: '.place-actions button:has-text("다시 찾기")' }],
+      },
       /* 실제 서비스에 저장하고 다시 열어도 주소로 찾은 장소(좌표가 있다) 그대로다 */
       {
         name: 'place-address-saved', only: 'mobile', expectText: '주소로 찾음', noText: ['직접 넣음'], fulfill: PLACES_FULFILL,
