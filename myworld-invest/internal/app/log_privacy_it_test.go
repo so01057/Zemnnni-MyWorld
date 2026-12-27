@@ -320,7 +320,7 @@ func TestIntegrationLogsNameNoStockOrAccount(t *testing.T) {
 	/* the database refuses the NUL: an error nobody planned for, on an address with the stock in it */
 	call(first, "GET", "/stocks/"+logKR+"%00/chart", nil, 500)
 	call(first, "GET", "/stocks/"+logUS+"%00/detail", nil, 500)
-	call(first, "GET", "/stocks/search?q="+logName+"%00", nil, 500)
+	call(first, "GET", "/stocks/search?q="+logName+"%00"+logName, nil, 500)
 	call(first, "POST", "/notification/settings/"+logKR+"%00/test", nil, 500)
 	services.Scheduler.Tick(ended, briefTime)
 	services.Dividends.CollectAll(ended)
