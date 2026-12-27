@@ -8,13 +8,16 @@
  *
  * Props:
  *   title    — 제목(문자열 또는 노드). 대화상자의 이름이 된다
- *   onClose  — 닫기(✕, 바탕 누름, Escape). 취소 버튼과 같은 동작
+ *   onClose  — 닫기(✕, 바탕 누름, Escape, 뒤로 가기). 닫지 않고 먼저 물어볼 때는 false를 돌려준다
+ *   onBack   — 뒤로 가기만 다르게 받을 때(useBackClose의 onBack). 없으면 onClose
  *   wide     — 넓은 상자
- *   busy     — 처리 중(저장·업로드). 참이면 ✕·바탕 누름·Escape로 닫지 않는다(Dialog busy)
+ *   busy     — 처리 중(저장·업로드). 참이면 ✕·바탕 누름·Escape·뒤로 가기로 닫지 않는다(Dialog busy)
  */
 import { Dialog } from '@myworld/ui-common';
+import { useBackClose } from './useBackClose.js';
 
-export default function PlanModal({ title, onClose, wide = false, busy = false, children }) {
+export default function PlanModal({ title, onClose, onBack = onClose, wide = false, busy = false, children }) {
+  useBackClose(() => (busy ? false : onBack()));
   return (
     <Dialog title={title} onClose={onClose} wide={wide} busy={busy} closeButton portal={false} escapeCapture={false}>
       {children}

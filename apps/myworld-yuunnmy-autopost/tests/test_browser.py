@@ -9,6 +9,7 @@ from autopost.editor import EditorPage
 from autopost.flow import GUARD_STOPPED, Job, Progress
 from autopost.paths import AppPaths
 from autopost.guard import PublishRefused
+from autopost.poster import PLACE_AS_NAME, PLACE_AS_TEXT
 from autopost.worker import Options, Worker
 from conftest import needs_chrome
 from fake_server import sample_review
@@ -95,16 +96,76 @@ def place_texts(worker) -> list[str]:
     return frame.locator(".se-placesMap").evaluate_all("els => els.map(e => e.innerText.trim())")
 
 
-def test_place_without_matching_result_is_skipped_with_stage_counts(make_worker, server):
+def place_as_text(worker) -> list[dict]:
+    """본문 끝 글 문단 하나의 줄·굵은 글자·정렬·링크 수."""
+    frame = worker.session.naver_page().frame_locator("#mainFrame")
+    return frame.locator(".se-component:not(.se-documentTitle) .se-text-paragraph").evaluate_all(
+        "ps => ps.filter(p => p.innerText.trim()).slice(-1).map(p => ({"
+        "lines: p.innerText.split('\\n').map(s => s.trim()).filter(Boolean),"
+        "bold: [...p.querySelectorAll('b, strong')].map(b => b.textContent).join(''),"
+        "align: getComputedStyle(p).textAlign, links: p.querySelectorAll('a').length}))")
+
+
+def assert_place_went_in_as_text(worker, server, report, name: str, address: str):
+    rr = report.reviews[0]
+    place = [b for b in rr.blocks if b.type == "place"][0]
+    assert rr.result == "SAVED" and rr.order_kept, report.render()
+    assert place.status == "넣음" and place.skipped is None, report.render()
+    assert rr.shown_reason() == PLACE_AS_TEXT and not rr.warnings
+    assert place_as_text(worker) == [{"lines": [name, address], "bold": name, "align": "center", "links": 0}]
+    assert "se-placesMap" not in editor_types(worker)
+    popup = worker.session.naver_page().frame_locator("#mainFrame").locator(".se-place-popup")
+    assert popup.count() == 0
+    assert server.saved == 1 and server.published == 0
+    assert server.save_results[0]["result"] == "SAVED" and "error" not in server.save_results[0]
+    text = report.path.read_text(encoding="utf-8")
+    assert f"알림: {PLACE_AS_TEXT}" in text and address not in text
+    return place
+
+
+def test_place_without_any_result_goes_in_as_text(make_worker, server):
     server.add(sample_review("R1", place_name="세상에 없는 가게"))
     worker = make_worker()
     login_myworld(worker, server)
     report = worker.run([Job("R1")])
+    place = assert_place_went_in_as_text(worker, server, report, "세상에 없는 가게", "어딘가시 지어낸로 1")
+    assert place.detail == "장소 검색에서 이름·주소가 맞는 결과가 없음 (이름: 결과 0개 / 이름+주소: 결과 0개)"
+
+
+@pytest.mark.parametrize("extra", [{"link": "", "mapx": "", "mapy": ""}, {"link": None, "mapx": None, "mapy": None}])
+def test_places_without_coordinates_do_not_stop_and_text_after_them_goes_in(make_worker, server, extra):
+    """좌표와 링크가 빈 장소가 가운데 있어도 지도 있는 장소는 지도로, 없는 장소는 글로 들어가고 뒤 블록이 이어진다."""
+    review = sample_review("R1")
+    review["blocks"] = [
+        {"type": "text", "html": "<p>앞 글입니다.</p>"},
+        {"type": "place", "name": "지어낸 골목 국숫집", "address": "어딘가시 지어낸로 1", **extra},
+        {"type": "place", "name": "세상에 없는 가게", "address": "어딘가시 지어낸로 9, 2층", **extra},
+        {"type": "place", "name": "주소 없는 가게", "address": extra["link"], **extra},
+        {"type": "text", "html": "<p>뒤 글입니다.</p>"},
+    ]
+    server.add(review)
+    worker = make_worker()
+    login_myworld(worker, server)
+    report = worker.run([Job("R1")])
     rr = report.reviews[0]
-    place = [b for b in rr.blocks if b.type == "place"][0]
-    assert place.skipped == "장소 검색에서 이름·주소가 맞는 결과가 없어 건너뜀 (이름: 결과 0개 / 이름+주소: 결과 0개)"
-    assert rr.result == "SAVED"
-    assert "se-placesMap" not in editor_types(worker)
+    assert rr.result == "SAVED" and rr.order_kept, report.render()
+    assert [b.status for b in rr.blocks] == ["넣음"] * 5, report.render()
+    assert rr.notices == [PLACE_AS_TEXT, PLACE_AS_NAME]
+    assert place_texts(worker) == ["지어낸 골목 국숫집"]
+    assert [line for line in editor_lines(worker) if line != "지어낸 골목 국숫집"] == [
+        "앞 글입니다.", "세상에 없는 가게", "어딘가시 지어낸로 9, 2층", "주소 없는 가게", "뒤 글입니다."]
+
+
+def test_place_window_that_never_opens_goes_in_as_text(make_worker, server):
+    """장소 버튼을 못 찾아도 이름과 주소는 글로 남는다."""
+    server.add(sample_review("R1"))
+    worker = make_worker(placeSearchInput="input.not-there", placeTimeoutMs=1000)
+    login_myworld(worker, server)
+    report = worker.run([Job("R1")])
+    place = [b for b in report.reviews[0].blocks if b.type == "place"][0]
+    assert place.detail == "장소 검색을 끝내지 못함", report.render()
+    assert worker.session.naver_page().frame_locator("#mainFrame").locator(".se-place-popup").count() == 0
+    assert place_as_text(worker)[0]["lines"] == ["지어낸 골목 국숫집", "어딘가시 지어낸로 1"]
 
 
 def test_place_found_by_name_without_brackets_when_first_stage_shows_neighbours(make_worker, server):
@@ -118,16 +179,15 @@ def test_place_found_by_name_without_brackets_when_first_stage_shows_neighbours(
     assert place_texts(worker) == ["지어낸 역 (고속철도)"]
 
 
-def test_place_with_same_name_but_other_address_is_skipped(make_worker, server):
+def test_place_with_same_name_but_other_address_goes_in_as_text(make_worker, server):
     server.add(sample_review("R1", place_name="지어낸 국숫집 2호점", place_address="어딘가시 지어낸로 1"))
     worker = make_worker()
     login_myworld(worker, server)
     report = worker.run([Job("R1")])
-    place = [b for b in report.reviews[0].blocks if b.type == "place"][0]
-    assert place.skipped == ("장소 검색에서 이름·주소가 맞는 결과가 없어 건너뜀 "
+    place = assert_place_went_in_as_text(worker, server, report, "지어낸 국숫집 2호점", "어딘가시 지어낸로 1")
+    assert place.detail == ("장소 검색에서 이름·주소가 맞는 결과가 없음 "
                              "(이름: 결과 1개, 첫 결과 '지어낸 국숫집 2호점' / 이름+주소: 결과 1개, 첫 결과 '지어낸 국숫집 2호점')"
                              " 가장 가까운 후보: '지어낸 국숫집 2호점'(이름 같음, 주소 도로명 다름)")
-    assert "se-placesMap" not in editor_types(worker)
 
 
 def test_place_reads_results_when_window_reuses_items(make_worker, server):
@@ -190,12 +250,9 @@ def test_place_add_failure_reports_stage_counts_and_closes_window(make_worker, s
     worker = make_worker()
     login_myworld(worker, server)
     report = worker.run([Job("R1")])
-    place = [b for b in report.reviews[0].blocks if b.type == "place"][0]
-    assert place.skipped == ("장소 검색 결과를 넣지 못해 건너뜀 (이름: 결과 1개, 첫 결과 '지어낸 역 앞 분식' / "
+    place = assert_place_went_in_as_text(worker, server, report, "지어낸 역 (고속철도)", "어딘가시 지어낸로 405")
+    assert place.detail == ("장소 검색 결과를 넣지 못함 (이름: 결과 1개, 첫 결과 '지어낸 역 앞 분식' / "
                              "괄호 뺀 이름: 결과 2개, 첫 결과 '지어낸 역 (고속철도)')"), report.render()
-    frame = worker.session.naver_page().frame_locator("#mainFrame")
-    assert frame.locator(".se-place-popup").count() == 0
-    assert report.reviews[0].result == "SAVED", report.render()
 
 
 @pytest.mark.parametrize("block_address,inserted", [
@@ -213,7 +270,7 @@ def test_place_with_jibun_only_results_matches_district(make_worker, server, blo
         assert place.status == "넣음", report.render()
         assert place_texts(worker) == ["지어낸 지번 식당"]
     else:
-        assert place.skipped and place.skipped.startswith("장소 검색에서 이름·주소가 맞는 결과가 없어 건너뜀"), report.render()
+        assert_place_went_in_as_text(worker, server, report, "지어낸 지번 식당", block_address)
 
 
 def test_publish_guard_stops_and_reports_failed(make_worker, server):

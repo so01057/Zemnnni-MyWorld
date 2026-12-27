@@ -149,14 +149,23 @@ def test_pick_place_needs_name_and_address():
     assert B.pick_place("서울역 (고속철도)", "서울특별시 용산구 한강대로 405", []) is None
 
 
-def test_place_skip_reason_lists_count_and_first_name_per_stage():
+def test_place_not_found_reason_lists_count_and_first_name_per_stage():
     stages = [B.PlaceStage("이름", 7, "비스트로미 서울역점"), B.PlaceStage("괄호 뺀 이름", 0),
               B.PlaceStage("이름+주소", 1, "아주 긴 이름" * 10 + "\n줄바꿈")]
-    reason = B.place_skip_reason(stages)
-    assert reason.startswith("장소 검색에서 이름·주소가 맞는 결과가 없어 건너뜀 (")
+    reason = B.place_not_found_reason(stages)
+    assert reason.startswith("장소 검색에서 이름·주소가 맞는 결과가 없음 (")
     assert "이름: 결과 7개, 첫 결과 '비스트로미 서울역점'" in reason
     assert "괄호 뺀 이름: 결과 0개 /" in reason
     assert "\n" not in reason and "…'" in reason
+
+
+def test_place_text_block_is_one_centered_paragraph_with_bold_name_and_no_link():
+    block = B.place_text_block("지어낸 <국수> & 집", "어딘가시 지어낸로 1, 2층")
+    assert block == {"type": "text", "html": "<p style=\"text-align:center\"><b>지어낸 &lt;국수&gt; &amp; 집</b>"
+                                             "<br>어딘가시 지어낸로 1, 2층</p>"}
+    assert B.paragraphs(block) == [["지어낸 <국수> & 집", "어딘가시 지어낸로 1, 2층"]]
+    assert B.formats(block) == {"align:center", "bold"}
+    assert B.lines(B.place_text_block("지어낸 국숫집", "")) == ["지어낸 국숫집"]
 
 
 def test_place_results_related_to_query():
@@ -180,7 +189,7 @@ def test_closest_place_and_candidate_shapes_name_the_mismatch():
     assert not any("국숫집" in x or "어딘가시" in x for x in shapes)
     stage = B.PlaceStage("이름", 3, "무관한 카페", typed=True, retried=True, related=False, candidates=tuple(shapes[:1]))
     assert stage.diagnosis() == "이름: 결과 3개, 검색 칸 값 맞음, 검색어와 무관, 다시 검색함 | 후보 1. 이름 다름, 주소 도로명 다름"
-    reason = B.place_skip_reason([B.PlaceStage("이름", 3, "무관한 카페", closest="'x'(이름 같음, 주소 지번 다름)")])
+    reason = B.place_not_found_reason([B.PlaceStage("이름", 3, "무관한 카페", closest="'x'(이름 같음, 주소 지번 다름)")])
     assert reason.endswith(") 가장 가까운 후보: 'x'(이름 같음, 주소 지번 다름)")
 
 

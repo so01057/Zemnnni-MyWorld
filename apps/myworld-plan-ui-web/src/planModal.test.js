@@ -21,6 +21,22 @@ test('PlanModal은 ui-common Dialog에 busy를 넘기고, ✕를 두고, 앱 안
   assert.match(body, /<Dialog [^>]*escapeCapture=\{false\}/);
 });
 
+test('뒤로 가기는 PlanModal이 한 번만 받고, 처리 중에는 닫지 않는다. PlanModal을 쓰는 창은 따로 받지 않는다', () => {
+  assert.match(component(source('PlanModal.jsx'), 'PlanModal'), /useBackClose\(\(\) => \(busy \? false : onBack\(\)\)\)/);
+  for (const file of ['App.jsx', 'GifticonEdit.jsx', 'UploadDialog.jsx', 'useUploadRun.js']) {
+    assert.doesNotMatch(source(file), /useBackClose\(/, file);
+  }
+  assert.match(source('UploadDialog.jsx'), /<PlanModal[^>]*onBack=\{run\.onBack\}/);
+  assert.match(source('DayDetailSheet.jsx'), /useBackClose\(onClose\)/);
+});
+
+test('일정 창의 ✕·바탕 누름·Escape·뒤로 가기는 적은 것이 있으면 묻고, "취소"는 바로 닫는다', () => {
+  const body = component(source('App.jsx'), 'EventModal');
+  assert.match(body, /<PlanModal\s+onClose=\{requestClose\}/);
+  assert.match(body, /closeUnlessBusy\(onClose, saving\)/);
+  assert.match(body, /<DiscardDraftDialog onKeep=\{\(\) => setAsking\(false\)\} onDiscard=\{onClose\}/);
+});
+
 for (const [name, busy] of [
   ['EventModal', 'saving'],
   ['AddCalendarModal', 'saving'],

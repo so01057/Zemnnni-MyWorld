@@ -1132,6 +1132,12 @@ const OPEN_DAY_PHOTOS = [{ css: '.calendar-cell.selected' }, { css: '.day-sheet-
  * 둘째 요청은 "다시 시도"라 서버로 보낸다. 그만두어 보내지 않은 장이 섞이면 셋째 요청이 되어 SENT_SKIPPED가 남는다.
  * ending이 'saved'면 다시 시도가 없으므로 둘째 요청부터 SENT_SKIPPED다
  */
+/* 앞서 한 주간 → 월간 바꾸기가 앞 페이지 구실을 한다. 창을 닫은 뒤의 뒤로 가기 한 번에 주간으로 돌아가면 기록에 헛도는 칸이 없다 */
+const WEEK_THEN_MONTH = [{ css: '.calendar-view-switch [role="radio"]:has-text("주간")' }, { css: '.calendar-view-switch [role="radio"]:has-text("월간")' }];
+const LEFT_TO_WEEK = [{ back: true }, { focus: '.calendar-view-switch [role="radio"][aria-checked="true"]:has-text("주간")' }];
+const NO_DIALOG = 'body:not(:has([role="dialog"])) [aria-label="캘린더 옵션"]';
+const EVENT_TITLE = '[role="dialog"] input.form-input';
+const OPEN_NEW_EVENT = { css: '[data-tour="new-event"]' };
 const SENT_SKIPPED = '그만두어 보내지 않을 장을 보냈습니다(e2e).';
 const sentSkipped = (route) => route.fulfill({ status: 409, contentType: 'application/problem+json', body: JSON.stringify({ status: 409, code: 'FAKE409', detail: SENT_SKIPPED }) });
 const STOP_ENDING = (ending) => [
@@ -1162,7 +1168,7 @@ const PREPARING = '올릴 준비를 하고 있어요…';
 const STOP_UPLOAD = [{ click: '그만두기' }, { click: '그만 올리기' }, { wait: 3000 }];
 const START_ALBUM = [{ click: '앨범' }, { files: ['.album input[type="file"]', ALBUM_PHOTOS().slice(0, 2)] }, { click: '올리기' }];
 const DAY_RESULT = (text) => ({ focus: `.day-photo-upload-line:has-text("${text}") ~ .day-photo-upload-failures button:has-text("다시 시도")` });
-const ALBUM_RESULT = (text) => ({ focus: `.myworld-dialog:has(.album-upload-progress:text-is("${text}")) button:has-text("실패한 1장 다시 시도")` });
+const ALBUM_RESULT = (text, button) => ({ focus: `.myworld-dialog:has(.album-upload-progress:text-is("${text}")) .btn-primary:text-is("${button}")` });
 const ONE_FAILED_ONE_SKIPPED = '1장을 올리지 못했어요. 1장은 올리지 않았어요.';
 const ONE_UNKNOWN_ONE_SKIPPED = '1장은 올라갔는지 알 수 없어요. 목록을 확인해 주세요. 1장은 올리지 않았어요.';
 const PICK_DAY_PHOTOS = (count) => ({ files: ['.day-photo-sheet input[type="file"]', ALBUM_PHOTOS().slice(0, count)] });
@@ -1360,6 +1366,38 @@ const APPS = {
       { name: 'calendar', seed: true },
       { name: 'period', actions: [{ click: 'Pink 캘린더' }] },
       { name: 'new-event', seed: true, actions: [{ css: '[data-tour="new-event"]' }, { wait: 400 }] },
+      /* 적은 것이 없으면 뒤로 가기 한 번에 창만 닫힌다. "취소"로 닫은 뒤에도 헛도는 칸이 없다 */
+      {
+        name: 'new-event-back', seed: true, only: 'mobile', noText: ['적던 일정을 버릴까요?'],
+        actions: [...WEEK_THEN_MONTH, OPEN_NEW_EVENT, { back: true }, { focus: NO_DIALOG }, OPEN_NEW_EVENT, { fill: [EVENT_TITLE, '지어낸 버릴 일정'] }, { click: '취소' }, { focus: NO_DIALOG }, ...LEFT_TO_WEEK],
+      },
+      /* 날짜 창 → 새 일정으로 이어져도 뒤로 가기 한 번씩이다 */
+      {
+        name: 'day-sheet-back', seed: true, only: 'mobile',
+        actions: [
+          ...WEEK_THEN_MONTH, { css: '.calendar-cell.selected' }, { back: true }, { focus: NO_DIALOG },
+          { css: '.calendar-cell.selected' }, { click: '+ 일정 추가' }, { back: true }, { focus: NO_DIALOG }, ...LEFT_TO_WEEK,
+        ],
+      },
+      /* 적은 것이 있으면 뒤로 가기, Escape, ✕ 모두 묻는다. 묻는 창의 뒤로 가기와 Escape는 그 창만 닫고 값과 포커스가 남는다 */
+      {
+        name: 'new-event-discard', seed: true, expectText: '적던 일정을 버릴까요?',
+        actions: [
+          OPEN_NEW_EVENT, { fill: [EVENT_TITLE, '지어낸 적던 일정'] },
+          { back: true }, { focused: '계속 쓰기' }, { back: true }, { focusedOn: EVENT_TITLE }, { valueIs: [EVENT_TITLE, '지어낸 적던 일정'] },
+          { press: 'Escape' }, { wait: 300 }, { focused: '계속 쓰기' }, { press: 'Escape' }, { wait: 300 }, { focusedOn: EVENT_TITLE },
+          { css: '.myworld-dialog-close' }, { click: '계속 쓰기' }, { valueIs: [EVENT_TITLE, '지어낸 적던 일정'] },
+          { focus: EVENT_TITLE }, { back: true }, { focused: '계속 쓰기' },
+        ],
+      },
+      /* 고쳤다가 되돌리면 묻지 않고, "버리기"는 두 창을 함께 닫는다 */
+      {
+        name: 'new-event-discarded', seed: true, only: 'mobile', noText: ['지어낸 버릴 일정', '적던 일정을 버릴까요?'],
+        actions: [
+          ...WEEK_THEN_MONTH, OPEN_NEW_EVENT, { fill: [EVENT_TITLE, '지어낸 버릴 일정'] }, { fill: [EVENT_TITLE, ''] }, { press: 'Escape' }, { focus: NO_DIALOG },
+          OPEN_NEW_EVENT, { fill: [EVENT_TITLE, '지어낸 버릴 일정'] }, { back: true }, { click: '버리기' }, { focus: NO_DIALOG }, ...LEFT_TO_WEEK,
+        ],
+      },
       /* 휴대폰은 날짜를 눌러 그날 창을 열어야 일정이 보인다. 시드 일정이 오늘이라 처음 고른 칸(오늘)을 누른다 */
       { name: 'day-sheet', seed: true, only: 'mobile', actions: [{ css: '.calendar-cell.selected' }, { wait: 400 }, { atBottom: '.day-sheet' }] },
       { name: 'event-detail', seed: true, actions: [{ css: '.calendar-cell.selected', mobile: true }, { click: '주간 회의' }, { wait: 400 }] },
@@ -1572,11 +1610,11 @@ const APPS = {
       },
       {
         name: 'album-upload-stop-failed', seed: 'plan-upload', expectText: ONE_FAILED_ONE_SKIPPED, noText: [SENT_SKIPPED, '올라갔는지'], fulfill: STOP_ENDING('failed'),
-        actions: [...START_ALBUM, ...STOP_UPLOAD, ALBUM_RESULT(ONE_FAILED_ONE_SKIPPED)],
+        actions: [...START_ALBUM, ...STOP_UPLOAD, ALBUM_RESULT(ONE_FAILED_ONE_SKIPPED, '실패한 1장 다시 시도')],
       },
       {
         name: 'album-upload-stop-unknown', seed: 'plan-upload', expectText: ONE_UNKNOWN_ONE_SKIPPED, noText: [SENT_SKIPPED, '올리지 못했어요'], fulfill: STOP_ENDING('unknown'),
-        actions: [...START_ALBUM, ...STOP_UPLOAD, ALBUM_RESULT(ONE_UNKNOWN_ONE_SKIPPED)],
+        actions: [...START_ALBUM, ...STOP_UPLOAD, ALBUM_RESULT(ONE_UNKNOWN_ONE_SKIPPED, '1장 다시 시도')],
       },
       {
         name: 'album-upload-stop-retry', seed: 'plan-upload', expectText: '사진 1장을 올렸어요. 1장은 올리지 않았어요.', noText: [SENT_SKIPPED], fulfill: STOP_ENDING('failed'),
@@ -1642,13 +1680,16 @@ const APPS = {
           actions: [...START_ALBUM, ...stop, { wait: 300 }, { focusedOn: '.album-upload-result' }],
         },
       ]),
+      /* Chrome이 누르지 않은 채 쌓은 칸을 건너뛰는 것은 이 장면들(*-back-twice)이 재현하지 못한다. 그 규칙은 backLayers.test.js가 지킨다 */
       /* 그만둔 뒤 한 번 더 뒤로 가면 창만 닫힌다. 기록에 빈 칸이 없어 그다음 뒤로 가기는 앞서 한 주간 → 월간 바꾸기를 되돌린다 */
       {
         name: 'day-photo-back-twice', seed: 'plan-day-stop', only: 'mobile', noText: [SENT_SKIPPED], fulfill: SLOW_LIST(0),
         actions: [
           { css: '.calendar-view-switch [role="radio"]:has-text("주간")' }, { css: '.calendar-view-switch [role="radio"]:has-text("월간")' },
           ...OPEN_DAY_PHOTOS, { wait: 4500 }, PICK_DAY_PHOTOS(2), { back: true }, { focus: `.day-photo-sheet:has-text("${NONE_SENT}") .day-photo-upload-again button` },
-          { back: true }, { focus: 'body:not(:has(.day-photo-sheet)) .day-sheet button' }, { press: 'Escape' }, { back: true },
+          { back: true }, { focus: 'body:not(:has(.day-photo-sheet)) .day-sheet button' },
+          /* 그날 창도 닫히며 쌓은 칸을 되돌린다. 되돌리기 전에 온 뒤로 가기는 그것과 겹친다(사람은 낼 수 없는 간격) */
+          { press: 'Escape' }, { focus: NO_DIALOG }, { wait: 300 }, { back: true },
           { focus: '.calendar-view-switch [role="radio"][aria-checked="true"]:has-text("주간")' },
         ],
       },
@@ -1668,7 +1709,7 @@ const APPS = {
       /* 기프티콘도 500이면 올라갔는지 알 수 없다고 한다 */
       {
         name: 'gifticon-upload-500', seed: 'plan-gifticon-lost', only: 'mobile', expectText: UNSURE, noText: ['올리지 못했어요'], fulfill: ANSWER_LOST(/\/gifticons$/, 500),
-        actions: [...OPEN_GIFTICONS, PICK_GIFTICONS(1), { click: '올리기' }, { wait: 800 }, { focusedOn: '.album-upload-result' }, { focus: '.myworld-dialog .btn-primary:text-is("실패한 1장 다시 시도")' }],
+        actions: [...OPEN_GIFTICONS, PICK_GIFTICONS(1), { click: '올리기' }, { wait: 800 }, { focusedOn: '.album-upload-result' }, { focus: '.myworld-dialog .btn-primary:text-is("1장 다시 시도")' }],
       },
       /* 다시 읽는 동안에는 캘린더를 바꿀 수 없고, 읽은 목록은 보낸 캘린더에만 들어간다 */
       {

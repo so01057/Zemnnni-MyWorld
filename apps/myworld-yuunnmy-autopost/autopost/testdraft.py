@@ -16,6 +16,10 @@ TITLE = "[오토 포스팅 시험] 지어낸 골목 국숫집 후기"
 PLACE_NAME = "서울역 (고속철도)"
 PLACE_ADDRESS = "서울특별시 용산구 한강대로 405"
 
+# 네이버 지도에 없는 지어낸 가게. 지도 대신 이름과 주소가 글로 들어가야 한다(0.1.14).
+UNLISTED_NAME = "지어낸 골목 끝 국숫집"
+UNLISTED_ADDRESS = "어딘가시 지어낸구 지어낸로 1, 2층"
+
 
 # 네이버는 한 번에 10장까지만 콜라주·슬라이드로 묶는다. 14장 슬라이드로 10+4장 나누기를 시험한다(0.1.12).
 STRIP_FILES = [f"{n:02d}_test_menu_{n - 5:02d}.png" for n in range(6, 20)]
@@ -43,6 +47,7 @@ def sample_draft() -> Draft:
         {"type": "image", "file": "03_test_table.png"},
         {"type": "text", "html": "<p>지도는 누구나 아는 공공장소(서울역)로 장소 검색 단계를 시험합니다.</p>"},
         {"type": "place", "name": PLACE_NAME, "address": PLACE_ADDRESS},
+        {"type": "place", "name": UNLISTED_NAME, "address": UNLISTED_ADDRESS, "link": "", "mapx": "", "mapy": ""},
         {"type": "text", "html": "<p style=\"text-align:center\">" + " ".join("#" + t for t in TAGS) + "</p>"},
     ])
 

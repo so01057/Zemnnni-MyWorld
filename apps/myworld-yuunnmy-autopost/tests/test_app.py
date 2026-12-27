@@ -55,7 +55,7 @@ class FakeWorker:
     def naver_logged_in(self):
         return False
 
-    def myworld_logged_in(self):
+    def myworld_logged_in(self, eager=False):
         return True
 
     def newer_version(self):
@@ -80,6 +80,47 @@ class FakeWorker:
 
     def close(self):
         pass
+
+
+class WaitingWorker(FakeWorker):
+    """아직 로그인하지 않은 worker. 바로 확인하라고 부른 횟수를 센다."""
+
+    eager_checks = 0
+
+    def myworld_logged_in(self, eager=False):
+        self.eager_checks += eager
+        return False
+
+
+def test_gui_checks_login_once_when_user_comes_back(local_app_data):
+    tk = pytest.importorskip("tkinter")
+    try:
+        root = tk.Tk()
+    except tk.TclError:
+        pytest.skip("화면이 없어 건너뜀")
+    from autopost import gui
+    from autopost.paths import AppPaths
+
+    paths = AppPaths.from_environment()
+    options = app.resolve_options(app.build_parser().parse_args([]), paths)
+    ui = gui.App(root, options, paths, WaitingWorker)
+    commands = ui.thread.commands
+    ui.away = False
+    ui._came_back()
+    assert commands.empty()
+    ui._note_away()
+    ui._came_back()
+    ui._came_back()
+    assert commands.get_nowait() == ("check_login",) and commands.empty()
+    ui.thread.worker = WaitingWorker(options, paths, Progress(), None)
+    ui.thread._handle(("check_login",))
+    ui.thread._poll_login()
+    assert ui.thread.worker.eager_checks == 1
+    ui.thread.myworld_ok = True
+    ui._note_away()
+    ui._came_back()
+    assert commands.empty()
+    root.destroy()
 
 
 def test_gui_shows_status_reviews_and_results(local_app_data, monkeypatch):

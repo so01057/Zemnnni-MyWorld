@@ -24,7 +24,7 @@ WARNING = ("동작하는 동안 마우스·키보드를 건드리지 마세요(�
 
 
 WINDOW_SIZE = (900, 860)
-CLOSE_FALLBACK_MS = 25_000  # 작업 스레드가 quit을 받고(최대 2초) Chrome 정상 종료를 기다리는 시간(browser.CLOSE_WAIT_S)보다 길게
+CLOSE_FALLBACK_MS = 25_000  # 작업 스레드가 quit을 받고(최대 1초) Chrome 정상 종료를 기다리는 시간(browser.CLOSE_WAIT_S)보다 길게
 WINDOW_MIN = (600, 560)
 WINDOW_FRAME = (16, 40)
 
@@ -195,7 +195,7 @@ class BrowserThread(threading.Thread):
         try:
             while True:
                 try:
-                    command = self.commands.get(timeout=2)
+                    command = self.commands.get(timeout=1)
                 except queue.Empty:
                     command = None
                 if command is None:
@@ -216,11 +216,12 @@ class BrowserThread(threading.Thread):
         if worker is not None:
             worker.session.kill()
 
-    def _poll_login(self) -> None:
+    def _poll_login(self, eager: bool = False) -> None:
+        """로그인 전이면 확인한다. 1초마다 불려도 실제 요청 간격은 worker가 정하고, eager면 지금 한 번 확인한다."""
         if self.myworld_ok:
             return
         try:
-            self.myworld_ok = self.worker.myworld_logged_in()
+            self.myworld_ok = self.worker.myworld_logged_in(eager)
         except Exception:
             self.myworld_ok = False
         if self.myworld_ok:
@@ -246,7 +247,9 @@ class BrowserThread(threading.Thread):
                 if self.myworld_ok:
                     self._load(command[1])
                 else:
-                    self._poll_login()
+                    self._poll_login(eager=True)
+            elif kind == "check_login":
+                self._poll_login(eager=True)
             elif kind == "run":
                 report = self.worker.run(command[1])
                 self.events.put(("done", str(report.path)))
@@ -276,6 +279,9 @@ class App:
         self.thread = BrowserThread(options, paths, self.events, self.answers, worker_factory)
         self._build()
         self.root.protocol("WM_DELETE_WINDOW", self.close)
+        self.away = False
+        self.root.bind("<FocusOut>", lambda _e: self.root.after_idle(self._note_away), add="+")
+        self.root.bind("<FocusIn>", lambda _e: self._came_back(), add="+")
 
     def _build(self) -> None:
         root = self.root
@@ -374,6 +380,17 @@ class App:
         self.need_check = False
         self.started = False
         self._set_busy(True)
+
+    def _note_away(self) -> None:
+        """창 안에서 칸을 옮긴 것이 아니라 다른 창(Chrome 로그인 탭)으로 갔는지. 앱에 포커스가 없으면 간 것이다."""
+        if not str(self.root.tk.call("focus")):
+            self.away = True
+
+    def _came_back(self) -> None:
+        """다른 창에 갔다 돌아왔는데 아직 로그인 전이면 다음 차례를 기다리지 않고 바로 한 번 확인한다."""
+        if self.away and not self.thread.myworld_ok:
+            self.thread.commands.put(("check_login",))
+        self.away = False
 
     def start_thread(self) -> None:
         self.thread.start()
