@@ -242,6 +242,7 @@ const INVEST_DETAIL_FULFILL = [
   { match: /\/stocks\/[^/]+\/(chart|price|detail)$/, method: 'GET', data: null },
 ];
 const LOW_HOLDING = '.holding-open[data-position-key="K1|KRW|100018"]';
+const HOLDINGS_SORT = '.holdings-sort select';
 const STOCK_SEARCH = '[data-tour="stock-search"]';
 const DETAIL_NAME = '.stock-page-stock-name';
 const PLACES_FULFILL = [{ match: /\/api\/v1\/yuunnmy\/review\/places$/, method: 'GET', data: FAKE_PLACES }];
@@ -1378,11 +1379,11 @@ const APPS = {
       {
         name: 'holdings-detail-focus', expectText: '지어낸종목 18', noText: ['← 뒤로', 'NaN', 'undefined'], fulfill: INVEST_DETAIL_FULFILL,
         actions: [
-          { focus: LOW_HOLDING }, { scrollAt: 'keep' }, { press: 'Enter' }, { wait: 500 }, { focusedOn: DETAIL_NAME }, { scrollAt: 'top' },
+          { select: [HOLDINGS_SORT, '이름 순'], mobile: true }, { focus: LOW_HOLDING }, { scrollAt: 'keep' }, { press: 'Enter' }, { wait: 500 }, { focusedOn: DETAIL_NAME }, { scrollAt: 'top' },
           { press: 'Escape' }, { wait: 500 }, { focusedOn: LOW_HOLDING }, { scrollAt: 'kept' },
           { css: LOW_HOLDING }, { focusedOn: DETAIL_NAME }, { click: '← 뒤로' }, { focusedOn: LOW_HOLDING }, { scrollAt: 'kept' },
           { css: STOCK_SEARCH }, { fill: ['.stock-search-input', '지어낸'] }, { wait: 800 }, { css: '.stock-dropdown-item' }, { focusedOn: DETAIL_NAME }, { scrollAt: 'top' },
-          { press: 'Escape' }, { wait: 500 }, { focusedOn: STOCK_SEARCH }, { scrollAt: 'kept' },
+          { press: 'Escape' }, { wait: 500 }, { focusedOn: STOCK_SEARCH }, { scrollAt: 'kept' }, { selected: [HOLDINGS_SORT, '이름 순'], mobile: true },
         ],
       },
       { name: 'loading', mock: 'loading' },

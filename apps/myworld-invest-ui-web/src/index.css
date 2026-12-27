@@ -1037,6 +1037,9 @@ body {
 .sort-btn:focus-visible { outline: 2px solid var(--color-primary); outline-offset: -2px; }
 .sort-arrow { display: inline-block; min-width: 1em; margin-right: 2px; }
 
+.holdings-sort { display: flex; align-items: center; justify-content: flex-end; gap: 8px; padding: 8px 16px; border-bottom: 1px solid var(--color-border); }
+.holdings-sort label { font-size: 0.8rem; color: var(--color-text-2); }
+
 .position-cards { list-style: none; display: flex; flex-direction: column; }
 .position-card {
   position: relative; min-width: 0; padding: 14px 16px; display: flex; flex-direction: column; gap: 10px;

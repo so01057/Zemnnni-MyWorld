@@ -4,16 +4,17 @@
  * @작성일 : 2026-12-28
  * @설명 : 보유 종목. 넓은 화면은 표, 폰 폭(640px 이하)은 카드로 저절로 바뀐다(고르는 버튼은 없다).
  *        종목 이름이 버튼이라 키보드로도 종목 상세를 연다. 줄이나 카드의 어디를 눌러도 같다.
+ *        정렬은 표의 열 머리나 카드 위의 고르기로 바꾸고, 상태 하나(sort)를 App이 쥐어 폭이 바뀌거나 상세에 다녀와도 그대로다.
  *        무엇을 어떻게 적고 늘어놓을지는 positionDisplay.js가 정한다.
  */
-import { useMemo, useState } from 'react';
+import { useId, useMemo } from 'react';
 import { TableWrap, useMediaQuery } from '@myworld/ui-common';
 import { brokerLabel } from './brokers.js';
 import HBar from './HBar.jsx';
 import MarketBadge from './MarketBadge.jsx';
 import {
-  accountText, colorPnl, krwText, moneyText, nextSort, percentText, positionKey, sharesText, signedMoneyText,
-  positionWeightText, sortPositions,
+  accountText, cardSortOptions, colorPnl, krwText, moneyText, nameOf, nextSort, percentText, positionKey, sharesText,
+  signedMoneyText, positionWeightText, sortPositions, sortValue,
 } from './positionDisplay.js';
 
 export const PHONE_QUERY = '(max-width: 640px)';
@@ -26,7 +27,6 @@ const SORT_COLUMNS = [
   { key: 'profitKrw', label: '평가손익' },
 ];
 
-const nameOf = (p) => p.stockName || p.stockCode;
 const accountOf = (p) => accountText(p.accountNickname, brokerLabel(p.brokerCode));
 
 function SortHeader({ column, sort, onSort }) {
@@ -46,9 +46,7 @@ function Won({ position }) {
   return <div className="cell-sub">≈ {krwText(position.evaluationAmountKrw)}</div>;
 }
 
-export function PositionsTable({ positions, onOpen }) {
-  const [sort, setSort] = useState({ key: 'evaluationAmountKrw', dir: -1 });
-  const sorted = useMemo(() => sortPositions(positions, sort), [positions, sort]);
+export function PositionsTable({ positions, sort, onSort, onOpen }) {
   return (
     <TableWrap label="보유 종목 표">
       <table className="data-table holdings-table">
@@ -56,13 +54,13 @@ export function PositionsTable({ positions, onOpen }) {
           <tr>
             <th scope="col">종목</th>
             {SORT_COLUMNS.map((column) => (
-              <SortHeader key={column.key} column={column} sort={sort} onSort={(key) => setSort((s) => nextSort(s, key))} />
+              <SortHeader key={column.key} column={column} sort={sort} onSort={(key) => onSort(nextSort(sort, key))} />
             ))}
             <th scope="col">비중</th>
           </tr>
         </thead>
         <tbody>
-          {sorted.map((p) => (
+          {positions.map((p) => (
             /* 이름 버튼을 누르면(마우스든 키보드든) 그 click이 이 줄로 올라온다 */
             <tr key={positionKey(p)} className="clickable-row" onClick={() => onOpen(p)}>
               <td>
@@ -126,8 +124,28 @@ export function PositionCards({ positions, onOpen }) {
   );
 }
 
-export default function Holdings({ positions, onOpen }) {
+export function CardSort({ id, sort, onSort }) {
+  const options = cardSortOptions(sort);
+  return (
+    <div className="holdings-sort">
+      <label htmlFor={id}>정렬</label>
+      <select id={id} className="filter-select" value={sortValue(sort)} onChange={(e) => onSort(options.find((o) => o.value === e.target.value).sort)}>
+        {options.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
+      </select>
+    </div>
+  );
+}
+
+export default function Holdings({ positions, sort, onSort, onOpen }) {
   const phone = useMediaQuery(PHONE_QUERY);
+  const sortId = useId();
+  const sorted = useMemo(() => sortPositions(positions, sort), [positions, sort]);
   if (positions.length === 0) return <div className="empty-table">보유 종목이 없습니다.</div>;
-  return phone ? <PositionCards positions={positions} onOpen={onOpen} /> : <PositionsTable positions={positions} onOpen={onOpen} />;
+  if (!phone) return <PositionsTable positions={sorted} sort={sort} onSort={onSort} onOpen={onOpen} />;
+  return (
+    <>
+      <CardSort id={sortId} sort={sort} onSort={onSort} />
+      <PositionCards positions={sorted} onOpen={onOpen} />
+    </>
+  );
 }

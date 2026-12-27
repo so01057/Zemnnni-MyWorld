@@ -13,7 +13,7 @@ import { REASON_DECRYPT_FAILED, errorNoticeLayout, failedBrokersOf, parseStreamE
 import { DIVIDEND_KEY, INTERVAL_KEY, STEALTH_KEY, loadInterval, loadStealth, saveUserValue } from './userPrefs.js';
 import { useDividends } from './useDividends.js';
 import {
-    colorPnl, dashboardScreen, failedBrokerActions, filteredSummary, hasValue, krwText, manualGroupsOf,
+    DEFAULT_SORT, colorPnl, dashboardScreen, failedBrokerActions, filteredSummary, hasValue, krwText, manualGroupsOf,
     moneyText, numberText, percentText, sharesText, signedMoneyText, tone,
     PENDING_LABEL, positionKey, positionWeightText, transactionDisplay,
 } from './dashboard/positionDisplay.js';
@@ -1529,6 +1529,7 @@ export default function App() {
     const searchButtonRef = useRef(null);
     const [filterMarket, setFilterMarket]       = useState('ALL');
     const [filterAccount, setFilterAccount]     = useState('ALL');
+    const [holdingsSort, setHoldingsSort]       = useState(DEFAULT_SORT);
     const [showNotifModal, setShowNotifModal]   = useState(false);
     const [kakaoConnectMsg, setKakaoConnectMsg] = useState('');
     /* 옛 배당 값을 옮길 때 내 것을 가리는 keyId. 키 목록을 받기 전에는 비어 있어 옮기지 않는다 */
@@ -1952,6 +1953,8 @@ export default function App() {
                             {activeTab === 'positions' && (
                                 <Holdings
                                     positions={filteredPositions}
+                                    sort={holdingsSort}
+                                    onSort={setHoldingsSort}
                                     onOpen={(p) => openDetail({ stockCode: p.stockCode, position: p })}
                                 />
                             )}

@@ -110,14 +110,52 @@ export function profitKrwOf(p) {
   return Number(p.profitAmount) * (Number(p.evaluationAmountKrw) / Number(p.evaluationAmount));
 }
 
-/* 표에 보일 순서. sort는 { key, dir }(dir -1은 큰 값부터)이고 받은 배열은 바꾸지 않는다 */
+export const nameOf = (p) => p.stockName || p.stockCode;
+
+const compareNames = (a, b) => nameOf(a).localeCompare(nameOf(b), 'ko');
+
+/*
+ * 표와 카드에 보일 순서. sort는 { key, dir }(dir -1은 큰 값부터)이고 받은 배열은 바꾸지 않는다.
+ * 견주는 값이 없는 줄은 맨 아래에 이름 순으로 둔다. 이름 순(key가 name)은 이름만 견주므로 시세가 없어도 제자리다.
+ */
 export function sortPositions(positions, { key, dir }) {
+  if (key === 'name') return [...positions].sort((a, b) => compareNames(a, b) * dir);
   const valueOf = (p) => ({ [key]: key === 'profitKrw' ? profitKrwOf(p) : p[key] });
   return positions
     .map((p) => ({ p, value: valueOf(p) }))
-    .sort((a, b) => comparePositions(a.value, b.value, key, dir))
+    .sort((a, b) => comparePositions(a.value, b.value, key, dir)
+      || (hasValue(a.value[key]) ? 0 : compareNames(a.p, b.p)))
     .map(({ p }) => p);
 }
+
+export const DEFAULT_SORT = { key: 'evaluationAmountKrw', dir: -1 };
+
+const sortOption = (key, dir, label) => ({ value: `${key}:${dir}`, label, sort: { key, dir } });
+
+/* 카드의 정렬 고르기에 늘 있는 넷 */
+const CARD_SORTS = [
+  sortOption('evaluationAmountKrw', -1, '평가금액 큰 순'),
+  sortOption('profitKrw', -1, '평가손익 큰 순'),
+  sortOption('profitRate', -1, '수익률 높은 순'),
+  sortOption('name', 1, '이름 순'),
+];
+
+/* 표의 열 머리로만 고를 수 있는 것. 고른 채 폰 폭이 되면 그 이름으로 보인다 */
+const TABLE_ONLY_SORTS = [
+  sortOption('evaluationAmountKrw', 1, '평가금액 작은 순'),
+  sortOption('profitKrw', 1, '평가손익 작은 순'),
+  sortOption('quantity', -1, '수량 많은 순'),
+  sortOption('quantity', 1, '수량 적은 순'),
+  sortOption('avgPrice', -1, '평균단가 높은 순'),
+  sortOption('avgPrice', 1, '평균단가 낮은 순'),
+  sortOption('currentPrice', -1, '현재가 높은 순'),
+  sortOption('currentPrice', 1, '현재가 낮은 순'),
+];
+
+export const sortValue = ({ key, dir }) => `${key}:${dir}`;
+
+/* 카드의 정렬 고르기에 보일 것: 늘 있는 넷과, 지금 정렬이 그 밖이면 그것까지 */
+export const cardSortOptions = (sort) => [...CARD_SORTS, ...TABLE_ONLY_SORTS.filter((o) => o.value === sortValue(sort))];
 
 /* 열 머리를 눌렀을 때: 같은 열이면 방향을 뒤집고, 다른 열이면 큰 값부터 */
 export const nextSort = (sort, key) => ({ key, dir: sort.key === key ? -sort.dir : -1 });

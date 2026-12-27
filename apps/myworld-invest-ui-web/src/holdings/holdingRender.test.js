@@ -31,10 +31,10 @@ async function bundle() {
         import BrokerBadge from '../dashboard/BrokerBadge.jsx';
         import DashboardNotices from '../dashboard/DashboardNotices.jsx';
         import StartGuide from '../dashboard/StartGuide.jsx';
-        import { PositionCards, PositionsTable } from '../dashboard/Holdings.jsx';
+        import Holdings, { CardSort, PositionCards, PositionsTable } from '../dashboard/Holdings.jsx';
         import PortfolioCharts from '../dashboard/PortfolioCharts.jsx';
         import DashboardSummary from '../dashboard/DashboardSummary.jsx';
-        export { createElement, renderToStaticMarkup, HoldingList, BrokerBadge, DashboardNotices, StartGuide, PositionCards, PositionsTable, PortfolioCharts, DashboardSummary };
+        export { createElement, renderToStaticMarkup, HoldingList, BrokerBadge, DashboardNotices, StartGuide, Holdings, CardSort, PositionCards, PositionsTable, PortfolioCharts, DashboardSummary };
       `,
       resolveDir: here,
       loader: 'jsx',
@@ -127,7 +127,7 @@ const POSITIONS = [
 
 test('보유 종목: 표와 카드 모두 이름이 버튼이고 계좌는 이름 아래 글자이며, 값이 없으면 "-"다', async () => {
   const { createElement: h, renderToStaticMarkup: render, PositionCards, PositionsTable } = await loadComponents();
-  const table = render(h(PositionsTable, { positions: POSITIONS, onOpen() {} }));
+  const table = render(h(PositionsTable, { positions: POSITIONS, sort: { key: 'evaluationAmountKrw', dir: -1 }, onSort() {}, onOpen() {} }));
   const heads = [...table.matchAll(/<th scope="col"[^>]*>(.*?)<\/th>/g)].map((m) => m[1].replace(/<[^>]+>|[↑↓]/g, ''));
   assert.deepEqual(heads, ['종목', '수량', '평균단가', '현재가', '평가금액', '평가손익', '비중']);
   assert.match(table, /role="region" aria-label="보유 종목 표" tabindex="0"/);
@@ -143,6 +143,33 @@ test('보유 종목: 표와 카드 모두 이름이 버튼이고 계좌는 이�
     assert.doesNotMatch(html, /<script/i);
     assert.doesNotMatch(html, />0원</);
   }
+});
+
+test('정렬: 카드에서 고른 순서가 표로 넓혔다가 돌아와도 그대로이고, 표에서 고른 것도 고르기에 이름으로 보인다', async () => {
+  const { createElement: h, renderToStaticMarkup: render, Holdings, CardSort } = await loadComponents();
+  const positions = [['나무', 10, 5], ['가지', 30, -5], ['다리', 20, 9]].map(([stockName, evaluationAmountKrw, profitRate]) => (
+    { ...POSITIONS[0], stockCode: stockName, stockName, evaluationAmountKrw, profitAmount: profitRate, profitRate }));
+  let sort = { key: 'evaluationAmountKrw', dir: -1 };
+  const onSort = (next) => { sort = next; };
+  const show = (phone) => {
+    globalThis.matchMedia = () => ({ matches: phone });
+    try {
+      const html = render(h(Holdings, { positions, sort, onSort, onOpen() {} }));
+      return {
+        names: [...html.matchAll(/class="holding-open"[^>]*>([^<]+)</g)].map((m) => m[1]).join(' '),
+        chosen: html.match(/<option[^>]* selected=""[^>]*>([^<]+)</)?.[1],
+        marked: /aria-sort/.test(html),
+      };
+    } finally { delete globalThis.matchMedia; }
+  };
+  assert.deepEqual(show(true), { names: '가지 다리 나무', chosen: '평가금액 큰 순', marked: false });
+  CardSort({ id: 's', sort, onSort }).props.children[1].props.onChange({ target: { value: 'profitRate:-1' } });
+  assert.deepEqual(show(true), { names: '다리 나무 가지', chosen: '수익률 높은 순', marked: false });
+  assert.deepEqual(show(false), { names: '다리 나무 가지', chosen: undefined, marked: false });
+  assert.deepEqual(show(true), { names: '다리 나무 가지', chosen: '수익률 높은 순', marked: false });
+  sort = { key: 'profitKrw', dir: 1 };
+  assert.deepEqual(show(false), { names: '가지 나무 다리', chosen: undefined, marked: true });
+  assert.deepEqual(show(true), { names: '가지 나무 다리', chosen: '평가손익 작은 순', marked: false });
 });
 
 test('자산 구성: 도넛은 화면 읽기용 표와 함께 하나, 증권사별 자산은 계좌가 둘 이상일 때만', async () => {
