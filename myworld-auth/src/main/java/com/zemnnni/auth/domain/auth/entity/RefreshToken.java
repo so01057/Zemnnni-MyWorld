@@ -7,7 +7,8 @@
  *
  * 로테이션 체인: 토큰을 한 번 쓰면(rotate) 그 행은 revokedYn=Y로 바뀌고 replacedById가
  * 다음 토큰을 가리키며 rotatedDt에 그 시각이 남는다. 로그아웃·전체 끊기로 끊긴 토큰은 rotatedDt가 없다.
- * 갱신으로 바뀐 토큰이 유예가 지난 뒤 다시 들어오면 그 사용자의 살아있는 토큰을 전부 무효화한다.
+ * 갱신으로 바뀐 토큰이 유예가 지난 뒤 다시 들어오면, 답을 받지 못한 갱신으로 보고 이어 갈 수 있는 경우가 아니면
+ * 그 사용자의 살아있는 토큰을 전부 무효화한다(RefreshTokenService). 이어 간 토큰에는 resumedDt가, 그때 버린 토큰에는 discardedDt가 남는다.
  */
 package com.zemnnni.auth.domain.auth.entity;
 
@@ -21,7 +22,8 @@ import java.time.LocalDateTime;
 @Entity
 @Table(name = "auth_refresh_token", indexes = {
         @Index(name = "idx_refresh_token_hash", columnList = "token_hash", unique = true),
-        @Index(name = "idx_refresh_token_user", columnList = "user_id")
+        @Index(name = "idx_refresh_token_user", columnList = "user_id"),
+        @Index(name = "idx_refresh_token_parent", columnList = "parent_id")
 })
 @Getter
 @Setter
@@ -58,4 +60,16 @@ public class RefreshToken extends BaseEntity {
     /* 갱신(rotate)으로 바뀐 시각. 갱신으로 바뀐 토큰에만 있고, 동시 갱신 유예는 이 값으로 판정한다 (V8) */
     @Column(name = "rotated_dt")
     private LocalDateTime rotatedDt;
+
+    /* 이 토큰이 나온 갱신에 쓰인 토큰의 id. 로그인으로 처음 나온 토큰과 V11 전에 나온 토큰은 null (V11) */
+    @Column(name = "parent_id", length = 26)
+    private String parentId;
+
+    /* 유예가 지난 뒤 이 토큰으로 이어 간 마지막 시각 (V11) */
+    @Column(name = "resumed_dt")
+    private LocalDateTime resumedDt;
+
+    /* 이어 가면서 버린 시각. 버린 토큰에만 있고, 다시 들어오면 그 사용자의 토큰을 모두 끊는다 (V11) */
+    @Column(name = "discarded_dt")
+    private LocalDateTime discardedDt;
 }

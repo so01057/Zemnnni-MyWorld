@@ -9,7 +9,11 @@
  * 끊긴 토큰이 다시 들어왔을 때:
  *  - 갱신으로 바뀐 지 REUSE_GRACE_PERIOD_SECONDS 이내: plan/invest/portfolio/admin 앱이 같은 SSO 쿠키를 공유해
  *    거의 동시에 /silent를 부른 것으로 보고 새 토큰을 내준다.
- *  - 갱신으로 바뀐 지 유예가 지남: 재사용으로 보고 그 사용자의 모든 리프레시 토큰을 무효화한다.
+ *  - 갱신으로 바뀐 지 유예가 지났지만 RESUME_WINDOW_MINUTES 이내이고, 거기서 나온 토큰이 한 번도 쓰이지 않았고 끊기지도 않음:
+ *    답을 받지 못한 갱신으로 보고 이어 간다. 쓰이지 않은 토큰은 버리고 새 토큰 하나를 준다. 만료는 버린 토큰의 것을 이어받는다.
+ *    이어 간 직후 유예 안에 또 들어오면 앞서 준 것을 버리지 않고 하나 더 준다. 기간은 처음 바뀐 때부터 재고 늘어나지 않는다.
+ *  - 이어 가면서 버린 토큰: 유예 없이 재사용으로 보고 그 사용자의 모든 리프레시 토큰을 무효화한다.
+ *  - 그 밖에 갱신으로 바뀐 지 유예가 지남: 재사용으로 보고 그 사용자의 모든 리프레시 토큰을 무효화한다.
  *  - 갱신이 아닌 까닭(로그아웃, 전체 끊기)으로 끊김: 유예 없이 거절하고, 다른 토큰은 건드리지 않는다.
  *
  * 한 사용자의 갱신과 전체 끊기는 그 사용자 행을 잠가 차례로 처리한다. 전체 끊기가 끝나면 그 전에 나간 토큰은 모두 끊겨 있다.
@@ -37,6 +41,7 @@ import java.security.NoSuchAlgorithmException;
 import java.security.SecureRandom;
 import java.time.Clock;
 import java.time.LocalDateTime;
+import java.util.ArrayList;
 import java.util.Base64;
 import java.util.List;
 import java.util.Optional;
@@ -49,6 +54,8 @@ public class RefreshTokenService {
     /* 동시에 여러 앱이 같은 리프레시 토큰으로 로테이션을 시도하는 정상적인 경합을
        재사용과 구분하기 위한 유예 시간. 갱신으로 바뀐 토큰에만 준다 */
     private static final long REUSE_GRACE_PERIOD_SECONDS = 30;
+    /* 답을 받지 못한 갱신을 이어 갈 수 있는 기간. 갱신으로 처음 바뀐 때부터 재고, 이어 가도 늘어나지 않는다 */
+    private static final long RESUME_WINDOW_MINUTES = 10;
     /* 리프레시 토큰 절대 수명: 로테이션으로 계속 연장해도 최초 로그인 후 이 기간이 지나면 다시 로그인해야 한다.
        관리자가 고르는 만료일(refresh.token.expiry.days)의 상한도 이 값이다 */
     public static final int ABSOLUTE_MAX_DAYS = 90;
@@ -72,8 +79,26 @@ public class RefreshTokenService {
     /* 살아 있는 토큰의 주인. checkedAt은 살아 있다고 본 시각이고, 잠근 뒤 다시 볼 때도 이 시각을 기준으로 한다 */
     public record LiveTokenOwner(String userId, String tokenHash, LocalDateTime checkedAt) {}
 
-    /* 토큰을 지금 갱신에 쓰면 어떻게 되는지. LIVE만 새 토큰을 받는다 */
-    private enum TokenStatus { LIVE, EXPIRED, REVOKED, REUSED }
+    /* 토큰을 지금 갱신에 쓰면 어떻게 되는지. LIVE와 RESUMABLE만 새 토큰을 받고, REUSED와 DISCARDED는 전체 끊기로 이어진다.
+       ROTATED는 유예가 지난 토큰이고, 거기서 나온 토큰을 보고 RESUMABLE이나 REUSED로 가른다 */
+    private enum TokenStatus { LIVE, EXPIRED, REVOKED, ROTATED, RESUMABLE, REUSED, DISCARDED }
+
+    /* 판정에 쓰는 값. 갱신은 엔티티에서, 로그아웃은 영속성 컨텍스트에 올리지 않은 조회에서 만든다 */
+    private record TokenFacts(String id, String revokedYn, String replacedById, LocalDateTime rotatedDt, LocalDateTime resumedDt,
+                              LocalDateTime discardedDt, LocalDateTime expiresDt, LocalDateTime absoluteExpiresDt,
+                              LocalDateTime createDt) {
+        private static TokenFacts of(final RefreshToken token) {
+            return new TokenFacts(token.getId(), token.getRevokedYn(), token.getReplacedById(), token.getRotatedDt(),
+                    token.getResumedDt(), token.getDiscardedDt(), token.getExpiresDt(), token.getAbsoluteExpiresDt(),
+                    token.getCreateDt());
+        }
+
+        private static TokenFacts of(final RefreshTokenRepository.TokenState state) {
+            return new TokenFacts(state.getId(), state.getRevokedYn(), state.getReplacedById(), state.getRotatedDt(),
+                    state.getResumedDt(), state.getDiscardedDt(), state.getExpiresDt(), state.getAbsoluteExpiresDt(),
+                    state.getCreateDt());
+        }
+    }
 
     private record IssuedToken(RefreshToken entity, String rawToken) {}
 
@@ -82,7 +107,8 @@ public class RefreshTokenService {
      */
     @Transactional
     public String issue(final String userId) {
-        return createToken(userId, LocalDateTime.now(clock).plusDays(ABSOLUTE_MAX_DAYS)).rawToken();
+        final LocalDateTime absoluteExpiresDt = LocalDateTime.now(clock).plusDays(ABSOLUTE_MAX_DAYS);
+        return createToken(userId, null, slidingExpiry(absoluteExpiresDt), absoluteExpiresDt).rawToken();
     }
 
     /**
@@ -112,7 +138,7 @@ public class RefreshTokenService {
                 .orElseThrow(() -> new ZemnnniException(AuthErrorCode.SESSION_INVALID));
 
         final LocalDateTime absoluteExpiresDt = absoluteExpiry(token.getAbsoluteExpiresDt(), token.getCreateDt(), now);
-        final TokenStatus status = statusOf(token.getExpiresDt(), absoluteExpiresDt, token.getRevokedYn(), token.getRotatedDt(), now);
+        final TokenStatus status = statusOf(TokenFacts.of(token), now);
         if (status == TokenStatus.EXPIRED) {
             throw new ZemnnniException(AuthErrorCode.SESSION_EXPIRED);
         }
@@ -120,15 +146,24 @@ public class RefreshTokenService {
             log.debug("[RefreshTokenService] 로그아웃·전체 끊기로 끊긴 토큰 - 거절. userId: {}", token.getUserId());
             throw new ZemnnniException(AuthErrorCode.SESSION_INVALID);
         }
-        if (status == TokenStatus.REUSED) {
+        if (status == TokenStatus.REUSED || status == TokenStatus.DISCARDED) {
+            if (status == TokenStatus.DISCARDED) {
+                logDiscardedTokenSeen(token.getUserId());
+            }
             revokeAfterReuse(token.getUserId(), locked);
             throw new RefreshTokenReusedException();
+        }
+        if (status == TokenStatus.RESUMABLE) {
+            return resume(token, absoluteExpiresDt, now);
+        }
+        if (token.getResumedDt() != null) {
+            return issueAgainAfterResume(token, absoluteExpiresDt);
         }
         if (YnUtils.isY(token.getRevokedYn())) {
             log.debug("[RefreshTokenService] 유예 기간 내 재사용 - 다른 앱과의 동시 갱신으로 판단, 정상 처리. userId: {}", token.getUserId());
         }
 
-        final IssuedToken next = createToken(token.getUserId(), absoluteExpiresDt);
+        final IssuedToken next = createToken(token.getUserId(), token.getId(), slidingExpiry(absoluteExpiresDt), absoluteExpiresDt);
         if (!YnUtils.isY(token.getRevokedYn())) {
             token.setRevokedYn(YnUtils.Y);
             token.setReplacedById(next.entity().getId());
@@ -138,10 +173,44 @@ public class RefreshTokenService {
         return new RotationResult(token.getUserId(), next.rawToken());
     }
 
+    /* 답을 받지 못한 갱신을 이어 간다. 쓰이지 않은 토큰을 모두 버리고, 그 만료를 이어받은 새 토큰 하나를 준다.
+       처음 바뀐 시각(rotatedDt)은 그대로 두어 이어 갈 수 있는 기간이 늘어나지 않는다 */
+    private RotationResult resume(final RefreshToken token, final LocalDateTime absoluteExpiresDt, final LocalDateTime now) {
+        final List<RefreshToken> children = refreshTokenRepository.findAllByParentId(token.getId());
+        final LocalDateTime expiresDt = earliestExpiry(children, absoluteExpiresDt);
+        final List<RefreshToken> unused = children.stream().filter(child -> !YnUtils.isY(child.getRevokedYn())).toList();
+        for (RefreshToken child : unused) {
+            child.setRevokedYn(YnUtils.Y);
+            child.setDiscardedDt(now);
+        }
+        refreshTokenRepository.saveAll(unused);
+        token.setResumedDt(now);
+        refreshTokenRepository.save(token);
+        log.info("[RefreshTokenService] 답을 받지 못한 갱신을 이어 감. userId: {}", token.getUserId());
+        return new RotationResult(token.getUserId(),
+                createToken(token.getUserId(), token.getId(), expiresDt, absoluteExpiresDt).rawToken());
+    }
+
+    /* 이어 간 직후 유예 안에 같은 토큰이 또 들어왔다. 앞서 준 것을 두고 같은 만료의 토큰을 하나 더 준다 */
+    private RotationResult issueAgainAfterResume(final RefreshToken token, final LocalDateTime absoluteExpiresDt) {
+        final LocalDateTime expiresDt = earliestExpiry(refreshTokenRepository.findAllByParentId(token.getId()), absoluteExpiresDt);
+        return new RotationResult(token.getUserId(),
+                createToken(token.getUserId(), token.getId(), expiresDt, absoluteExpiresDt).rawToken());
+    }
+
+    private static LocalDateTime earliestExpiry(final List<RefreshToken> tokens, final LocalDateTime absoluteExpiresDt) {
+        return tokens.stream().map(RefreshToken::getExpiresDt).reduce(absoluteExpiresDt, (a, b) -> b.isBefore(a) ? b : a);
+    }
+
+    private static void logDiscardedTokenSeen(final String userId) {
+        log.warn("[RefreshTokenService] 이어 가면서 버린 토큰이 들어옴. userId: {}", userId);
+    }
+
     /**
      * 로그아웃 시 해당 사용자의 살아있는 리프레시 토큰을 전부 무효화합니다
      * (기존 Redis 로그아웃 마커와 동일하게 "전체 기기 로그아웃" 철학을 따름).
-     * 방금 갱신으로 바뀌어 유예 중인 토큰도 유예를 끝낸다(rotatedDt를 비워 갱신이 아닌 까닭으로 끊긴 토큰과 같게 둔다).
+     * 방금 갱신으로 바뀌었거나 방금 이어 가 유예 중인 토큰도 유예를 끝낸다(rotatedDt를 비워 갱신이 아닌 까닭으로 끊긴 토큰과 같게 둔다).
+     * 거기서 나온 토큰이 끊기므로 그 뒤에는 옛 토큰으로 이어 갈 수도 없다.
      * 같은 사용자의 갱신과 겹치면 사용자 행 잠금으로 차례를 기다리므로, 끝난 뒤에는 그 갱신이 내준 토큰도 끊겨 있다.
      */
     @Transactional
@@ -163,14 +232,19 @@ public class RefreshTokenService {
     }
 
     /**
-     * 살아 있는 토큰의 주인에게 위와 같은 전체 끊기를 한다. 사용자 행을 잠근 뒤 그 토큰을 다시 보고,
+     * findLiveOwner가 찾은 주인에게 위와 같은 전체 끊기를 한다. 사용자 행을 잠근 뒤 그 토큰을 다시 보고,
      * 그사이 끊겼으면 아무것도 바꾸지 않고 afterRevoked도 돌리지 않는다.
      */
     @Transactional
     public void revokeAllForOwner(final LiveTokenOwner owner, final long lockWaitLimitMs, final Runnable afterRevoked) {
         userRowLock.lockUser(owner.userId(), lockWaitLimitMs);
-        if (findLiveState(owner.tokenHash(), owner.checkedAt()).isEmpty()) {
+        final TokenStatus status = refreshTokenRepository.findStateByTokenHash(owner.tokenHash())
+                .map(state -> statusOf(TokenFacts.of(state), owner.checkedAt())).orElse(TokenStatus.REVOKED);
+        if (!endsLoginsOnLogout(status)) {
             return;
+        }
+        if (status == TokenStatus.DISCARDED) {
+            logDiscardedTokenSeen(owner.userId());
         }
         revokeAll(owner.userId());
         refreshTokenRepository.flush();
@@ -178,16 +252,16 @@ public class RefreshTokenService {
     }
 
     /* 끊긴 토큰 가운데 다시 들어와도 바꿀 것이 없는 것: 갱신이 아닌 까닭으로 끊겼거나,
-       갱신으로 바뀐 지 유예가 지났고 그 사용자에게 살아 있는 토큰이 없다. 토큰 행을 영속성 컨텍스트에 올리지 않고 본다 */
+       갱신으로 바뀐 지 유예가 지났거나 이어 가면서 버린 것인데 그 사용자에게 살아 있는 토큰이 없다. 토큰 행을 영속성 컨텍스트에 올리지 않고 본다 */
     private boolean isSettled(final String tokenHash, final LocalDateTime now) {
         final RefreshTokenRepository.TokenState state = refreshTokenRepository.findStateByTokenHash(tokenHash).orElse(null);
         if (state == null || !YnUtils.isY(state.getRevokedYn())) {
             return false;
         }
-        if (state.getRotatedDt() == null) {
+        if (state.getDiscardedDt() == null && state.getRotatedDt() == null) {
             return true;
         }
-        return !state.getRotatedDt().isAfter(graceCutoff(now))
+        return !isInGrace(state.getRotatedDt(), now) && !isInGrace(state.getResumedDt(), now)
                 && !refreshTokenRepository.existsByUserIdAndRevokedYn(state.getUserId(), YnUtils.N);
     }
 
@@ -212,16 +286,22 @@ public class RefreshTokenService {
         }
         refreshTokenRepository.saveAll(active);
 
-        final List<RefreshToken> inGrace = refreshTokenRepository
-                .findAllByUserIdAndRotatedDtAfter(userId, graceCutoff(LocalDateTime.now(clock)));
+        final LocalDateTime cutoff = graceCutoff(LocalDateTime.now(clock));
+        final List<RefreshToken> inGrace = new ArrayList<>(refreshTokenRepository.findAllByUserIdAndRotatedDtAfter(userId, cutoff));
+        inGrace.addAll(refreshTokenRepository.findAllByUserIdAndResumedDtAfter(userId, cutoff));
         for (RefreshToken token : inGrace) {
             token.setRotatedDt(null);
+            token.setResumedDt(null);
         }
         refreshTokenRepository.saveAll(inGrace);
     }
 
     private static LocalDateTime graceCutoff(final LocalDateTime now) {
         return now.minusSeconds(REUSE_GRACE_PERIOD_SECONDS);
+    }
+
+    private static boolean isInGrace(final LocalDateTime dt, final LocalDateTime now) {
+        return dt != null && dt.isAfter(graceCutoff(now));
     }
 
     /* 절대 수명: 컬럼 추가 전 발급분은 발급일 기준으로 계산 */
@@ -231,8 +311,9 @@ public class RefreshTokenService {
     }
 
     /**
-     * 로그아웃이 리프레시 토큰 쿠키로 사용자를 찾을 때 쓴다. 살아 있는 토큰(지금 갱신에 쓰면 새 토큰을 받는 것)의 주인만 돌려준다.
-     * 끊긴 토큰, 만료된 토큰, 모르는 값이면 비어 있고, 아무것도 바꾸지 않는다.
+     * 로그아웃이 리프레시 토큰 쿠키로 사용자를 찾을 때 쓴다. 살아 있는 토큰(지금 갱신에 쓰면 새 토큰을 받는 것)과
+     * 이어 가면서 버린 토큰(갱신에 쓰면 전체 끊기가 되는 것)의 주인만 돌려준다.
+     * 그 밖에 끊긴 토큰, 만료된 토큰, 모르는 값이면 비어 있고, 아무것도 바꾸지 않는다.
      */
     public Optional<LiveTokenOwner> findLiveOwner(final String rawToken) {
         if (rawToken == null || rawToken.isBlank()) {
@@ -240,44 +321,72 @@ public class RefreshTokenService {
         }
         final String tokenHash = sha256(rawToken);
         final LocalDateTime now = LocalDateTime.now(clock);
-        return findLiveState(tokenHash, now).map(state -> new LiveTokenOwner(state.getUserId(), tokenHash, now));
-    }
-
-    private Optional<RefreshTokenRepository.TokenState> findLiveState(final String tokenHash, final LocalDateTime now) {
         return refreshTokenRepository.findStateByTokenHash(tokenHash)
-                .filter(state -> statusOf(state.getExpiresDt(),
-                        absoluteExpiry(state.getAbsoluteExpiresDt(), state.getCreateDt(), now),
-                        state.getRevokedYn(), state.getRotatedDt(), now) == TokenStatus.LIVE);
+                .filter(state -> endsLoginsOnLogout(statusOf(TokenFacts.of(state), now)))
+                .map(state -> new LiveTokenOwner(state.getUserId(), tokenHash, now));
     }
 
-    /* 갱신(rotate)과 로그아웃(findLiveOwner)이 함께 쓰는 판정. 갱신으로 바뀐 토큰은 유예 안이면 살아 있는 것으로 본다 */
-    private static TokenStatus statusOf(final LocalDateTime expiresDt, final LocalDateTime absoluteExpiresDt,
-                                        final String revokedYn, final LocalDateTime rotatedDt, final LocalDateTime now) {
-        if (expiresDt.isBefore(now) || absoluteExpiresDt.isBefore(now)) {
+    private static boolean endsLoginsOnLogout(final TokenStatus status) {
+        return status == TokenStatus.LIVE || status == TokenStatus.RESUMABLE || status == TokenStatus.DISCARDED;
+    }
+
+    /* 갱신(rotate)과 로그아웃(findLiveOwner, revokeAllForOwner)이 함께 쓰는 판정 */
+    private TokenStatus statusOf(final TokenFacts token, final LocalDateTime now) {
+        final TokenStatus own = ownStatusOf(token, now);
+        if (own != TokenStatus.ROTATED) {
+            return own;
+        }
+        return isResumable(token, now) ? TokenStatus.RESUMABLE : TokenStatus.REUSED;
+    }
+
+    /* 토큰 행 하나만 보고 하는 판정. 갱신으로 바뀐 토큰은 유예 안이면(이어 간 직후도) 살아 있는 것으로 본다 */
+    private static TokenStatus ownStatusOf(final TokenFacts token, final LocalDateTime now) {
+        if (token.expiresDt().isBefore(now)
+                || absoluteExpiry(token.absoluteExpiresDt(), token.createDt(), now).isBefore(now)) {
             return TokenStatus.EXPIRED;
         }
-        if (!YnUtils.isY(revokedYn)) {
+        if (!YnUtils.isY(token.revokedYn())) {
             return TokenStatus.LIVE;
         }
-        if (rotatedDt == null) {
+        if (token.discardedDt() != null) {
+            return TokenStatus.DISCARDED;
+        }
+        if (token.rotatedDt() == null) {
             return TokenStatus.REVOKED;
         }
-        return rotatedDt.isAfter(graceCutoff(now)) ? TokenStatus.LIVE : TokenStatus.REUSED;
+        return isInGrace(token.rotatedDt(), now) || isInGrace(token.resumedDt(), now)
+                ? TokenStatus.LIVE : TokenStatus.ROTATED;
+    }
+
+    /* 유예가 지난 토큰으로 이어 갈 수 있는지. 거기서 나온 토큰이 쓰였거나 전체 끊기로 끊겼으면 이어 가지 않는다.
+       갱신 때 나온 첫 토큰(replacedById)의 부모가 적혀 있지 않으면(V11 전의 갱신) 나온 토큰을 다 알 수 없으므로 이어 가지 않는다 */
+    private boolean isResumable(final TokenFacts token, final LocalDateTime now) {
+        if (!token.rotatedDt().isAfter(now.minusMinutes(RESUME_WINDOW_MINUTES))) {
+            return false;
+        }
+        final List<RefreshTokenRepository.TokenState> children = refreshTokenRepository.findStatesByParentId(token.id());
+        return children.stream().anyMatch(child -> child.getId().equals(token.replacedById()))
+                && children.stream().anyMatch(child -> !YnUtils.isY(child.getRevokedYn()))
+                && children.stream().allMatch(child -> !YnUtils.isY(child.getRevokedYn()) || child.getDiscardedDt() != null);
     }
 
     /* 새 토큰의 만료는 (지금 + 설정 일수)와 절대 만료 중 이른 쪽 */
-    private IssuedToken createToken(final String userId, final LocalDateTime absoluteExpiresDt) {
-        final String raw = generateRawToken();
-        final int days = getExpiryDays();
-        final LocalDateTime slidingExpiresDt = LocalDateTime.now(clock).plusDays(days);
+    private LocalDateTime slidingExpiry(final LocalDateTime absoluteExpiresDt) {
+        final LocalDateTime slidingExpiresDt = LocalDateTime.now(clock).plusDays(getExpiryDays());
+        return slidingExpiresDt.isBefore(absoluteExpiresDt) ? slidingExpiresDt : absoluteExpiresDt;
+    }
 
+    private IssuedToken createToken(final String userId, final String parentId, final LocalDateTime expiresDt,
+                                    final LocalDateTime absoluteExpiresDt) {
+        final String raw = generateRawToken();
         final RefreshToken entity = RefreshToken.builder()
                 .id(UlidUtils.generate())
                 .userId(userId)
                 .tokenHash(sha256(raw))
-                .expiresDt(slidingExpiresDt.isBefore(absoluteExpiresDt) ? slidingExpiresDt : absoluteExpiresDt)
+                .expiresDt(expiresDt)
                 .absoluteExpiresDt(absoluteExpiresDt)
                 .revokedYn(YnUtils.N)
+                .parentId(parentId)
                 .build();
         refreshTokenRepository.save(entity);
         return new IssuedToken(entity, raw);

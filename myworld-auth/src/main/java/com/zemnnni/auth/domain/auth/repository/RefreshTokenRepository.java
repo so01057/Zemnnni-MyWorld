@@ -18,12 +18,16 @@ public interface RefreshTokenRepository extends JpaRepository<RefreshToken, Stri
 
     /* 토큰 행을 영속성 컨텍스트에 올리지 않고 주인과 끊김·만료 상태만 읽는다 */
     interface TokenState {
+        String getId();
         String getUserId();
         String getRevokedYn();
         LocalDateTime getRotatedDt();
         LocalDateTime getExpiresDt();
         LocalDateTime getAbsoluteExpiresDt();
         LocalDateTime getCreateDt();
+        String getReplacedById();
+        LocalDateTime getResumedDt();
+        LocalDateTime getDiscardedDt();
     }
 
     Optional<RefreshToken> findByTokenHash(String tokenHash);
@@ -35,6 +39,13 @@ public interface RefreshTokenRepository extends JpaRepository<RefreshToken, Stri
     List<RefreshToken> findAllByUserIdAndRevokedYn(String userId, String revokedYn);
 
     List<RefreshToken> findAllByUserIdAndRotatedDtAfter(String userId, LocalDateTime rotatedDt);
+
+    List<RefreshToken> findAllByUserIdAndResumedDtAfter(String userId, LocalDateTime resumedDt);
+
+    /* 그 토큰의 갱신에서 나온 토큰 */
+    List<RefreshToken> findAllByParentId(String parentId);
+
+    List<TokenState> findStatesByParentId(String parentId);
 
     /* 한 사용자의 토큰을 바꾸는 일(갱신, 전체 끊기)을 차례로 처리하려고 그 사용자 행을 트랜잭션이 끝날 때까지 잠근다 */
     @Lock(LockModeType.PESSIMISTIC_WRITE)
