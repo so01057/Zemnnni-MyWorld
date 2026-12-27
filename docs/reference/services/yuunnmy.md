@@ -409,15 +409,44 @@ T-40bq까지는 주인 의견이 작가의 첫 답에만 갔다. 그 뒤 편집�
 - 로컬 스택(`scripts/dev-stack.sh`)은 `REDIS_HOST`·`REDIS_PORT`와 `YUUNNMY_NOTIFY_ENABLED=Y`를 넘겨 켠 채로 띄운다(T-57i). 로컬에서 만든 초안의 알림이 notify까지 간다. 운영은 따로 켠다: `k8s/28-yuunnmy-backend.yaml`이 `YUUNNMY_NOTIFY_ENABLED`·`REDIS_HOST`·`REDIS_PORT`를 ConfigMap `myworld-yuunnmy-redis-config`에서 optional로 읽고, 그 ConfigMap은 `k8s/32-yuunnmy-redis.yaml`에 있고, 손으로 적용하거나 `deploy.sh --apply --enable-yuunnmy-notify`일 때만 적용된다(아래 "운영 배포").
 - 시험: 이벤트 모양은 `reviews/notify_test.go`, 가게 이름 정리(`storeBody`)와 로그의 `kind`도 `reviews/notify_test.go`, outbox 한 줄·롤백·중복·꺼짐과 outbox 표를 깨뜨린 상태(표 없음, 컬럼 없음)의 완료·실패·끊김·시작은 `app/notify_integration_test.go`(`YUUNNMY_IT_ADMIN_URL` 없으면 skip), 가짜 Claude로 만든 첫 초안 뒤 outbox 한 줄은 `reviewFlow`가 본다. Relay 자체의 시험은 go-common에 있다.
 
-#### 서버가 바뀔 때 (끊긴 작업, T-128)
+#### 서버가 바뀔 때 (끊긴 작업, T-128, T-131)
 
-배포하면 앞 서버가 종료 신호를 받기 전에 새 서버가 이미 떠서 둘이 잠깐 겹친다. 예전에는 새 서버가 뜨자마자 `RUNNING`·`draftingYn=Y`를 모두 닫아서, 겹치는 동안 앞 서버가 완성할 초안에도 "만들지 못했어요"가 먼저 갔다. 지금은 살아 있는 서버가 PostgreSQL 세션 잠금 하나를 쥔다(`internal/app/handover.go`, advisory lock `yu_server_alive`, 풀과 다른 자기 연결).
+배포하면 앞 서버가 종료 신호를 받기 전에 새 서버가 이미 떠서 둘이 겹친다. 앞 서버는 만들던 초안을 끝까지 쓰고 나서 끝나므로 길게는 30분 가까이 겹친다.
 
-- 새 서버는 요청을 바로 받는다. 앞 서버가 잠금을 놓은 뒤에야 "이 서버가 뜨기 전에 시작한" 작업(초안, 수집, 스타일 가이드 생성, Claude 호출 기록)만 닫는다. 그래서 겹치는 동안 앞 서버가 끝낸 초안에는 완성 알림 하나만 간다.
-- **종료 신호(SIGTERM) 뒤에는 초안을 끝까지 쓰지 않는다.** 신호를 받은 서버는 만들던 초안을 바로 취소하고(`reviews.Service.base`가 `main.go`의 신호 문맥이다) "중간에 문제가 생겼어요"와 실패 알림을 스스로 남긴 뒤 잠금을 놓는다. 그때까지 끝나지 않은 초안은 주인이 다시 만들어야 한다.
-- 앞 서버가 죽으면 연결이 끊겨 잠금이 풀리고, 새 서버가 곧(1초마다 다시 본다) 닫는다. 잠금 연결만 끊긴 서버는 다시 잡는다(10초마다 확인).
-- 이 변경을 처음 배포할 때는 앞 서버가 잠금을 모르므로 예전처럼 바로 닫힌다. 새 서버가 뜬 뒤에 앞 서버가 시작한 작업이 끊기면 그다음 시작 때 닫힌다.
+종료 신호(SIGTERM)를 받은 서버가 하는 일(`internal/app/stop.go` `Service.Stop`). 단계마다 시간 제한이 있다.
+
+| 차례 | 하는 일 | 제한 |
+|---|---|---|
+| 1 | HTTP를 닫아 새 초안을 받지 않는다. 답하던 요청은 마친다 | 10초 |
+| 2 | 만들던 초안을 기다린다(`DraftWait`). 첫 초안과 의견으로 고치기 모두 | 28분 |
+| 3 | 넘으면 그때 취소한다. 초안은 실패로 남고 실패 알림이 간다 | 45초 |
+| 4 | 서버 잠금을 놓고 DB 풀을 닫는다. DB가 답하지 않아도 넘으면 로그 한 줄을 남기고 끝낸다 | 30초 |
+
+- 초안이 없으면 2와 3 대신 20초까지만 기다린다. 그래서 DB가 멈춰 있어도 1분 안에 끝난다. 프로세스가 끝나면 DB 연결이 끊겨 잠금도 풀린다.
+- **28분은 `k8s/28-yuunnmy-backend.yaml`의 `terminationGracePeriodSeconds`(1800초)보다 짧아야 한다.** preStop 10초까지 모두 더하면 1775초다. 넘기면 Kubernetes가 프로세스를 바로 죽여 실패 기록과 알림을 남기지 못한다. 한쪽을 바꾸면 다른 쪽도 본다. 합은 `app/stop_test.go`가 확인한다.
+- 블로그 수집, 스타일 가이드 만들기, "사진 다시 분석"은 신호에 바로 취소한다. 다시 돌리면 되는 일이다. 초안 안에서 하는 사진 분석은 초안과 함께 끝까지 간다.
+- 알림 발행(Relay)과 탈퇴 읽기도 신호에 멈춘다. 그 뒤에 끝난 초안의 알림은 `yu_notify_outbox`에 남고 새 서버가 보낸다.
+- 종료 신호가 한 번 더 와도 기다림은 그대로다. 로컬에서 초안을 만드는 중에 바로 끝내려면 프로세스를 강제로 죽인다.
+- 볼 로그: `[app] 만들던 초안이 끝나기를 기다린다`(`drafts`, `limit`), `[app] 만들던 초안이 모두 끝났다`(`waited`), `[app] 기다릴 시간을 넘겨 남은 작업을 취소한다`, `[app] DB 정리가 끝나지 않아 그대로 끝낸다`.
+
+새 서버가 앞 서버의 작업을 닫는 때(`internal/app/handover.go`). 살아 있는 서버는 저마다 PostgreSQL 세션 잠금 `yu_server_alive`를 함께(shared) 쥔다. 풀과 다른 자기 연결이다.
+
+- 새 서버는 요청을 바로 받는다. 혼자 남았을 때만(잠금을 배타로도 잡을 수 있을 때) "이 서버가 뜨기 전에 시작한" 작업(초안, 수집, 스타일 가이드 생성, Claude 호출 기록)을 닫는다. 그래서 앞 서버가 끝낸 초안에는 완성 알림 하나만 간다.
+- 기다리는 동안 한 번 더 배포해 서버가 셋이어도 같다. 가장 새 서버가 앞의 둘이 모두 끝나기를 기다린다. 예전에는 한 서버만 잠금을 쥐어서, 첫 서버가 끝나면 셋째가 둘째의 초안을 닫을 수 있었다.
+- 앞 서버가 갑자기 죽으면 연결이 끊겨 잠금이 풀리고, 새 서버가 닫는다. 잠금 연결만 끊긴 서버가 다시 잡을 시간(10초마다 확인)을 주려고 20초 사이를 두고 두 번 혼자인지 본 뒤에 닫는다. 셋이 겹친 때 하나가 죽으면 나머지 앞 서버가 끝난 뒤에 닫는다.
+- 이 변경을 처음 배포할 때 앞 서버는 예전 코드라 만들던 초안을 바로 취소한다. 잠금은 예전 서버가 배타로 쥐고 있어 새 서버가 그대로 기다린다.
+- 새 서버가 뜬 뒤에 앞 서버가 시작한 작업이 죽어서 끊기면 그다음 시작 때 닫힌다.
 - 세션 잠금이라 DB에 바로 붙어야 한다. 트랜잭션 단위로 연결을 나눠 쓰는 풀러(pgbouncer transaction 모드) 뒤에서는 맞지 않는다.
+- 마이그레이션은 새 서버가 뜰 때 돌고, 그 뒤로도 앞 서버가 길게는 28분 초안을 읽고 쓴다. 앞 버전이 쓰는 컬럼을 지우거나 이름을 바꾸는 마이그레이션은 그 컬럼을 쓰지 않는 버전을 먼저 배포한 뒤에 낸다.
+
+겹치는 동안 같은 리뷰를 만지면: 다시 만들기, 사진 바꾸기, 확정, 지우기는 DB의 `drafting_yn`과 행 잠금이 막으므로(409 `REVIEW017`) 서버가 하나일 때와 같다. 수집과 스타일 가이드의 "한 번에 하나"는 DB의 고유 인덱스, 하루 호출 한도는 advisory lock이 지킨다. 서버 메모리에만 있어 서버마다 따로 세는 것은 넷이고, 결과를 꼬이게 하지는 않는다.
+
+- claude CLI는 서버마다 한 번에 하나씩 돈다. 겹치면 둘이 함께 돌 수 있다.
+- 리뷰별 사진 분석 잠금(`analyzing`): "사진 다시 분석"이 앞 서버에서 도는 사이 새 서버에서 초안을 시작하면 같은 사진을 두 번 읽을 수 있다. 호출만 더 쓰고, 앞의 것은 종료 신호에 멈춘다.
+- 가게 검색의 1분 10번 제한.
+- 접근 정책 캐시(30초).
+
+시험: `reviews/stop_test.go`, `app/stop_test.go`(시간 합), `app/stop_integration_test.go`(서버 둘과 셋, 시간을 넘긴 초안, 멈춘 DB), `app/handover_integration_test.go`. 모두 가짜 Claude를 쓴다.
 
 #### 지우기 (T-40cy, 주인 요청 2026-12-22 "시험용 리뷰와 초안이 쌓여 헷갈린다")
 
@@ -973,7 +1002,7 @@ ops가 새 버전을 내는 순서:
 
 - 시크릿 템플릿은 `k8s/01-secrets.example.yaml`에 빈 값으로만 있다. 실제 값은 서버에서 넣는다.
 - 배포 순서: 허용 목록 시크릿 `myworld-yuunnmy-allowed-secret`을 먼저 넣고, 그 뒤 ConfigMap `myworld-gateway-config`와 gateway를 배포한다. 검사가 켜진 채 시크릿이 비면 주인도 404로 막힌다([auth-gateway.md](auth-gateway.md)).
-- Redis 연결과 초안 알림(T-57i): `k8s/28-yuunnmy-backend.yaml`은 `YUUNNMY_NOTIFY_ENABLED`·`REDIS_HOST`·`REDIS_PORT`를 ConfigMap `myworld-yuunnmy-redis-config`에서, `REDIS_PASSWORD`를 기존 시크릿 `myworld-redis-secret`에서 모두 optional로 읽는다. 그 ConfigMap은 `k8s/32-yuunnmy-redis.yaml`에만 있고 `k8s/deploy.sh`는 `--enable-yuunnmy-notify`를 줄 때만 그 파일을 맨 끝에 적용한다(곧바로 yuunnmy를 다시 띄운다. ConfigMap이 같아도 줄 때마다 다시 띄우므로 만들던 초안이 끊기고, 알림이 켜져 있으면 끊긴 초안마다 실패 알림이 나간다. 이미 켜진 운영에서는 평소 배포에 이 인자를 주지 않는다). 그래서 `deploy.sh --apply`만으로는 켜지지 않고(이미 있는 ConfigMap은 그대로 둔다), ConfigMap이 없는 동안 yuunnmy는 Redis 없이 뜬다(알림 꺼짐, 탈퇴 소비자 안 돎).
+- Redis 연결과 초안 알림(T-57i): `k8s/28-yuunnmy-backend.yaml`은 `YUUNNMY_NOTIFY_ENABLED`·`REDIS_HOST`·`REDIS_PORT`를 ConfigMap `myworld-yuunnmy-redis-config`에서, `REDIS_PASSWORD`를 기존 시크릿 `myworld-redis-secret`에서 모두 optional로 읽는다. 그 ConfigMap은 `k8s/32-yuunnmy-redis.yaml`에만 있고 `k8s/deploy.sh`는 `--enable-yuunnmy-notify`를 줄 때만 그 파일을 맨 끝에 적용한다(곧바로 yuunnmy를 다시 띄운다. ConfigMap이 같아도 줄 때마다 다시 띄운다. 만들던 초안은 옛 서버가 28분까지 마저 쓴다(위 "서버가 바뀔 때"). 이미 켜진 운영에서는 평소 배포에 이 인자를 주지 않는다). 그래서 `deploy.sh --apply`만으로는 켜지지 않고(이미 있는 ConfigMap은 그대로 둔다), ConfigMap이 없는 동안 yuunnmy는 Redis 없이 뜬다(알림 꺼짐, 탈퇴 소비자 안 돎).
   - `32`를 apply하는 순간 켠 것으로 본다. env는 컨테이너를 만들 때마다 읽히므로, apply 뒤 `rollout restart` 전이라도 컨테이너가 죽었다 살아나면 그때 켜진다. 사전 확인을 모두 끝낸 뒤 `kubectl apply -f k8s/32-yuunnmy-redis.yaml`, 곧바로 `rollout restart deploy/myworld-yuunnmy`. 끌 때는 `kubectl -n myworld delete configmap myworld-yuunnmy-redis-config`, 곧바로 `rollout restart`. ConfigMap을 지워도 `rollout restart`가 끝나기 전에는 아직 켜져 있다.
   - 켜는 순간 초안 알림 발행과 탈퇴 정리가 함께 시작된다. 탈퇴 소비자는 그룹 `yuunnmy`를 `0`부터 만들어 탈퇴 스트림에 쌓인 탈퇴를 처음부터 한꺼번에 처리한다(스트림에 `MAXLEN`이 없다). 되돌릴 수 없고 남는 기록은 로그의 `userId`와 개수뿐이다.
   - 켜기 전 확인과 켠 뒤 볼 로그는 [notify.md](notify.md) "운영 배포"에 있다: 알림 서비스가 스트림을 받는 것, T-57j가 든 이미지, goose 20과 `yu_notify_outbox`, 탈퇴 스트림 `XLEN`과 겹침.

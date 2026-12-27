@@ -35,9 +35,9 @@ func run() error {
 	if err != nil {
 		return err
 	}
-	defer pool.Close()
 	cfg.Notify.Enabled, err = app.Prepare(ctx, pool, cfg.Notify.Enabled)
 	if err != nil {
+		pool.Close()
 		return err
 	}
 	if cfg.NaverBlogID == "" {
@@ -47,11 +47,8 @@ func run() error {
 	svc := app.New(ctx, pool, cfg)
 	app.Background(ctx, pool, cfg)
 	svc.ConsumeWithdrawals(ctx, cfg)
-	/*
-		Released after svc.Wait below: the stop signal cancels ctx and with it the drafts being written,
-		and the next server closes nothing before those have failed and said so themselves.
-	*/
-	defer app.TakeOver(pool, cfg.Notify.Enabled)()
+	/* svc.Stop releases it last: until then the next server closes none of the drafts this one is finishing. */
+	release := app.TakeOver(pool, cfg.Notify.Enabled)
 	srv := &http.Server{Addr: ":" + cfg.Port, Handler: svc.Handler, ReadHeaderTimeout: 10 * time.Second}
 	errCh := make(chan error, 1)
 	go func() {
@@ -59,16 +56,17 @@ func run() error {
 		errCh <- srv.ListenAndServe()
 	}()
 	select {
-	case err := <-errCh:
-		if !errors.Is(err, http.ErrServerClosed) {
-			return err
-		}
+	case err = <-errCh:
+		stop()
 	case <-ctx.Done():
-		shutdownCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
-		defer cancel()
-		err := srv.Shutdown(shutdownCtx)
-		svc.Wait()
+	}
+	/*
+		stop is not called on the signal: kubelet may send it again while the drafts are finished, and
+		the second one must not kill the process.
+	*/
+	stopErr := svc.Stop(srv, release, pool.Close)
+	if err != nil && !errors.Is(err, http.ErrServerClosed) {
 		return err
 	}
-	return nil
+	return stopErr
 }
