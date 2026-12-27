@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/so01057/Zemnnni-MyWorld/myworld-invest/internal/broker"
+	"github.com/so01057/Zemnnni-MyWorld/myworld-invest/internal/logsafe"
 )
 
 // Keys gives the user's active keys with plain secrets (broker.KeyService).
@@ -28,7 +29,7 @@ func TossKey(ctx context.Context, keys Keys, userID string) (broker.Key, bool) {
 	list, _, err := keys.Decrypted(ctx, userID)
 	if err != nil {
 		if ctx.Err() == nil {
-			slog.WarnContext(ctx, "[MarketKeys] 토스 키 조회 실패", "userId", userID, "err", err)
+			slog.WarnContext(ctx, "[MarketKeys] 토스 키 조회 실패", "userId", userID, "error", logsafe.Error(err))
 		}
 		return broker.Key{}, false
 	}

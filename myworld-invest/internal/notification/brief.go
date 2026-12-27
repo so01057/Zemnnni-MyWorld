@@ -10,6 +10,7 @@ import (
 
 	"github.com/so01057/Zemnnni-MyWorld/myworld-invest/internal/dashboard"
 	"github.com/so01057/Zemnnni-MyWorld/myworld-invest/internal/jv"
+	"github.com/so01057/Zemnnni-MyWorld/myworld-invest/internal/logsafe"
 	"github.com/so01057/Zemnnni-MyWorld/myworld-invest/internal/stock"
 )
 
@@ -55,7 +56,7 @@ func (b *BriefBuilder) data(ctx context.Context, userID string, watchList []Watc
 	func() {
 		dash, err := b.dash.Build(ctx, userID)
 		if err != nil {
-			slog.WarnContext(ctx, "[MorningBriefService] 포트폴리오 조회 실패", "userId", userID, "err", err)
+			slog.WarnContext(ctx, "[MorningBriefService] 포트폴리오 조회 실패", "userId", userID, "error", logsafe.Error(err))
 			return
 		}
 		d.totalAsset, d.totalProfit, d.totalProfitRate = dash.TotalEvaluation.Float64(), dash.TotalProfit.Float64(), dash.TotalProfitRate.Float64()
@@ -65,7 +66,7 @@ func (b *BriefBuilder) data(ctx context.Context, userID string, watchList []Watc
 			}
 			s, err := b.summary(ctx, p.StockCode, p.StockName, p.Currency)
 			if err != nil {
-				slog.WarnContext(ctx, "[MorningBriefService] 포트폴리오 조회 실패", "userId", userID, "err", err)
+				slog.WarnContext(ctx, "[MorningBriefService] 포트폴리오 조회 실패", "userId", userID, "error", logsafe.Error(err))
 				return
 			}
 			d.holdings = append(d.holdings, s)
@@ -85,7 +86,7 @@ func (b *BriefBuilder) data(ctx context.Context, userID string, watchList []Watc
 		}
 		s, err := b.summary(ctx, codeOf(w), w.StockName, currency)
 		if err != nil {
-			slog.DebugContext(ctx, "[MorningBriefService] 관심 종목 조회 실패", "stockCode", codeOf(w), "err", err)
+			slog.DebugContext(ctx, "[MorningBriefService] 관심 종목 조회 실패", "country", logsafe.Country(w.Country), "error", logsafe.Error(err))
 			continue
 		}
 		d.watches = append(d.watches, s)

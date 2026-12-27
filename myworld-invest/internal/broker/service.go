@@ -214,7 +214,7 @@ func (s *KeyService) Register(ctx context.Context, userID string, in KeyInput) (
 	if err := s.store.Insert(ctx, k); err != nil {
 		return KeyResponse{}, err
 	}
-	slog.InfoContext(ctx, "[BrokerKeyService] 브로커 키 등록", "userId", userID, "broker", k.BrokerCode, "nickname", strOr(in.Nickname))
+	slog.InfoContext(ctx, "[BrokerKeyService] 브로커 키 등록", "userId", userID, "broker", k.BrokerCode, "keyId", k.ID)
 	return toResponse(k), nil
 }
 
@@ -299,7 +299,7 @@ func (s *KeyService) Update(ctx context.Context, userID, id string, in KeyInput)
 	if appKey != "" || appSecret != "" {
 		s.forget(before)
 	}
-	slog.InfoContext(ctx, "[BrokerKeyService] 브로커 키 수정", "userId", userID, "id", id, "nickname", strOr(in.Nickname))
+	slog.InfoContext(ctx, "[BrokerKeyService] 브로커 키 수정", "userId", userID, "id", id)
 	return toResponse(*k), nil
 }
 
@@ -319,7 +319,7 @@ func (s *KeyService) Rename(ctx context.Context, userID, id string, nickname *st
 	if err := s.store.Save(ctx, *k); err != nil {
 		return KeyResponse{}, err
 	}
-	slog.InfoContext(ctx, "[BrokerKeyService] 브로커 키 명칭 변경", "userId", userID, "id", id, "nickname", strOr(nickname))
+	slog.InfoContext(ctx, "[BrokerKeyService] 브로커 키 명칭 변경", "userId", userID, "id", id)
 	return toResponse(*k), nil
 }
 
@@ -360,7 +360,7 @@ func (s *KeyService) Decrypted(ctx context.Context, userID string) (keys []Key, 
 		}
 		plain, ok := s.decrypt(k)
 		if !ok {
-			slog.WarnContext(ctx, "[BrokerKeyService] 브로커 키 복호화 실패, 건너뜀", "keyId", k.ID, "broker", k.BrokerCode, "nickname", strOr(k.Nickname))
+			slog.WarnContext(ctx, "[BrokerKeyService] 브로커 키 복호화 실패, 건너뜀", "keyId", k.ID, "broker", k.BrokerCode)
 			skipped = append(skipped, bare)
 			continue
 		}

@@ -20,6 +20,7 @@ import (
 	"github.com/so01057/Zemnnni-MyWorld/myworld-invest/internal/broker"
 	"github.com/so01057/Zemnnni-MyWorld/myworld-invest/internal/httpx"
 	"github.com/so01057/Zemnnni-MyWorld/myworld-invest/internal/jv"
+	"github.com/so01057/Zemnnni-MyWorld/myworld-invest/internal/logsafe"
 )
 
 // RecentTxs is how many trades a dashboard carries, and the page size of TxList.
@@ -161,7 +162,7 @@ func (s *Service) stockName(ctx context.Context, code string) string {
 	}
 	name, ok, err := s.names.StockName(ctx, code)
 	if err != nil {
-		slog.WarnContext(ctx, "[DashboardService] 종목 이름 조회 실패, 코드로 대신함", "err", err)
+		slog.WarnContext(ctx, "[DashboardService] 종목 이름 조회 실패, 코드로 대신함", "error", logsafe.Error(err))
 		return code
 	}
 	if !ok || jv.IsBlank(name) {

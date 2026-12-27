@@ -297,6 +297,15 @@ func failedOrder(msg string) OrderResult { return OrderResult{Status: "FAILED", 
 
 func millis() string { return strconv.FormatInt(time.Now().UnixMilli(), 10) }
 
+// orderSide is the order type as a caller sent it, cut to "BUY", "SELL" or "other": the caller
+// can write anything there.
+func orderSide(p *string) string {
+	if p != nil && (*p == "BUY" || *p == "SELL") {
+		return *p
+	}
+	return "other"
+}
+
 func strOr(p *string) string {
 	if p == nil {
 		return "null"

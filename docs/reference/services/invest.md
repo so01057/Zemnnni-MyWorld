@@ -17,6 +17,7 @@
 
 ## 지켜야 할 것
 
+- 로그 규칙(모든 로그, DEBUG·오류 줄 포함): 로그만 보고 누가 무슨 종목을 보거나 가졌는지 알 수 없어야 한다. 종목 코드와 이름, 계좌 별명(계좌 묶음·알림 설정처럼 사용자가 지은 이름 모두), 계좌 번호, 메일 주소, 금액, 수량은 적지 않는다. 대신 건수, 나라(KR·US), 소스(`toss`·`naver`·`yahoo`), 오류 종류와 HTTP 상태, 걸린 시간, 키 줄의 내부 번호를 적는다. 오류 값은 `"err"`로 그대로 넣지 않고 `logsafe.Error(err)`로 넣는다(주소, 응답 본문, DB가 거절한 값, 메일 서버가 되풀이한 주소가 글에 섞인다). 사용자가 보낸 글은 정해진 값으로 줄여 적는다(`logsafe.Country`, 모르는 값은 `other`). 예상 못 한 오류는 `httpx.Reply`가 주소 대신 라우트 꼴(`/stocks/{stockCode}/chart`)로 적는다. 종목 마스터 동기화처럼 사용자와 상관없는 공개 목록 작업은 코드를 적어도 된다. `TestIntegrationLogsNameNoStockOrAccount`가 지켜보므로, 새 흐름을 더하면 거기에도 더한다.
 - 증권사 키·카카오 토큰은 `INVEST_ENCRYPTION_KEY`로 암호화해 저장한다. 키를 바꾸거나 암호화 방식을 바꾸는 변경은 기존 데이터 복호화를 깨므로 주인 확인을 받는다.
 - DB가 필요한 테스트는 `internal/app/app_integration_test.go`에 있고 `verify:e2e`에서만 돈다(verifier 단계). 로직을 바꾸면 옆에 단위 테스트를 더한다.
 - 증권사 호출 실패 로그는 kind/detail만 남긴다. `httpx.StatusError`를 `"err"`로 그대로 로그에 넣지 않는다(`Error()`가 응답 본문을 붙인다).

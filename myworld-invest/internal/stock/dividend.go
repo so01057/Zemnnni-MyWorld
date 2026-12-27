@@ -26,7 +26,7 @@ func (s *DetailService) yahooDividend(ctx context.Context, code string) (*jv.Dec
 	result, err := yahooResult(ctx, s.yahoo+jv.PathTemplate("/v8/finance/chart/"+yahooSymbol(code))+"?interval=1mo&range=1y&events=div")
 	if err != nil {
 		kind, _ := failKind(err)
-		slog.DebugContext(ctx, "[StockDetailService] Yahoo 배당 조회 실패", "symbol", code, "kind", kind)
+		slog.DebugContext(ctx, "[StockDetailService] Yahoo 배당 조회 실패", "source", "yahoo", "country", CountryOf(code), "kind", kind)
 		return nil, false
 	}
 	if result.Missing() {

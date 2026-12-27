@@ -17,6 +17,7 @@ import (
 	"github.com/so01057/Zemnnni-MyWorld/myworld-invest/internal/broker"
 	"github.com/so01057/Zemnnni-MyWorld/myworld-invest/internal/httpx"
 	"github.com/so01057/Zemnnni-MyWorld/myworld-invest/internal/jv"
+	"github.com/so01057/Zemnnni-MyWorld/myworld-invest/internal/logsafe"
 )
 
 const (
@@ -218,7 +219,7 @@ func (s *Service) start(ctx context.Context, userID string, due []string) *run {
 func (s *Service) collect(ctx context.Context, userID string, due []string) bool {
 	keys, _, err := s.keys.Decrypted(ctx, userID)
 	if err != nil {
-		slog.ErrorContext(ctx, "[DividendService] 증권사 키 조회 실패", "userId", userID, "err", err)
+		slog.ErrorContext(ctx, "[DividendService] 증권사 키 조회 실패", "userId", userID, "error", logsafe.Error(err))
 		return false
 	}
 	left := len(due)
@@ -234,7 +235,7 @@ func (s *Service) collect(ctx context.Context, userID string, due []string) bool
 				kind = string(api.Kind)
 				slog.WarnContext(ctx, "[DividendService] 배당 모으기 실패", "keyId", k.ID, "kind", kind)
 			} else {
-				slog.WarnContext(ctx, "[DividendService] 배당 모으기 실패", "keyId", k.ID, "kind", kind, "err", err)
+				slog.WarnContext(ctx, "[DividendService] 배당 모으기 실패", "keyId", k.ID, "kind", kind, "error", logsafe.Error(err))
 			}
 			continue
 		}
@@ -387,13 +388,13 @@ func (s *Service) CollectAll(ctx context.Context) {
 	before := s.now().Add(-freshFor)
 	users, err := s.store.DueUsers(ctx, before)
 	if err != nil {
-		slog.ErrorContext(ctx, "[DividendService] 배당을 모을 사용자 조회 실패", "err", err)
+		slog.ErrorContext(ctx, "[DividendService] 배당을 모을 사용자 조회 실패", "error", logsafe.Error(err))
 		return
 	}
 	for _, userID := range users {
 		due, err := s.store.Due(ctx, userID, before)
 		if err != nil {
-			slog.ErrorContext(ctx, "[DividendService] 배당을 모을 키 조회 실패", "userId", userID, "err", err)
+			slog.ErrorContext(ctx, "[DividendService] 배당을 모을 키 조회 실패", "userId", userID, "error", logsafe.Error(err))
 			continue
 		}
 		if len(due) == 0 {

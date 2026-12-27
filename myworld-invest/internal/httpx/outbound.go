@@ -41,6 +41,9 @@ type StatusError struct {
 
 func (e *StatusError) Error() string { return fmt.Sprintf("HTTP %d: %s", e.Status, e.Body) }
 
+// HTTPStatus is the status of the answer, the one part of it that may be logged.
+func (e *StatusError) HTTPStatus() int { return e.Status }
+
 // Call sends one request and returns the body of a 2xx answer. headers are set in order.
 func Call(ctx context.Context, method, url string, body []byte, headers ...string) ([]byte, error) {
 	return call(ctx, Outbound, method, url, body, headers)

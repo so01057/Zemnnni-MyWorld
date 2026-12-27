@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/so01057/Zemnnni-MyWorld/myworld-invest/internal/jv"
+	"github.com/so01057/Zemnnni-MyWorld/myworld-invest/internal/logsafe"
 	"github.com/so01057/Zemnnni-MyWorld/myworld-invest/internal/stock"
 )
 
@@ -298,7 +299,7 @@ func (p *Prices) fetch(ctx context.Context, code string) (Price, bool) {
 	defer cancel()
 	q, err := p.quotes.Quote(qctx, code)
 	if err != nil {
-		slog.WarnContext(ctx, "[ManualHoldingPrices] 시세 조회 실패", "stockCode", code, "err", err)
+		slog.WarnContext(ctx, "[ManualHoldingPrices] 시세 조회 실패", "country", stock.CountryOf(code), "error", logsafe.Error(err))
 		return Price{}, false
 	}
 	if q.CurrentPrice == nil || q.CurrentPrice.Sign() <= 0 {
