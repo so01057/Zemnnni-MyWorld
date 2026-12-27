@@ -17,6 +17,7 @@ import { reviewPath } from '../lib/review.js';
 import { createdLine, isUploading, ordinalLabel, reviewDeleteBlock, reviewDeletedNotice, storeOrdinals } from '../lib/reviewDelete.js';
 import { uploads } from '../lib/uploadStore.js';
 import { clearFlash, peekFlash } from '../lib/flash.js';
+import { isVlog } from '../lib/vlog.js';
 import { Link } from '../router.jsx';
 import { ReviewDeleteDialog } from './DeleteDialogs.jsx';
 import { Notice } from './Notice.jsx';
@@ -140,6 +141,7 @@ export function ReviewList({ reviews }) {
                 <Link to={reviewPath(r.reviewId)} className="review-link">
                   <span className="review-name">
                     {r.storeName}
+                    {isVlog(r) && <span className="chip chip-vlog">vlog</span>}
                     {nth && <span className="review-nth"> · {nth}</span>}
                     {fresh && <span className="chip chip-new">새<span className="visually-hidden"> 초안</span></span>}
                   </span>

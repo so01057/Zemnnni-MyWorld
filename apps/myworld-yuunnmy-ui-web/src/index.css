@@ -343,6 +343,27 @@ a { color: var(--mw-color-primary-text); }
 .menu-read { margin: var(--space-xs) 0 0; padding-left: 1.2em; }
 .menu-read li { margin-bottom: var(--space-xs); overflow-wrap: anywhere; }
 
+/* 글 종류 고르기와 vlog의 간 곳, 접어 두는 카드(T-128b) */
+.post-type { margin-top: var(--space-sm); }
+.post-type ~ .page-lead { margin-top: var(--space-sm); }
+.places > .points-foot { margin-top: var(--space-sm); }
+.post-type-text { margin: var(--space-xs) 0 0; }
+.chip-vlog { margin-left: var(--space-xs); vertical-align: middle; padding: 0 6px; font-size: 0.75rem; }
+.places { display: flex; flex-direction: column; gap: var(--space-sm); margin-top: var(--space-sm); }
+.places:focus { outline: none; }
+.places:focus-visible { outline: 2px solid var(--mw-color-primary); outline-offset: 2px; border-radius: var(--radius-sm); }
+.place-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--space-md); }
+.place-list > li + li { border-top: 1px solid var(--mw-color-border); padding-top: var(--space-sm); }
+.place-list .place-picker { margin-top: 0; }
+.place-item-head { display: flex; align-items: center; justify-content: space-between; gap: var(--space-xs); }
+.place-item-actions { display: flex; }
+.fold-card > summary { cursor: pointer; min-height: var(--tap); display: flex; align-items: center; justify-content: space-between; gap: var(--space-sm); }
+.fold-card > summary::after { content: '▾'; color: var(--mw-color-text-muted); }
+.fold-card > summary > .section-title { flex: 1; }
+.fold-card[open] > summary::after { content: '▴'; }
+.vlog-form { display: flex; flex-direction: column; gap: var(--space-md); min-width: 0; }
+.vlog-form > * { min-width: 0; }
+
 /* 네이버 장소 고르기와 장소 카드(리뷰 입력·초안 미리보기 끝의 지도) */
 .store-more { margin-top: var(--space-sm); }
 .place-picker { display: flex; flex-direction: column; gap: var(--space-sm); margin-top: var(--space-sm); }
@@ -431,6 +452,10 @@ a { color: var(--mw-color-primary-text); }
   .app-main:has(> .review-page) { max-width: var(--content-width-wide); }
   .review-page { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; }
   .review-page > .card, .review-page > .action-bar { grid-column: 1 / -1; }
+  /* vlog: 왼쪽 위 주제와 간 곳, 오른쪽 사진, 왼쪽 아래 나머지. 읽는 순서는 폰과 같다 */
+  .review-page > .vlog-form { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); grid-template-rows: auto 1fr; align-items: start; }
+  .vlog-form > .review-side { grid-area: 1 / 2 / span 2; }
+  .vlog-form > .stack:last-child { grid-area: 2 / 1; }
   .review-page .concept-grid { grid-template-columns: minmax(0, 1fr); }
   .review-page .action-bar { margin-inline: 0; }
   /*

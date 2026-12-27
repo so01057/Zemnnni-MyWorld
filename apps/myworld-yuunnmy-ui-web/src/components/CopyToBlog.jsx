@@ -24,7 +24,7 @@ import { saveBlob } from '../lib/saveBlob.js';
 import { hasSponsorCode } from '../lib/sponsors.js';
 import { Notice } from './Notice.jsx';
 
-export function CopyToBlog({ reviewId, version, draft, photos, accessToken }) {
+export function CopyToBlog({ reviewId, version, draft, photos, accessToken, vlog = false }) {
   const [copy, setCopy] = useState({ tone: 'info', text: '' });
   /* zip: { phase: 'idle'|'downloading'|'done'|'failed', received, total, error, fileName } */
   const [zip, setZip] = useState({ phase: 'idle' });
@@ -115,7 +115,7 @@ export function CopyToBlog({ reviewId, version, draft, photos, accessToken }) {
       <ol className="copy-steps small">
         <li>"글 복사" 뒤 네이버 글쓰기 본문에 붙여 넣어요. 제목은 "제목 복사"로 따로 넣어요.</li>
         <li>"사진 모두 받기"로 사진을 받아 압축을 풀고, [사진 n] 자리에 같은 번호 사진을 넣어요.</li>
-        <li>[지도: …] 자리는 네이버 에디터의 장소 버튼으로 가게를 넣어요.</li>
+        <li>[지도: …] 자리는 네이버 에디터의 장소 버튼으로 {vlog ? '간 곳을' : '가게를'} 넣어요.</li>
         {tags && <li>"글 복사" 끝에 해시태그 한 줄이 함께 들어가요. 태그만 따로 넣으려면 "태그 복사"를 써요.</li>}
         <li>{coverLine}</li>
         {hasCode && <li>맨 위 협찬 코드는 "글 복사"에 HTML로 그대로 들어가요. 고치지 말고 그대로 붙여 넣어요.</li>}

@@ -1,12 +1,13 @@
 /**
  * @파일명 : PointsEditor
  * @설명 : 리뷰 포인트 줄 편집. 한 줄에 포인트 하나, 줄마다 지우기, "줄 추가"(최대 15줄), 줄당 200자 표시.
+ *        what은 화면에 보이는 카드 이름이다(vlog는 "그날 있었던 일"). 칸과 단추의 이름, 둘째 줄부터의 예시에 쓴다.
  *        Enter는 아래에 새 줄을 만들고, 여러 줄을 붙여넣으면 줄로 나눈다(points.js). 글자 크기 16px(iOS 확대 방지).
  */
 import { useEffect, useRef } from 'react';
 import { POINT_MAX_CHARS, POINT_MAX_LINES, addPointLine, pointLength, removePointLine, setPointLine } from '../lib/points.js';
 
-export function PointsEditor({ idBase, lines, onChange, errors, disabled }) {
+export function PointsEditor({ idBase, lines, onChange, errors, disabled, what = '포인트', example = '예: 국물이 맑고 면이 쫄깃했다' }) {
   const refs = useRef([]);
   const focusAt = useRef(null);
 
@@ -56,8 +57,8 @@ export function PointsEditor({ idBase, lines, onChange, errors, disabled }) {
                   ref={(el) => { refs.current[i] = el; }}
                   className="input point-input"
                   value={line}
-                  placeholder={i === 0 ? '예: 국물이 맑고 면이 쫄깃했다' : '포인트 한 줄'}
-                  aria-label={`포인트 ${i + 1}번째 줄`}
+                  placeholder={i === 0 ? example : `${what} 한 줄`}
+                  aria-label={`${what} ${i + 1}번째 줄`}
                   aria-invalid={error ? 'true' : undefined}
                   aria-describedby={error ? `${idBase}-points-${i}-error` : undefined}
                   enterKeyHint="next"
@@ -74,7 +75,7 @@ export function PointsEditor({ idBase, lines, onChange, errors, disabled }) {
                 )}
               </div>
               <button type="button" className="btn btn-icon" disabled={disabled || (lines.length === 1 && !line)}
-                      aria-label={`포인트 ${i + 1}번째 줄 지우기`} onClick={() => apply(removePointLine(lines, i))}>✕</button>
+                      aria-label={`${what} ${i + 1}번째 줄 지우기`} onClick={() => apply(removePointLine(lines, i))}>✕</button>
             </li>
           );
         })}

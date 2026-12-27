@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { cleanPlace, placeQuery, placeResults, placeView, samePlace, searchFailure, searchOutcome, NO_QUERY_TEXT, SEARCH_FAILED_TEXT, SEARCH_UNAVAILABLE_TEXT,
   editManualPlace, emptyManualPlace, isManualPlace, joinLines, manualFromPlace, manualPlaceErrors, manualPlaceName, manualPlaceValue, parseShareText,
-  manualNotice, nameEnterAction, hasManualText, manualLink, manualAfterPlaceChange, isUnsplitShare, placeSaveNotice } from './place.js';
+  manualNotice, nameEnterAction, hasManualText, manualLink, manualAfterPlaceChange, isUnsplitShare, placeSaveNotice, followStoreName, undoManualPlace } from './place.js';
 
 const place = {
   name: '지어낸 국수집', category: '음식점>국수', address: '지어낸시 지어낸동 1-1', roadAddress: '지어낸시 지어낸로 1',
@@ -117,7 +117,7 @@ test('저장 전 글 표시와 링크: 글이 있으면 있음, 주소를 지우
 
 test('고치기는 칸을 채운다. 이름이 가게 이름과 같으면 계속 따라간다', () => {
   const value = manualPlaceValue({ ...emptyManualPlace(), address: '지어낸로 1', link: 'https://example.com/x', linkFor: '지어낸로 1' }, '지어낸 국수');
-  assert.deepEqual(manualFromPlace(value, '지어낸 국수'), { name: null, address: '지어낸로 1', link: 'https://example.com/x', linkFor: '지어낸로 1', split: false, editing: true, dropped: false });
+  assert.deepEqual(manualFromPlace(value, '지어낸 국수'), { name: null, address: '지어낸로 1', link: 'https://example.com/x', linkFor: '지어낸로 1', linkName: '지어낸 국수', split: false, editing: true, dropped: false, undo: null });
   assert.equal(manualFromPlace(value, '다른 이름').name, '지어낸 국수');
 });
 
@@ -204,4 +204,53 @@ test('검색 길에서 지우기: 적은 글은 남지만 저장에 쓰지 않�
   assert.equal(editManualPlace(dropped, { address: '지어낸로 2' }).dropped, false);
   assert.equal(manualAfterPlaceChange(typed, { cleared: true, mode: 'manual' }).dropped, false);
   assert.deepEqual(manualAfterPlaceChange(emptyManualPlace(), { cleared: true, mode: 'search' }), emptyManualPlace());
+});
+
+/* ── 되돌리기(T-128b) ── */
+const LINK = 'https://naver.me/fake-share';
+const pasted = () => editManualPlace(emptyManualPlace(), parseShareText(SHARE), '');
+
+test('이름을 바꾸면 지도 링크를 빼고, 되돌리면 새 이름은 두고 링크만 돌아온다', () => {
+  const shared = pasted();
+  assert.equal(shared.undo, null);
+  const renamed = editManualPlace(shared, { name: '지어낸 다른 가게' }, '');
+  assert.equal(manualLink(renamed, ''), '');
+  assert.equal(manualPlaceValue(renamed, '').link, '');
+  assert.equal(manualNotice(renamed, ''), '이름을 바꿔 지도 링크를 뺐어요.');
+  const undone = undoManualPlace(renamed, '');
+  assert.deepEqual([undone.name, undone.address, manualLink(undone, ''), undone.undo], ['지어낸 다른 가게', shared.address, LINK, null]);
+});
+
+test('이름을 원래대로 적거나 띄어쓰기·대소문자만 바꾸면 링크가 남는다', () => {
+  const shared = editManualPlace(pasted(), { name: 'Fake Noodle' }, '');
+  const linked = undoManualPlace(shared, '');
+  for (const name of ['fakenoodle', 'FAKE  NOODLE']) {
+    const same = editManualPlace(linked, { name }, '');
+    assert.deepEqual([manualLink(same, ''), same.undo], [LINK, null], name);
+  }
+  const back = editManualPlace(editManualPlace(linked, { name: '다른 이름' }, ''), { name: 'Fake Noodle' }, '');
+  assert.deepEqual([manualLink(back, ''), back.undo], [LINK, null]);
+});
+
+test('이름을 이어 고치는 동안 되돌리기가 남고, 주소를 고치면 사라진다', () => {
+  const typing = editManualPlace(editManualPlace(pasted(), { name: '가' }, ''), { name: '가나' }, '');
+  assert.deepEqual(typing.undo, { kind: 'name' });
+  assert.equal(editManualPlace(typing, { address: '지어낸로 9' }, '').undo, null);
+});
+
+test('따라가던 가게 이름이 바뀌어도 링크를 빼고 되돌리기를 둔다', () => {
+  const from = manualFromPlace({ name: '지어낸 국수', roadAddress: '지어낸로 1', link: LINK }, '지어낸 국수');
+  assert.equal(from.name, null);
+  const after = followStoreName(from, '지어낸 국수', '지어낸 만두');
+  assert.deepEqual([manualLink(after, '지어낸 만두'), after.undo], ['', { kind: 'name' }]);
+  assert.equal(manualLink(undoManualPlace(after, '지어낸 만두'), '지어낸 만두'), LINK);
+});
+
+test('적은 칸에 붙인 공유 글은 붙이기 전으로 되돌리고, 빈 칸이면 되돌리기가 없다', () => {
+  assert.equal(pasted().undo, null);
+  const before = editManualPlace(emptyManualPlace(), { name: '먼저 적은 이름', address: '지어낸로 9' }, '');
+  const after = editManualPlace(before, parseShareText(SHARE), '');
+  assert.equal(after.undo.kind, 'share');
+  const undone = undoManualPlace(after, '');
+  assert.deepEqual([undone.name, undone.address, undone.link, undone.split, undone.undo], ['먼저 적은 이름', '지어낸로 9', '', false, null]);
 });

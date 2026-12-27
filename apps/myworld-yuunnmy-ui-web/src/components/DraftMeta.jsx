@@ -17,7 +17,7 @@ import { photoUrl } from '../lib/review.js';
 /* 쉼표·줄바꿈 앞까지는 태그로 넣고, 뒤는 칸에 남긴다 */
 const SEPARATOR = /[,，、\n\r]/;
 
-export function TagsField({ tags, onChange, error }) {
+export function TagsField({ tags, onChange, error, vlog = false }) {
   const id = useId();
   const [text, setText] = useState('');
   const [message, setMessage] = useState('');
@@ -93,7 +93,7 @@ export function TagsField({ tags, onChange, error }) {
       ) : <p className="muted small">아직 태그가 없어요. 아래 칸에 적어 넣어요.</p>}
       <label className="visually-hidden" htmlFor={id}>태그 더하기</label>
       <input id={id} ref={inputRef} className="input" value={text} enterKeyHint="enter" autoComplete="off"
-             placeholder={full ? `${MAX_TAGS}개를 다 채웠어요. 지운 뒤 더해요.` : '예: 지어낸국수, 국수맛집'}
+             placeholder={full ? `${MAX_TAGS}개를 다 채웠어요. 지운 뒤 더해요.` : vlog ? '예: 비오는날산책, 산책일상' : '예: 지어낸국수, 국수맛집'}
              aria-describedby={describedBy} aria-invalid={error ? true : undefined}
              onChange={(e) => onInput(e.target.value)} onKeyDown={onKeyDown} onPaste={onPaste}
              onBlur={() => { if (text.trim()) commit(text); }} />

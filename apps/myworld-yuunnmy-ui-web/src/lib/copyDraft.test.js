@@ -176,3 +176,21 @@ test('태그가 있으면 글 끝에 가운데 정렬 해시태그 한 줄, 없�
   assert.equal(draftClipboard({ blocks: tagged.blocks }, []).html, '<p>지어낸 글</p>');
   assert.equal(tagsClipboard({ tags: [] }), null);
 });
+
+test('vlog: 장소가 여러 개면 글 복사에 저마다의 자리로 들어간다', () => {
+  const vlog = {
+    title: '지어낸 산책',
+    blocks: [
+      { type: 'text', html: '<p>첫 곳 이야기</p>' },
+      { type: 'place', name: '가상 책방', address: '지어낸로 1', link: '' },
+      { type: 'text', html: '<p>둘째 곳 이야기</p>' },
+      { type: 'place', name: '가상 카페', address: '지어낸로 2', link: '' },
+    ],
+  };
+  const { html, plain } = draftClipboard(vlog, photos);
+  for (const out of [html, plain]) {
+    const at = ['첫 곳 이야기', '가상 책방', '둘째 곳 이야기', '가상 카페'].map((part) => out.indexOf(part));
+    assert.ok(at.every((n) => n >= 0), out);
+    assert.deepEqual(at, [...at].sort((a, b) => a - b));
+  }
+});

@@ -6,6 +6,7 @@
  *        - 초안 지우기: DRAFT 버전만. 확정한 버전·확정한 리뷰에는 버튼이 없고, 만드는 중이면 막는다.
  *        - 같은 가게 구분: 가게 이름(앞뒤 공백·대소문자 무시)이 같은 리뷰가 둘 이상이면 만든 순서로 "n번째 리뷰".
  */
+import { isVlog } from './vlog.js';
 import { formatDoneAt } from './draftStatus.js';
 import { LOCKED_STATUSES, draftPath, reviewPath } from './review.js';
 import { summary } from './uploadQueue.js';
@@ -92,7 +93,7 @@ export function reviewDeleteView(review, draftCount, freshPhotoCount = null) {
   return {
     title: '이 리뷰를 지울까요?',
     facts: [
-      { label: '가게', value: String(review?.storeName ?? '').trim() || '이름 없음' },
+      { label: isVlog(review) ? '주제' : '가게', value: String(review?.storeName ?? '').trim() || '이름 없음' },
       { label: '만든 날짜', value: created || '알 수 없음' },
       { label: '사진', value: `${photos}장` },
       { label: '초안', value: drafts },

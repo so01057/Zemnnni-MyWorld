@@ -362,7 +362,8 @@ func (s *Service) saveDraft(ctx context.Context, id string, guide Guide, concept
 
 /*
 brief is everything the writer and the editor get from the review now: the guide, the live
-concept, the store and its menus and place (a vlog's topic and places), the photos with their analysis (the photos without one
+concept, the store and its menus and place (a vlog's topic and places, without the category and
+location it may have kept from a store review), the photos with their analysis (the photos without one
 are analysed first, leaving compose.MaxCalls of today's calls), the photo plan made from it
 (Brief.BuildPlan; a vlog's photos come in the order they were taken; the plan's llm.MaxImages best photos get a preview image, or the first
 llm.MaxImages photos when there is no plan), the sponsor code, the owner's extra request and the
@@ -389,11 +390,14 @@ func (s *Service) brief(ctx context.Context, id string, guide Guide) (blocks.Bri
 	}
 	b := blocks.Brief{PostType: r.PostType, Places: r.Places, GuideVersion: guide.Version, Guide: guide.Content, Concept: *concept, StoreName: r.StoreName, Points: r.Points,
 		Menus: r.Menus, Place: r.Place, MinChars: s.minChars, SponsorCode: reviewCode(r), ExtraRequest: reviewRequest(r)}
-	if r.Location != nil {
-		b.Location = *r.Location
-	}
-	if r.Category != nil {
-		b.Category = *r.Category
+	/* A vlog's screen shows neither: both may be left from when it was a store review, and stay saved for going back to one. */
+	if !b.Vlog() {
+		if r.Location != nil {
+			b.Location = *r.Location
+		}
+		if r.Category != nil {
+			b.Category = *r.Category
+		}
 	}
 	byFile := map[string]Photo{}
 	for _, p := range photos {

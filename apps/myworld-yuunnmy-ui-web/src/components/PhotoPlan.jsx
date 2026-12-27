@@ -39,8 +39,8 @@ function MenuBoardList({ board }) {
   );
 }
 
-export function PhotoPlan({ reviews, reviewId, report, photos, accessToken, readOnly, setPhotos }) {
-  const view = photoPlanView(report, photos);
+export function PhotoPlan({ reviews, reviewId, report, photos, accessToken, readOnly, setPhotos, vlog = false }) {
+  const view = photoPlanView(report, photos, { vlog });
   const [pending, setPending] = useState({}); /* photoId → 저장 중 값 */
   const [error, setError] = useState(null);
   const [changed, setChanged] = useState(false);

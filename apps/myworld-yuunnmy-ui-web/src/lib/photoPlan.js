@@ -51,17 +51,18 @@ export const pickedUse = (photo) => (photo?.use === 'IN' || photo?.use === 'OUT'
  *   slots   [{ key, label, shape, files: [{ file, photo }], menuBoard: { lines, unreadable, note } | null }]
  *   unused  [{ file, photo, kind, menu, stars, reason }]
  *   fixes   서버가 바로잡은 것 글 목록
+ * vlog에는 메뉴판 목록이 없어 메뉴판 사진 칸도 사진만 보인다(menuBoard null).
  *   note    계획이 없을 때 이유(planNote)
  *   total   칸에 든 사진 수
  */
-export function photoPlanView(report, photos) {
+export function photoPlanView(report, photos, { vlog = false } = {}) {
   const plan = report?.plan && typeof report.plan === 'object' ? report.plan : null;
   const note = str(report?.planNote);
   if (!plan && !note) return null;
   const board = list(plan?.menuBoard).filter((m) => str(m?.name)).map((m) => ({ name: str(m.name), price: formatWon(m.price) }));
   const slots = list(plan?.slots).map((slot, i) => {
     const files = list(slot?.files).map(str).filter(Boolean).map((file) => ({ file, photo: findPhoto(photos, file) }));
-    const isBoard = str(slot?.kind) === '메뉴판';
+    const isBoard = !vlog && str(slot?.kind) === '메뉴판';
     const unreadable = files.reduce((sum, f) => sum + (Number(f.photo?.analysis?.menuUnreadable) || 0), 0);
     return {
       key: `${i}-${slotLabel(slot)}`,

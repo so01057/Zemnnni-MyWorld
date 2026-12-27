@@ -76,7 +76,7 @@ const menuNames = (menus) => [...new Set((menus ?? []).map((m) => String(m?.name
  * 음식은 시킨 메뉴 순서대로 메뉴마다 한 묶음, 메뉴를 모르면 "음식 · 메뉴 모름". 분석도 사람 값도 없는 사진은 "분석 전".
  * 묶음 안은 올린 순서(index) 그대로다
  */
-export function photoGroups(photos, menus) {
+export function photoGroups(photos, menus, { showMenus = true } = {}) {
   const order = menuNames(menus);
   const buckets = new Map();
   const put = (key, base, item) => {
@@ -89,7 +89,7 @@ export function photoGroups(photos, menus) {
     if (!eff.kind) put('none', { kind: null, menu: null, label: '분석 전' }, item);
     else if (eff.kind === 'food') {
       if (eff.menu) put(`food:${eff.menu}`, { kind: 'food', menu: eff.menu, label: `음식 · ${eff.menu}` }, item);
-      else put('food:', { kind: 'food', menu: null, label: '음식 · 메뉴 모름' }, item);
+      else put('food:', { kind: 'food', menu: null, label: showMenus ? '음식 · 메뉴 모름' : '음식' }, item);
     } else put(eff.kind, { kind: eff.kind, menu: null, label: KIND_LABELS[eff.kind] }, item);
   });
   const rank = (g) => {
@@ -127,14 +127,15 @@ export function analysisStatus(photos, { started = false, stalled = false } = {}
   return { state: 'partial', done, total };
 }
 
-/* 분석 상태 한 줄 */
-export function analysisStatusText({ state, done, total }) {
+/* 분석 상태 한 줄. showMenus가 false면(메뉴 없는 vlog) 메뉴를 말하지 않는다 */
+export function analysisStatusText({ state, done, total }, { showMenus = true } = {}) {
+  const menu = showMenus ? '·메뉴' : '';
   switch (state) {
     case 'running': return `사진 분석 중 ${done}/${total}장. 몇 분 걸릴 수 있어요.`;
-    case 'done': return `사진 분석 완료 ${total}장. 종류·메뉴가 틀리면 눌러서 고쳐 주세요.`;
+    case 'done': return `사진 분석 완료 ${total}장. 종류${showMenus ? '·메뉴가' : '가'} 틀리면 눌러서 고쳐 주세요.`;
     case 'partial': return `사진 ${total - done}장은 분석하지 못했어요. 다시 분석하거나, 그대로 초안을 만들면 작가가 직접 봐요.`;
     case 'failed': return '사진 분석이 끝나지 않았어요. 잠시 뒤 다시 눌러 보거나, 그대로 초안을 만들면 작가가 직접 봐요.';
-    default: return 'AI가 사진마다 종류·메뉴·점수를 정해요. 누르지 않아도 초안을 만들 때 분석해요.';
+    default: return `AI가 사진마다 종류${menu}·점수를 정해요. 누르지 않아도 초안을 만들 때 분석해요.`;
   }
 }
 

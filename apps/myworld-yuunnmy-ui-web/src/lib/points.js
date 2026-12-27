@@ -60,12 +60,14 @@ export const samePoints = (a, b) => JSON.stringify(cleanPoints(a)) === JSON.stri
 /*
  * 검사. 문제가 없으면 빈 객체. { points: '전체 문제', 'points.N': 'N번째 줄 문제' }
  * 줄 번호 N은 편집 줄의 index다(빈 줄을 빼기 전).
+ * what은 "포인트를"·"포인트는"처럼 조사를 붙인 카드 이름이다(vlog는 "그날 있었던 일").
  */
-export function pointErrors(lines) {
+const POINTS_NAME = { object: '포인트를', topic: '포인트는' };
+export function pointErrors(lines, what = POINTS_NAME) {
   const errors = {};
   const clean = cleanPoints(lines);
-  if (clean.length === 0) errors.points = '포인트를 한 줄 이상 적어 주세요.';
-  else if (clean.length > POINT_MAX_LINES) errors.points = `포인트는 ${POINT_MAX_LINES}줄까지예요.`;
+  if (clean.length === 0) errors.points = `${what.object} 한 줄 이상 적어 주세요.`;
+  else if (clean.length > POINT_MAX_LINES) errors.points = `${what.topic} ${POINT_MAX_LINES}줄까지예요.`;
   (lines ?? []).forEach((line, i) => {
     if (pointLength(String(line ?? '').trim()) > POINT_MAX_CHARS) errors[`points.${i}`] = `한 줄은 ${POINT_MAX_CHARS}자까지예요.`;
   });
