@@ -1016,10 +1016,10 @@ const ALBUM_OTHER_CALENDAR = [
   { match: new RegExp(`/${OTHER_CALENDAR.id}/photo-(months|covers)$`), method: 'GET', data: [] },
 ];
 
-/* 첫 올리기는 서버가 저장한 뒤 답만 끊는다. 다시 보낸 답이 먼저 저장한 것이 아니면(두 장이 됐으면) SAVED_TWICE가 화면에 남는다 */
+/* 첫 올리기는 서버가 저장한 뒤 답만 끊는다(status를 주면 그 오류로 답한다). 다시 보낸 답이 먼저 저장한 것이 아니면(두 장이 됐으면) SAVED_TWICE가 화면에 남는다 */
 const SAVED_TWICE = '같은 올리기를 두 번 저장했습니다(e2e).';
 const posted = new WeakSet(); /* ANSWER_LOST가 올리기를 보낸 page. 그 뒤의 읽기가 "다시 읽기"다 */
-const ANSWER_LOST = (match) => {
+const ANSWER_LOST = (match, status) => {
   const saved = new WeakMap(); /* page → 처음 저장한 id */
   return [{
     match, method: 'POST',
@@ -1031,7 +1031,7 @@ const ANSWER_LOST = (match) => {
       const { data: { id } } = await res.json();
       if (!saved.has(page)) {
         saved.set(page, id);
-        return route.abort();
+        return status ? route.fulfill({ status, contentType: 'application/problem+json', body: JSON.stringify({ status, code: 'COMMON500', detail: '지어낸 서버 오류입니다.' }) }) : route.abort();
       }
       return id === saved.get(page)
         ? route.fulfill({ response: res })
@@ -1105,8 +1105,8 @@ const NONE_SENT = '올린 사진이 없어요. 2장은 올리지 않았어요.';
 const PREPARING = '올릴 준비를 하고 있어요…';
 const STOP_UPLOAD = [{ click: '그만두기' }, { click: '그만 올리기' }, { wait: 3000 }];
 const START_ALBUM = [{ click: '앨범' }, { files: ['.album input[type="file"]', ALBUM_PHOTOS().slice(0, 2)] }, { click: '올리기' }];
-const DAY_RESULT = (text) => ({ focus: `.day-photo-upload-status:has-text("${text}") ~ .day-photo-upload-failures button:has-text("다시 시도")` });
-const ALBUM_RESULT = (text) => ({ focus: `.myworld-dialog:has(.album-upload-progress:text-is("${text}")) button:has-text("남은 1장 다시 시도")` });
+const DAY_RESULT = (text) => ({ focus: `.day-photo-upload-line:has-text("${text}") ~ .day-photo-upload-failures button:has-text("다시 시도")` });
+const ALBUM_RESULT = (text) => ({ focus: `.myworld-dialog:has(.album-upload-progress:text-is("${text}")) button:has-text("실패한 1장 다시 시도")` });
 const ONE_FAILED_ONE_SKIPPED = '1장을 올리지 못했어요. 1장은 올리지 않았어요.';
 const ONE_UNKNOWN_ONE_SKIPPED = '1장은 올라갔는지 알 수 없어요. 목록을 확인해 주세요. 1장은 올리지 않았어요.';
 const PICK_DAY_PHOTOS = (count) => ({ files: ['.day-photo-sheet input[type="file"]', ALBUM_PHOTOS().slice(0, count)] });
@@ -1229,6 +1229,7 @@ const BLOG_TOC_ON = (id) => ({ focus: `.toc li.active > a[href="#${id}"]` });
  *            | { valueIs: ['선택자', '값'] } (입력칸의 값이 그 값인지 본다: 목록으로 나갔다 다시 열어 서버에 남은 값을 본다)
  *            | { scroll: 'bottom' | px } (창을 내린다. 이 조작이 있으면 전체 페이지가 아니라 보이는 화면만 찍어, 떠 있는 공통 머리가 본문 위에 놓인 모습을 남긴다)
  *            | { headerOpaque: true } (공통 머리 .app-header가 화면 맨 위에 붙어 있고 바탕이 불투명해 아래 본문 글을 가리는지 본다)
+ *            | { twice: '선택자' } (같은 자리를 빠르게 두 번 누른다) | { hold: '키' } (키를 꾹 눌러 repeat를 보낸다)
  *            | { back: true } (브라우저의 뒤로 가기) | { pinch: '선택자' } (그 요소 위에서 두 손가락을 벌린 뒤 한 손가락으로 왼쪽으로 민다. 휴대폰 화면만)
  *   mock: 'error' 면 DATA 요청에 500, 'loading' 이면 응답을 보류한 채 찍는다.
  *   fulfill: [{ match, method?, status?, data?, problem?, respond? }] 이면 그 요청만 지어낸 응답으로 바꾼다(실제 서버로 만들 수 없는 화면).
@@ -1424,13 +1425,13 @@ const APPS = {
       },
       {
         name: 'day-photo-retry', seed: 'plan-day-unread', only: 'mobile', expectText: '1/1장 올렸어요', noText: [SAVED_TWICE, 'Failed to fetch'], fulfill: [...ANSWER_LOST(DAY_PHOTOS_PATH), REREAD_LOST(DAY_PHOTOS_PATH)],
-        actions: [...OPEN_DAY_PHOTOS, { wait: 500 }, PICK_DAY_PHOTOS(1), { focus: '.day-photo-error-text:has-text("fake-taken.jpg: 서버에 연결할 수 없습니다.")' }, { css: '.day-photo-upload-failures button:has-text("다시 시도")' }, { focusedOn: '.day-photo-upload .btn-primary' }, { focus: '.day-photo-thumb:has(img)' }],
+        actions: [...OPEN_DAY_PHOTOS, { wait: 500 }, PICK_DAY_PHOTOS(1), { focus: '.day-photo-error-text:has-text("fake-taken.jpg: 서버에 연결할 수 없습니다.")' }, { css: '.day-photo-upload-failures button:has-text("다시 시도")' }, { wait: 800 }, { focusedOn: '.day-photo-upload-status' }, { focus: '.day-photo-thumb:has(img)' }],
       },
       /* 여러 장 가운데 하나만 거절됐다. 읽어 주는 자리에는 한 줄만 있고 실패 목록은 그 밖에 있다 */
       {
         name: 'day-photo-one-failed', seed: 'plan-day-partial', only: 'mobile', expectText: '1장을 올렸어요. 1장을 올리지 못했어요.',
         fulfill: [{ match: DAY_PHOTOS_PATH, method: 'POST', respond: (route, n) => (n === 2 ? route.fulfill({ status: 413, contentType: 'application/problem+json', body: JSON.stringify({ status: 413, code: 'PLAN047', detail: '지어낸 까닭으로 큽니다.' }) }) : route.fallback()) }],
-        actions: [...OPEN_DAY_PHOTOS, PICK_DAY_PHOTOS(2), { focus: '.day-photo-upload-status:not(:has(li)) ~ .day-photo-upload-failures button' }],
+        actions: [...OPEN_DAY_PHOTOS, PICK_DAY_PHOTOS(2), { focus: '.day-photo-upload-line:not(:has(li)) ~ .day-photo-upload-failures button' }],
       },
       {
         name: 'day-photo-timeout', seed: 'plan-day-photo', only: 'mobile', expectText: 'fake-taken.jpg: 연결이 느려 올리지 못했어요. 다시 시도해 주세요.',
@@ -1446,7 +1447,7 @@ const APPS = {
       {
         name: 'day-photo-stop-ask', seed: 'plan-day-photo', only: 'mobile', expectText: '이미 올라간 사진은 남아요.',
         fulfill: [{ match: DAY_PHOTOS_PATH, method: 'POST', respond: () => new Promise(() => {}) }],
-        actions: [...OPEN_DAY_PHOTOS, PICK_DAY_PHOTOS(2), { press: 'Escape' }, { click: '계속 올리기' }, { focus: '.day-photo-upload-stop' }, { click: '그만두기' }, { focus: '.myworld-dialog:has-text("올리기를 그만둘까요?") .btn-danger' }],
+        actions: [...OPEN_DAY_PHOTOS, PICK_DAY_PHOTOS(2), { press: 'Escape' }, { click: '계속 올리기' }, { focus: '.upload-stop' }, { click: '그만두기' }, { focus: '.myworld-dialog:has-text("올리기를 그만둘까요?") .btn-danger' }],
       },
       /* 그만두면 보내던 한 장을 마치고 창을 닫는다. 둘째 장을 보내면 답이 없어 창이 닫히지 않고 아래 조작이 실패한다 */
       {
@@ -1457,7 +1458,7 @@ const APPS = {
       /* 그만둔 뒤 마지막 장이 실패하거나 알 수 없으면 창이 남는다. 다시 시도에는 보내지 않은 장이 섞이지 않는다 */
       {
         name: 'day-photo-stop-failed', seed: 'plan-day-stop', only: 'mobile', expectText: ONE_FAILED_ONE_SKIPPED, noText: [SENT_SKIPPED, '올라갔는지'], fulfill: STOP_ENDING('failed'),
-        actions: [...OPEN_DAY_PHOTOS, PICK_DAY_PHOTOS(2), ...STOP_UPLOAD, { focusedOn: '.day-photo-upload .btn-primary' }, DAY_RESULT(ONE_FAILED_ONE_SKIPPED)],
+        actions: [...OPEN_DAY_PHOTOS, PICK_DAY_PHOTOS(2), ...STOP_UPLOAD, { focusedOn: '.day-photo-upload-status' }, DAY_RESULT(ONE_FAILED_ONE_SKIPPED)],
       },
       {
         name: 'day-photo-stop-unknown', seed: 'plan-day-stop', only: 'mobile', expectText: ONE_UNKNOWN_ONE_SKIPPED, noText: [SENT_SKIPPED, '올리지 못했어요'], fulfill: STOP_ENDING('unknown'),
@@ -1465,18 +1466,18 @@ const APPS = {
       },
       {
         name: 'day-photo-stop-retry', seed: 'plan-day-stop', only: 'mobile', expectText: '1장을 올렸어요. 1장은 올리지 않았어요.', noText: [SENT_SKIPPED], fulfill: STOP_ENDING('failed'),
-        actions: [...OPEN_DAY_PHOTOS, PICK_DAY_PHOTOS(2), ...STOP_UPLOAD, { css: '.day-photo-upload-failures button:has-text("다시 시도")' }, { wait: 800 }, { focusedOn: '.day-photo-upload .btn-primary' }],
+        actions: [...OPEN_DAY_PHOTOS, PICK_DAY_PHOTOS(2), ...STOP_UPLOAD, { css: '.day-photo-upload-failures button:has-text("다시 시도")' }, { wait: 800 }, { focusedOn: '.day-photo-upload-status' }],
       },
       {
         name: 'day-photo-stop-before-send', seed: 'plan-day-stop', only: 'mobile', expectText: NONE_SENT, noText: [SENT_SKIPPED, '올리는 중'], fulfill: SLOW_LIST(0),
         actions: [
           ...OPEN_DAY_PHOTOS, { wait: 4500 }, PICK_DAY_PHOTOS(2), { click: '그만두기' }, { wait: 4500 },
-          { focusedOn: '.day-photo-upload .btn-primary' }, { focus: '.day-photo-upload-again .btn-primary' },
+          { focusedOn: '.day-photo-upload-status' }, { focus: '.day-photo-upload-again .btn-primary:text-is("고른 2장 올리기")' },
         ],
       },
       {
         name: 'day-photo-before-send-again', seed: 'plan-day-stop', only: 'mobile', expectText: '2/2장 올렸어요', noText: [SENT_SKIPPED, '올린 사진이 없어요'], fulfill: SLOW_LIST(2),
-        actions: [...OPEN_DAY_PHOTOS, { wait: 4500 }, PICK_DAY_PHOTOS(2), { press: 'Escape' }, { wait: 4500 }, { click: '올리기' }, { wait: 8000 }],
+        actions: [...OPEN_DAY_PHOTOS, { wait: 4500 }, PICK_DAY_PHOTOS(2), { press: 'Escape' }, { wait: 4500 }, { click: '고른 2장 올리기' }, { wait: 8000 }],
       },
       {
         name: 'day-photo-before-send-close', seed: 'plan-day-stop', only: 'mobile', noText: [SENT_SKIPPED, '올린 사진이 없어요'], fulfill: SLOW_LIST(0),
@@ -1494,20 +1495,20 @@ const APPS = {
         ],
         actions: [...OPEN_DAY_PHOTOS, { wait: 2500 }, { watch: '.day-photo-upload-status' }, PICK_DAY_PHOTOS(2), { wait: 2500 }, { heard: [PREPARING, '올리는 중 1/2'] }],
       },
-      /* "그만두기"에 포커스를 둔 채, 또 묻는 창이 떠 있는 채 올리기가 끝나면 "사진 올리기"로 간다 */
+      /* "그만두기"에 포커스를 둔 채, 또 묻는 창이 떠 있는 채 올리기가 끝나면 결과 안내로 간다 */
       {
         name: 'day-photo-stop-focus', seed: 'plan-day-stop', only: 'mobile', expectText: '1/1장 올렸어요', fulfill: STOP_ENDING('saved'),
-        actions: [...OPEN_DAY_PHOTOS, PICK_DAY_PHOTOS(1), { focus: '.day-photo-upload-stop' }, { wait: 3000 }, { focusedOn: '.day-photo-upload .btn-primary' }],
+        actions: [...OPEN_DAY_PHOTOS, PICK_DAY_PHOTOS(1), { focus: '.upload-stop' }, { wait: 3000 }, { focusedOn: '.day-photo-upload-status' }],
       },
       {
         name: 'day-photo-stop-focus-asking', seed: 'plan-day-stop', only: 'mobile', expectText: '1/1장 올렸어요', noText: ['올리기를 그만둘까요?'], fulfill: STOP_ENDING('saved'),
-        actions: [...OPEN_DAY_PHOTOS, PICK_DAY_PHOTOS(1), { focus: '.day-photo-upload-stop' }, { click: '그만두기' }, { wait: 3000 }, { focusedOn: '.day-photo-upload .btn-primary' }],
+        actions: [...OPEN_DAY_PHOTOS, PICK_DAY_PHOTOS(1), { focus: '.upload-stop' }, { click: '그만두기' }, { wait: 3000 }, { focusedOn: '.day-photo-upload-status' }],
       },
       /* 캘린더가 둘이면 올리는 중에도 고르기 칸이 좁아지지 않는다 */
       {
         name: 'day-photo-two-calendars', seed: 'plan-day-two', only: 'mobile', expectText: '올리는 중 1/2',
         fulfill: [{ match: DAY_PHOTOS_PATH, method: 'POST', respond: () => new Promise(() => {}) }],
-        actions: [...OPEN_DAY_PHOTOS, PICK_DAY_PHOTOS(2), { focus: '.day-photo-upload-stop' }],
+        actions: [...OPEN_DAY_PHOTOS, PICK_DAY_PHOTOS(2), { focus: '.upload-stop' }],
       },
       {
         name: 'album-upload-stop', seed: 'plan-upload', expectText: '사진 1장을 올렸어요. 1장은 올리지 않았어요.', noText: [SENT_SKIPPED], fulfill: STOP_ENDING('saved'),
@@ -1523,16 +1524,16 @@ const APPS = {
       },
       {
         name: 'album-upload-stop-retry', seed: 'plan-upload', expectText: '사진 1장을 올렸어요. 1장은 올리지 않았어요.', noText: [SENT_SKIPPED], fulfill: STOP_ENDING('failed'),
-        actions: [...START_ALBUM, ...STOP_UPLOAD, { click: '남은 1장 다시 시도' }, { focus: '.album-photo:has(img)' }],
+        actions: [...START_ALBUM, ...STOP_UPLOAD, { click: '실패한 1장 다시 시도' }, { focus: '.album-photo:has(img)' }],
       },
       {
         name: 'album-upload-stop-before-send', seed: 'plan-upload', expectText: NONE_SENT, noText: [SENT_SKIPPED, '올렸어요', '올리는 중'], fulfill: SLOW_LIST(0),
-        actions: [...START_ALBUM, { click: '그만두기' }, { wait: 4500 }, { focus: '.myworld-dialog .btn-primary:text-is("올리기")' }],
+        actions: [...START_ALBUM, { click: '그만두기' }, { wait: 4500 }, { focus: '.myworld-dialog .btn-primary:text-is("고른 2장 올리기")' }],
       },
       /* 두 장의 날짜가 달라 늦춘 목록 읽기를 두 번 기다린다 */
       {
         name: 'album-upload-before-send-again', seed: 'plan-upload', only: 'mobile', expectText: '사진 2장을 올렸어요.', noText: [SENT_SKIPPED], fulfill: SLOW_LIST(2),
-        actions: [...START_ALBUM, { css: '.myworld-dialog [aria-label="닫기"]' }, { wait: 4500 }, { click: '올리기' }, { wait: 11000 }, { focus: '.album-photo:has(img)' }],
+        actions: [...START_ALBUM, { css: '.myworld-dialog [aria-label="닫기"]' }, { wait: 4500 }, { click: '고른 2장 올리기' }, { wait: 11000 }, { focus: '.album-photo:has(img)' }],
       },
       {
         name: 'album-upload-before-send-close', seed: 'plan-upload', only: 'mobile', noText: [SENT_SKIPPED, '올렸어요'], fulfill: SLOW_LIST(0),
@@ -1545,6 +1546,73 @@ const APPS = {
           { match: DAY_PHOTOS_PATH, method: 'POST', respond: () => new Promise(() => {}) },
         ],
         actions: [...START_ALBUM.slice(0, 2), { watch: '.album-upload-progress' }, ...START_ALBUM.slice(2), { wait: 2500 }, { heard: [PREPARING, '올리는 중 1/2'] }],
+      },
+      /* 저장한 뒤 500으로 답해도 목록을 다시 읽어 올린 것으로 세고, 저장하지 않은 500은 올리지 못한 것으로 센다 */
+      {
+        name: 'day-photo-saved-500', seed: 'plan-day-lost', only: 'mobile', expectText: '1/1장 올렸어요', noText: [SAVED_TWICE, '다시 시도'], fulfill: ANSWER_LOST(DAY_PHOTOS_PATH, 500),
+        actions: [...OPEN_DAY_PHOTOS, PICK_DAY_PHOTOS(1), { wait: 800 }, { focusedOn: '.day-photo-upload-status' }, { focus: '.day-photo-thumb:has(img)' }],
+      },
+      {
+        name: 'album-upload-failed-500', seed: 'plan-upload', only: 'mobile', expectText: '2장을 올리지 못했어요.', noText: ['올라갔는지', '올렸어요'],
+        fulfill: [{ match: DAY_PHOTOS_PATH, method: 'POST', status: 500, problem: { code: 'COMMON500', detail: '지어낸 서버 오류입니다.' } }],
+        actions: [...START_ALBUM, { wait: 1500 }, { focusedOn: '.album-upload-result' }, { focus: '.myworld-dialog .btn-primary:text-is("실패한 2장 다시 시도")' }],
+      },
+      /* 목록을 다시 읽지 못하면 알리고, 다시 불러오면 목록과 올린 수를 맞춘다. 다시 보내지 않는다 */
+      {
+        name: 'day-photo-unread', seed: 'plan-day-lost', only: 'mobile', expectText: '목록을 새로 불러오지 못했어요.', noText: [SAVED_TWICE],
+        fulfill: [...ANSWER_LOST(DAY_PHOTOS_PATH, 500), { match: DAY_PHOTOS_PATH, method: 'GET', respond: (route) => (posted.has(pageOf(route)) ? route.abort() : route.fallback()) }],
+        actions: [...OPEN_DAY_PHOTOS, { wait: 500 }, PICK_DAY_PHOTOS(1), { click: '다시 불러오기' }, { focusedOn: '.upload-unread button' }],
+      },
+      {
+        name: 'day-photo-unread-reload', seed: 'plan-day-lost', only: 'mobile', expectText: '1/1장 올렸어요', noText: [SAVED_TWICE, '불러오지 못했어요', '다시 시도'], fulfill: [...ANSWER_LOST(DAY_PHOTOS_PATH, 500), REREAD_LOST(DAY_PHOTOS_PATH)],
+        actions: [...OPEN_DAY_PHOTOS, { wait: 500 }, PICK_DAY_PHOTOS(1), { click: '다시 불러오기' }, { wait: 500 }, { focusedOn: '.day-photo-upload-status' }, { focus: '.day-photo-thumb:has(img)' }],
+      },
+      {
+        name: 'album-upload-unread-reload', seed: 'plan-album-lost', only: 'mobile', expectText: '사진 1장을 올렸어요.', noText: [SAVED_TWICE, '다시 시도'], fulfill: [...ANSWER_LOST(DAY_PHOTOS_PATH, 500), REREAD_LOST(DAY_PHOTOS_PATH)],
+        actions: [{ click: '앨범' }, { files: ['.album input[type="file"]', ALBUM_PHOTOS().slice(0, 1)] }, { click: '올리기' }, { click: '다시 불러오기' }, { focus: 'body:not(:has(.myworld-dialog)) .album-photo:has(img)' }],
+      },
+      /* 그만둔 직후에 이어 누른 것은 결과가 나온 창을 닫거나 다시 올리지 않는다: 빠른 두 번 누르기, Enter, 꾹 누른 Escape */
+      ...[
+        ['twice', [{ twice: '.upload-stop' }]],
+        ['enter', [{ focus: '.upload-stop' }, { press: 'Enter' }, { press: 'Enter' }, { press: 'Enter' }]],
+        ['escape', [{ hold: 'Escape' }]],
+      ].flatMap(([how, stop]) => [
+        {
+          name: `day-photo-stop-${how}`, seed: 'plan-day-stop', only: 'mobile', expectText: NONE_SENT, noText: [SENT_SKIPPED], fulfill: SLOW_LIST(0),
+          actions: [...OPEN_DAY_PHOTOS, { wait: 4500 }, PICK_DAY_PHOTOS(2), ...stop, { wait: 300 }, { focusedOn: '.day-photo-upload-status' }],
+        },
+        {
+          name: `album-upload-stop-${how}`, seed: 'plan-upload', only: 'mobile', expectText: NONE_SENT, noText: [SENT_SKIPPED], fulfill: SLOW_LIST(0),
+          actions: [...START_ALBUM, ...stop, { wait: 300 }, { focusedOn: '.album-upload-result' }],
+        },
+      ]),
+      /* 그만둔 뒤 한 번 더 뒤로 가면 창만 닫힌다. 기록에 빈 칸이 없어 그다음 뒤로 가기는 앞서 한 주간 → 월간 바꾸기를 되돌린다 */
+      {
+        name: 'day-photo-back-twice', seed: 'plan-day-stop', only: 'mobile', noText: [SENT_SKIPPED], fulfill: SLOW_LIST(0),
+        actions: [
+          { css: '.calendar-view-switch [role="radio"]:has-text("주간")' }, { css: '.calendar-view-switch [role="radio"]:has-text("월간")' },
+          ...OPEN_DAY_PHOTOS, { wait: 4500 }, PICK_DAY_PHOTOS(2), { back: true }, { focus: `.day-photo-sheet:has-text("${NONE_SENT}") .day-photo-upload-again button` },
+          { back: true }, { focus: 'body:not(:has(.day-photo-sheet)) .day-sheet button' }, { press: 'Escape' }, { back: true },
+          { focus: '.calendar-view-switch [role="radio"][aria-checked="true"]:has-text("주간")' },
+        ],
+      },
+      {
+        name: 'album-upload-back-twice', seed: 'plan-upload', only: 'mobile', noText: [SENT_SKIPPED, '올렸어요'], fulfill: SLOW_LIST(0),
+        actions: [...START_ALBUM, { back: true }, { focus: `.myworld-dialog:has-text("${NONE_SENT}") .btn-primary` }, { back: true }, { focus: 'body:not(:has(.myworld-dialog)) .album button' }],
+      },
+      /* 첫 장을 올린 뒤 둘째 날짜의 목록을 읽는 동안 그만두면 묻지 않고 올린 수와 올리지 않은 수를 함께 보인다 */
+      {
+        name: 'album-upload-stop-second-day', seed: 'plan-upload', expectText: '1장을 올렸어요. 1장은 올리지 않았어요.', noText: [SENT_SKIPPED, '올리기를 그만둘까요?'],
+        fulfill: [
+          { match: DAY_PHOTOS_PATH, method: 'GET', respond: async (route) => { if (posted.has(pageOf(route))) await new Promise((r) => { setTimeout(r, 6000); }); return route.fallback(); } },
+          { match: DAY_PHOTOS_PATH, method: 'POST', respond: (route, n) => { posted.add(pageOf(route)); return n > 1 ? sentSkipped(route) : route.fallback(); } },
+        ],
+        actions: [...START_ALBUM, { wait: 1000 }, { click: '그만두기' }, { focusedOn: '.album-upload-result' }, { focus: '.myworld-dialog .btn-primary:text-is("고른 1장 올리기")' }],
+      },
+      /* 기프티콘도 500이면 올라갔는지 알 수 없다고 한다 */
+      {
+        name: 'gifticon-upload-500', seed: 'plan-gifticon-lost', only: 'mobile', expectText: UNSURE, noText: ['올리지 못했어요'], fulfill: ANSWER_LOST(/\/gifticons$/, 500),
+        actions: [...OPEN_GIFTICONS, PICK_GIFTICONS(1), { click: '올리기' }, { wait: 800 }, { focusedOn: '.album-upload-result' }, { focus: '.myworld-dialog .btn-primary:text-is("실패한 1장 다시 시도")' }],
       },
       /* 다시 읽는 동안에는 캘린더를 바꿀 수 없고, 읽은 목록은 보낸 캘린더에만 들어간다 */
       {
@@ -3106,10 +3174,28 @@ async function expectHeard(page, texts) {
   if (JSON.stringify(heard) !== JSON.stringify(texts)) throw new Error(`읽어 주는 글이 다르다: ${JSON.stringify(heard)} != ${JSON.stringify(texts)}`);
 }
 
+/* 같은 자리를 빠르게 두 번 누른다. 첫 누름에 화면이 바뀌어도 둘째는 그 자리에 떨어진다 */
+async function clickTwice(page, selector) {
+  const box = await page.locator(selector).first().boundingBox({ timeout: 5000 });
+  await page.mouse.dblclick(box.x + box.width / 2, box.y + box.height / 2);
+  await page.waitForTimeout(500);
+}
+
+/* 키를 꾹 누른다. 두 번째 down부터 브라우저에 repeat로 간다 */
+async function holdKey(page, key) {
+  for (let i = 0; i < 5; i += 1) {
+    await page.keyboard.down(key);
+    await page.waitForTimeout(50);
+  }
+  await page.keyboard.up(key);
+}
+
 async function act(page, a, variant) {
   if (a.mobile && !variant.mobile) return undefined;
   if (a.wait) return page.waitForTimeout(a.wait);
   if (a.press) return page.keyboard.press(a.press);
+  if (a.hold) return holdKey(page, a.hold);
+  if (a.twice) return clickTwice(page, a.twice);
   if (a.back) {
     await page.evaluate(() => window.history.back());
     return page.waitForTimeout(500);

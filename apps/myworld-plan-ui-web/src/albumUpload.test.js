@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   BUSY_CODE, BUSY_MESSAGE, BUSY_WAIT_MS, SEND_LIMIT_MS, TIMEOUT_MESSAGE, makeRows, patchRow, resultText, sendOrder, sendPhoto, setAllDays, setDay,
-  uploadBody, uploadNotice, blockRows, hasFailure, skipRows, stoppedWhileBusy, canSend, cancelledText,
+  uploadBody, uploadNotice, blockRows, hasFailure, skipRows, stoppedWhileBusy, canSend, cancelledText, cancelRows, sendLabel,
 } from './albumUpload.js';
 
 const file = (name, type = 'image/jpeg', size = 10) => ({ name, type, size });
@@ -209,6 +209,27 @@ test('창을 닫은 뒤의 안내: 올린 장수와 올리지 않은 장수. 한
 });
 
 test('한 장도 보내기 전에 그만둔 글: 한 장이면 올린 것이 없다는 말만 한다', () => {
-  assert.equal(cancelledText(3), '올린 사진이 없어요. 3장은 올리지 않았어요.');
-  assert.equal(cancelledText(1), '올린 사진이 없어요.');
+  assert.equal(cancelledText(rowsOf()), '올린 사진이 없어요. 3장은 올리지 않았어요.');
+  assert.equal(cancelledText(rowsOf().slice(0, 1)), '올린 사진이 없어요.');
+});
+
+test('다음 날짜의 목록을 읽는 동안 그만둔 글: 올린 수와 올리지 않은 수를 함께 적고, 남은 장은 다시 올릴 수 있다', () => {
+  const rows = patchRow(rowsOf().filter((r) => r.status === 'ready'), 0, { status: 'done' });
+  assert.equal(cancelledText(rows), '1장을 올렸어요. 2장은 올리지 않았어요.');
+  assert.deepEqual([sendLabel(cancelRows(rows), true), sendOrder(cancelRows(rows)).length], ['고른 2장 올리기', 2]);
+});
+
+test('단추의 장 수는 누르면 나갈 장 수다. 실패와 그만둠이 섞이면 실패한 장만 센다', () => {
+  const rows = rowsOf();
+  assert.equal(sendLabel(rows, false), '올리기');
+  assert.equal(sendLabel(rows, true), '고른 3장 올리기', '올릴 수 없는 장은 세지 않는다');
+  const mixed = cancelRows(patchRow(rows.filter((r) => r.status === 'ready'), 0, { status: 'failed' }));
+  assert.equal(cancelledText(mixed), '1장을 올리지 못했어요. 2장은 올리지 않았어요.');
+  assert.deepEqual([sendLabel(mixed, true), sendOrder(mixed).length], ['실패한 1장 다시 시도', 1]);
+});
+
+test('날짜를 바꾼 장은 앞서 읽지 못한 목록으로 가리지 않는다', () => {
+  const rows = patchRow(rowsOf(), 0, { status: 'failed', unknown: true, unread: 'fake-list' });
+  assert.equal(setDay(rows, 0, '2030-01-01')[0].unread, null);
+  assert.equal(setDay(rows, 0, rows[0].day)[0].unread, 'fake-list');
 });

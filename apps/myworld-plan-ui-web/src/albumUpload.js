@@ -11,6 +11,8 @@
  *   status   'ready' | 'sending' | 'done' | 'failed'(다시 시도할 수 있다) | 'invalid'(형식·크기 때문에 보내지 않는다)
  *            | 'skipped'(사람이 그만두어 보내지 않았다. 다시 시도에도 넣지 않는다)
  *   unknown  'failed'인데 저장됐는지 알 수 없다(uploadCheck.js)
+ *   unread   unknown인데 목록을 다시 읽지 못했다. 다시 읽을 목록을 가리키는 값(listKey)이고, 아니면 없다
+ *   reason   unknown인 줄이 올라가지 않은 것으로 밝혀졌을 때 보일 글
  */
 import { checkPhotoFile } from './dayPhotos.js';
 import { newUploadKey } from './uploadKey.js';
@@ -24,8 +26,8 @@ export const BUSY_MESSAGE = '지금 올리는 사람이 많아요. 잠시 뒤 �
 export const SEND_LIMIT_MS = 140000;
 export const TIMEOUT_MESSAGE = '연결이 느려 올리지 못했어요. 다시 시도해 주세요.';
 const TIMEOUT_STATUS = 408;
-/* 서버 앞단이 답 대신 주는 상태. 요청은 서버에 닿아 저장됐을 수 있다 */
-const GATEWAY_STATUSES = [502, 503, 504];
+/* 이 상태부터는 서버가 저장한 뒤에 낸 오류일 수 있다 */
+const SERVER_ERROR = 500;
 
 /* takenDays: 파일과 같은 순서의 찍은 날짜. 모르면 null */
 export function makeRows(files, takenDays, today) {
@@ -47,7 +49,8 @@ export const hasFailure = (rows) => rows.some((r) => r.status === 'failed');
 
 export const canSend = (row) => row.status === 'ready' || row.status === 'failed';
 
-const onDay = (row, day) => ({ ...row, day, undated: false, uploadKey: row.day === day ? row.uploadKey : newUploadKey() });
+/* 날짜를 바꾸면 다른 올리기라 앞서 읽지 못한 목록으로 가리지 않는다 */
+const onDay = (row, day) => ({ ...row, day, undated: false, ...(row.day !== day && { uploadKey: newUploadKey(), unread: null }) });
 export const setDay = (rows, id, day) => rows.map((r) => (r.id === id ? onDay(r, day) : r));
 /* 이미 올린 사진과 올릴 수 없는 사진은 그대로 둔다 */
 export const setAllDays = (rows, day) => rows.map((r) => (canSend(r) ? onDay(r, day) : r));
@@ -88,7 +91,7 @@ async function sendWithin(send) {
  * 다른 실패는 다시 보내지 않는다. 제한 시간은 보낼 때마다 새로 세므로 차례를 기다린 시간은 들지 않는다.
  * send(signal)은 signal이 끊기면 요청을 끊는다. messageOf(e)는 실패를 사람에게 보일 글로 바꾼다.
  * 결과: { status: 'done' | 'failed' | 'ready', message, timedOut } - 'ready'는 자리가 없어 기다리는 사이 그만두어 올리지 않은 것이다(busy).
- *       timedOut은 시간 제한에 걸렸을 때, unsure는 네트워크 오류·502·503·504로 끝났을 때만 있다.
+ *       timedOut은 시간 제한에 걸렸을 때, unsure는 네트워크 오류나 5xx로 끝났을 때만 있다.
  *       둘 다 서버에는 저장됐을 수 있어 uploadCheck.js가 목록을 다시 읽는다
  */
 export async function sendPhoto(send, { wait, isStopped, messageOf }) {
@@ -100,7 +103,7 @@ export async function sendPhoto(send, { wait, isStopped, messageOf }) {
       if (e.status === TIMEOUT_STATUS) return { status: 'failed', message: TIMEOUT_MESSAGE, timedOut: true };
       if (e.code !== BUSY_CODE) {
         /* 상태가 없는 것은 네트워크 오류나 끊긴 답이다 */
-        const unsure = !e.status || GATEWAY_STATUSES.includes(e.status);
+        const unsure = !e.status || e.status >= SERVER_ERROR;
         return { status: 'failed', message: messageOf(e), ...(unsure && { unsure: true }) };
       }
       if (retries === BUSY_RETRIES) return { status: 'failed', message: BUSY_MESSAGE };
@@ -138,8 +141,26 @@ export function resultText(rows) {
 
 export const PREPARING_TEXT = '올릴 준비를 하고 있어요…';
 
-/* 한 장도 보내기 전에 그만두었을 때의 글. count는 올리려던 장수 */
-export const cancelledText = (count, noun = '사진') => [`올린 ${noun}이 없어요.`, count > 1 && skippedText(count)].filter(Boolean).join(' ');
+/*
+ * 나가는 사진이 없을 때 그만둔 뒤의 줄. 실패한 장이 있으면 보내지 않은 장은 다시 시도에 섞이지 않게 넘기고, 없으면 그대로 두어 다시 올릴 수 있게 한다
+ */
+export const cancelRows = (rows) => (hasFailure(rows) ? skipRows(rows) : rows);
+
+/* 그때의 글. 이 창에서 보낸 것이 없으면 올린 것이 없다고 하고, 있으면 결과 줄에 올리지 않은 장을 함께 센다 */
+export function cancelledText(rows, noun = '사진') {
+  if (rows.some((r) => ['done', 'failed', 'skipped'].includes(r.status))) return resultText(skipRows(rows));
+  const count = rows.filter(canSend).length;
+  return [`올린 ${noun}이 없어요.`, count > 1 && skippedText(count)].filter(Boolean).join(' ');
+}
+
+/* 올리기 단추의 글. 장 수는 누르면 나갈 장 수다 */
+export function sendLabel(rows, cancelled) {
+  const count = rows.filter(canSend).length;
+  if (hasFailure(rows)) return `실패한 ${count}장 다시 시도`;
+  return cancelled ? `고른 ${count}장 올리기` : '올리기';
+}
+
+export const UNREAD_MESSAGE = '목록을 새로 불러오지 못했어요.';
 
 /* 창을 닫은 뒤 앨범에 보일 안내. 한 장도 올리지 않았으면 null */
 export function uploadNotice(rows, noun = '사진') {

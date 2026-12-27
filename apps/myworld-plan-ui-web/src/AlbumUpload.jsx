@@ -58,16 +58,17 @@ export default function AlbumUpload({ initialRows, calendar, lost, api, myUserId
     initialRows, lost, orderOf: sendOrder, noticeOf: uploadNotice, onUploaded, onClose,
     sendRow: async (row, sending) => {
       const path = `/calendars/${calendar.id}/days/${row.day}/photos`;
-      const { saved, list, ...result } = await check.send(row, {
+      const { saved, list, timedOut, ...result } = await check.send(row, {
         listKey: path,
         list: (signal) => api(path, { signal }),
         post: (signal) => api(path, { method: 'POST', body: uploadBody(row), signal }),
         wait, messageOf: errorMessage, ...sending,
       });
-      return result;
+      return { ...result, settle: list && ((all) => check.settle(all, path, list)) };
     },
+    reread: (rows, signal) => check.reread(rows, (path, reading) => api(path, { signal: reading }), signal),
   });
-  const { rows, running, update } = run;
+  const { rows, locked, update } = run;
 
   const changeDay = useCallback((id, day) => { setAllDay(null); update((current) => setDay(current, id, day)); }, [update]);
   const changeAll = (date) => {
@@ -79,12 +80,12 @@ export default function AlbumUpload({ initialRows, calendar, lost, api, myUserId
   const head = rows.length > 1 && (
     <div className="album-upload-all">
       <span className="form-label" id={allLabelId}>모두 같은 날짜로</span>
-      <DatePicker mode="date" aria-labelledby={allLabelId} selected={allDate} disabled={running || lost || !rows.some(canSend)} onChange={changeAll} />
+      <DatePicker mode="date" aria-labelledby={allLabelId} selected={allDate} disabled={locked || lost || !rows.some(canSend)} onChange={changeAll} />
     </div>
   );
   return (
     <UploadDialog run={run} noun="사진" calendarName={calendar.calendarName} head={head}>
-      {rows.map((row) => <UploadRow key={row.id} row={row} running={running} lost={lost} onDay={changeDay} onRetry={run.retry} />)}
+      {rows.map((row) => <UploadRow key={row.id} row={row} running={locked} lost={lost} onDay={changeDay} onRetry={run.retry} />)}
     </UploadDialog>
   );
 }

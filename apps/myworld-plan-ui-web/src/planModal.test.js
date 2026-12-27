@@ -36,7 +36,7 @@ for (const [name, busy] of [
 
 test('DayPhotoSheet는 올리는 중의 Escape·바탕 누름·✕는 그만둘지 묻고, 대표로·삭제 중에는 닫지 않는다', () => {
   const text = source('DayPhotoSheet.jsx');
-  assert.match(text, /const close = uploading \? askStop : closeUnlessBusy\(onClose, busy\)/);
+  assert.match(text, /const close = uploading \? askStop : closeUnlessBusy\(onClose, busy && !rereading\)/);
   assert.match(text, /useBackdropPress\(overlayRef, close\)/);
   assert.match(text, /useModalEscape\(overlayRef, \(\) => \(viewing \? \(\) => setViewing\(null\) : close\)\)/);
   assert.doesNotMatch(text, /onClick=\{onClose\}/);
