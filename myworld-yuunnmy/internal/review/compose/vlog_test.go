@@ -149,16 +149,100 @@ func TestAVlogIsRewrittenFromFeedback(t *testing.T) {
 	}
 }
 
-/* TestVlogPromptText writes the whole prompts of the made-up day to VLOG_PROMPT_OUT, for people to read. */
+/* mixedBrief is vlogBrief with two photos nobody knows the time of among the four. */
+func mixedBrief() blocks.Brief {
+	b := vlogBrief()
+	unknown := func(file, kind, note string) blocks.Photo {
+		return blocks.Photo{File: file, JPEG: []byte{1}, Seen: &blocks.PhotoInsight{Kind: kind, Score: 4, Confidence: 0.4, Note: note}}
+	}
+	b.Photos = append(b.Photos, unknown("05_e.jpg", blocks.KindExterior, "난간에 부딪혀 튀어 오르는 물결"), unknown("06_f.jpg", blocks.KindInterior, "창가 자리에 놓인 빈 의자"))
+	b.Plan, b.PlanNote = b.BuildPlan()
+	return b
+}
+
+/* mixedDraft puts the wave of 05_e by the harbour and the chair of 06_f in the café, not last as planned. */
+const mixedDraft = `{"title":"바람 불던 날의 항구","blocks":[{"type":"text","html":"<p>방파제 위로 바람이 셌어요. 앞서 걷는 뒷모습만 따라갔어요</p>"},` +
+	`{"type":"imageGroup","files":["01_a.jpg","02_b.jpg"]},{"type":"text","html":"<p>물결이 난간에 부딪혀 하얗게 튀어 올랐어요</p>"},{"type":"image","file":"05_e.jpg"},{"type":"place","name":"지어낸 항구"},` +
+	`{"type":"text","html":"<p>골목을 나와 창가에 앉았어요. 빛이 길게 들어왔어요</p>"},{"type":"image","file":"03_c.jpg"},{"type":"text","html":"<p>맞은편 의자는 비어 있었어요. 그대로 두고 앉았어요</p>"},` +
+	`{"type":"image","file":"06_f.jpg"},{"type":"text","html":"<p>잔을 감싸 쥐고 김이 오르는 걸 보며 한참을 앉아 있었어요</p>"},{"type":"image","file":"04_d.jpg"},{"type":"place","name":"가상 카페"}]}`
+
+/* A photo without a time stays where the writer put it, and the writer, the editor and the fix all know which ones may move. */
+func TestAPhotoWithoutATimeStaysWhereTheStoryIs(t *testing.T) {
+	b := mixedBrief()
+	s := &script{answers: map[string][]string{writer.FeatureWrite: {mixedDraft}, writer.FeatureRevise: {`{"edits":[]}`}, editor.FeatureReview: {inventedFact(), pass()}}}
+	res := run(t, s, b)
+	var files []string
+	for _, x := range res.Doc.Blocks {
+		files = append(files, blocks.PhotoFiles(x)...)
+	}
+	if got := strings.Join(files, " "); got != "01_a.jpg 02_b.jpg 05_e.jpg 03_c.jpg 06_f.jpg 04_d.jpg" || len(res.Report.Plan.Fixes) != 0 || !res.Report.Passed {
+		t.Fatalf("photos = %s, fixes %v, remaining %v", got, res.Report.Plan.Fixes, res.Report.Remaining)
+	}
+	for _, r := range s.reqs {
+		if n := strings.Count(r.Prompt, " · "+writer.FloatingMark+" · 사진 블록"); n != 2 {
+			t.Errorf("%s: %d slots may move, want 2", r.Feature, n)
+		}
+	}
+	for _, r := range s.reqs[:2] {
+		for _, want := range []string{writer.FloatingMark, "다음 사진은", "되짚는 요약", "포인트에 적힌 때·장소"} {
+			if !strings.Contains(r.System, want) {
+				t.Errorf("%s does not say %q", r.Feature, want)
+			}
+		}
+	}
+}
+
+/* Only a plan with slots that may move lets a fix move them; the owner's own places and their feedback keep every photo. */
+func TestOnlyFloatingPhotosMayMoveInAFix(t *testing.T) {
+	const may = "사진 블록은 이야기에 맞는 자리로 옮겨도 된다"
+	for name, c := range map[string]struct {
+		brief func() blocks.Brief
+		keep  bool
+		want  bool
+	}{"mixed": {mixedBrief, false, true}, "every time": {vlogBrief, false, false}, "placed by the owner": {mixedBrief, true, false}} {
+		b := c.brief()
+		b.KeepPhotos = c.keep
+		p, err := writer.RevisePrompt(b, blocks.Document{Title: "t"}, []string{"3번 지적"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if strings.Contains(p, may) != c.want || strings.Contains(p, "사진 블록의 순서는 찍은 순서이니 그대로 둔다") == c.want || strings.Contains(p, "%!") {
+			t.Errorf("%s: a fix may move photos: %v, want %v", name, !c.want, c.want)
+		}
+		b.OwnerFeedback = []string{"바람 이야기를 더"}
+		if p, err = writer.FeedbackPrompt(b, blocks.Document{Title: "t"}); err != nil || strings.Contains(p, may) || !strings.Contains(p, "사진 블록의 순서는 찍은 순서이니 그대로 둔다") {
+			t.Errorf("%s: the feedback rules changed (%v)", name, err)
+		}
+	}
+}
+
+/* With no time at all the upload order holds, and the writer is told the times are unknown. */
+func TestADayWithoutTimesKeepsTheUploadOrder(t *testing.T) {
+	b := vlogBrief()
+	for i := range b.Photos {
+		b.Photos[i].TakenAt = nil
+	}
+	b.Plan, b.PlanNote = b.BuildPlan()
+	p := writer.Prompt(b)
+	if strings.Contains(p, writer.FloatingMark) || strings.Count(p, " · "+writer.UnknownTime+" · 사진 블록") != len(b.Plan.Slots) {
+		t.Errorf("prompt = %s", p)
+	}
+	b.Plan = nil
+	if p = writer.Prompt(b); strings.Count(p, "찍은 때: 모름") != len(b.Photos) {
+		t.Errorf("the list without a plan = %s", p)
+	}
+}
+
+/* TestVlogPromptText writes the whole prompts of a made-up day, some photos without a time, to VLOG_PROMPT_OUT, for people to read. */
 func TestVlogPromptText(t *testing.T) {
 	path := os.Getenv("VLOG_PROMPT_OUT")
 	if path == "" {
 		t.Skip("VLOG_PROMPT_OUT is not set")
 	}
-	s := &script{answers: map[string][]string{writer.FeatureWrite: {vlogDraft}, editor.FeatureReview: {pass()}}}
-	run(t, s, vlogBrief())
+	s := &script{answers: map[string][]string{writer.FeatureWrite: {mixedDraft}, writer.FeatureRevise: {`{"edits":[]}`}, editor.FeatureReview: {inventedFact(), pass()}}}
+	run(t, s, mixedBrief())
 	var out strings.Builder
-	for _, r := range s.reqs {
+	for _, r := range s.reqs[:3] {
 		fmt.Fprintf(&out, "===== %s: system\n%s\n\n===== %s: prompt\n%s\n\n", r.Feature, r.System, r.Feature, r.Prompt)
 	}
 	if err := os.WriteFile(path, []byte(out.String()), 0o644); err != nil {

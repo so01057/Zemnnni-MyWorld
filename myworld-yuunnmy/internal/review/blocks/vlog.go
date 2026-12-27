@@ -1,6 +1,7 @@
 package blocks
 
 import (
+	"cmp"
 	"fmt"
 	"slices"
 	"strings"
@@ -71,6 +72,11 @@ analysis is of a photo's kind does not count, and no dish or menu board keeps a 
 places are the day itself: the photos in VlogOrder, a new slot where more than VlogGap passed, the
 kind changes or VlogSlotPhotos are in it. One photo is an image, two or three a collage, four a
 slide. There is never a menu list. Like BuildPlan it gives nil and a note when there is no plan.
+
+A photo without a time among timed ones takes nobody's: it is a floating slot of its own with no
+Time, first placed after the slot of the photo it stays beside in VlogOrder, and never splits one.
+When no photo of the plan has a time, the photos keep their upload order (the owner may have set it
+by hand) and are grouped and fixed like timed ones, with no Time.
 */
 func BuildVlogPlan(photos []Photo) (*Plan, string) {
 	day := timed(photos)
@@ -94,23 +100,50 @@ func BuildVlogPlan(photos []Photo) (*Plan, string) {
 	if len(chosen) == 0 {
 		return nil, PlanNoPhotos
 	}
-	p := &Plan{Slots: []Slot{}, Unused: unused(cands), MenuBoard: []MenuLine{}, Fixes: []string{}, ranked: rankedFiles(chosen)}
+	return &Plan{Slots: vlogSlots(chosen, photos), Unused: unused(cands), MenuBoard: []MenuLine{}, Fixes: []string{}, ranked: rankedFiles(chosen)}, ""
+}
+
+/* vlogSlots are the slots of BuildVlogPlan: chosen in VlogOrder, photos in upload order. */
+func vlogSlots(chosen []*candidate, photos []Photo) []Slot {
+	uploaded := map[string]int{}
+	for i, p := range photos {
+		uploaded[p.File] = i
+	}
+	at := func(c *candidate) *time.Time { return photos[uploaded[c.file]].TakenAt }
+	first := slices.IndexFunc(chosen, func(c *candidate) bool { return at(c) != nil })
+	var start *time.Time
+	if first >= 0 {
+		start = at(chosen[first])
+	} else {
+		chosen = slices.Clone(chosen)
+		slices.SortStableFunc(chosen, func(a, b *candidate) int { return cmp.Compare(uploaded[a.file], uploaded[b.file]) })
+	}
+	var fixed []Slot
+	/* beside are the floating slots after each fixed one; those before the first are at 0. */
+	beside := [][]Slot{nil}
 	var from, to *time.Time
-	start := day[chosen[0].idx].at
 	for _, c := range chosen {
-		at := day[c.idx].at
-		n := len(p.Slots) - 1
-		if n < 0 || p.Slots[n].Kind != c.kind || len(p.Slots[n].Files) == VlogSlotPhotos || (at != nil && at.Sub(*to) > VlogGap) {
-			p.Slots = append(p.Slots, Slot{Kind: c.kind})
-			n, from = n+1, at
+		t := at(c)
+		n := len(fixed) - 1
+		if start != nil && t == nil {
+			beside[n+1] = append(beside[n+1], Slot{Kind: c.kind, Shape: TypeImage, Files: []string{c.file}, Floating: true})
+			continue
 		}
-		to = at
-		s := &p.Slots[n]
+		if n < 0 || fixed[n].Kind != c.kind || len(fixed[n].Files) == VlogSlotPhotos || (t != nil && t.Sub(*to) > VlogGap) {
+			fixed, beside = append(fixed, Slot{Kind: c.kind}), append(beside, nil)
+			n, from = n+1, t
+		}
+		to = t
+		s := &fixed[n]
 		s.Files = append(s.Files, c.file)
 		s.Shape = shape("", len(s.Files))
 		s.Time = slotTime(start, from, to)
 	}
-	return p, ""
+	out := slices.Clone(beside[0])
+	for i, s := range fixed {
+		out = append(append(out, s), beside[i+1]...)
+	}
+	return out
 }
 
 /*
@@ -147,8 +180,8 @@ vlogPlaces settles a vlog's place cards. Each place block takes the place it nam
 review's list, filled again from the list: one with the same address first (the owner's edit and a
 fix carry it), else the first of that name not taken yet, so two branches of one name pair up in
 the order they come. A name the list does not have, and one more card than the list has places of
-that name, go. In a draft a model wrote, the places it gave no card come at the end in the order
-visited; a card the owner deleted stays deleted.
+that name, go. In a draft a model wrote, each place it gave no card gets one where its story ends
+(cardAt), in the order visited; a card the owner deleted stays deleted.
 */
 func vlogPlaces(in []Block, c Context) []Block {
 	taken := make([]bool, len(c.Places))
@@ -169,21 +202,68 @@ func vlogPlaces(in []Block, c Context) []Block {
 	pair(func(b Block, p Place) bool { return b.Address != "" && squash(b.Address) == squash(p.Where()) })
 	pair(func(Block, Place) bool { return true })
 	out := make([]Block, 0, len(in)+len(c.Places))
+	/* cards is the place of each block of out that is a card, -1 for the others. */
+	cards := make([]int, 0, len(in)+len(c.Places))
 	for i, b := range in {
 		if b.Type != TypePlace {
-			out = append(out, b)
+			out, cards = append(out, b), append(cards, -1)
 		} else if k, ok := at[i]; ok {
-			out = append(out, c.Places[k].Block())
+			out, cards = append(out, c.Places[k].Block()), append(cards, k)
 		}
 	}
 	if !c.Edited {
 		for k, p := range c.Places {
 			if !taken[k] {
-				out = append(out, p.Block())
+				pos := cardAt(out, cards, k, c.Places)
+				out, cards = slices.Insert(out, pos, p.Block()), slices.Insert(cards, pos, k)
 			}
 		}
 	}
 	return out
+}
+
+/*
+cardAt is where the card of place k goes in a draft that gave it none: after the last text block
+before the next places' cards that says its name, and after the photos right behind that text. It
+goes at the end when no text says the name, when another place has the same name (nothing tells whose
+story it is), or when the cards there are already out of order. It never goes before the card of a
+place visited earlier: when the name was last said before that card, it goes right before the next
+places' cards, or at the end without any.
+*/
+func cardAt(in []Block, cards []int, k int, places []Place) int {
+	names := make([]Menu, len(places))
+	for i, p := range places {
+		names[i] = Menu{Name: p.Name}
+		if i != k && squash(p.Name) == squash(places[k].Name) {
+			return len(in)
+		}
+	}
+	low, high := 0, len(in)
+	for i, j := range cards {
+		if j >= 0 && j < k {
+			low = i + 1
+		}
+		if j > k {
+			high = min(high, i)
+		}
+	}
+	said := -1
+	for i := range high {
+		if in[i].Type == TypeText && Mentions(bodyText(in[i]), places[k].Name, names) {
+			said = i
+		}
+	}
+	switch {
+	case said < 0 || low > high:
+		return len(in)
+	case said < low:
+		return high
+	}
+	pos := said + 1
+	for pos < high && IsPhoto(in[pos].Type) {
+		pos++
+	}
+	return pos
 }
 
 /*
@@ -209,7 +289,9 @@ var vlogWords = []string{"일상", "브이로그", "일상브이로그", "일상
 
 /*
 vlogFillTags are the tags the server can make of a vlog's facts: its topic, the regions, the names
-of the places, 일상 and 브이로그, the dishes, each region with those two, and the rest of vlogWords. Never one with 맛집.
+of the places, 일상 and 브이로그, the dishes, the first region with those two, and the rest of vlogWords.
+Regions gives the most precise first, so that one is a station or a dong, and a gu or a si only when
+there is neither. Never one with 맛집.
 */
 func vlogFillTags(f TagFacts) []string {
 	regions := Regions(f)
@@ -218,10 +300,42 @@ func vlogFillTags(f TagFacts) []string {
 		out = append(out, CleanTag(p.Name))
 	}
 	out = append(append(out, vlogWords[:2]...), cleanAll(f.Menus)...)
-	for _, r := range regions {
-		out = append(out, r+"일상", r+"브이로그")
+	if len(regions) > 0 {
+		out = append(out, regions[0]+vlogWords[0], regions[0]+vlogWords[1])
 	}
 	return CleanTags(append(out, vlogWords...))
+}
+
+/*
+vlogJoined are the words no tag of a vlog may hold, in lower case: the names of two places written
+one after the other. A join that is part of one place's own name is none.
+*/
+func vlogJoined(f TagFacts) []string {
+	var names, out []string
+	for _, p := range f.Places {
+		names = append(names, strings.ToLower(CleanTag(p.Name)))
+	}
+	for i, a := range names {
+		for j, b := range names {
+			own := func(n string) bool { return strings.Contains(n, a+b) }
+			if i != j && ValidTag(a) && ValidTag(b) && !slices.ContainsFunc(names, own) {
+				out = append(out, a+b)
+			}
+		}
+	}
+	return out
+}
+
+/* vlogOtherRegions are 일상 and 브이로그 on each region but the first, in lower case: whole tags a vlog does not keep. */
+func vlogOtherRegions(f TagFacts) []string {
+	var out []string
+	regions := Regions(f)
+	for i, r := range regions {
+		if i > 0 {
+			out = append(out, strings.ToLower(r)+vlogWords[0], strings.ToLower(r)+vlogWords[1])
+		}
+	}
+	return out
 }
 
 /* vlogTopics are the words a vlog's tags are about, beside its dishes and regions. */
