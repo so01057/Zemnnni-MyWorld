@@ -58,6 +58,9 @@ export function percentText(value) {
 /* 비중. 값이 없으면 "-" */
 export const weightText = (value) => (hasValue(value) ? `${Number(value).toFixed(1)}%` : NO_VALUE);
 
+/* 종목의 비중. 서버는 원화로 바꾸지 못해 합계에서 뺀 종목에 0을 준다. 0%가 아니라 모르는 값이라 "-"로 보인다 */
+export const positionWeightText = (position) => (hasValue(position?.evaluationAmountKrw) ? weightText(position.weight) : NO_VALUE);
+
 /* 단위 없는 숫자(워크 모드의 표). 값이 없으면 "-" */
 export function numberText(value) {
   return hasValue(value) ? krw(Number(value)) : NO_VALUE;

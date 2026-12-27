@@ -15,7 +15,7 @@ import { useDividends } from './useDividends.js';
 import {
     colorPnl, dashboardScreen, failedBrokerActions, filteredSummary, hasValue, krwText, manualGroupsOf,
     moneyText, numberText, percentText, sharesText, signedMoneyText, tone,
-    PENDING_LABEL, transactionDisplay, weightText,
+    PENDING_LABEL, positionWeightText, transactionDisplay,
 } from './dashboard/positionDisplay.js';
 import { BROKER_LABELS, brokerColor } from './dashboard/brokers.js';
 import BrokerBadge from './dashboard/BrokerBadge.jsx';
@@ -880,7 +880,7 @@ function StockDetailPage({ stockCode, stockItem, position, investApi, hasTossKey
                                         <div style={{ fontSize:'0.8rem' }}>{percentText(position.profitRate)}</div>
                                     </span>
                                 </div>
-                                <div className="stock-pos-item"><span className="stock-pos-label">포트 비중</span><span className="stock-pos-value">{weightText(position.weight)}</span></div>
+                                <div className="stock-pos-item"><span className="stock-pos-label">포트 비중</span><span className="stock-pos-value">{positionWeightText(position)}</span></div>
                             </div>
                         </div>
                     )}
@@ -1008,7 +1008,7 @@ function StealthView({ dashboard, stealthTab, onTabChange, onExit }) {
                                     <td style={cs(true)}>{numberText(p.evaluationAmountKrw)}</td>
                                     <td style={cs(true, pnlFg)}>{hasValue(p.profitAmount) && p.profitAmount >= 0 ? '+' : ''}{numberText(p.profitAmount)}</td>
                                     <td style={cs(true, rateFg)}>{percentText(p.profitRate)}</td>
-                                    <td style={cs(true)}>{parseFloat(p.weight).toFixed(1)}%</td>
+                                    <td style={cs(true)}>{positionWeightText(p)}</td>
                                 </tr>
                             );
                         })}

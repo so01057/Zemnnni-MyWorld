@@ -6,7 +6,7 @@ import {
   comparePositions, dashboardNotices, dashboardScreen, failedBrokerActions, filteredSummary, hasAccountFallback,
   hasValue, isManual, krwText, manualGroupsOf, moneyText, numberText, percentText, signedMoneyText, staleTimeText, tone,
   PENDING_LABEL, accountText, colorPnl, nextSort, positionKey, profitKrwOf, sharesText, showsBrokerAssets, sortPositions,
-  transactionDisplay, weightText,
+  positionWeightText, transactionDisplay, weightText,
 } from './positionDisplay.js';
 import { BROKER_COLORS, BROKER_COLOR_FALLBACK, brokerColor, brokerLabel } from './brokers.js';
 import { BROKER_KEY_TOUR_STEPS, INVEST_TOUR_STEPS } from '../tour/tourSteps.js';
@@ -167,6 +167,12 @@ test('증권사별 자산은 계좌·묶음이 둘 이상일 때만 보인다', 
   assert.equal(showsBrokerAssets(undefined), false);
   assert.equal(weightText('12.34'), '12.3%');
   assert.equal(weightText(null), '-');
+});
+
+test('원화로 바꾸지 못해 합계에서 빠진 종목의 비중은 0%가 아니라 "-"이다', () => {
+  assert.equal(positionWeightText({ evaluationAmountKrw: null, weight: 0 }), '-');
+  assert.equal(positionWeightText({ evaluationAmountKrw: 0, weight: 0 }), '0.0%');
+  assert.equal(positionWeightText({ evaluationAmountKrw: 5000, weight: 33.5 }), '33.5%');
 });
 
 test('필터 요약: 시세가 없거나 원화로 바꾸지 못한 줄은 평가도 손익도 세지 않는다', () => {

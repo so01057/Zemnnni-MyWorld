@@ -13,7 +13,7 @@ import HBar from './HBar.jsx';
 import MarketBadge from './MarketBadge.jsx';
 import {
   accountText, colorPnl, krwText, moneyText, nextSort, percentText, positionKey, sharesText, signedMoneyText,
-  sortPositions, weightText,
+  positionWeightText, sortPositions,
 } from './positionDisplay.js';
 
 export const PHONE_QUERY = '(max-width: 640px)';
@@ -84,7 +84,7 @@ export function PositionsTable({ positions, onOpen }) {
                 <div className="cell-rate">{percentText(p.profitRate)}</div>
               </td>
               <td>
-                <div className="cell-weight"><HBar pct={p.weight} /><span>{weightText(p.weight)}</span></div>
+                <div className="cell-weight"><HBar pct={p.weight} /><span>{positionWeightText(p)}</span></div>
               </td>
             </tr>
           ))}
@@ -118,7 +118,7 @@ export function PositionCards({ positions, onOpen }) {
             <div><dt>수량</dt><dd>{sharesText(p.quantity)}</dd></div>
             <div><dt>평균단가</dt><dd>{moneyText(p.avgPrice, p.currency)}</dd></div>
             <div><dt>현재가</dt><dd>{moneyText(p.currentPrice, p.currency)}</dd></div>
-            <div><dt>비중</dt><dd>{weightText(p.weight)}</dd></div>
+            <div><dt>비중</dt><dd>{positionWeightText(p)}</dd></div>
           </dl>
         </li>
       ))}
