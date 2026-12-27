@@ -42,31 +42,54 @@ export function saveUserValue(userKey, value, storage = localStorageOrNull()) {
     if (userKey) writeStored(userKey, value, storage);
 }
 
+/* 직접 입력 종목의 keyId는 `MANUAL:<계좌 이름>`이다(서버 dashboard.ManualKeyID) */
+const MANUAL_KEY = '_MANUAL:';
+
 /*
- * 옛 배당 값(키 investDividend, 줄은 `<종목코드>_<keyId>`)에서 내 keyId의 줄만 내 자리로 옮긴다. 남의 줄은 옛 키에 남아
- * 그 사람이 로그인하면 옮겨진다. 직접 넣은 값이라, 내 자리에 쓰지 못하면 옛 키를 건드리지 않는다.
- * 옮길 것이 있으면 합친 값을, 없으면 null을 돌려준다. 같은 줄이 이미 내 자리에 있으면 내 자리의 값이 남는다
+ * 옛 배당 값(키 investDividend, 줄은 `<종목코드>_<keyId>`)에서 내 줄만 내 자리로 옮긴다. 내 줄은 내 키 목록에 있는
+ * keyId의 것(myKeyIds)과, 종목코드와 계좌 이름이 모두 내 직접 입력 보유 종목과 맞는 것(myManualRows)이다.
+ * 남의 줄은 옛 키에 남아 그 사람이 로그인하면 옮겨진다. 내 자리에 이미 있는 줄은 덮지 않고 옛 키에도 그대로 둔다.
+ * 직접 넣은 값이라, 내 자리에 쓰지 못하면 옛 키를 건드리지 않는다. 옮긴 것이 있으면 합친 값을, 없으면 null을 돌려준다
  */
-export function claimDividends(userKey, myKeyIds, storage = localStorageOrNull()) {
+export function claimDividends(userKey, myKeyIds, myManualRows = [], storage = localStorageOrNull()) {
     if (!userKey) return null;
     const old = readStoredJson(DIVIDEND_KEY, null, storage);
     if (!old) return null;
     const ids = new Set(myKeyIds);
-    const mine = {};
+    const manualRows = new Set(myManualRows);
+    const current = loadDividends(userKey, storage);
+    const moved = {};
     const rest = {};
     Object.entries(old).forEach(([row, value]) => {
         const at = row.indexOf('_');
-        (at >= 0 && ids.has(row.slice(at + 1)) ? mine : rest)[row] = value;
+        const mine = manualRows.has(row) || (at >= 0 && ids.has(row.slice(at + 1)));
+        (mine && !(row in current) ? moved : rest)[row] = value;
     });
-    if (Object.keys(mine).length === 0) return null;
-    const merged = { ...mine, ...loadDividends(userKey, storage) };
+    if (Object.keys(moved).length === 0) return null;
+    const merged = { ...current, ...moved };
     if (writeStored(userKey, JSON.stringify(merged), storage)) {
         if (Object.keys(rest).length > 0) writeStored(DIVIDEND_KEY, JSON.stringify(rest), storage);
         else {
             try {
                 storage?.removeItem(DIVIDEND_KEY);
-            } catch { /* 남아도 다음에 같은 값을 다시 합칠 뿐이다 */ }
+            } catch { /* 남아도 내 자리의 값이 먼저라 다시 옮기지 않는다 */ }
         }
     }
     return merged;
+}
+
+/*
+ * 내 줄을 가려 옮긴다. 옛 값에 직접 입력 줄이 있으면 직접 입력 보유 종목을 먼저 읽는다.
+ * 읽기가 실패하면 오류를 그대로 던지고 아무것도 옮기거나 지우지 않는다(다음에 다시 한다)
+ */
+export async function claimOwnDividends(userKey, myKeyIds, listManualHoldings, storage = localStorageOrNull()) {
+    if (!userKey) return null;
+    const old = readStoredJson(DIVIDEND_KEY, null, storage);
+    if (!old) return null;
+    let manualRows = [];
+    if (Object.keys(old).some((row) => row.includes(MANUAL_KEY))) {
+        const holdings = (await listManualHoldings()) ?? [];
+        manualRows = holdings.map((h) => `${h.stockCode}${MANUAL_KEY}${h.accountLabel}`);
+    }
+    return claimDividends(userKey, myKeyIds, manualRows, storage);
 }

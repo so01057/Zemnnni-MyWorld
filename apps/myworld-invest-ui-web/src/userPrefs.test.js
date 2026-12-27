@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-    DIVIDEND_KEY, INTERVAL_KEY, STEALTH_KEY, claimDividends, loadDividends, loadInterval, loadStealth, saveUserValue,
+    DIVIDEND_KEY, INTERVAL_KEY, STEALTH_KEY, claimDividends, claimOwnDividends, loadDividends, loadInterval, loadStealth, saveUserValue,
 } from './userPrefs.js';
 
 function fakeStorage(initial = {}) {
@@ -47,24 +47,59 @@ test('몰컴 모드와 갱신 주기의 옛 값은 처음 온 사용자에게 �
 test('옛 배당 값은 내 keyId의 줄만 옮기고 옛 키에서 뺀다. 남의 줄은 남아 그 사람에게 옮겨진다', () => {
     const storage = fakeStorage({ [DIVIDEND_KEY]: OLD });
     const [a, b] = [userKey(DIVIDEND_KEY, 'user-a'), userKey(DIVIDEND_KEY, 'user-b')];
-    assert.deepEqual(claimDividends(a, ['key-a'], storage), { '000001_key-a': ENTRY_A });
+    assert.deepEqual(claimDividends(a, ['key-a'], [], storage), { '000001_key-a': ENTRY_A });
     assert.deepEqual(loadDividends(a, storage), { '000001_key-a': ENTRY_A });
     assert.deepEqual(JSON.parse(storage.data.get(DIVIDEND_KEY)), { FAKE_key_b: ENTRY_B });
-    assert.deepEqual(claimDividends(b, ['key_b'], storage), { FAKE_key_b: ENTRY_B });
+    assert.deepEqual(claimDividends(b, ['key_b'], [], storage), { FAKE_key_b: ENTRY_B });
     assert.ok(!storage.data.has(DIVIDEND_KEY));
     assert.deepEqual(loadDividends(a, storage), { '000001_key-a': ENTRY_A });
 });
 
-test('내 자리에 이미 값이 있으면 그 값이 남는다', () => {
+test('내 자리에 이미 값이 있으면 옛 값으로 덮지 않고, 옮기지 않은 줄은 옛 키에 남는다', async () => {
     const a = userKey(DIVIDEND_KEY, 'user-a');
-    const storage = fakeStorage({ [DIVIDEND_KEY]: OLD, [a]: JSON.stringify({ '000001_key-a': ENTRY_B }) });
-    assert.deepEqual(claimDividends(a, ['key-a'], storage), { '000001_key-a': ENTRY_B });
+    const mine = JSON.stringify({ '000001_key-a': ENTRY_B, '000001_MANUAL:지어낸 일반': ENTRY_B });
+    const old = JSON.stringify({ '000001_key-a': ENTRY_A, '000001_MANUAL:지어낸 일반': ENTRY_A });
+    const storage = fakeStorage({ [DIVIDEND_KEY]: old, [a]: mine });
+    const holdings = async () => [{ stockCode: '000001', accountLabel: '지어낸 일반' }];
+    assert.equal(await claimOwnDividends(a, ['key-a'], holdings, storage), null);
+    assert.equal(storage.data.get(a), mine);
+    assert.equal(storage.data.get(DIVIDEND_KEY), old);
+});
+
+test('직접 입력 줄은 종목코드와 계좌 이름이 모두 맞을 때만 옮긴다', async () => {
+    const a = userKey(DIVIDEND_KEY, 'user-a');
+    const storage = fakeStorage({ [DIVIDEND_KEY]: JSON.stringify({
+        '000001_MANUAL:지어낸 일반': ENTRY_A,
+        '000002_MANUAL:지어낸 일반': ENTRY_B,
+        '000001_MANUAL:지어낸 연금': ENTRY_B,
+        'FAKE_MANUAL:지어낸 일반_2': ENTRY_B,
+    }) });
+    const holdings = async () => [{ stockCode: '000001', accountLabel: '지어낸 일반' }, { stockCode: 'FAKE', accountLabel: '지어낸 일반' }];
+    assert.deepEqual(await claimOwnDividends(a, [], holdings, storage), { '000001_MANUAL:지어낸 일반': ENTRY_A });
+    assert.deepEqual(Object.keys(JSON.parse(storage.data.get(DIVIDEND_KEY))),
+        ['000002_MANUAL:지어낸 일반', '000001_MANUAL:지어낸 연금', 'FAKE_MANUAL:지어낸 일반_2']);
+});
+
+test('직접 입력 종목을 읽지 못하면 아무것도 옮기거나 지우지 않는다', async () => {
+    const a = userKey(DIVIDEND_KEY, 'user-a');
+    const old = JSON.stringify({ '000001_key-a': ENTRY_A, '000001_MANUAL:지어낸 일반': ENTRY_B });
+    const storage = fakeStorage({ [DIVIDEND_KEY]: old });
+    const failing = async () => { throw new Error('made up'); };
+    await assert.rejects(claimOwnDividends(a, ['key-a'], failing, storage));
+    assert.deepEqual([...storage.data], [[DIVIDEND_KEY, old]]);
+});
+
+test('옛 값에 직접 입력 줄이 없으면 직접 입력 종목을 읽지 않는다', async () => {
+    const storage = fakeStorage({ [DIVIDEND_KEY]: OLD });
+    let reads = 0;
+    await claimOwnDividends(userKey(DIVIDEND_KEY, 'user-a'), ['key-a'], async () => { reads += 1; return []; }, storage);
+    assert.equal(reads, 0);
 });
 
 test('키 목록을 받지 못했거나 사용자를 모르면 옛 배당 값을 건드리지 않는다', () => {
     const storage = fakeStorage({ [DIVIDEND_KEY]: OLD });
-    assert.equal(claimDividends(userKey(DIVIDEND_KEY, 'user-a'), [], storage), null);
-    assert.equal(claimDividends(null, ['key-a'], storage), null);
+    assert.equal(claimDividends(userKey(DIVIDEND_KEY, 'user-a'), [], [], storage), null);
+    assert.equal(claimDividends(null, ['key-a'], [], storage), null);
     assert.deepEqual(loadDividends(null, storage), {});
     saveUserValue(null, 'Y', storage);
     assert.equal(loadStealth(null, storage), false);
@@ -79,12 +114,12 @@ test('저장소를 못 쓰는 브라우저: 예외 없이 기본값이고, 내 �
         assert.equal(loadStealth(userKey(STEALTH_KEY, 'user-a'), storage), false);
         assert.equal(loadInterval(userKey(INTERVAL_KEY, 'user-a'), storage), 5);
         assert.deepEqual(loadDividends(key, storage), {});
-        assert.equal(claimDividends(key, ['key-a'], storage), null);
+        assert.equal(claimDividends(key, ['key-a'], [], storage), null);
         assert.doesNotThrow(() => saveUserValue(key, '{}', storage));
     }
     const full = fakeStorage({ [DIVIDEND_KEY]: OLD, [STEALTH_KEY]: 'Y' });
     full.setItem = () => { throw new Error('quota'); };
-    assert.deepEqual(claimDividends(key, ['key-a'], full), { '000001_key-a': ENTRY_A });
+    assert.deepEqual(claimDividends(key, ['key-a'], [], full), { '000001_key-a': ENTRY_A });
     loadStealth(userKey(STEALTH_KEY, 'user-a'), full);
     assert.equal(full.data.get(DIVIDEND_KEY), OLD);
     assert.equal(full.data.get(STEALTH_KEY), 'Y');

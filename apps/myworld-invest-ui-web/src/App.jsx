@@ -10,7 +10,7 @@ import { DASHBOARD_STREAM_PATH, createInvestApi } from './api/investApi.js';
 import { openDashboardStream } from './dashboard/dashboardStream.js';
 import { STREAM_STATUS, nextStreamAnnouncement, streamIdleTimeoutMs } from './dashboard/streamStatus.js';
 import { REASON_DECRYPT_FAILED, errorNoticeLayout, failedBrokersOf, parseStreamError } from './dashboard/streamEvents.js';
-import { DIVIDEND_KEY, INTERVAL_KEY, STEALTH_KEY, claimDividends, loadDividends, loadInterval, loadStealth, saveUserValue } from './userPrefs.js';
+import { DIVIDEND_KEY, INTERVAL_KEY, STEALTH_KEY, claimOwnDividends, loadDividends, loadInterval, loadStealth, saveUserValue } from './userPrefs.js';
 import {
     canOrder, comparePositions, dashboardScreen, failedBrokerActions, filteredSummary, hasValue, krwText, manualGroupsOf,
     moneyText, numberText, percentText, signedMoneyText, tone,
@@ -2217,10 +2217,13 @@ export default function App() {
     };
 
     useEffect(() => {
-        if (!dividendKey || ownKeys.owner !== dividendKey) return;
-        const claimed = claimDividends(dividendKey, ownKeys.ids);
-        if (claimed) setDividendData(claimed);
-    }, [dividendKey, ownKeys]);
+        if (!dividendKey || ownKeys.owner !== dividendKey) return undefined;
+        let current = true;
+        claimOwnDividends(dividendKey, ownKeys.ids, investApi.listManualHoldings)
+            .then(claimed => { if (current && claimed) setDividendData(claimed); })
+            .catch(() => { /* 직접 입력 종목을 읽지 못했다. 옛 값은 그대로 두고 다음에 다시 한다 */ });
+        return () => { current = false; };
+    }, [dividendKey, ownKeys, investApi]);
 
     const changeDividends = (next) => {
         setDividendData(next);
