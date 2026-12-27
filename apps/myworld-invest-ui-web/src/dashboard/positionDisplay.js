@@ -55,6 +55,9 @@ export function percentText(value) {
   return `${n >= 0 ? '+' : ''}${n.toFixed(2)}%`;
 }
 
+/* 비중. 값이 없으면 "-" */
+export const weightText = (value) => (hasValue(value) ? `${Number(value).toFixed(1)}%` : NO_VALUE);
+
 /* 단위 없는 숫자(워크 모드의 표). 값이 없으면 "-" */
 export function numberText(value) {
   return hasValue(value) ? krw(Number(value)) : NO_VALUE;
@@ -132,6 +135,9 @@ export function failedBrokerActions(failed, decryptFailedReason = 'DECRYPT_FAILE
   if (failed?.reason === decryptFailedReason) return ['keys'];
   return [];
 }
+
+/* "증권사별 자산"은 계좌·묶음이 둘 이상일 때만 뜻이 있다(하나면 총 자산과 같은 숫자다) */
+export const showsBrokerAssets = (brokerAssets) => Array.isArray(brokerAssets) && brokerAssets.length >= 2;
 
 /* 계좌 필터에 넣을 직접 입력 묶음(brokerAssets의 MANUAL 줄) */
 export function manualGroupsOf(dashboard) {

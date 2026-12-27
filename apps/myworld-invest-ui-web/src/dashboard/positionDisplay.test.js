@@ -5,7 +5,7 @@ import {
   ACCOUNT_FALLBACK_NOTICE, MANUAL_FX_NOTICE, STALE_NOTICE,
   comparePositions, dashboardNotices, dashboardScreen, failedBrokerActions, filteredSummary, hasAccountFallback,
   hasValue, isManual, krwText, manualGroupsOf, moneyText, numberText, percentText, signedMoneyText, staleTimeText, tone,
-  PENDING_LABEL, colorPnl, transactionDisplay,
+  PENDING_LABEL, colorPnl, showsBrokerAssets, transactionDisplay, weightText,
 } from './positionDisplay.js';
 import { brokerColor, brokerLabel } from './brokers.js';
 import { BROKER_KEY_TOUR_STEPS, INVEST_TOUR_STEPS } from '../tour/tourSteps.js';
@@ -118,6 +118,15 @@ test('계좌 필터에 직접 입력 묶음이 들어간다', () => {
   ] };
   assert.deepEqual(manualGroupsOf(dashboard), [{ id: 'MANUAL:키움 일반', label: '키움 일반', brokerCode: 'MANUAL' }]);
   assert.deepEqual(manualGroupsOf(null), []);
+});
+
+test('증권사별 자산은 계좌·묶음이 둘 이상일 때만 보인다', () => {
+  assert.equal(showsBrokerAssets([{ keyId: 'K1' }, { keyId: 'MANUAL:키움 일반' }]), true);
+  assert.equal(showsBrokerAssets([{ keyId: 'K1' }]), false);
+  assert.equal(showsBrokerAssets([]), false);
+  assert.equal(showsBrokerAssets(undefined), false);
+  assert.equal(weightText('12.34'), '12.3%');
+  assert.equal(weightText(null), '-');
 });
 
 test('필터 요약: 시세가 없거나 원화로 바꾸지 못한 줄은 평가도 손익도 세지 않는다', () => {

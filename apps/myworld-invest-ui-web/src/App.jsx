@@ -21,6 +21,7 @@ import { BROKER_COLORS, BROKER_LABELS, brokerColor } from './dashboard/brokers.j
 import BrokerBadge from './dashboard/BrokerBadge.jsx';
 import DashboardSummary from './dashboard/DashboardSummary.jsx';
 import DividendCalculator from './dashboard/DividendCalculator.jsx';
+import PortfolioCharts from './dashboard/PortfolioCharts.jsx';
 import StartGuide from './dashboard/StartGuide.jsx';
 import BrokerKeyDialog from './keys/BrokerKeyDialog.jsx';
 import ManualHoldingsDialog from './holdings/ManualHoldingsDialog.jsx';
@@ -45,33 +46,6 @@ const formatLargeKRW = (n) => {
     if (v >= 100_000_000)       return `${(v / 100_000_000).toFixed(0)}억`;
     return `${v.toLocaleString('ko-KR')}원`;
 };
-
-/* ── SVG 도넛 차트 ── */
-function DonutChart({ data, size = 180, animKey }) {
-    const cx = size / 2, cy = size / 2, r = size * 0.38, innerR = size * 0.22;
-    const filtered = data.filter(d => d.pct > 0.1);
-    let cumPct = 0;
-    const slices = filtered.map((d, i) => {
-        const start = cumPct / 100 * Math.PI * 2 - Math.PI / 2;
-        cumPct += d.pct;
-        const end   = cumPct / 100 * Math.PI * 2 - Math.PI / 2;
-        const x1 = cx + r * Math.cos(start), y1 = cy + r * Math.sin(start);
-        const x2 = cx + r * Math.cos(end),   y2 = cy + r * Math.sin(end);
-        const ix1 = cx + innerR * Math.cos(start), iy1 = cy + innerR * Math.sin(start);
-        const ix2 = cx + innerR * Math.cos(end),   iy2 = cy + innerR * Math.sin(end);
-        const large = (end - start) > Math.PI ? 1 : 0;
-        const path = `M ${x1} ${y1} A ${r} ${r} 0 ${large} 1 ${x2} ${y2} L ${ix2} ${iy2} A ${innerR} ${innerR} 0 ${large} 0 ${ix1} ${iy1} Z`;
-        return <path key={i} d={path} fill={d.color ?? CHART_COLORS[i % CHART_COLORS.length]} stroke="var(--color-bg-surface)" strokeWidth="2" />;
-    });
-    return (
-        <svg key={animKey} className="chart-refresh" width={size} height={size} viewBox={`0 0 ${size} ${size}`}>
-            {filtered.length === 0
-                ? <circle cx={cx} cy={cy} r={r} fill="var(--color-bg-alt)" />
-                : slices}
-            <circle cx={cx} cy={cy} r={innerR - 1} fill="var(--color-bg-surface)" />
-        </svg>
-    );
-}
 
 /* ── 수평 막대 ── */
 function HBar({ pct, color }) {
@@ -381,56 +355,6 @@ function TransactionList({ transactions }) {
     );
 }
 
-/* ── 포트폴리오 파이차트 패널 ── */
-function PiePanel({ positions, chartKey }) {
-    const krPct = positions.filter(p => p.currency !== 'USD').reduce((s, p) => s + parseFloat(p.weight), 0);
-    const usPct = positions.filter(p => p.currency === 'USD').reduce((s, p)  => s + parseFloat(p.weight), 0);
-    const regionData = [
-        ...(krPct > 0.1 ? [{ label: '국내', pct: krPct, color: '#2F9E44' }] : []),
-        ...(usPct > 0.1 ? [{ label: '해외', pct: usPct, color: '#1971C2' }] : []),
-    ];
-
-    const top5     = positions.filter(p => parseFloat(p.weight) > 0.1).slice(0, 5);
-    const restPct  = positions.filter(p => parseFloat(p.weight) > 0.1).slice(5).reduce((s, p) => s + parseFloat(p.weight), 0);
-    const stockData = [...top5.map(p => ({ label: p.stockName || p.stockCode, pct: parseFloat(p.weight) })),
-        ...(restPct > 0 ? [{ label: '기타', pct: restPct }] : [])];
-
-    return (
-        <div style={{ display: 'flex', gap: 24, flexWrap: 'wrap' }}>
-            {regionData.length > 0 && (
-                <div className="pie-panel">
-                    <div style={{ fontSize: '0.75rem', color: 'var(--color-text-2)', marginBottom: 8, textAlign: 'center' }}>국내 / 해외</div>
-                    <DonutChart data={regionData} size={140} animKey={chartKey} />
-                    <div className="pie-legend">
-                        {regionData.map((d, i) => (
-                            <div key={i} className="legend-row">
-                                <span className="legend-dot" style={{ background: d.color }} />
-                                <span className="legend-name">{d.label}</span>
-                                <span className="legend-pct">{d.pct.toFixed(1)}%</span>
-                            </div>
-                        ))}
-                    </div>
-                </div>
-            )}
-            {stockData.length > 0 && (
-                <div className="pie-panel">
-                    <div style={{ fontSize: '0.75rem', color: 'var(--color-text-2)', marginBottom: 8, textAlign: 'center' }}>종목별</div>
-                    <DonutChart data={stockData} size={140} animKey={chartKey} />
-                    <div className="pie-legend">
-                        {stockData.map((d, i) => (
-                            <div key={i} className="legend-row">
-                                <span className="legend-dot" style={{ background: CHART_COLORS[i % CHART_COLORS.length] }} />
-                                <span className="legend-name">{d.label}</span>
-                                <span className="legend-pct">{d.pct.toFixed(1)}%</span>
-                            </div>
-                        ))}
-                    </div>
-                </div>
-            )}
-        </div>
-    );
-}
-
 /* ── 설정 모달 ── */
 const INTERVAL_OPTIONS = [
     { label: '5초',  value: 5 },
@@ -518,30 +442,6 @@ function SettingsModal({ interval, themeMode, onIntervalChange, onThemeModeChang
 }
 
 /* ── 계좌별 자산 패널 ── */
-function BrokerPanel({ brokerAssets }) {
-    return (
-        <div className="broker-panel">
-            {brokerAssets.map((b, i) => (
-                <div key={b.keyId ?? i} className="broker-row">
-                    <div style={{ display: 'flex', flexDirection: 'column', gap: 2, minWidth: 0, flexShrink: 0, width: 130 }}>
-                        <span style={{ alignSelf: 'flex-start' }}><BrokerBadge brokerCode={b.brokerCode} /></span>
-                        <span style={{ fontSize: '0.76rem', color: 'var(--color-text-2)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', paddingLeft: 2 }}>
-                            {b.accountNickname}
-                        </span>
-                    </div>
-                    <div style={{ flex: 1, display: 'flex', flexDirection: 'column', gap: 4 }}>
-                        <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.8rem', color: 'var(--color-text-2)' }}>
-                            <span>평가 {fmt(b.evaluationAmount)}원</span>
-                            <span>{parseFloat(b.weight).toFixed(1)}%</span>
-                        </div>
-                        <HBar pct={parseFloat(b.weight)} color={brokerColor(b.brokerCode)} />
-                    </div>
-                </div>
-            ))}
-        </div>
-    );
-}
-
 /* ── 날짜 라벨: 인트라데이("yyyy-MM-dd HH:mm")는 시:분, 일봉은 월-일 ── */
 const xAxisLabel = (d) => !d ? '' : (d.length > 10 ? d.slice(11) : d.slice(5));
 
@@ -2153,22 +2053,6 @@ export default function App() {
                         )}
                         <DashboardSummary dashboard={d} keys={keys} onManageKeys={openKeys} />
 
-                        {/* 차트 */}
-                        <section className="chart-row">
-                            <div className="card">
-                                <div className="card-title">포트폴리오 구성</div>
-                                {d.positions?.length > 0
-                                    ? <PiePanel positions={d.positions} chartKey={chartKey} />
-                                    : <div className="empty-table">보유 종목이 없습니다.</div>}
-                            </div>
-                            <div className="card">
-                                <div className="card-title">증권사별 자산</div>
-                                {d.brokerAssets?.length > 0
-                                    ? <BrokerPanel brokerAssets={d.brokerAssets} />
-                                    : <div className="empty-table">연결된 계좌가 없습니다.</div>}
-                            </div>
-                        </section>
-
                         {/* 필터 바 */}
                         <div data-tour="filter-bar">
                             <FilterBar
@@ -2231,6 +2115,8 @@ export default function App() {
                                 />
                             )}
                         </section>
+
+                        <PortfolioCharts positions={d.positions} brokerAssets={d.brokerAssets} chartKey={chartKey} />
                     </>
                 )}
             </main>
