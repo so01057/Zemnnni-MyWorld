@@ -43,11 +43,7 @@ func (s *Service) StartDraft(ctx context.Context, a Actor, id string) (Review, e
 		return Review{}, err
 	}
 	slog.InfoContext(ctx, "[Service] 초안 생성 시작", "reviewId", id, "styleGuideVersion", guide.Version)
-	s.wg.Add(1)
-	go func() {
-		defer s.wg.Done()
-		s.generate(id, func(ctx context.Context, rec *llm.Recorder) (int, error) { return s.build(ctx, id, *guide, rec) })
-	}()
+	s.background(id, func(ctx context.Context, rec *llm.Recorder) (int, error) { return s.build(ctx, id, *guide, rec) })
 	return s.Get(ctx, a, id)
 }
 
@@ -126,24 +122,32 @@ func (s *Service) ReviseDraft(ctx context.Context, a Actor, id string, version i
 	}
 	slog.InfoContext(ctx, "[Service] 의견으로 초안 고치기 시작", "reviewId", id, "fromVersion", version, "feedbackChars",
 		utf8.RuneCountInString(feedback), "styleGuideVersion", guide.Version)
+	s.background(id, func(ctx context.Context, rec *llm.Recorder) (int, error) {
+		return s.buildFeedback(ctx, id, *guide, version, feedback, rec)
+	})
+	return s.Get(ctx, a, id)
+}
+
+/* background runs generate on its own, counted in Drafting until its end is recorded. */
+func (s *Service) background(id string, build func(context.Context, *llm.Recorder) (int, error)) {
 	s.wg.Add(1)
+	s.drafting.Add(1)
 	go func() {
 		defer s.wg.Done()
-		s.generate(id, func(ctx context.Context, rec *llm.Recorder) (int, error) {
-			return s.buildFeedback(ctx, id, *guide, version, feedback, rec)
-		})
+		defer s.drafting.Add(-1)
+		s.generate(id, build)
 	}()
-	return s.Get(ctx, a, id)
 }
 
 /*
 generate runs one generation (build saves the new version with the calls rec kept) and always ends
 the review's drafting state. On failure no version is saved and the review keeps only the owner's
 message (compose.Explain) and, under FailedUsageKey, the calls the failed run made; the error
-itself is logged. A run that saves a version removes that file.
+itself is logged. A run that saves a version removes that file. It outlives the stop signal
+(Service.drafts).
 */
 func (s *Service) generate(id string, build func(context.Context, *llm.Recorder) (int, error)) {
-	ctx := s.base
+	ctx := s.drafts
 	callCtx, rec := llm.WithRecorder(ctx)
 	version, err := build(callCtx, rec)
 	var message *string

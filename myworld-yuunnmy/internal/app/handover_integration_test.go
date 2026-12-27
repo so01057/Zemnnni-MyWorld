@@ -14,7 +14,8 @@ import (
 )
 
 /* itPacing makes a server under test look at the lock often, so the tests wait little. */
-var itPacing = handoverPacing{try: 20 * time.Millisecond, check: 20 * time.Millisecond, timeout: 5 * time.Second}
+var itPacing = handoverPacing{try: 20 * time.Millisecond, check: 20 * time.Millisecond, timeout: 5 * time.Second,
+	settle: 200 * time.Millisecond}
 
 /* eventually waits until ok, checking often, and fails the test after 20 seconds. */
 func eventually(t *testing.T, what string, ok func() bool) {
@@ -55,7 +56,7 @@ made-up reviews and no Claude call. While the first lives, its draft and its col
 open. When it ends its draft and goes, the owner hears only that the draft is ready, and the second
 closes what the first left behind but not the draft it started itself. When a server dies, its
 draft is closed with one failure notification. A server whose lock session breaks takes the lock
-again.
+again. The server that dies here holds the lock exclusively, as servers did before T-131.
 */
 func TestHandoverIntegration(t *testing.T) {
 	adminURL := itAdminURL(t)
@@ -167,6 +168,66 @@ func TestHandoverIntegration(t *testing.T) {
 	}
 	_ = conn.PgConn().Conn().Close()
 	eventually(t, "closing the dead server's draft", func() bool { return drafting(orphan) == "N" })
+	if got := outboxRows(t, ctx, pool); len(got) != 1 || got[0].Type != "review.draft.failed" || got[0].Path != "/reviews/"+orphan {
+		t.Fatalf("a dead server's draft = %+v", got)
+	}
+}
+
+/*
+TestHandoverOfThreeIntegration: two older servers are alive when a third starts. One dies while drafting
+and the other still works, so nothing is closed; when that one ends too, the dead server's draft is
+closed with one failure notification.
+*/
+func TestHandoverOfThreeIntegration(t *testing.T) {
+	adminURL := itAdminURL(t)
+	ctx := context.Background()
+	pool := freshDatabase(t, ctx, adminURL, "myworld_yuunnmy_handover_three_it")
+	if on, err := Prepare(ctx, pool, true); err != nil || !on {
+		t.Fatalf("migrate: %v, %v", on, err)
+	}
+	const owner, orphan = "user-handover-test", "01JITHANDOVER0000000000011"
+	repo := reviews.NewRepository(pool).Notifying(true)
+	if err := repo.CreateReview(ctx, reviews.Review{ReviewID: orphan, OwnerUserID: owner, Status: reviews.StatusUploaded,
+		StoreName: "지어낸 가게", SponsoredYn: "N"}, "it"); err != nil {
+		t.Fatal(err)
+	}
+	/* alive is another server's lock session; closing its socket is that server's death. */
+	alive := func() (die func()) {
+		t.Helper()
+		c, err := pool.Acquire(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		conn := c.Hijack()
+		var got bool
+		if err := conn.QueryRow(ctx, `SELECT pg_try_advisory_lock_shared(hashtext($1))`, aliveLock).Scan(&got); err != nil || !got {
+			t.Fatalf("lock = %v, %v", got, err)
+		}
+		return func() { _ = conn.PgConn().Conn().Close() }
+	}
+	drafting := func() string {
+		t.Helper()
+		var yn string
+		if err := pool.QueryRow(ctx, `SELECT drafting_yn FROM yu_review WHERE review_id = $1`, orphan).Scan(&yn); err != nil {
+			t.Fatal(err)
+		}
+		return yn
+	}
+
+	firstDies, secondEnds := alive(), alive()
+	if err := repo.StartDrafting(ctx, orphan, owner); err != nil {
+		t.Fatal(err)
+	}
+	afterNow()
+	third := takeOver(pool, true, itPacing)
+	defer third()
+	firstDies()
+	time.Sleep(4 * itPacing.settle)
+	if drafting() != "Y" {
+		t.Fatal("closed while an older server was still alive")
+	}
+	secondEnds()
+	eventually(t, "closing the dead server's draft", func() bool { return drafting() == "N" })
 	if got := outboxRows(t, ctx, pool); len(got) != 1 || got[0].Type != "review.draft.failed" || got[0].Path != "/reviews/"+orphan {
 		t.Fatalf("a dead server's draft = %+v", got)
 	}

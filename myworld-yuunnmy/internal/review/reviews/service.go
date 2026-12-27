@@ -12,6 +12,7 @@ import (
 	"net/http"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 	"unicode"
 	"unicode/utf8"
@@ -298,8 +299,13 @@ type Service struct {
 	/* vision reads the photos before the writer; analyzing holds one lock per review so two runs never read the same photo twice. */
 	vision    *vision.Analyzer
 	analyzing sync.Map
-	base      context.Context
-	wg        sync.WaitGroup
+	/* base ends with the stop signal and stops a photo analysis on its own; drafts ends only by CancelDrafts. */
+	base         context.Context
+	drafts       context.Context
+	cancelDrafts context.CancelFunc
+	/* drafting counts the draft generations running in this process. */
+	drafting atomic.Int32
+	wg       sync.WaitGroup
 	/* render writes a past post for the writer; styleguide.RenderPost in production. */
 	render func(n int, p post.Post) string
 	/* retryWait is the pause between tries to clear a deleted review's folder. */
@@ -317,17 +323,27 @@ type DraftSettings struct {
 	PhotoAnalysisModel string
 }
 
-// NewService builds the service. base is the server's lifetime: a draft generation in the
-// background stops with it. basePath is the API path photos are served under.
+// NewService builds the service. base is the server's lifetime: a photo analysis in the background
+// stops with it, but a draft generation goes on until it is done or CancelDrafts (T-131). basePath
+// is the API path photos are served under.
 func NewService(base context.Context, store Store, files objectstore.Store, thumbs Thumbnailer, gen Generator, basePath string,
 	draft DraftSettings, render func(int, post.Post) string) *Service {
+	drafts, cancelDrafts := context.WithCancel(context.WithoutCancel(base))
 	return &Service{store: store, files: files, thumbs: thumbs, llm: gen, basePath: strings.TrimRight(basePath, "/"), minChars: draft.MinChars,
-		writerTokens: draft.WriterMaxTokens, editorTokens: draft.EditorMaxTokens, vision: vision.New(gen, draft.PhotoAnalysisModel), base: base, render: render,
+		writerTokens: draft.WriterMaxTokens, editorTokens: draft.EditorMaxTokens, vision: vision.New(gen, draft.PhotoAnalysisModel), base: base,
+		drafts: drafts, cancelDrafts: cancelDrafts, render: render,
 		retryWait: 200 * time.Millisecond}
 }
 
 // Wait blocks until background generations end. Tests and shutdown use it.
 func (s *Service) Wait() { s.wg.Wait() }
+
+// Drafting is how many draft generations this process is running.
+func (s *Service) Drafting() int { return int(s.drafting.Load()) }
+
+// CancelDrafts stops the running draft generations: each fails and tells its owner so. No draft can
+// be made after it, so only a server that is ending calls it.
+func (s *Service) CancelDrafts() { s.cancelDrafts() }
 
 // Input is the POST and PATCH body. On PATCH every field is optional. Memo is only there to refuse
 // the old body: a memo key, whatever its value (null too), is 400 REVIEW024. Place, SponsorCode and

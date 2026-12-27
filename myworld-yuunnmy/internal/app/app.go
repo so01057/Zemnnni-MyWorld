@@ -136,7 +136,8 @@ func (s Service) ConsumeWithdrawals(ctx context.Context, cfg platform.Config) bo
 	return true
 }
 
-// New builds the router. ctx is the server's lifetime: background collection stops with it.
+// New builds the router. ctx is the server's lifetime: collection, style guides and photo analyses
+// stop with it. Drafts do not: Stop waits for them.
 func New(ctx context.Context, pool *pgxpool.Pool, cfg platform.Config) Service {
 	repo := admin.NewRepository(pool)
 	collector := collect.New(cfg.NaverBaseURL, cfg.NaverBlogID, repo,
