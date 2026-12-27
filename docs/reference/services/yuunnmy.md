@@ -556,7 +556,7 @@ Y/N 컬럼은 `VARCHAR(1)` + CHECK이고 BOOLEAN은 쓰지 않는다. `editor`·
 | `YUUNNMY_NAVER_SEARCH_CLIENT_ID` | (없음) | 비밀. NAVER API HUB 애플리케이션 Client ID(네이버 클라우드 콘솔 → NAVER API HUB → Application 등록, 검색 카테고리 지역). 주인이 발급해 ops에 준다(k8s 연결은 T-40y2). 이것이나 아래 값이 비면 가게 검색만 503 `REVIEW030`이고 리뷰 등록·초안은 그대로다 |
 | `YUUNNMY_NAVER_SEARCH_CLIENT_SECRET` | (없음) | 비밀. 위 애플리케이션의 Client Secret. 요청 헤더로만 보내고 로그·응답에 남기지 않는다 |
 | `YUUNNMY_NAVER_SEARCH_BASE_URL` | `https://naverapihub.apigw.ntruss.com` | 가게 검색이 부르는 NAVER API HUB 주소(T-40ab 전에는 `https://openapi.naver.com`). 테스트·로컬 확인에서는 가짜 서버를 가리킨다 |
-| `YUUNNMY_NAVER_MAP_CLIENT_ID` | (없음) | 비밀. 네이버 클라우드 Maps 애플리케이션(Geocoding을 고른 것)의 Client ID. 위 검색 키와 다른 키이고 서로 독립이다. 이것이나 아래 값이 비면 주소 검색만 503 `REVIEW048`이다(k8s 연결은 T-140k) |
+| `YUUNNMY_NAVER_MAP_CLIENT_ID` | (없음) | 비밀. 네이버 클라우드 Maps 애플리케이션(Geocoding을 고른 것)의 Client ID. 위 검색 키와 다른 키이고 서로 독립이다. 이것이나 아래 값이 비면 주소 검색만 503 `REVIEW048`이다. 운영은 k8s 시크릿 `myworld-yuunnmy-naver-search-secret`에서 읽는다 |
 | `YUUNNMY_NAVER_MAP_CLIENT_SECRET` | (없음) | 비밀. 위 애플리케이션의 Client Secret. 요청 헤더로만 보내고 로그·응답에 남기지 않는다 |
 | `YUUNNMY_NAVER_MAP_BASE_URL` | `https://maps.apigw.ntruss.com` | 주소 검색이 부르는 네이버 지도 API 주소. 테스트·로컬 확인에서는 가짜 서버를 가리킨다 |
 | `STORAGE_ENDPOINT` | (없음) | 사진을 둘 S3 호환 스토리지(MinIO) 주소. 비면 로컬 디스크(`STORAGE_LOCAL_DIR`) |
@@ -997,7 +997,7 @@ ops가 새 버전을 내는 순서:
 | DB 계정 | 시크릿 `myworld-yuunnmy-db-secret`: `DB_USERNAME`, `DB_PASSWORD` |
 | 외부 연동 비밀값 | 시크릿 `myworld-yuunnmy-secret`: `YUUNNMY_NAVER_BLOG_ID`, `YUUNNMY_ANTHROPIC_API_KEY`, `CLAUDE_CODE_OAUTH_TOKEN`. 셋 다 optional이라 없으면 그 기능만 거절한다. 네이버 검색 키 두 개(`YUUNNMY_NAVER_SEARCH_CLIENT_ID`·`SECRET`) 연결은 T-40y2(ops)가 한다. 그 전에는 가게 검색만 503 `REVIEW030`이다 |
 | 사진 저장소 | 주소·지역은 공용 시크릿 `myworld-storage-secret`의 `STORAGE_ENDPOINT`·`STORAGE_REGION`, 키는 버킷 `yuunnmy-review`에만 권한이 있는 전용 앱 키 시크릿 `myworld-yuunnmy-storage-secret`(`STORAGE_ACCESS_KEY`, `STORAGE_SECRET_KEY`) |
-| 가게 검색 키 | 시크릿 `myworld-yuunnmy-naver-search-secret`(optional ref): `YUUNNMY_NAVER_SEARCH_CLIENT_ID`, `YUUNNMY_NAVER_SEARCH_CLIENT_SECRET`. 없거나 비면 가게 검색만 503 `REVIEW030`이고 나머지는 그대로다. 주소 `YUUNNMY_NAVER_SEARCH_BASE_URL`은 넣지 않고 서비스 기본값을 쓴다 |
+| 가게·주소 검색 키 | 시크릿 `myworld-yuunnmy-naver-search-secret`(optional ref): `YUUNNMY_NAVER_SEARCH_CLIENT_ID`, `YUUNNMY_NAVER_SEARCH_CLIENT_SECRET`, `YUUNNMY_NAVER_MAP_CLIENT_ID`, `YUUNNMY_NAVER_MAP_CLIENT_SECRET`. 검색 키가 없거나 비면 가게 검색만 503 `REVIEW030`, 지도 키가 없거나 비면 주소 검색만 503 `REVIEW048`이고 나머지는 그대로다. 주소 `YUUNNMY_NAVER_SEARCH_BASE_URL`·`YUUNNMY_NAVER_MAP_BASE_URL`은 넣지 않고 서비스 기본값을 쓴다 |
 | 접근 | 운영 gateway는 허용 사용자 검사를 켠다(ConfigMap `YUUNNMY_ALLOWED_CHECK_ENABLED: "true"`). 시크릿 `myworld-yuunnmy-allowed-secret`(optional ref)의 `YUUNNMY_ALLOWED_USER_IDS`에 쓸 계정의 user ID를 넣는다(주인 ID 포함). 목록 밖은 404. 그 안에서 다시 yuunnmy 정회원 신청·승인(위 "사용 신청과 승인")으로 막는다. 사용자 ID라 값은 서버에만 두고 ConfigMap·저장소에 두지 않는다 |
 
 - 시크릿 템플릿은 `k8s/01-secrets.example.yaml`에 빈 값으로만 있다. 실제 값은 서버에서 넣는다.

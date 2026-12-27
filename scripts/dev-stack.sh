@@ -112,8 +112,8 @@ SQL
 }
 
 # 주소의 호스트가 localhost·127.0.0.1·host.docker.internal이거나 점 없는 이름(컨테이너 이름)이면 로컬로 본다.
-# 비었거나 기본 운영 주소(https://openapi.naver.com)나 그 밖의 바깥 도메인이면 로컬이 아니다
-naver_search_is_local() {
+# 비었거나(서비스가 운영 주소를 쓴다) 그 밖의 바깥 도메인이면 로컬이 아니다
+naver_api_is_local() {
   local host=${1#*://}
   [ "$host" = "$1" ] && return 1
   host=${host%%/*}; host=${host##*@}; host=${host%%:*}
@@ -152,9 +152,14 @@ service_env() {
       echo "YUUNNMY_NOTIFY_ENABLED=Y"
       echo "YUUNNMY_NAVER_BLOG_ID="
       # 네이버 검색 API 키도 운영 주소로 가면 비운다(검색은 503). 가짜 서버(로컬 호스트·컨테이너 이름)를 가리킬 때만 셸 값을 넘긴다
-      if ! naver_search_is_local "${YUUNNMY_NAVER_SEARCH_BASE_URL:-}"; then
+      if ! naver_api_is_local "${YUUNNMY_NAVER_SEARCH_BASE_URL:-}"; then
         echo "YUUNNMY_NAVER_SEARCH_CLIENT_ID="
         echo "YUUNNMY_NAVER_SEARCH_CLIENT_SECRET="
+      fi
+      # 지도 키도 같다. 검색 주소와 따로 봐서 한쪽이 로컬이어도 다른 쪽 키는 살리지 않는다(주소 검색은 503)
+      if ! naver_api_is_local "${YUUNNMY_NAVER_MAP_BASE_URL:-}"; then
+        echo "YUUNNMY_NAVER_MAP_CLIENT_ID="
+        echo "YUUNNMY_NAVER_MAP_CLIENT_SECRET="
       fi
       # 로컬에서 실제 Claude도 부르지 않는다(과금·구독 한도). 키·토큰을 비우고 api 모드로 두면 생성 요청은 503 LLM002로 거절된다.
       # 가짜 서버는 셸의 YUUNNMY_ANTHROPIC_BASE_URL로 가리킨다. 실제 Claude가 꼭 필요하면 MYWORLD_ALLOW_REAL_LLM=1로 셸 값을 그대로 넘긴다
