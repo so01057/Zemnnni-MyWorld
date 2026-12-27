@@ -9,7 +9,7 @@ from autopost.editor import EditorPage
 from autopost.flow import GUARD_STOPPED, Job, Progress
 from autopost.paths import AppPaths
 from autopost.guard import PublishRefused
-from autopost.poster import PLACE_AS_NAME, PLACE_AS_TEXT, PLACE_TWICE
+from autopost.poster import PLACE_AS_NAME, PLACE_AS_TEXT, PLACE_TWICE, PLACE_WINDOW_OPEN
 from autopost.worker import Options, Worker
 from conftest import needs_chrome
 from fake_server import sample_review
@@ -321,6 +321,17 @@ def test_map_and_text_that_both_stay_are_shown_as_a_warning(make_worker, server,
     assert place_texts(worker) == [LISTED["name"]]
     assert body_lines(worker) == ["앞 글입니다.", LISTED["name"], LISTED["address"], "뒤 글입니다."]
     assert rr.warnings == [PLACE_TWICE], report.render()
+
+
+UNLISTED = {"name": "세상에 없는 가게", "address": "어딘가시 지어낸로 9, 2층"}
+
+
+def test_place_window_that_never_closes_is_shown_as_a_warning(make_worker, server):
+    server.editor_options = {"placeStuck": True}
+    worker, report = run_review(make_worker, server, place_review(UNLISTED))
+    rr = report.reviews[0]
+    assert body_lines(worker) == ["앞 글입니다.", UNLISTED["name"], UNLISTED["address"], "뒤 글입니다."]
+    assert rr.warnings == [PLACE_WINDOW_OPEN] and rr.notices == [PLACE_AS_TEXT], report.render()
 
 
 def test_error_after_the_map_is_in_does_not_add_text(make_worker, server, monkeypatch):

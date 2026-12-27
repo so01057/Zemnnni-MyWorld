@@ -32,6 +32,7 @@ HASHTAG_CHECK = "해시태그"
 PLACE_AS_TEXT = "지도 대신 주소를 글로 넣었어요"
 PLACE_AS_NAME = "지도 대신 가게 이름을 글로 넣었어요"
 PLACE_TWICE = "지도와 글이 함께 들어갔어요. 글에서 하나를 지워 주세요."
+PLACE_WINDOW_OPEN = "장소 창이 닫히지 않았어요. 글쓰기 창에서 장소 창을 닫고 글을 확인해 주세요."
 
 
 def group_failed(k: str) -> str:
@@ -50,6 +51,7 @@ class Poster:
         self.secrets = secrets
         self.on_block = on_block
         self.diagnose = diagnose
+        self._window_stuck = False
 
     def _note(self, editor: EditorPage, attempt: Attempt, when: str) -> None:
         """진단 모드면 그때의 에디터 상태(종류·선택·글자 수만)를 남긴다."""
@@ -61,6 +63,7 @@ class Poster:
 
     def post(self, editor: EditorPage, draft: Draft, photos: dict[str, Path], rr: ReviewReport) -> None:
         """결과는 rr에 바로 채운다. PublishRefused는 그때까지의 결과를 rr에 둔 채 다시 던진다."""
+        self._window_stuck = False
         try:
             editor.type_title(draft.title)
             rr.title_ok = draft.title.strip() == editor.title_text()
@@ -91,6 +94,8 @@ class Poster:
                 return
 
         cover_reason = self._set_cover(editor, draft, photos, rr)
+        if self._window_stuck and not self._close_place_window(editor):
+            rr.warnings.append(PLACE_WINDOW_OPEN)
 
         try:
             outline = editor.outline()
@@ -425,8 +430,20 @@ class Poster:
         finally:
             attempt.millis = int((time.monotonic() - start) * 1000)
         result.inserted = attempt.inserted
+        closed = self._close_place_window(editor)
         if not result.inserted:
+            if not closed:
+                attempt.error = attempt.error or "장소 창을 닫지 못함"
             self._insert_place_text(editor, name, address, before, result)
+
+    def _close_place_window(self, editor: EditorPage) -> bool:
+        """장소 창이 남아 있으면 닫는다. 못 닫으면 기억해 두고 임시저장 전에 한 번 더 닫아 본다."""
+        try:
+            editor.close_place_window()
+            self._window_stuck = False
+        except (PlaywrightError, EditorError):
+            self._window_stuck = True
+        return not self._window_stuck
 
     def _wait_for_place(self, editor: EditorPage, before: Outline) -> None:
         deadline = time.monotonic() + self.config.placeTimeoutMs / 1000
@@ -447,7 +464,6 @@ class Poster:
                            result: BlockResult) -> None:
         """이름과 주소를 글로 넣는다. 그 사이 지도가 늦게 나타났으면 방금 넣은 글만 지운다."""
         try:
-            editor.close_place_window()
             editor.refocus_end()
         except (PlaywrightError, EditorError) as e:
             result.attempts[-1].error = result.attempts[-1].error or self._clean(e)
