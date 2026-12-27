@@ -284,6 +284,14 @@ func problem(t *testing.T, err error) *response.Error {
 	return e
 }
 
+func TestCurrencyOfAStockTheMasterLost(t *testing.T) {
+	for code, want := range map[string]string{"005930": "KRW", "0101N0": "KRW", "AAPL": "USD", "BRK.B": "USD"} {
+		if got := currencyOf(code, nil); got != want {
+			t.Errorf("currencyOf(%q) = %s", code, got)
+		}
+	}
+}
+
 func TestCreateListUpdateDelete(t *testing.T) {
 	ctx := context.Background()
 	svc, store := newService(&quotes{})

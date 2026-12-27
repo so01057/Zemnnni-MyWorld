@@ -8,10 +8,13 @@ import (
 	"context"
 	"errors"
 	"regexp"
+	"strings"
 	"time"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/so01057/Zemnnni-MyWorld/myworld-invest/internal/jv"
 )
 
 // Master is a row of inv_stock_master.
@@ -26,12 +29,23 @@ type Master struct {
 	SyncDt    *time.Time
 }
 
-// displayName is nameKr, else nameEn (either may be null).
+// displayName is nameKr, else nameEn (either may be null). The sync stores an empty string as the
+// Korean name of a US stock, and it is given as it is: the screens then show the broker's name.
 func (m *Master) displayName() *string {
 	if m.NameKr != nil {
 		return m.NameKr
 	}
 	return m.NameEn
+}
+
+// filledName is the first name that is not blank, nil without one.
+func (m *Master) filledName() *string {
+	for _, name := range []*string{m.NameKr, m.NameEn} {
+		if !jv.BlankOrNil(name) {
+			return name
+		}
+	}
+	return nil
 }
 
 // SearchResult is StockSearchResult. A null stock type shows as STOCK.
@@ -52,14 +66,34 @@ func toSearchResult(m Master) SearchResult {
 	return SearchResult{StockCode: m.StockCode, NameKr: m.NameKr, NameEn: m.NameEn, Market: m.Market, Country: m.Country, StockType: t}
 }
 
-var sixDigits = regexp.MustCompile(`^\d{6}$`)
+// A KRX code is six digits or letters that starts with a digit (005930, 0101N0). No US ticker
+// starts with a digit.
+var koreanCode = regexp.MustCompile(`^[0-9][0-9A-Za-z]{5}$`)
 
-// CountryOf is StockCodes.countryOf: six digits are a KR code, anything else a US ticker.
+// classCode is a ticker with a one-letter share class (BRK.B), however the two are joined.
+var classCode = regexp.MustCompile(`^([A-Z]+)[./-]([A-Z])$`)
+
+func isKoreanCode(code string) bool { return koreanCode.MatchString(code) }
+
+// CountryOf is KR for a KRX code, anything else a US ticker.
 func CountryOf(code string) string {
-	if sixDigits.MatchString(code) {
+	if isKoreanCode(code) {
 		return "KR"
 	}
 	return "US"
+}
+
+// masterCode is the form the stock master stores: capital letters, and a dot before the one-letter
+// share class of a US ticker. A longer suffix (BAC-PB) stays as it is written, for Yahoo is asked
+// about dividends with this form. A KRX code only gets the capitals.
+func masterCode(code string) string {
+	return classCode.ReplaceAllString(strings.ToUpper(code), "$1.$2")
+}
+
+// yahooSymbol is the form Yahoo takes: capital letters, and a hyphen before the share class
+// (BRK-B). The .KS and .KQ of a KRX code stay as they are.
+func yahooSymbol(symbol string) string {
+	return classCode.ReplaceAllString(strings.ToUpper(symbol), "$1-$2")
 }
 
 // Repository reads and writes inv_stock_master.

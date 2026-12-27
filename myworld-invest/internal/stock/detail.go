@@ -151,7 +151,7 @@ func (s *DetailService) Detail(ctx context.Context, code string) (Detail, error)
 	}
 	d := s.domestic(ctx, code, name, market, stockType)
 	if m != nil && !is(m.StockType, d.StockType) {
-		if err := s.masters.SetStockType(ctx, code, d.StockType); err != nil {
+		if err := s.masters.SetStockType(ctx, m.StockCode, d.StockType); err != nil {
 			return Detail{}, err
 		}
 	}
@@ -249,7 +249,7 @@ func (s *DetailService) overseas(ctx context.Context, code string, name, market,
 // fetchNaver returns result.areas[0].datas[0] of the realtime API, or a missing node.
 func (s *DetailService) fetchNaver(ctx context.Context, code string) jv.Node {
 	n, err := func() (jv.Node, error) {
-		raw, err := httpx.Call(ctx, "GET", s.naver+"/api/realtime?query="+jv.QueryParam("SERVICE_ITEM:"+code), nil, "User-Agent", mozillaUA)
+		raw, err := httpx.Call(ctx, "GET", s.naver+"/api/realtime?query="+jv.QueryParam("SERVICE_ITEM:"+strings.ToUpper(code)), nil, "User-Agent", mozillaUA)
 		if err != nil {
 			return jv.Node{}, err
 		}
@@ -309,7 +309,7 @@ func (s *DetailService) yahooMeta(ctx context.Context, symbol string) jv.Node {
 }
 
 func (s *DetailService) yahooMetaOnce(ctx context.Context, symbol string) jv.Node {
-	result, err := yahooResult(ctx, s.yahoo+jv.PathTemplate("/v8/finance/chart/"+symbol)+"?interval=1d&range=5d")
+	result, err := yahooResult(ctx, s.yahoo+jv.PathTemplate("/v8/finance/chart/"+yahooSymbol(symbol))+"?interval=1d&range=5d")
 	if err != nil {
 		kind, _ := failKind(err)
 		slog.DebugContext(ctx, "[StockDetailService] Yahoo Finance 호출 실패", "symbol", symbol, "kind", kind)
