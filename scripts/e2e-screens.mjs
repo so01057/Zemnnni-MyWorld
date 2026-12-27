@@ -2451,7 +2451,13 @@ const APPS = {
       {
         name: 'sponsor-admin-error', path: '/admin/sponsor-templates', user: 'admin', only: 'mobile', fulfill: TEMPLATE_400_FULFILL, noRequest: SPONSOR_CODE_REQUEST,
         expectText: '{{code}} 없이 사이트에서 받은 HTML을 그대로 넣어 주세요.',
-        actions: [...NEW_TEMPLATE, { fill: ['textarea[id$="-html"]', FAKE_OLD_TEMPLATE_HTML] }, { click: '등록' }, { wait: 500 }],
+        noText: ['요청 값이 올바르지 않'], actions: [...NEW_TEMPLATE, { fill: ['textarea[id$="-html"]', FAKE_OLD_TEMPLATE_HTML] }, { click: '등록' }, { wait: 500 }],
+      },
+      /* 쓰는 템플릿이 하나도 없고 꺼진 옛 템플릿이 있으면 펼치지 않아도 까닭이 보인다 */
+      {
+        name: 'sponsor-admin-only-old', path: '/admin/sponsor-templates', user: 'admin', only: 'mobile', noRequest: SPONSOR_CODE_REQUEST,
+        fulfill: [{ match: ADMIN_TEMPLATE_LIST, method: 'GET', data: [FAKE_TEMPLATE(3, '지어낸 옛 체험단', 'N', FAKE_OLD_TEMPLATE_HTML)] }],
+        expectText: '전에 만든 템플릿은 코드 자리가 있어 꺼 두었어요. 사이트 이름과 HTML로 다시 등록해 주세요.',
       },
       {
         name: 'sponsor-admin-off', path: '/admin/sponsor-templates', user: 'admin', only: 'mobile', fulfill: ADMIN_TEMPLATES_FULFILL, noRequest: SPONSOR_CODE_REQUEST,

@@ -44,6 +44,10 @@ export function splitTemplates(list) {
 /* 코드 자리가 있어 꺼진 옛 템플릿인지. 고칠 수 없으므로 새로 등록하라고 알린다 */
 export const isOldPlaceholderTemplate = (t) => t?.useYn !== 'Y' && String(t?.html ?? '').includes(OLD_PLACEHOLDER);
 
+/* 쓰는 템플릿이 하나도 없는데 코드 자리 때문에 꺼진 것이 있으면, 꺼진 목록을 펼치지 않아도 보이게 알린다 */
+export const OLD_TEMPLATES_TEXT = '전에 만든 템플릿은 코드 자리가 있어 꺼 두었어요. 사이트 이름과 HTML로 다시 등록해 주세요.';
+export const oldTemplatesNotice = ({ active, off }) => (active.length === 0 && off.some(isOldPlaceholderTemplate) ? OLD_TEMPLATES_TEXT : '');
+
 export function serverTemplateErrors(err, nameText) {
   const fields = err?.fields && typeof err.fields === 'object' ? err.fields : {};
   if (Object.keys(fields).some((k) => fields[k])) return fields;
@@ -51,5 +55,8 @@ export function serverTemplateErrors(err, nameText) {
   return {};
 }
 
-/* 폼 아래 일반 안내에 보일 글. 같은 문구를 이미 칸 아래에 붙였으면 ''(두 번 보이지 않게) */
-export const formErrorText = (fieldErrors, text) => (Object.values(fieldErrors ?? {}).includes(text) ? '' : text);
+/* 폼 아래 일반 안내에 보일 글. 까닭이 모두 칸 아래에 붙었으면 ''. 폼에 없는 칸의 오류가 있으면 보인다 */
+export function formErrorText(fieldErrors, text) {
+  const keys = Object.keys(fieldErrors ?? {}).filter((k) => fieldErrors[k]);
+  return keys.length > 0 && keys.every((k) => k in TEMPLATE_LIMITS) ? '' : text;
+}
