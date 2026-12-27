@@ -421,3 +421,29 @@ func TestResolveZone(t *testing.T) {
 		t.Error("nil")
 	}
 }
+
+func TestSearchAddsTheStoredFormAfterWhatWasTyped(t *testing.T) {
+	codes := func(list []Master) string {
+		var out []string
+		for _, m := range list {
+			out = append(out, m.StockCode)
+		}
+		return strings.Join(out, " ")
+	}
+	rows := func(codes ...string) (out []Master) {
+		for _, c := range codes {
+			out = append(out, Master{StockCode: c})
+		}
+		return out
+	}
+	if got := codes(addNew(rows("ZZZ", "FAKE.B"), rows("FAKE.B", "FAKE.BA"))); got != "ZZZ FAKE.B FAKE.BA" {
+		t.Errorf("got %s", got)
+	}
+	if got := codes(addNew(nil, rows("FAKE.B"))); got != "FAKE.B" {
+		t.Errorf("got %s", got)
+	}
+	full := make([]Master, searchMax)
+	if got := addNew(full, rows("FAKE.B")); len(got) != searchMax {
+		t.Errorf("%d rows, want %d at most", len(got), searchMax)
+	}
+}
