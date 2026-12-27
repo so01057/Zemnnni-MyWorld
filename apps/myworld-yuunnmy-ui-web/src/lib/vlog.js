@@ -1,7 +1,9 @@
 /**
  * @파일명 : vlog
  * @설명 : 글 종류(맛집 리뷰·vlog)와 vlog가 간 곳 목록의 순수 함수(T-128b). 서버 규칙은 yuunnmy.md "입력 모델"의 postType·places.
- *        간 곳 한 칸은 { key, place, manualPlace, mode }로, 맛집 리뷰의 장소 칸(고른 카드, 직접 넣기 글, 넣는 길)과 같은 것을 칸마다 따로 든다.
+ *        장소는 폼의 places 하나뿐이다(T-128c). 한 칸은 { key, place, manualPlace, mode }(고른 카드, 직접 넣기 글, 넣는 길)이고,
+ *        vlog는 목록 전체를, 맛집 리뷰는 첫 번째 칸을 보여 주고 보낸다. 맛집 리뷰에서 첫 번째 곳을 지우면 다음 곳이 그 자리에 올라온다.
+ *        맛집 리뷰가 보여 주지 않는 두 번째 곳부터는 맛집 리뷰로 저장된 뒤에만 버리고, 그 전에는 몇 곳이 사라지는지 알린다(review.js placesNote).
  *        아무것도 넣지 않은 칸은 보내지 않는다. vlog에는 가게 이름이 없어 직접 넣기의 이름이 따라갈 것도 없다.
  */
 import { cleanPlace, emptyManualPlace, manualPlaceErrors, manualPlaceName, hasManualText, placeToSave, placeView, samePlace, usesManualText } from './place.js';
@@ -68,26 +70,32 @@ export function moveSlot(slots, index, delta) {
   return next;
 }
 
+/* 맛집 리뷰의 장소 칸. 아직 없으면 빈 칸(목록에는 넣지 않는다) */
+export const BLANK_SLOT = Object.freeze({ place: null, manualPlace: emptyManualPlace(), mode: 'search' });
+export const headSlot = (form) => form.places[0] ?? BLANK_SLOT;
+export const editHead = (form, patch) => ({ ...form, places: [{ ...(form.places[0] ?? newSlot()), ...patch }, ...form.places.slice(1)] });
+/* 맛집 리뷰에서 첫 번째 곳을 지운 뒤의 목록. 빈 칸은 건너뛴다. 올라올 곳이 없으면 빈 목록 */
+export const afterHeadRemoved = (slots) => slots.slice(1).filter((slot) => !isEmptySlot(slot));
+export const NEXT_PLACE_TEXT = 'vlog에 적은 다음 장소예요. 이 글에 쓰지 않으면 지워 주세요.';
+/* 맛집 리뷰로 저장하면 버려지는 곳의 수(빈 칸은 빼고 첫 번째 곳 뒤) */
+export const otherPlaceCount = (slots) => slots.slice(1).filter((slot) => !isEmptySlot(slot)).length;
+export const droppedPlacesText = (count) => `vlog에 적은 다른 장소 ${count}곳은 맛집 리뷰로 저장하면 사라져요.`;
+
 /*
- * 글 종류를 바꾼 폼. 두 종류의 칸을 모두 들고 있어 오가도 적은 것이 남는다.
- * 장소는 서버가 종류를 바꿀 때처럼 옮겨 채운다: 처음 vlog로 가면 맛집 리뷰의 장소가 첫 번째 간 곳이 되고, 맛집 리뷰의 장소가 비었는데 간 곳이 하나면 그곳이 맛집 리뷰의 장소가 된다.
- * 맛집 리뷰의 장소를 넣는 길(placeMode)은 폼 밖에 있어 함께 받고 돌려준다
+ * 글 종류를 바꾼 폼. 장소 목록은 하나라 옮기거나 채우지 않고 빈 칸만 뺀다. 가게 이름을 따라가던 첫 번째 칸의 직접 넣기 이름만
+ * vlog에서는 지금 이름으로 적어 두고(가게 이름 칸이 주제가 된다), 고치지 않고 돌아오면 다시 따라가게 한다.
  */
-export function switchPostType(form, postType, placeMode) {
-  if (form.postType === postType) return { form, placeMode };
-  const next = { ...form, postType, visited: [...new Set([...form.visited, form.postType, postType])] };
-  if (postType === POST_VLOG) {
-    if (form.visited.includes(postType)) return { form: next, placeMode };
-    const { place, manualPlace, storeName } = form;
-    if (!place && !hasManualText(manualPlace)) return { form: next, placeMode };
-    /* 따라가던 가게 이름은 vlog에서 주제가 되므로 지금 이름을 적어 둔다 */
-    const name = hasManualText(manualPlace) ? manualPlaceName(manualPlace, storeName) : null;
-    next.places = [newSlot({ place, manualPlace: { ...manualPlace, name, undo: null }, mode: placeMode })];
-    return { form: next, placeMode };
+export function switchPostType(form, postType) {
+  if (form.postType === postType) return form;
+  const [head, ...rest] = form.places.filter((slot) => !isEmptySlot(slot));
+  const next = { ...form, postType, places: head ? [head, ...rest] : [] };
+  if (!head) return next;
+  if (postType !== POST_VLOG) {
+    const { followed, ...slot } = head;
+    if (followed === undefined || slot.manualPlace.name !== followed) return next;
+    return { ...next, places: [{ ...slot, manualPlace: { ...slot.manualPlace, name: null } }, ...rest] };
   }
-  const filled = form.places.filter((slot) => !isEmptySlot(slot));
-  if (form.place || hasManualText(form.manualPlace) || filled.length !== 1) return { form: next, placeMode };
-  next.place = filled[0].place;
-  next.manualPlace = { ...filled[0].manualPlace, undo: null };
-  return { form: next, placeMode: filled[0].mode };
+  if (head.manualPlace.name !== null || !hasManualText(head.manualPlace)) return next;
+  const name = manualPlaceName(head.manualPlace, form.storeName);
+  return { ...next, places: [{ ...head, followed: name, manualPlace: { ...head.manualPlace, name } }, ...rest] };
 }

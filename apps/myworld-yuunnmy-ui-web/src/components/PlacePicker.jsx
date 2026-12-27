@@ -14,6 +14,8 @@
  *        503 REVIEW030(서버에 검색 키 없음)이면 직접 넣기만 보이고, 502 REVIEW031·429 REVIEW032·그 밖의 오류면 다시 찾으라고 안내한다(둘 다 장소 없이도 저장된다).
  *        찾는 동안 버튼은 disabled 대신 aria-disabled로 막아 포커스를 지키고, 끝나면 알림 칸으로 읽힌 뒤 포커스를 남은 버튼·주소 칸으로 돌린다.
  *        이름을 바꿔 지도 링크가 빠졌거나 공유 글이 적은 칸을 바꿨으면 안내 곁에 "지도 링크 되돌리기"나 "붙여 넣기 전으로"를 둔다(place.js undoManualPlace, T-128b).
+ *        onRemove가 안내를 돌려주면 다음 장소가 올라온 것이라 "지우기"가 그 안내를 읽어 주고 포커스는 그 장소의 "지우기"로 간다(T-128c).
+ *        올라온 곳(raised)이 카드 없이 아직 넣지 않은 글뿐이어도 "지우기"를 둔다.
  *        listed면 vlog의 간 곳 한 칸이다(PlaceList). 제목과 지우기는 목록이 그리고, 장소를 고르면 카드만 남기고 접는다("바꾸기"·"고치기"로 편다).
  *        결과 글은 React 글로만 넣는다(태그가 있어도 글로 보인다). 지도 링크는 http·https일 때만 새 탭으로 연다.
  */
@@ -76,7 +78,7 @@ function ManualField({ id, label, error, hint, count, limit, notes = [], ...inpu
   );
 }
 
-export function PlacePicker({ idBase, reviews, storeName, value, onChange, readOnly, mode, onModeChange, manual, onManualChange, errors, onErrors, listed = false, autoFocus = false }) {
+export function PlacePicker({ idBase, reviews, storeName, value, onChange, readOnly, mode, onModeChange, manual, onManualChange, errors, onErrors, listed = false, autoFocus = false, onRemove, raised = false }) {
   const texts = listed ? LISTED_TEXTS : STORE_TEXTS;
   const [state, setState] = useState({ phase: 'idle', results: [], message: '', query: '' }); /* phase: idle | searching | results | failed */
   const [unavailable, setUnavailable] = useState(searchUnavailable);
@@ -95,6 +97,7 @@ export function PlacePicker({ idBase, reviews, storeName, value, onChange, readO
   const firstResultRef = useRef(null);
   const focusNext = useRef(null);
   const editRef = useRef(null);
+  const [removals, setRemovals] = useState(0); /* 카드 없는 곳을 지우면 value가 그대로라 포커스를 이것으로 옮긴다 */
   const modeRef = useRef(mode);
   modeRef.current = mode;
 
@@ -108,7 +111,7 @@ export function PlacePicker({ idBase, reviews, storeName, value, onChange, readO
     else if (want === 'result') firstResultRef.current?.focus();
     else if (want === 'edit') editRef.current?.focus();
     else if (want === 'address') document.getElementById(`${idBase}-placeAddress`)?.focus();
-  }, [value, state.phase, unavailable, requery, mode, manual.editing, expanded, idBase]);
+  }, [value, state.phase, unavailable, requery, mode, manual.editing, expanded, removals, idBase]);
 
   useEffect(() => () => clearTimeout(announceTimer.current), []);
 
@@ -160,7 +163,13 @@ export function PlacePicker({ idBase, reviews, storeName, value, onChange, readO
     const next = editManualPlace(manual, change, storeName);
     if (!linkLost || next.undo?.kind !== 'name') setStatus('');
     onManualChange(next);
-    clearFieldErrors();
+    /* 바르게 채운 칸의 오류만 지운다 */
+    const found = manualPlaceErrors(next, storeName, texts.what);
+    onErrors(({ placeName, placeAddress, ...rest }) => ({
+      ...rest,
+      ...(placeName && found.placeName ? { placeName: found.placeName } : {}),
+      ...(placeAddress && found.placeAddress ? { placeAddress: found.placeAddress } : {}),
+    }));
     return next;
   };
 
@@ -299,13 +308,27 @@ export function PlacePicker({ idBase, reviews, storeName, value, onChange, readO
 
   const clear = () => {
     seq.current += 1;
+    const next = onRemove?.();
+    setRemovals((n) => n + 1);
+    if (next) {
+      focusNext.current = 'clear';
+      setState({ phase: 'idle', results: [], message: '', query: '' });
+      setJustPicked('');
+      setRequery(false);
+      setEdited(null);
+      clearFieldErrors();
+      announce(`장소를 지웠어요. ${next.text}`);
+      return;
+    }
     focusNext.current = way === 'manual' ? 'address' : 'find';
     setState({ phase: 'idle', results: [], message: '', query: '' });
     setStatus('장소를 지웠어요.');
     setJustPicked('');
     setRequery(false);
     onChange(null);
-    settleManual(true);
+    /* 카드 없이 글뿐인 곳은 그 글이 곧 장소라 비운다 */
+    if (value) settleManual(true);
+    else resetManual();
   };
 
   const close = () => {
@@ -392,6 +415,11 @@ export function PlacePicker({ idBase, reviews, storeName, value, onChange, readO
         <div className="place-actions">
           {findButton(findRef, 'btn btn-secondary', `${idBase}-place-hint`)}
           <span className="muted small" id={`${idBase}-place-hint`}>{texts.search}</span>
+        </div>
+      )}
+      {!value && raised && (
+        <div className="place-actions">
+          <button type="button" ref={clearRef} className="btn btn-text btn-small" onClick={clear}>지우기</button>
         </div>
       )}
       {saveNotice && <p className="small place-notice place-save-notice" id={saveNoticeId}>{saveNotice}</p>}

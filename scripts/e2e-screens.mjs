@@ -285,6 +285,29 @@ const VLOG_REFUSED = [
   ...NEW_VLOG, ...VLOG_BASICS, ...ADD_MANUAL_PLACE(1, '가상 책방', '지어낸로 1'), ...ADD_MANUAL_PLACE(2, '가상 카페', '지어낸로 2'), { click: '저장' }, { wait: 1200 },
   { css: 'button[aria-label="1번째 장소 가상 책방 지우기"]' }, { wait: 200 }, { css: TYPE_RADIO('맛집 리뷰') }, { wait: 200 }, { fill: [MENU_NAME(1), '가상 국수'] }, { click: '저장' }, { wait: 800 },
 ];
+/* 맛집 리뷰의 직접 넣기(PlacePicker) */
+const STORE_MANUAL = (address) => [{ css: '.place-picker [role="radio"]:has-text("직접 넣기")' }, { wait: 200 }, { fill: ['.place-picker input[id$="placeAddress"]', address] }, { press: 'Enter' }, { wait: 300 }];
+const DROPPED_LINE = '맛집 리뷰로 저장하면 사라져요.';
+/* 장소 한 곳인 새 맛집 리뷰를 만든 뒤 vlog에서 두 곳을 더하고 돌아온다. 바뀐 것 없음 → 저장 실패 → 저장 성공 차례로 저장한다 */
+const REVIEW_DROP_SAVE = [
+  { click: '새 리뷰' }, { wait: 400 }, { fill: ['input[required]', '지어낸 새 국수집'] }, { fill: [MENU_NAME(1), '가상 국수'] }, { fill: ['input[aria-label="포인트 1번째 줄"]', '지어낸 국물이 따뜻했다'] }, { css: '.concept-card' },
+  ...STORE_MANUAL('지어낸로 1'), { click: '저장' }, { wait: 1200 },
+  { css: TYPE_RADIO('vlog') }, { wait: 200 }, ...ADD_MANUAL_PLACE(2, '가상 카페', '지어낸로 2'), { press: 'Enter' }, { wait: 200 }, ...ADD_MANUAL_PLACE(3, '가상 공원', '지어낸로 3'), { press: 'Enter' }, { wait: 200 },
+  { css: TYPE_RADIO('맛집 리뷰') }, { wait: 200 }, { css: '.place-notice:has-text("다른 장소 2곳은 맛집 리뷰로 저장하면 사라져요.")' },
+  { click: '저장' }, { wait: 500 }, { css: '.saved:has-text("바뀐 것이 없어요.")' }, { css: TYPE_RADIO('vlog') }, { wait: 200 }, { css: 'text=3/10곳' }, { css: TYPE_RADIO('맛집 리뷰') }, { wait: 200 },
+  { fill: ['.store-more input >> nth=0', '지어낸 분류'] }, { click: '저장' }, { wait: 800 }, { css: TYPE_RADIO('vlog') }, { wait: 200 }, { css: 'text=3/10곳' }, { css: TYPE_RADIO('맛집 리뷰') }, { wait: 200 },
+  { click: '저장' }, { wait: 800 }, { css: '.saved:has-text("저장했어요.")' }, { css: TYPE_RADIO('vlog') }, { wait: 200 },
+];
+/* 첫 PATCH만 실패시킨다 */
+const FIRST_SAVE_FAILS = [{ match: /\/reviews\/[^/]+$/, method: 'PATCH', respond: (route, calls) => (calls === 1
+  ? route.fulfill({ status: 500, contentType: 'application/problem+json', body: JSON.stringify({ status: 500, code: 'COMMON500' }) })
+  : route.fallback()) }];
+/* 간 곳 셋을 넣은 vlog에서 맛집 리뷰로 바꿔 첫 곳을 지우면 다음 곳이 올라오고 알린다(T-128c) */
+const VLOG_THREE_TO_REVIEW = [
+  ...NEW_VLOG, ...ADD_MANUAL_PLACE(1, '가상 책방', '지어낸로 1'), { press: 'Enter' }, { wait: 200 }, ...ADD_MANUAL_PLACE(2, '가상 카페', '지어낸로 2'), { press: 'Enter' }, { wait: 200 },
+  ...ADD_MANUAL_PLACE(3, '가상 공원', '지어낸로 3'), { press: 'Enter' }, { wait: 200 }, { css: TYPE_RADIO('맛집 리뷰') }, { wait: 200 },
+];
+const REMOVE_HEAD = [{ css: '.place-picker button:text-is("지우기")' }, { wait: 300 }];
 const MENU_PRICE = (n) => `input[aria-label="메뉴 ${n}번째 줄 가격 (선택)"]`;
 
 const draftFulfill = (draft) => [
@@ -2084,6 +2107,30 @@ const APPS = {
           ...ADD_MANUAL_PLACE(1, '가상 책방', '지어낸로 1'), { css: '.post-type [role="radio"]:has-text("맛집 리뷰")' }, { wait: 200 }, { valueIs: [MENU_NAME(1), '가상 국수'] }, { valueIs: ['input[required]', '가상 국수집'] },
           { css: '.post-type [role="radio"]:has-text("vlog")' }, { wait: 200 }, { valueIs: [inPlace(1, 'input[id$="placeName"]'), '가상 책방'] }],
       },
+      /* 지운 자리에 올라온 곳은 알리고 포커스는 그 "지우기"로. vlog에 다녀와도 같고 안내는 사라진다(T-128c) */
+      {
+        name: 'vlog-remove-head', only: 'mobile', expectText: 'vlog에 적은 다음 장소예요.',
+        actions: [...VLOG_THREE_TO_REVIEW, ...REMOVE_HEAD, { focusedOn: '.place-picker button:text-is("지우기")' }, { css: '.place-card:has-text("가상 카페")' },
+          { css: '.place-notice:has-text("다른 장소 1곳은 맛집 리뷰로 저장하면 사라져요.")' }],
+      },
+      /* 저장하면 버려지는 곳을 장소 칸 아래에 알린다. 한 곳뿐이면 없다(T-128c) */
+      { name: 'vlog-review-drops', expectText: 'vlog에 적은 다른 장소 2곳은 맛집 리뷰로 저장하면 사라져요.', actions: VLOG_THREE_TO_REVIEW },
+      { name: 'vlog-review-one-place', only: 'mobile', noText: [DROPPED_LINE], actions: [{ click: '새 리뷰' }, { wait: 400 }, { fill: ['input[required]', '지어낸 국수집'] }, ...STORE_MANUAL('지어낸로 1'), { css: '.place-card' }] },
+      /* 바뀐 것이 없거나 저장이 실패하면 세 곳이 그대로고, 저장되면 한 곳이다(실제 서비스, 첫 PATCH만 실패) */
+      { name: 'vlog-review-drop-save', only: 'mobile', seed: 'yuunnmy-vlog', expectText: '1/10곳', fulfill: FIRST_SAVE_FAILS, actions: REVIEW_DROP_SAVE },
+      /* 올라온 곳이 아직 넣지 않은 글뿐이어도 지울 수 있다 */
+      {
+        name: 'vlog-remove-text-head', only: 'mobile', expectText: '0/10곳', noText: ['vlog에 적은 다음 장소예요.', '번째 장소'],
+        actions: [...NEW_VLOG, ...ADD_MANUAL_PLACE(1, '가상 책방', '지어낸로 1'), { press: 'Enter' }, { wait: 200 }, ...ADD_MANUAL_PLACE(2, '가상 카페', '지어낸로 2'), { css: TYPE_RADIO('맛집 리뷰') }, { wait: 200 },
+          ...REMOVE_HEAD, { focusedOn: '.place-picker button:text-is("지우기")' }, ...REMOVE_HEAD, { css: TYPE_RADIO('vlog') }, { wait: 200 }],
+      },
+      {
+        name: 'vlog-remove-all', only: 'mobile', expectText: '0/10곳', noText: ['vlog에 적은 다음 장소예요.', '번째 장소'],
+        actions: [...VLOG_THREE_TO_REVIEW, ...REMOVE_HEAD, { css: TYPE_RADIO('vlog') }, { wait: 200 }, { css: TYPE_RADIO('맛집 리뷰') }, { wait: 200 }, { css: '.place-card:has-text("가상 카페")' },
+          ...REMOVE_HEAD, ...REMOVE_HEAD, { css: TYPE_RADIO('vlog') }, { wait: 200 }],
+      },
+      /* 바르게 채운 칸의 오류만 바로 사라진다 */
+      { name: 'vlog-error-clears', only: 'mobile', noText: ['주제를 적어 주세요.'], expectText: '그날 있었던 일을 한 줄 이상 적어 주세요.', actions: [...NEW_VLOG, { click: '저장' }, { wait: 300 }, { fill: ['input[required]', VLOG_TOPIC] }, { wait: 200 }] },
       /* 한 장소의 되돌리기는 다른 장소를 건드리지 않고, 장소 칸을 더해도 남는다 */
       {
         name: 'vlog-undo-one-place', only: 'mobile', expectText: '3/10곳', noText: [PASTE_UNDO_LINE],
@@ -2107,7 +2154,7 @@ const APPS = {
       },
       /* 저장된 장소가 둘이면 하나를 지우고 바로 맛집 리뷰로 바꿀 수 없다(409 REVIEW047, 실제 서비스). 안내대로 vlog인 채 저장한 뒤 바꾸면 된다 */
       {
-        name: 'vlog-to-review-refused', only: 'mobile', seed: 'yuunnmy-vlog', expectText: 'vlog인 채로 장소를 한 곳으로 줄여 저장한 뒤 바꿔 주세요.', actions: VLOG_REFUSED,
+        name: 'vlog-to-review-refused', only: 'mobile', seed: 'yuunnmy-vlog', expectText: 'vlog인 채로 장소를 한 곳으로 줄여 저장한 뒤 바꿔 주세요.', noText: [DROPPED_LINE], actions: VLOG_REFUSED,
       },
       {
         name: 'vlog-to-review', only: 'mobile', seed: 'yuunnmy-vlog', expectText: '저장했어요.', noText: ['간 곳 (선택)', '바꿀 수 없어요'],
