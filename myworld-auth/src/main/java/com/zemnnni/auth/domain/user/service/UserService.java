@@ -35,6 +35,7 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.util.List;
 
 /**
  * [UserService] 회원 계정 권한 정보 처리 핵심 비즈니스 로직 클래스.
@@ -221,6 +222,7 @@ public class UserService {
      * 인증서버 역할은 USER / ADMIN 두 가지만 존재하며,
      * 서비스별 등급(프리미엄 등)은 각 서비스 DB에서 별도 관리합니다.
      * 사용자 행을 먼저 잠근다. 이미 탈퇴한 회원은 없는 회원과 같게 답한다.
+     * 고른 역할의 행이 이미 있으면 그 행은 두고 나머지만 지운다.
      *
      * @param id 회원 고유 ID (ULID)
      * @param targetRole 변환 대상 권한명 (USER, ADMIN 중 하나)
@@ -242,16 +244,7 @@ public class UserService {
         Role role = roleRepository.findByRoleName(fullRoleName)
                 .orElseThrow(() -> new ZemnnniException(AuthErrorCode.ROLE_NOT_FOUND, fullRoleName));
 
-        /* 기존 유저 롤 매핑 데이터 삭제 */
-        userRoleRepository.deleteByUserId(user.getId());
-
-        /* 신규 유저 롤 매핑 등록 */
-        UserRole newMapping = UserRole.builder()
-                .id(UlidUtils.generate())
-                .userId(user.getId())
-                .roleId(role.getId())
-                .build();
-        userRoleRepository.save(newMapping);
+        replaceRoles(user.getId(), role.getId());
 
         log.debug("[UserService] 회원 권한 등급 변환 성공 - ID: {}, 변경권한: {}", user.getId(), targetRole);
         return UserDetailResponse.of(user, targetRole.toUpperCase());
@@ -282,6 +275,20 @@ public class UserService {
 
         log.debug("[UserService] 회원 계정 사용여부 반전 성공 - ID: {}, 이전상태: {}, 다음상태: {}", user.getId(), currentYn, nextYn);
         return UserDetailResponse.of(user, roleName);
+    }
+
+    /* 고른 역할의 행 하나만 남긴다. 지우고 같은 역할을 다시 넣으면 넣기가 DB에 먼저 가서 unique 제약에 걸린다 */
+    private void replaceRoles(final String userId, final String roleId) {
+        final List<UserRole> current = userRoleRepository.findAllByUserId(userId);
+        final List<UserRole> others = current.stream().filter(row -> !row.getRoleId().equals(roleId)).toList();
+        userRoleRepository.deleteAll(others);
+        if (others.size() == current.size()) {
+            userRoleRepository.save(UserRole.builder()
+                    .id(UlidUtils.generate())
+                    .userId(userId)
+                    .roleId(roleId)
+                    .build());
+        }
     }
 
     /* 위에서 같은 아이디가 없는 것을 보았어도, 같은 아이디의 가입이 동시에 오면 unique 제약에서 하나만 남는다.
