@@ -3,6 +3,7 @@ package com.zemnnni.auth.domain.user.service;
 import com.zemnnni.auth.domain.auth.repository.RefreshTokenRepository;
 import com.zemnnni.auth.domain.auth.support.LoginAttemptLimiter;
 import com.zemnnni.auth.domain.auth.support.LogoutTimeRecorder;
+import com.zemnnni.auth.domain.auth.support.UserRowLock;
 import com.zemnnni.auth.domain.auth.toss.repository.TossVerificationRepository;
 import com.zemnnni.auth.domain.user.constants.IconStatus;
 import com.zemnnni.auth.domain.user.entity.User;
@@ -17,6 +18,7 @@ import com.zemnnni.common.storage.LocalDiskStorageClient;
 import com.zemnnni.common.storage.S3StorageClient;
 import com.zemnnni.common.storage.StorageClient;
 import com.zemnnni.common.storage.StorageProperties;
+import jakarta.persistence.EntityManager;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -89,6 +91,7 @@ class UserAppIconCleanupSchedulerTest {
     @Autowired private TossVerificationRepository tossVerificationRepository;
     @Autowired private PlatformTransactionManager transactionManager;
     @Autowired private JdbcTemplate jdbcTemplate;
+    @Autowired private EntityManager entityManager;
 
     @TempDir Path storageDir;
 
@@ -115,7 +118,8 @@ class UserAppIconCleanupSchedulerTest {
         UserAppIcon othersIcon = saveIconWithFiles("01hqt64icon000000000000002", OTHER_USER_ID, IconStatus.ACTIVE, null);
         UserWithdrawalService withdrawalService = new UserWithdrawalService(userRepository, userRoleRepository, userOauthRepository,
                 refreshTokenRepository, userPreferenceRepository, userAppIconRepository, tossVerificationRepository,
-                new LogoutTimeRecorder(mock(StringRedisTemplate.class)), mock(PasswordEncoder.class), new LoginAttemptLimiter());
+                new LogoutTimeRecorder(mock(StringRedisTemplate.class)), mock(PasswordEncoder.class), new LoginAttemptLimiter(),
+                new UserRowLock(refreshTokenRepository, entityManager), entityManager);
         new TransactionTemplate(transactionManager).executeWithoutResult(status -> withdrawalService.withdraw(USER_ID));
 
         UserAppIcon orphaned = userAppIconRepository.findById(leaversIcon.getId()).orElseThrow();

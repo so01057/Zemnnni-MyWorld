@@ -170,6 +170,8 @@ type Photo struct {
 	SHA256 *string `json:"-"`
 	/* TakenAt is when the camera says the photo was taken, by its own clock, nil when the file does not say. */
 	TakenAt *time.Time `json:"-"`
+	/* TakenAtLocal is TakenAt as the API gives it, with no zone ("2026-05-17T18:00:00"): a clock, not an instant. */
+	TakenAtLocal *string `json:"takenAt"`
 	/* Analysis is the model's reading of the photo (vision), nil until it is analysed; AnalysisAt is when. */
 	Analysis   *vision.Analysis `json:"analysis"`
 	AnalysisAt *time.Time       `json:"analysisAt"`
@@ -666,7 +668,10 @@ func (s *Service) Update(ctx context.Context, a Actor, id string, in Input) (Rev
 	return s.Get(ctx, a, id)
 }
 
-/* photos lists a review's photos with their export names and view URLs. */
+/* takenAtLayout is how the API writes a camera's clock: ISO 8601 without a zone, since none is known. */
+const takenAtLayout = "2006-01-02T15:04:05"
+
+/* photos lists a review's photos with their export names, view URLs and camera times. */
 func (s *Service) photos(ctx context.Context, reviewID string) ([]Photo, error) {
 	ps, err := s.store.Photos(ctx, reviewID)
 	if err != nil {
@@ -675,6 +680,9 @@ func (s *Service) photos(ctx context.Context, reviewID string) ([]Photo, error) 
 	for i := range ps {
 		ps[i].FileName = FileName(ps[i].SortOrder, ps[i].OriginalName, ps[i].ContentType)
 		ps[i].URL = fmt.Sprintf("%s/reviews/%s/photos/%s", s.basePath, reviewID, ps[i].PhotoID)
+		if t := ps[i].TakenAt; t != nil {
+			ps[i].TakenAtLocal = new(t.Format(takenAtLayout))
+		}
 		ps[i].Effective = vision.Resolve(ps[i].Analysis, ps[i].Kind, ps[i].Menu)
 	}
 	return ps, nil

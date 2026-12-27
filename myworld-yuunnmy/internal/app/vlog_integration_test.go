@@ -69,6 +69,10 @@ func vlogFlow(t *testing.T, ctx context.Context, pool *pgxpool.Pool, call userCa
 		FROM yu_review_photo WHERE review_id = $1`, id).Scan(&taken); err != nil || taken != "2026-05-17 23:50:00 - -" {
 		t.Fatalf("taken_at = %q, %v", taken, err)
 	}
+	detail := call(owner, "USER", http.MethodGet, r, nil, http.StatusOK)
+	if strings.Count(detail, `"takenAt":"2026-05-17T23:50:00"`) != 1 || strings.Count(detail, `"takenAt":null`) != 2 {
+		t.Fatalf("the photos of a review say when they were taken, or null: %s", detail)
+	}
 
 	exec := func(sql string) {
 		t.Helper()

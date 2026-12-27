@@ -11,6 +11,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 
 	"github.com/so01057/Zemnnni-MyWorld/myworld-yuunnmy/internal/llm"
@@ -862,6 +863,8 @@ func writePhotos(s *strings.Builder, b blocks.Brief) {
 		s.WriteString(strings.TrimPrefix(photoLine(i, p), "사진 "))
 		if b.Vlog() && p.TakenAt != nil {
 			s.WriteString(" 찍은 때: " + p.TakenAt.Format("15:04"))
+		} else if b.Vlog() {
+			s.WriteString(" 찍은 때: 모름")
 		}
 		if len(p.JPEG) == 0 {
 			s.WriteString(" (이미지 없음, 이름·설명만)")
@@ -872,11 +875,15 @@ func writePhotos(s *strings.Builder, b blocks.Brief) {
 
 /*
 writePlan is the photo plan: each slot in order with the photo block to write as it is, then its
-photos with their analysis; after the menu board, the list the server puts there. Photos the plan
-left out are not shown.
+photos with their analysis; after the menu board, the list the server puts there. A vlog's slot says
+when it was photographed, or that nobody knows and whether it may move. Photos the plan left out are
+not shown.
 */
 func writePlan(s *strings.Builder, b blocks.Brief) {
 	s.WriteString("\n## 사진 배치 계획 (서버가 사진을 고르고 순서를 정함. 칸 순서대로, 칸마다 적힌 사진 블록을 그대로 한 번 넣는다. 칸 순서·칸 안 사진 순서를 바꾸지 않고, 여기 없는 사진은 넣지 않는다)\n")
+	if slices.ContainsFunc(b.Plan.Slots, func(x blocks.Slot) bool { return x.Floating }) {
+		s.WriteString("\"" + FloatingMark + "\"이라고 적힌 칸만 칸 순서와 상관없이 이야기에 맞는 자리에 둔다. 다른 칸끼리의 순서는 그대로다.\n")
+	}
 	idx := map[string]int{}
 	for i, p := range b.Photos {
 		idx[p.File] = i
@@ -889,8 +896,13 @@ func writePlan(s *strings.Builder, b blocks.Brief) {
 		if slot.Menu != "" {
 			fmt.Fprintf(s, " · %s", slot.Menu)
 		}
-		if slot.Time != "" {
+		switch {
+		case slot.Time != "":
 			fmt.Fprintf(s, " · 찍은 때 %s", slot.Time)
+		case slot.Floating:
+			s.WriteString(" · " + FloatingMark)
+		case b.Vlog():
+			s.WriteString(" · " + UnknownTime)
 		}
 		fmt.Fprintf(s, " · 사진 블록 %s\n", block)
 		for _, f := range slot.Files {
@@ -965,7 +977,7 @@ func RevisePrompt(b blocks.Brief, doc blocks.Document, issues []string) (string,
 	}
 	keepLength, fix := ReviseKeepLength, reviseStoreRule
 	if b.Vlog() {
-		keepLength, fix = vlogKeepLength, vlogReviseRule
+		keepLength, fix = vlogKeepLength, vlogRevise(b)
 	}
 	s.WriteString("\n" + keepLength)
 	if b.MinChars > 0 {

@@ -16,7 +16,7 @@
  *  - 그 밖에 갱신으로 바뀐 지 유예가 지남: 재사용으로 보고 그 사용자의 모든 리프레시 토큰을 무효화한다.
  *  - 갱신이 아닌 까닭(로그아웃, 전체 끊기)으로 끊김: 유예 없이 거절하고, 다른 토큰은 건드리지 않는다.
  *
- * 한 사용자의 갱신과 전체 끊기는 그 사용자 행을 잠가 차례로 처리한다. 전체 끊기가 끝나면 그 전에 나간 토큰은 모두 끊겨 있다.
+ * 한 사용자의 갱신, 전체 끊기, 탈퇴는 그 사용자 행을 먼저 잠가 차례로 처리한다. 전체 끊기가 끝나면 그 전에 나간 토큰은 모두 끊겨 있다.
  * 재사용을 감지해 끊는 것도 갱신과 같은 트랜잭션에서 하고, 그 예외(RefreshTokenReusedException)는 트랜잭션을 되돌리지 않아 끊은 것이 커밋된다.
  * 요청 하나는 어느 길에서든 커넥션을 하나만 쓴다. 이미 끊겨 더 바뀔 것이 없는 토큰은 잠그지 않고 거절한다.
  * 사용자 행 잠금은 UserRowLock으로 얻는다. 기다리는 시간에 제한이 있고 넘기면 503으로 답한다.
@@ -54,6 +54,10 @@ public class RefreshTokenService {
     /* 동시에 여러 앱이 같은 리프레시 토큰으로 로테이션을 시도하는 정상적인 경합을
        재사용과 구분하기 위한 유예 시간. 갱신으로 바뀐 토큰에만 준다 */
     private static final long REUSE_GRACE_PERIOD_SECONDS = 30;
+    /* 전체 끊기는 갱신으로 바뀌거나 이어 간 지 유예에 이 시간을 더한 만큼까지 지난 토큰의 유예를 끝낸다 */
+    static final long GRACE_END_MARGIN_SECONDS = 60;
+    /* 전체 끊기는 만료된 지 이 기간이 넘은 토큰만 건너뛴다. 정리 배치가 지우기까지의 기간(RefreshTokenCleanupScheduler.KEEP_DAYS_AFTER_EXPIRY)보다 짧다 */
+    static final int REVOKE_DAYS_AFTER_EXPIRY = 1;
     /* 답을 받지 못한 갱신을 이어 갈 수 있는 기간. 갱신으로 처음 바뀐 때부터 재고, 이어 가도 늘어나지 않는다 */
     private static final long RESUME_WINDOW_MINUTES = 10;
     /* 리프레시 토큰 절대 수명: 로테이션으로 계속 연장해도 최초 로그인 후 이 기간이 지나면 다시 로그인해야 한다.
@@ -209,6 +213,7 @@ public class RefreshTokenService {
     /**
      * 로그아웃 시 해당 사용자의 살아있는 리프레시 토큰을 전부 무효화합니다
      * (기존 Redis 로그아웃 마커와 동일하게 "전체 기기 로그아웃" 철학을 따름).
+     * 만료된 지 하루가 넘은 토큰만 건너뛴다.
      * 방금 갱신으로 바뀌었거나 방금 이어 가 유예 중인 토큰도 유예를 끝낸다(rotatedDt를 비워 갱신이 아닌 까닭으로 끊긴 토큰과 같게 둔다).
      * 거기서 나온 토큰이 끊기므로 그 뒤에는 옛 토큰으로 이어 갈 수도 없다.
      * 같은 사용자의 갱신과 겹치면 사용자 행 잠금으로 차례를 기다리므로, 끝난 뒤에는 그 갱신이 내준 토큰도 끊겨 있다.
@@ -252,7 +257,7 @@ public class RefreshTokenService {
     }
 
     /* 끊긴 토큰 가운데 다시 들어와도 바꿀 것이 없는 것: 갱신이 아닌 까닭으로 끊겼거나,
-       갱신으로 바뀐 지 유예가 지났거나 이어 가면서 버린 것인데 그 사용자에게 살아 있는 토큰이 없다. 토큰 행을 영속성 컨텍스트에 올리지 않고 본다 */
+       갱신으로 바뀐 지 유예가 지났거나 이어 가면서 버린 것인데 그 사용자에게 전체 끊기로 끊을 토큰이 없다. 토큰 행을 영속성 컨텍스트에 올리지 않고 본다 */
     private boolean isSettled(final String tokenHash, final LocalDateTime now) {
         final RefreshTokenRepository.TokenState state = refreshTokenRepository.findStateByTokenHash(tokenHash).orElse(null);
         if (state == null || !YnUtils.isY(state.getRevokedYn())) {
@@ -262,13 +267,13 @@ public class RefreshTokenService {
             return true;
         }
         return !isInGrace(state.getRotatedDt(), now) && !isInGrace(state.getResumedDt(), now)
-                && !refreshTokenRepository.existsByUserIdAndRevokedYn(state.getUserId(), YnUtils.N);
+                && !hasRevocableToken(state.getUserId(), now);
     }
 
-    /* 재사용 감지 때의 전체 끊기. 갱신과 같은 트랜잭션, 같은 커넥션에서 한다. 살아 있는 토큰이 없으면 아무것도 쓰지 않는다 */
+    /* 재사용 감지 때의 전체 끊기. 갱신과 같은 트랜잭션, 같은 커넥션에서 한다. 끊을 토큰이 없으면 아무것도 쓰지 않는다 */
     private void revokeAfterReuse(final String userId, final boolean locked) {
         if (!locked) {
-            if (!refreshTokenRepository.existsByUserIdAndRevokedYn(userId, YnUtils.N)) {
+            if (!hasRevocableToken(userId, LocalDateTime.now(clock))) {
                 log.debug("[RefreshTokenService] 폐기된 리프레시 토큰 재사용 - 이미 전체 무효화됨. userId: {}", userId);
                 return;
             }
@@ -278,15 +283,26 @@ public class RefreshTokenService {
         log.warn("[RefreshTokenService] 폐기된 리프레시 토큰 재사용 감지 - 전체 무효화. userId: {}", userId);
     }
 
-    /* 사용자 행 잠금을 이미 쥔 쪽에서 부른다 */
+    /* 전체 끊기로 끊을 토큰이 있는지. revokeAll과 같은 기준으로 본다 */
+    private boolean hasRevocableToken(final String userId, final LocalDateTime now) {
+        return refreshTokenRepository.existsByUserIdAndRevokedYnAndExpiresDtGreaterThanEqual(userId, YnUtils.N, revokeCutoff(now));
+    }
+
+    private static LocalDateTime revokeCutoff(final LocalDateTime now) {
+        return now.minusDays(REVOKE_DAYS_AFTER_EXPIRY);
+    }
+
+    /* 사용자 행 잠금을 이미 쥔 쪽에서 부른다. 만료된 지 하루가 넘은 토큰은 건너뛴다. 정리 배치(RefreshTokenCleanupScheduler)가 지운다 */
     private void revokeAll(final String userId) {
-        final List<RefreshToken> active = refreshTokenRepository.findAllByUserIdAndRevokedYn(userId, YnUtils.N);
+        final LocalDateTime now = LocalDateTime.now(clock);
+        final List<RefreshToken> active = refreshTokenRepository.findAllByUserIdAndRevokedYn(userId, YnUtils.N).stream()
+                .filter(token -> !token.getExpiresDt().isBefore(revokeCutoff(now))).toList();
         for (RefreshToken token : active) {
             token.setRevokedYn(YnUtils.Y);
         }
         refreshTokenRepository.saveAll(active);
 
-        final LocalDateTime cutoff = graceCutoff(LocalDateTime.now(clock));
+        final LocalDateTime cutoff = graceCutoff(now).minusSeconds(GRACE_END_MARGIN_SECONDS);
         final List<RefreshToken> inGrace = new ArrayList<>(refreshTokenRepository.findAllByUserIdAndRotatedDtAfter(userId, cutoff));
         inGrace.addAll(refreshTokenRepository.findAllByUserIdAndResumedDtAfter(userId, cutoff));
         for (RefreshToken token : inGrace) {

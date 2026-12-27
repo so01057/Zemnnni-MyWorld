@@ -407,10 +407,11 @@ func (s *Service) brief(ctx context.Context, id string, guide Guide) (blocks.Bri
 		b.Photos = append(b.Photos, briefPhoto(p))
 		byFile[p.FileName] = p
 	}
+	/* The plan reads the photos in upload order, which is what is left when none of its photos has a time. */
+	b.Plan, b.PlanNote = b.BuildPlan()
 	if b.Vlog() {
 		b.Photos = blocks.VlogOrder(b.Photos)
 	}
-	b.Plan, b.PlanNote = b.BuildPlan()
 	seen := map[string]bool{}
 	if b.Plan != nil {
 		for _, f := range b.Plan.ImageFiles(llm.MaxImages) {
