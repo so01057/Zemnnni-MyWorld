@@ -136,6 +136,11 @@ export function resultText(rows) {
   ].filter(Boolean).join(' ');
 }
 
+export const PREPARING_TEXT = '올릴 준비를 하고 있어요…';
+
+/* 한 장도 보내기 전에 그만두었을 때의 글. count는 올리려던 장수 */
+export const cancelledText = (count, noun = '사진') => [`올린 ${noun}이 없어요.`, count > 1 && skippedText(count)].filter(Boolean).join(' ');
+
 /* 창을 닫은 뒤 앨범에 보일 안내. 한 장도 올리지 않았으면 null */
 export function uploadNotice(rows, noun = '사진') {
   const done = countOf(rows, 'done');

@@ -37,3 +37,11 @@ test('알 수 없는 장과 그만두어 보내지 않은 장을 따로 말한�
   rows = patchRow(rows, 0, { status: 'done', unknown: false });
   assert.equal(dayUploadText({ rows, progress: null }), '1장을 올렸어요. 1장은 올리지 않았어요.');
 });
+
+test('준비하는 중, 올리는 중, 보내기 전에 그만둔 글', () => {
+  const rows = rowsOf();
+  assert.equal(dayUploadText({ rows, progress: { at: 1, total: 3, preparing: true } }), '올릴 준비를 하고 있어요…');
+  assert.equal(dayUploadText({ rows, progress: { at: 1, total: 3 } }), '올리는 중 1/3');
+  assert.equal(dayUploadText({ rows, progress: null, cancelled: true }), '올린 사진이 없어요. 2장은 올리지 않았어요.', '올릴 수 없는 장은 세지 않는다');
+  assert.equal(dayUploadText({ rows: rows.slice(0, 1), progress: null, cancelled: true }), '올린 사진이 없어요.');
+});

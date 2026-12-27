@@ -687,6 +687,7 @@ span.day-photo-original { aspect-ratio: 4 / 3; }
 .day-photo-upload-status { margin: -4px 0 12px; }
 /* 안내가 없을 때도 aria-live 자리는 남겨 두되 틈을 만들지 않는다 */
 .day-photo-upload-status:empty { margin: 0; }
+.day-photo-upload-again { margin-top: -4px; }
 .day-photo-upload-progress { margin: 0; word-break: keep-all; font-size: 0.85rem; font-weight: 600; color: var(--color-text-2); }
 .day-photo-upload-failures { list-style: none; margin: -8px 0 12px; padding: 0; display: flex; flex-direction: column; gap: 6px; }
 /* 올리기·동작 실패 안내: 공통 경고색(앰버)과 ! 아이콘 */
@@ -1379,7 +1380,7 @@ span.photo-viewer-img { display: flex; background: transparent; border: none; co
   .plan-view-tab { margin-right: 10px; white-space: nowrap; }
   .calendar-view-switch { margin: 0 0 3px auto; padding: 0; }
   .album-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 3px; }
-  .album-toolbar > button, .album-calendar, .album-month-btn, .album-upload-row button.btn-secondary, .day-photo-upload-failures button, .day-photo-upload-stop, .gifticon-expiry-row .btn-ghost { min-height: 44px; }
+  .album-toolbar > button, .album-calendar, .album-month-btn, .album-upload-row button.btn-secondary, .day-photo-upload-failures button, .day-photo-upload-stop, .day-photo-upload-again button, .gifticon-expiry-row .btn-ghost { min-height: 44px; }
   .gifticon-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
   .album-month-btn { border-radius: 22px; }
   .calendar-view-switch .mw-segmented-option { min-width: 44px; padding: 0 8px; }

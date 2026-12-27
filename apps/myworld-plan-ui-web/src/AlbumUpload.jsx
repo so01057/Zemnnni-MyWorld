@@ -56,13 +56,13 @@ export default function AlbumUpload({ initialRows, calendar, lost, api, myUserId
   const allDate = useMemo(() => (allDay ? dayToDate(allDay) : null), [allDay]);
   const run = useUploadRun({
     initialRows, lost, orderOf: sendOrder, noticeOf: uploadNotice, onUploaded, onClose,
-    sendRow: async (row, isStopped) => {
+    sendRow: async (row, sending) => {
       const path = `/calendars/${calendar.id}/days/${row.day}/photos`;
       const { saved, list, ...result } = await check.send(row, {
         listKey: path,
         list: (signal) => api(path, { signal }),
         post: (signal) => api(path, { method: 'POST', body: uploadBody(row), signal }),
-        wait, isStopped, messageOf: errorMessage,
+        wait, messageOf: errorMessage, ...sending,
       });
       return result;
     },

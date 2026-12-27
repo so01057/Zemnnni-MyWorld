@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   BUSY_CODE, BUSY_MESSAGE, BUSY_WAIT_MS, SEND_LIMIT_MS, TIMEOUT_MESSAGE, makeRows, patchRow, resultText, sendOrder, sendPhoto, setAllDays, setDay,
-  uploadBody, uploadNotice, blockRows, hasFailure, skipRows, stoppedWhileBusy, canSend,
+  uploadBody, uploadNotice, blockRows, hasFailure, skipRows, stoppedWhileBusy, canSend, cancelledText,
 } from './albumUpload.js';
 
 const file = (name, type = 'image/jpeg', size = 10) => ({ name, type, size });
@@ -183,7 +183,7 @@ test('그만둔 뒤: 보내지 않은 장은 다시 시도에 섞이지 않고, 
   assert.equal(hasFailure(after({ status: 'done' })), false, '마지막 장이 올라갔다');
   assert.equal(hasFailure(after({ status: 'failed' })), true, '마지막 장이 실패했다');
   assert.equal(hasFailure(after({ status: 'failed', unknown: true })), true, '마지막 장을 알 수 없다');
-  assert.equal(hasFailure(skipRows(rows)), false, '보내기 전에 그만두었다');
+  assert.equal(hasFailure(skipRows(rows)), false, '남은 장이 모두 보내지 않은 것이다');
   assert.deepEqual(after({ status: 'failed' }).map((r) => r.status), ['failed', 'skipped', 'skipped']);
   assert.deepEqual(sendOrder(after({ status: 'failed', unknown: true })).map((r) => r.id), [0]);
   assert.deepEqual(after({ status: 'failed' }).filter(canSend).map((r) => r.id), [0]);
@@ -206,4 +206,9 @@ test('창을 닫은 뒤의 안내: 올린 장수와 올리지 않은 장수. 한
   const some = patchRow(patchRow(rowsOf(), 0, { status: 'done' }), 1, { status: 'done' });
   assert.equal(uploadNotice(some).text, '사진 2장을 올렸어요. 2장은 올리지 않았어요.');
   assert.equal(uploadNotice(some.slice(0, 2)).text, '사진 2장을 올렸어요.');
+});
+
+test('한 장도 보내기 전에 그만둔 글: 한 장이면 올린 것이 없다는 말만 한다', () => {
+  assert.equal(cancelledText(3), '올린 사진이 없어요. 3장은 올리지 않았어요.');
+  assert.equal(cancelledText(1), '올린 사진이 없어요.');
 });

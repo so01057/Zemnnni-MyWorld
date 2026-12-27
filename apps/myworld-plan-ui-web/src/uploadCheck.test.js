@@ -120,6 +120,69 @@ test('올리기 전 목록을 읽는 사이 그만두면 보내지 않는다', a
   assert.deepEqual([result.status, result.busy, posted], ['ready', undefined, 0]);
 });
 
+/* 끝나지 않는 목록 읽기. 끊겼는지와 늦은 답을 볼 수 있다 */
+function hanging() {
+  const calls = [];
+  return {
+    calls,
+    list: (signal) => new Promise((resolve) => { calls.push({ signal, resolve }); }),
+  };
+}
+
+test('보내기 전에 목록을 읽는 사이 끊으면 읽던 요청을 끊고, 늦게 온 답이 올리기를 시작하지 않는다. 다음에는 다시 읽는다', async () => {
+  const check = checkOf();
+  const s = hanging();
+  const controller = new AbortController();
+  let posted = 0;
+  let sending = 0;
+  const post = () => { posted += 1; return photo('new'); };
+  const first = check.send(row(), { listKey: 'k', list: s.list, post: async () => post(), ...options, signal: controller.signal, onSend: () => { sending += 1; } });
+  controller.abort();
+  assert.deepEqual(await first, { status: 'ready', message: '' });
+  assert.equal(s.calls[0].signal.aborted, true);
+  s.calls[0].resolve([]);
+  await new Promise((resolve) => { setImmediate(resolve); });
+  assert.deepEqual([posted, sending], [0, 0]);
+
+  const again = check.send(row(), { listKey: 'k', list: s.list, post: async () => post(), ...options, signal: new AbortController().signal, onSend: () => { sending += 1; } });
+  assert.equal(s.calls.length, 2, '끊긴 읽기를 "못 읽음"으로 남기지 않는다');
+  s.calls[1].resolve([]);
+  assert.equal((await again).status, 'done');
+  assert.deepEqual([posted, sending], [1, 1]);
+});
+
+test('읽을 목록이 없으면(기프티콘, 이미 읽은 날짜) 부른 그 자리에서 보내기 시작한다', async () => {
+  let sent = 0;
+  const onSend = () => { sent += 1; };
+  const gifticon = createUploadCheck().send(row(), { list: async () => [], post: async () => ({}), sender: sendGifticon, ...options, onSend });
+  assert.equal(sent, 1);
+  await gifticon;
+  const check = checkOf();
+  await send(check, server([[]]), () => photo('a'));
+  const second = send(check, server([[]]), () => photo('b'), row('fake-key-2'), { onSend });
+  assert.equal(sent, 2);
+  await second;
+});
+
+test('목록 읽기가 한 번 멈췄으면 다음 날짜는 기다리지 않고 못 읽은 것으로 둔다', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const settle = () => new Promise((resolve) => { setImmediate(resolve); });
+  const check = checkOf();
+  const s = hanging();
+  const first = check.send(row(), { listKey: 'day1', list: s.list, post: async () => photo('a'), ...options });
+  t.mock.timers.tick(READ_LIMIT_MS);
+  await settle();
+  assert.equal((await first).status, 'done');
+
+  let sent = false;
+  const second = check.send(row('fake-key-2'), { listKey: 'day2', list: s.list, post: async () => photo('b'), ...options, onSend: () => { sent = true; } });
+  assert.deepEqual([sent, s.calls.length], [true, 1]);
+  assert.equal((await second).status, 'done');
+  /* 못 읽은 채 올렸으므로 답을 잃으면 가릴 수 없다 */
+  const third = await send(check, server([[photo('c')]]), lost, row('fake-key-3'), { listKey: 'day2' });
+  assert.deepEqual([third.status, third.unknown], ['failed', true]);
+});
+
 test('답이 없는 목록 읽기는 기다리다 그만둔다', async (t) => {
   t.mock.timers.enable({ apis: ['setTimeout'] });
   const settle = () => new Promise((resolve) => { setImmediate(resolve); });

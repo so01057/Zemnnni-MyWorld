@@ -970,11 +970,16 @@ const STOP_ENDING = (ending) => [
   },
   REREAD_LOST(DAY_PHOTOS_PATH),
 ];
-/* 올리기 전 목록을 읽는 사이에 그만둔다. 목록 읽기를 모두 2초 늦추고, 무엇이든 보내면 SENT_SKIPPED가 남는다 */
-const STOP_BEFORE_SEND = [
-  { match: DAY_PHOTOS_PATH, method: 'GET', respond: async (route) => { await new Promise((r) => { setTimeout(r, 2000); }); return route.fallback(); } },
-  { match: DAY_PHOTOS_PATH, method: 'POST', respond: sentSkipped },
+/*
+ * 올리기 전 목록을 읽는 사이에 그만둔다. 목록 읽기를 모두 4초 늦춘다. 사진 창은 열 때 읽은 것이 끝난 뒤에 고른다.
+ * 보낼 수 있는 것은 sends번까지이고, 그보다 많이 보내면 SENT_SKIPPED가 남는다
+ */
+const SLOW_LIST = (sends) => [
+  { match: DAY_PHOTOS_PATH, method: 'GET', respond: async (route) => { await new Promise((r) => { setTimeout(r, 4000); }); return route.fallback(); } },
+  { match: DAY_PHOTOS_PATH, method: 'POST', respond: (route, n) => (n > sends ? sentSkipped(route) : route.fallback()) },
 ];
+const NONE_SENT = '올린 사진이 없어요. 2장은 올리지 않았어요.';
+const PREPARING = '올릴 준비를 하고 있어요…';
 const STOP_UPLOAD = [{ click: '그만두기' }, { click: '그만 올리기' }, { wait: 3000 }];
 const START_ALBUM = [{ click: '앨범' }, { files: ['.album input[type="file"]', ALBUM_PHOTOS().slice(0, 2)] }, { click: '올리기' }];
 const DAY_RESULT = (text) => ({ focus: `.day-photo-upload-status:has-text("${text}") ~ .day-photo-upload-failures button:has-text("다시 시도")` });
@@ -1306,8 +1311,31 @@ const APPS = {
         actions: [...OPEN_DAY_PHOTOS, PICK_DAY_PHOTOS(2), ...STOP_UPLOAD, { css: '.day-photo-upload-failures button:has-text("다시 시도")' }, { wait: 800 }, { focusedOn: '.day-photo-upload .btn-primary' }],
       },
       {
-        name: 'day-photo-stop-before-send', seed: 'plan-day-stop', only: 'mobile', noText: [SENT_SKIPPED, '올리는 중'], fulfill: STOP_BEFORE_SEND,
-        actions: [...OPEN_DAY_PHOTOS, { wait: 2500 }, PICK_DAY_PHOTOS(2), ...STOP_UPLOAD, { css: '.day-sheet-btn:has-text("사진")' }],
+        name: 'day-photo-stop-before-send', seed: 'plan-day-stop', only: 'mobile', expectText: NONE_SENT, noText: [SENT_SKIPPED, '올리는 중'], fulfill: SLOW_LIST(0),
+        actions: [
+          ...OPEN_DAY_PHOTOS, { wait: 4500 }, PICK_DAY_PHOTOS(2), { click: '그만두기' }, { wait: 4500 },
+          { focusedOn: '.day-photo-upload .btn-primary' }, { focus: '.day-photo-upload-again .btn-primary' },
+        ],
+      },
+      {
+        name: 'day-photo-before-send-again', seed: 'plan-day-stop', only: 'mobile', expectText: '2/2장 올렸어요', noText: [SENT_SKIPPED, '올린 사진이 없어요'], fulfill: SLOW_LIST(2),
+        actions: [...OPEN_DAY_PHOTOS, { wait: 4500 }, PICK_DAY_PHOTOS(2), { press: 'Escape' }, { wait: 4500 }, { click: '올리기' }, { wait: 6000 }],
+      },
+      {
+        name: 'day-photo-before-send-close', seed: 'plan-day-stop', only: 'mobile', noText: [SENT_SKIPPED, '올린 사진이 없어요'], fulfill: SLOW_LIST(0),
+        actions: [
+          ...OPEN_DAY_PHOTOS, { wait: 4500 }, PICK_DAY_PHOTOS(1), { css: '.day-photo-sheet [aria-label="닫기"]' }, { focus: '.day-photo-upload-again button' },
+          { click: '닫기' }, { wait: 4500 }, { css: '.day-sheet-btn:has-text("사진")' },
+        ],
+      },
+      /* 준비하는 중에서 올리는 중으로 바뀔 때 읽어 주는 자리의 글은 한 번씩만 바뀐다 */
+      {
+        name: 'day-photo-preparing', seed: 'plan-day-stop', only: 'mobile', expectText: '올리는 중 1/2',
+        fulfill: [
+          { match: DAY_PHOTOS_PATH, method: 'GET', respond: async (route) => { await new Promise((r) => { setTimeout(r, 2000); }); return route.fallback(); } },
+          { match: DAY_PHOTOS_PATH, method: 'POST', respond: () => new Promise(() => {}) },
+        ],
+        actions: [...OPEN_DAY_PHOTOS, { wait: 2500 }, { watch: '.day-photo-upload-status' }, PICK_DAY_PHOTOS(2), { wait: 2500 }, { heard: [PREPARING, '올리는 중 1/2'] }],
       },
       /* "그만두기"에 포커스를 둔 채, 또 묻는 창이 떠 있는 채 올리기가 끝나면 "사진 올리기"로 간다 */
       {
@@ -1341,8 +1369,24 @@ const APPS = {
         actions: [...START_ALBUM, ...STOP_UPLOAD, { click: '남은 1장 다시 시도' }, { focus: '.album-photo:has(img)' }],
       },
       {
-        name: 'album-upload-stop-before-send', seed: 'plan-upload', noText: [SENT_SKIPPED, '올렸어요'], fulfill: STOP_BEFORE_SEND,
-        actions: [...START_ALBUM, ...STOP_UPLOAD, { focus: 'body:not(:has(.myworld-dialog)) .album button' }],
+        name: 'album-upload-stop-before-send', seed: 'plan-upload', expectText: NONE_SENT, noText: [SENT_SKIPPED, '올렸어요', '올리는 중'], fulfill: SLOW_LIST(0),
+        actions: [...START_ALBUM, { click: '그만두기' }, { wait: 4500 }, { focus: '.myworld-dialog .btn-primary:text-is("올리기")' }],
+      },
+      {
+        name: 'album-upload-before-send-again', seed: 'plan-upload', only: 'mobile', expectText: '사진 2장을 올렸어요.', noText: [SENT_SKIPPED], fulfill: SLOW_LIST(2),
+        actions: [...START_ALBUM, { css: '.myworld-dialog [aria-label="닫기"]' }, { wait: 4500 }, { click: '올리기' }, { wait: 6000 }, { focus: '.album-photo:has(img)' }],
+      },
+      {
+        name: 'album-upload-before-send-close', seed: 'plan-upload', only: 'mobile', noText: [SENT_SKIPPED, '올렸어요'], fulfill: SLOW_LIST(0),
+        actions: [...START_ALBUM, { press: 'Escape' }, { click: '닫기' }, { wait: 4500 }, { focus: 'body:not(:has(.myworld-dialog)) .album button' }],
+      },
+      {
+        name: 'album-upload-preparing', seed: 'plan-upload', only: 'mobile', expectText: '올리는 중 1/2',
+        fulfill: [
+          { match: DAY_PHOTOS_PATH, method: 'GET', respond: async (route) => { await new Promise((r) => { setTimeout(r, 2000); }); return route.fallback(); } },
+          { match: DAY_PHOTOS_PATH, method: 'POST', respond: () => new Promise(() => {}) },
+        ],
+        actions: [...START_ALBUM.slice(0, 2), { watch: '.album-upload-progress' }, ...START_ALBUM.slice(2), { wait: 2500 }, { heard: [PREPARING, '올리는 중 1/2'] }],
       },
       /* 다시 읽는 동안에는 캘린더를 바꿀 수 없고, 읽은 목록은 보낸 캘린더에만 들어간다 */
       {
@@ -2795,6 +2839,22 @@ async function pinchThenDrag(page, selector) {
   await page.waitForTimeout(400);
 }
 
+/* 읽어 주는 자리의 글이 바뀐 차례를 모은다. heard 조작이 그 차례를 견준다 */
+const watchText = (page, selector) => page.locator(selector).first().evaluate((el) => {
+  window.__heard = [];
+  let last = el.textContent;
+  new MutationObserver(() => {
+    if (el.textContent === last) return;
+    last = el.textContent;
+    window.__heard.push(last);
+  }).observe(el, { subtree: true, childList: true, characterData: true });
+});
+
+async function expectHeard(page, texts) {
+  const heard = await page.evaluate(() => window.__heard);
+  if (JSON.stringify(heard) !== JSON.stringify(texts)) throw new Error(`읽어 주는 글이 다르다: ${JSON.stringify(heard)} != ${JSON.stringify(texts)}`);
+}
+
 async function act(page, a, variant) {
   if (a.mobile && !variant.mobile) return undefined;
   if (a.wait) return page.waitForTimeout(a.wait);
@@ -2804,6 +2864,8 @@ async function act(page, a, variant) {
     return page.waitForTimeout(500);
   }
   if (a.pinch) return pinchThenDrag(page, a.pinch);
+  if (a.watch) return watchText(page, a.watch);
+  if (a.heard) return expectHeard(page, a.heard);
   if (a.focused) return expectFocused(page, a.focused);
   if (a.focusedOn) return expectFocusedOn(page, a.focusedOn);
   if (a.focus) return page.locator(a.focus).first().focus({ timeout: 5000 });

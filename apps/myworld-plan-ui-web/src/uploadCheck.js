@@ -7,6 +7,7 @@
  *        서버는 보낸 파일을 그대로 저장한다. 기프티콘 목록에는 올린 사람의 id와 크기가 없어 가리지 않고 "올라갔을 수도 있어요"로 남긴다.
  *        올라갔는지 알 수 없는 장은 결과의 unknown으로 알려 올리지 못한 장과 따로 센다.
  *        올리기 창(또는 고른 파일 묶음) 하나에 하나를 만들어 다시 시도까지 함께 쓴다.
+ *        목록 읽기가 한 번 멈췄으면(시간 제한) 다음 날짜의 올리기 전 목록은 기다리지 않고 못 읽은 것으로 둔다.
  */
 import { sendPhoto } from './albumUpload.js';
 
@@ -15,19 +16,25 @@ export const SLOW_TWICE_MESSAGE = '연결이 느려 올리지 못했어요. Wi-F
 /* 목록 읽기를 이만큼 기다린다. 끊긴 연결에서 올리기가 "보내는 중"에 멈춰 있지 않게 한다 */
 export const READ_LIMIT_MS = 20000;
 
-async function readWithin(read) {
+/* cancel이 끊기면 읽던 요청을 끊고 바로 끝낸다. onStall은 제한 시간이 지났을 때만 부른다 */
+async function readWithin(read, { cancel, onStall }) {
   const controller = new AbortController();
   let timer;
+  let end;
   const limit = new Promise((_, reject) => {
-    timer = setTimeout(() => {
-      reject(new Error('list read timed out'));
+    end = (message) => {
+      reject(new Error(message));
       controller.abort();
-    }, READ_LIMIT_MS);
+    };
+    timer = setTimeout(() => { onStall(); end('list read timed out'); }, READ_LIMIT_MS);
   });
+  const abort = () => end('list read cancelled');
+  cancel?.addEventListener('abort', abort);
   try {
     return await Promise.race([read(controller.signal), limit]);
   } finally {
     clearTimeout(timer);
+    cancel?.removeEventListener('abort', abort);
   }
 }
 
@@ -46,9 +53,13 @@ export function createUploadCheck({ userId = '' } = {}) {
   const unknownKeys = new Set(); /* 알 수 없게 끝난 적이 있는 uploadKey들. 다시 보낸 답이 거절이어도 먼저 보낸 것은 모른다 */
   const hold = (slot, uploadKey) => open.set(slot, (open.get(slot) ?? new Set()).add(uploadKey));
 
-  const snapshot = async (listKey, list) => {
-    if (knownOf.has(listKey)) return;
-    knownOf.set(listKey, await readWithin(list).then((photos) => new Set(photos.map((p) => p.id)), () => null));
+  let stalled = false;
+  const readList = (list, cancel) => readWithin(list, { cancel, onStall: () => { stalled = true; } });
+
+  /* 그만두어 끊긴 읽기는 남기지 않는다. 다음에 올릴 때 다시 읽는다 */
+  const snapshot = async (listKey, list, cancel) => {
+    const known = await readList(list, cancel).then((photos) => new Set(photos.map((p) => p.id)), () => null);
+    if (!cancel?.aborted) knownOf.set(listKey, known);
   };
 
   const judge = (row, listKey, photos) => {
@@ -73,12 +84,18 @@ export function createUploadCheck({ userId = '' } = {}) {
      *   listKey       사진 목록을 가리키는 값. 없으면(기프티콘) 가리지 않는다
      *   post(signal)  한 장을 보내고 저장된 것을 돌려준다
      *   sender        sendPhoto 또는 sendGifticon
+     *   signal        보내기 전에 그만두면 끊는다. 읽던 목록 요청을 끊고, 늦게 온 답으로 보내지 않는다
+     *   onSend()      보내기 직전에 한 번 부른다. 읽을 목록이 없으면 send를 부른 그 자리에서 바로 부른다
      * 결과는 sender의 것에 더해, 알 수 없는 실패였으면 unsure, 목록을 다시 읽었으면 list, 저장한 답을 받았으면 saved,
      * 올라갔는지 끝내 알 수 없으면 unknown. 올리기 전 목록을 읽는 사이 그만두면 보내지 않고 'ready'다.
      */
-    async send(row, { listKey, list, post, sender = sendPhoto, ...options }) {
-      if (listKey) await snapshot(listKey, list);
-      if (options.isStopped()) return { status: 'ready', message: '' };
+    async send(row, { listKey, list, post, sender = sendPhoto, signal: cancel, onSend, ...options }) {
+      if (listKey && !knownOf.has(listKey)) {
+        if (stalled) knownOf.set(listKey, null);
+        else await snapshot(listKey, list, cancel);
+      }
+      if (cancel?.aborted || options.isStopped()) return { status: 'ready', message: '' };
+      onSend?.();
       let saved;
       const result = await sender(async (signal) => { saved = await post(signal); }, options);
       if (result.status === 'done') {
@@ -97,7 +114,7 @@ export function createUploadCheck({ userId = '' } = {}) {
 
       let photos;
       try {
-        photos = await readWithin(list);
+        photos = await readList(list);
       } catch {
         if (listKey) hold(`${listKey}/${row.file.size}`, row.uploadKey);
         /* 시간 초과의 글은 "올리지 못했어요"라 알 수 없는 장에는 쓰지 않는다 */

@@ -17,7 +17,7 @@ import { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Dialog } from '@myworld/ui-common';
 import { lostNotice } from './album.js';
-import { canSend, countOf, resultText } from './albumUpload.js';
+import { cancelledText, canSend, countOf, PREPARING_TEXT, resultText } from './albumUpload.js';
 import AlbumWarning from './AlbumWarning.jsx';
 import PlanModal from './PlanModal.jsx';
 
@@ -64,16 +64,19 @@ export function UploadStopDialog({ noun, onKeepGoing, onStop }) {
 }
 
 export default function UploadDialog({ run, noun, calendarName, head, onSubmit, children }) {
-  const { rows, lost, running, progress, stopping } = run;
+  const { rows, lost, running, progress, cancelled, stopping } = run;
   const done = countOf(rows, 'done');
   const failed = countOf(rows, 'failed');
   const sendable = rows.filter(canSend).length;
   /* 그만두었거나 알 수 없게 끝난 뒤에는 올라갔을 수 있어 "취소"라 하지 않는다 */
   const uncertain = rows.some((r) => r.status === 'skipped' || (r.status === 'failed' && r.unknown));
-  const submitText = running ? '올리는 중…' : failed > 0 ? `남은 ${sendable}장 다시 시도` : '올리기';
+  const preparing = running && progress.preparing;
+  const submitText = preparing ? '준비 중…' : running ? '올리는 중…' : failed > 0 ? `남은 ${sendable}장 다시 시도` : '올리기';
   let progressText = '';
   if (stopping) progressText = '보내던 한 장을 마치고 그만둘게요…';
+  else if (preparing) progressText = PREPARING_TEXT;
   else if (running) progressText = `올리는 중 ${progress.at}/${progress.total}`;
+  else if (cancelled && !lost) progressText = cancelledText(sendable, noun);
   else if (failed > 0 && !lost) progressText = resultText(rows);
 
   return (
@@ -87,7 +90,7 @@ export default function UploadDialog({ run, noun, calendarName, head, onSubmit, 
           {run.warning && !lost && <AlbumWarning className="album-upload-warning">{run.warning}</AlbumWarning>}
           {lost && !running && <AlbumWarning className="album-upload-warning">{lostNotice(calendarName, done > 0 ? `남은 ${noun}은 올리지 않았어요` : `${noun}을 올리지 않았어요`).text}</AlbumWarning>}
           <div className="myworld-dialog-actions">
-            <button type="button" className="btn-secondary" ref={run.closeRef} aria-disabled={stopping} onClick={() => { if (!stopping) run.requestClose(); }}>{running ? '그만두기' : done > 0 || uncertain || lost ? '닫기' : '취소'}</button>
+            <button type="button" className="btn-secondary" ref={run.closeRef} aria-disabled={stopping} onClick={() => { if (!stopping) run.requestClose(); }}>{running ? '그만두기' : done > 0 || uncertain || cancelled || lost ? '닫기' : '취소'}</button>
             {(running || !lost) && <button type="button" className="btn-primary" ref={run.submitRef} aria-disabled={running || sendable === 0} aria-busy={running} onClick={onSubmit ?? run.submit}>{submitText}</button>}
           </div>
         </PlanModal>,

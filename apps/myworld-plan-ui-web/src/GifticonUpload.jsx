@@ -56,12 +56,12 @@ export default function GifticonUpload({ files, calendar, lost, api, onUploaded,
   const [check] = useState(() => createUploadCheck());
   const run = useUploadRun({
     initialRows, lost, orderOf: gifticonOrder, noticeOf: (rows) => uploadNotice(rows, '기프티콘'), onUploaded, onClose,
-    sendRow: async (row, isStopped) => {
+    sendRow: async (row, sending) => {
       const path = `/calendars/${calendar.id}/gifticons`;
       const { saved, ...result } = await check.send(row, {
         list: (signal) => api(path, { query: { used: 'N', limit: 1 }, signal }),
         post: (signal) => api(path, { method: 'POST', body: gifticonBody(row), signal }),
-        sender: sendGifticon, wait, isStopped, messageOf: errorMessage,
+        sender: sendGifticon, wait, messageOf: errorMessage, ...sending,
       });
       return result;
     },
