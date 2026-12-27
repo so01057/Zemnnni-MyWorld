@@ -47,7 +47,7 @@ async function bundle() {
 
 const raw = '<a href="https://sponsor.example.test/c/{{code}}" onclick="x()"><img src="https://img.example.test/t.php?code={{code}}" onerror="x()"></a><iframe src="https://sponsor.example.test/f"></iframe>';
 const merged = '<a href="https://sponsor.example.test/c/FAKE1"><img src="https://img.example.test/t.php?code=FAKE1"></a>';
-const template = { templateId: 't1', name: '지어낸 체험단', html: raw, codeHint: '지어낸 안내', useYn: 'Y', sortOrder: 1, createdAt: '2026-12-22T00:00:00Z' };
+const template = { templateId: 't1', name: '지어낸 체험단', html: raw, useYn: 'Y', createdAt: '2026-12-22T00:00:00Z' };
 
 /* 그린 결과에 이미지·링크·프레임 같은 태그가 없고, 원문 글자는 이스케이프돼 있다 */
 function assertTextOnly(html) {
@@ -67,23 +67,45 @@ test('관리 화면은 템플릿 HTML 원문을 글자(<pre>, textarea)로만 �
   assert.match(editor, /<textarea[^>]*>&lt;a href=&quot;https:\/\/sponsor\.example\.test/);
 });
 
-test('리뷰 입력의 협찬 칸은 저장된 코드를 요약 글과 칸 값으로만 보인다', async () => {
+test('등록 폼은 사이트 이름과 HTML 두 칸이다(T-139b)', async () => {
+  const { createElement: h, renderToStaticMarkup: render, TemplateEditor } = await loadComponents();
+  const editor = render(h(TemplateEditor, { template: null, admin: {}, onCancel() {}, onSaved() {} }));
+  assert.equal(editor.match(/<(input|textarea|select)\b/g).length, 2);
+  assert.match(editor, /사이트 이름/);
+  assert.match(editor, /HTML 코드/);
+  assert.match(editor, /사이트에서 받은 HTML을 그대로 붙여 넣어 주세요\./);
+  assert.doesNotMatch(editor, /바꾸기|되돌리기|코드 찾는 법|순서/);
+});
+
+test('{{code}}가 든 꺼진 옛 템플릿에는 새로 등록하라는 안내가 붙는다(T-139b)', async () => {
+  const { createElement: h, renderToStaticMarkup: render, TemplateItem } = await loadComponents();
+  const off = render(h(TemplateItem, { t: { ...template, useYn: 'N' }, busy: false }));
+  assert.match(off, /\{\{code\}\}가 있어 껐어요\. 받은 HTML 그대로 새로 등록해 주세요\./);
+  assert.doesNotMatch(render(h(TemplateItem, { t: { ...template, html: merged, useYn: 'N' }, busy: false })), /있어 껐어요/);
+});
+
+test('리뷰 입력의 협찬 칸: 사이트를 고르면 칸이 더 없고, 저장된 코드는 글과 칸 값으로만 보인다', async () => {
   const { createElement: h, renderToStaticMarkup: render, SponsorField } = await loadComponents();
   const fid = (k) => `f-${k}`;
-  const templates = { list: [{ templateId: 't1', name: '지어낸 체험단', codeHint: '지어낸 안내', sortOrder: 1 }], error: null, reload() {} };
-  const byTemplate = { sponsorTemplateId: 't1', sponsorCodeValue: 'FAKE1', sponsorTemplateName: '지어낸 체험단', sponsorCode: merged };
-  const form = { sponsorMode: 'template', sponsorTemplateId: 't1', sponsorCodeValue: 'FAKE1', sponsorCode: merged };
-  const picked = render(h(SponsorField, { fid, form, setForm() {}, errors: {}, review: byTemplate, templates, readOnly: false }));
+  const templates = { list: [{ templateId: 't1', name: '지어낸 체험단' }], error: null, reload() {} };
+  const field = (form, review, list = templates) => render(h(SponsorField, { fid, form, setForm() {}, errors: {}, review, templates: list, readOnly: false }));
+  const form = { sponsorMode: 'template', sponsorTemplateId: 't1', sponsorCode: merged };
+  const picked = field(form, { sponsorTemplateId: 't1', sponsorTemplateName: '지어낸 체험단', sponsorCode: merged });
   assertTextOnly(picked);
-  assert.match(picked, /코드 있음\(링크 sponsor\.example\.test, 이미지 1개\)/);
-  assert.match(picked, /지어낸 안내/);
-  const pasted = render(h(SponsorField, { fid, form: { ...form, sponsorMode: 'paste' }, setForm() {}, errors: {}, review: { sponsorCode: merged }, templates, readOnly: false }));
+  assert.match(picked, /이 사이트의 협찬 코드가 글 맨 위에 들어가요\./);
+  assert.doesNotMatch(picked, /<input|<textarea/);
+  /* 꺼진 템플릿을 쓴 옛 리뷰는 이름(꺼짐)으로 열린다 */
+  const old = field({ ...form, sponsorTemplateId: 't9' }, { sponsorTemplateId: 't9', sponsorTemplateName: '지어낸 옛 체험단', sponsorCodeValue: 'FAKE1', sponsorCode: merged });
+  assert.match(old, /<option value="t:t9" selected="">지어낸 옛 체험단 \(꺼짐\)<\/option>/);
+  assert.doesNotMatch(old, /<input|<textarea/);
+  const pasted = field({ ...form, sponsorMode: 'paste' }, { sponsorCode: merged });
   assertTextOnly(pasted);
   assert.match(pasted, /<textarea[^>]*>&lt;a href=&quot;https:\/\/sponsor\.example\.test/);
-  /* 템플릿이 하나도 없으면 고르기 없이 붙여 넣기 칸만(예전 화면) */
-  const old = render(h(SponsorField, { fid, form: { ...form, sponsorMode: 'paste' }, setForm() {}, errors: {}, review: { sponsorCode: merged }, templates: { list: [], error: null }, readOnly: false }));
-  assert.doesNotMatch(old, /<select/);
-  assert.match(old, /협찬 코드\(있으면 붙여 넣기\)/);
+  assert.match(pasted, /코드 있음\(링크 sponsor\.example\.test, 이미지 1개\)/);
+  /* 템플릿이 하나도 없으면 고르기 없이 붙여 넣기 칸만 */
+  const none = field({ ...form, sponsorMode: 'paste' }, { sponsorCode: merged }, { list: [], error: null });
+  assert.doesNotMatch(none, /<select/);
+  assert.match(none, /협찬 코드\(있으면 붙여 넣기\)/);
 });
 
 test('앱 화면 어디에서도 HTML을 직접 넣는 곳은 걸러 넣는 초안 글 블록(BlockView) 하나뿐이다', () => {
