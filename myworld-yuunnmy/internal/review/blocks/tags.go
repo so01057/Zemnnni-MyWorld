@@ -113,15 +113,36 @@ SuggestTags are a draft's tags from the writer's raw ones: cleaned and each once
 naming a dish that was not ordered, a detailed address or an unfounded superlative, the ones about
 the ordered dishes, the category and the region first (the writer's order kept inside each part),
 then cut to MaxTags. The banned ones go before the cut, so a writer's 25 tags with 3 banned still
-give MaxTags. When fewer than MinTags are left it adds FillTags until there are MinTags, and it
-never makes one up beyond what the facts give, so it may end with fewer. Never nil.
+give MaxTags. A vlog also keeps only one tag of a place's name with 일상 and one with 브이로그, none
+beside the first region's (onePlaceDaily). When fewer than MinTags are left it adds FillTags until
+there are MinTags, and it never makes one up beyond what the facts give, so it may end with fewer.
+Never nil.
 */
-func SuggestTags(raw []string, f TagFacts) []string {
+func SuggestTags(raw []string, f TagFacts) []string { return suggestTags(raw, nil, f) }
+
+/*
+SuggestRewrittenTags are SuggestTags for a rewrite by the owner's feedback, whose raw tags the
+writer gave from before, the tags of the draft it started from. For a vlog, one of before that the
+writer gave again is the owner's: two joined place names, 일상 or 브이로그 on another region and more
+than one place's 일상 or 브이로그 all stay. One of before that the writer left out is not filled back
+in. A store review's are SuggestTags.
+*/
+func SuggestRewrittenTags(raw, before []string, f TagFacts) []string {
+	if !f.Vlog {
+		before = nil
+	}
+	return suggestTags(raw, before, f)
+}
+
+func suggestTags(raw, before []string, f TagFacts) []string {
 	k := newTagKnowledge(f)
+	for _, t := range cleanTags(before, 0) {
+		k.kept[strings.ToLower(t)] = true
+	}
 	var front, back []string
-	for _, t := range cleanTags(raw, 0) {
+	allowed := slices.DeleteFunc(cleanTags(raw, 0), k.banned)
+	for _, t := range k.onePlaceDaily(allowed) {
 		switch {
-		case k.banned(t):
 		case k.about(t):
 			front = append(front, t)
 		default:
@@ -140,7 +161,7 @@ func SuggestTags(raw []string, f TagFacts) []string {
 		if len(tags) == MinTags {
 			break
 		}
-		if !seen[strings.ToLower(t)] && !k.banned(t) {
+		if low := strings.ToLower(t); !seen[low] && !k.kept[low] && !k.banned(t) && !k.besidePlaceDaily(t, tags) {
 			seen[strings.ToLower(t)] = true
 			tags = append(tags, t)
 		}
@@ -270,6 +291,48 @@ type tagKnowledge struct {
 	/* topic, joined and others are a vlog's: its topic as a tag, vlogJoined and vlogOtherRegions. */
 	topic          string
 	joined, others []string
+	/* daily is a vlog's vlogPlaceDaily. */
+	daily []placeDaily
+	/* kept are the tags of the draft a rewrite started from, in lower case (SuggestRewrittenTags). */
+	kept map[string]bool
+}
+
+/* placeDaily is one of 일상 and 브이로그: the word on the first region and on each place's name. */
+type placeDaily struct {
+	region string
+	places map[string]bool
+}
+
+/*
+onePlaceDaily leaves one tag of a place's name with 일상, and one with 브이로그: none when the first
+region's is there, else the first. The vlog's topic and the kept ones stay, and count as that one.
+*/
+func (k tagKnowledge) onePlaceDaily(tags []string) []string {
+	for _, d := range k.daily {
+		stays := func(t string) bool { return t == k.topic || k.kept[t] }
+		have := slices.ContainsFunc(tags, func(t string) bool {
+			t = strings.ToLower(t)
+			return t == d.region || (d.places[t] && stays(t))
+		})
+		tags = slices.DeleteFunc(tags, func(t string) bool {
+			t = strings.ToLower(t)
+			if !d.places[t] || stays(t) {
+				return false
+			}
+			drop := have
+			have = true
+			return drop
+		})
+	}
+	return tags
+}
+
+/* besidePlaceDaily reports whether t is the first region's 일상 or 브이로그 and tags have a place's already. */
+func (k tagKnowledge) besidePlaceDaily(t string, tags []string) bool {
+	t = strings.ToLower(t)
+	return slices.ContainsFunc(k.daily, func(d placeDaily) bool {
+		return t == d.region && slices.ContainsFunc(tags, func(o string) bool { return d.places[strings.ToLower(o)] })
+	})
 }
 
 func newTagKnowledge(f TagFacts) tagKnowledge {
@@ -280,7 +343,7 @@ func newTagKnowledge(f TagFacts) tagKnowledge {
 		}
 		return out
 	}
-	k := tagKnowledge{menus: low(cleanAll(f.Menus))}
+	k := tagKnowledge{menus: low(cleanAll(f.Menus)), kept: map[string]bool{}}
 	for _, b := range low(cleanAll(f.Board)) {
 		if !k.ordered(b) {
 			k.board = append(k.board, b)
@@ -292,6 +355,7 @@ func newTagKnowledge(f TagFacts) tagKnowledge {
 		topics = vlogTopics
 		k.noMatjip = !namesMatjip(f)
 		k.topic, k.joined, k.others = strings.ToLower(CleanTag(f.StoreName)), vlogJoined(f), vlogOtherRegions(f)
+		k.daily = vlogPlaceDaily(f)
 	}
 	k.topics = append(append(append([]string{}, k.menus...), low(topics(f))...), k.regions...)
 	for _, p := range f.places() {
@@ -323,7 +387,7 @@ banned reports whether tag t must not be kept: it names a menu board dish that w
 no ordered one), it carries a detailed address (a road of the place's address, a number with a lot,
 road or floor word; the regions are taken out first, so 종로3가역 is not one), or a superlative. In a
 vlog also two place names joined and 일상 or 브이로그 on a region but the first; its topic, the owner's
-own words, may name two places.
+own words, may name two places, and so may a kept tag.
 */
 func (k tagKnowledge) banned(t string) bool {
 	t = strings.ToLower(t)
@@ -335,10 +399,11 @@ func (k tagKnowledge) banned(t string) bool {
 			return true
 		}
 	}
-	if t != k.topic && slices.Contains(k.others, t) {
+	owners := t == k.topic || k.kept[t]
+	if !owners && slices.Contains(k.others, t) {
 		return true
 	}
-	if t != k.topic && slices.ContainsFunc(k.joined, func(j string) bool { return strings.Contains(t, j) }) {
+	if !owners && slices.ContainsFunc(k.joined, func(j string) bool { return strings.Contains(t, j) }) {
 		return true
 	}
 	rest := t

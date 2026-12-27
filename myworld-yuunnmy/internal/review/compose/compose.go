@@ -483,7 +483,7 @@ func RunFeedback(ctx context.Context, w *writer.Writer, e *editor.Editor, b bloc
 	res, err := rounds(ctx, w, e, b, out, rep)
 	res.Tags = append([]string{}, fb.Tags...)
 	if len(out.Tags) > 0 {
-		res.Tags = blocks.SuggestTags(out.Tags, b.TagFacts())
+		res.Tags = blocks.SuggestRewrittenTags(out.Tags, fb.Tags, b.TagFacts())
 	}
 	return res, err
 }

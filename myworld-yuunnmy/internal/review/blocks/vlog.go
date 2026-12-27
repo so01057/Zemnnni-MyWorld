@@ -179,28 +179,38 @@ func slotTime(start, from, to *time.Time) string {
 vlogPlaces settles a vlog's place cards. Each place block takes the place it names out of the
 review's list, filled again from the list: one with the same address first (the owner's edit and a
 fix carry it), else the first of that name not taken yet, so two branches of one name pair up in
-the order they come. A name the list does not have, and one more card than the list has places of
-that name, go. In a draft a model wrote, each place it gave no card gets one where its story ends
+the order they come. A card a model wrote with a short name only one place has (usableShortNames)
+is that place too; the card shows the whole name. A name the list does not have, and one more card
+than the list has places of that name, go. In a draft a model wrote, each place it gave no card gets one where its story ends
 (cardAt), in the order visited; a card the owner deleted stays deleted.
 */
 func vlogPlaces(in []Block, c Context) []Block {
 	taken := make([]bool, len(c.Places))
 	at := map[int]int{}
-	pair := func(same func(Block, Place) bool) {
+	pair := func(same func(Block, int) bool) {
 		for i, b := range in {
 			if _, ok := at[i]; ok || b.Type != TypePlace {
 				continue
 			}
-			for k, p := range c.Places {
-				if !taken[k] && squash(b.Name) == squash(p.Name) && same(b, p) {
+			for k := range c.Places {
+				if !taken[k] && same(b, k) {
 					at[i], taken[k] = k, true
 					break
 				}
 			}
 		}
 	}
-	pair(func(b Block, p Place) bool { return b.Address != "" && squash(b.Address) == squash(p.Where()) })
-	pair(func(Block, Place) bool { return true })
+	named := func(b Block, k int) bool { return squash(b.Name) == squash(c.Places[k].Name) }
+	pair(func(b Block, k int) bool {
+		return named(b, k) && b.Address != "" && squash(b.Address) == squash(c.Places[k].Where())
+	})
+	pair(named)
+	if !c.Edited {
+		shorts := usableShortNames(c.Places)
+		pair(func(b Block, k int) bool {
+			return slices.ContainsFunc(shorts[k], func(s string) bool { return squash(b.Name) == squash(s) })
+		})
+	}
 	out := make([]Block, 0, len(in)+len(c.Places))
 	/* cards is the place of each block of out that is a card, -1 for the others. */
 	cards := make([]int, 0, len(in)+len(c.Places))
@@ -224,20 +234,27 @@ func vlogPlaces(in []Block, c Context) []Block {
 
 /*
 cardAt is where the card of place k goes in a draft that gave it none: after the last text block
-before the next places' cards that says its name, and after the photos right behind that text. It
-goes at the end when no text says the name, when another place has the same name (nothing tells whose
+before the next places' cards that says its name, whole or short (usableShortNames), and after the
+photos right behind that text. A name inside a longer name of another place does not count
+(Mentions). It goes at the end when no text says the name, when another place has the same name (nothing tells whose
 story it is), or when the cards there are already out of order. It never goes before the card of a
 place visited earlier: when the name was last said before that card, it goes right before the next
 places' cards, or at the end without any.
 */
 func cardAt(in []Block, cards []int, k int, places []Place) int {
-	names := make([]Menu, len(places))
+	var others []Menu
 	for i, p := range places {
-		names[i] = Menu{Name: p.Name}
-		if i != k && squash(p.Name) == squash(places[k].Name) {
+		if i == k {
+			continue
+		}
+		if squash(p.Name) == squash(places[k].Name) {
 			return len(in)
 		}
+		for _, n := range append(shortNames(p.Name), p.Name) {
+			others = append(others, Menu{Name: n})
+		}
 	}
+	own := append(usableShortNames(places)[k], places[k].Name)
 	low, high := 0, len(in)
 	for i, j := range cards {
 		if j >= 0 && j < k {
@@ -249,7 +266,7 @@ func cardAt(in []Block, cards []int, k int, places []Place) int {
 	}
 	said := -1
 	for i := range high {
-		if in[i].Type == TypeText && Mentions(bodyText(in[i]), places[k].Name, names) {
+		if in[i].Type == TypeText && slices.ContainsFunc(own, func(n string) bool { return Mentions(bodyText(in[i]), n, others) }) {
 			said = i
 		}
 	}
@@ -308,20 +325,61 @@ func vlogFillTags(f TagFacts) []string {
 
 /*
 vlogJoined are the words no tag of a vlog may hold, in lower case: the names of two places written
-one after the other. A join that is part of one place's own name is none.
+one after the other, each whole or short. A join that is part of one place's own name is none.
 */
 func vlogJoined(f TagFacts) []string {
-	var names, out []string
-	for _, p := range f.Places {
-		names = append(names, strings.ToLower(CleanTag(p.Name)))
+	var whole, out []string
+	names := make([][]string, len(f.Places))
+	for i, p := range f.Places {
+		names[i] = tagNames(p)
+		whole = append(whole, strings.ToLower(CleanTag(p.Name)))
 	}
-	for i, a := range names {
-		for j, b := range names {
-			own := func(n string) bool { return strings.Contains(n, a+b) }
-			if i != j && ValidTag(a) && ValidTag(b) && !slices.ContainsFunc(names, own) {
-				out = append(out, a+b)
+	for i := range names {
+		for j := range names {
+			if i == j {
+				continue
+			}
+			for _, a := range names[i] {
+				for _, b := range names[j] {
+					own := func(n string) bool { return strings.Contains(n, a+b) }
+					if !slices.ContainsFunc(whole, own) {
+						out = append(out, a+b)
+					}
+				}
 			}
 		}
+	}
+	return out
+}
+
+/* tagNames are a place's names, whole and short, as a tag would write them in lower case: the ValidTag ones. */
+func tagNames(p Place) []string {
+	var out []string
+	for _, n := range append(shortNames(p.Name), p.Name) {
+		if t := CleanTag(n); ValidTag(t) {
+			out = append(out, strings.ToLower(t))
+		}
+	}
+	return out
+}
+
+/* vlogPlaceDaily are, for 일상 and for 브이로그, the tags made of a place's name and that word, in lower case. */
+func vlogPlaceDaily(f TagFacts) []placeDaily {
+	out := make([]placeDaily, 0, 2)
+	regions := Regions(f)
+	for _, w := range vlogWords[:2] {
+		d := placeDaily{places: map[string]bool{}}
+		if len(regions) > 0 {
+			d.region = strings.ToLower(regions[0]) + w
+		}
+		for _, p := range f.Places {
+			for _, n := range tagNames(p) {
+				if n+w != d.region {
+					d.places[n+w] = true
+				}
+			}
+		}
+		out = append(out, d)
 	}
 	return out
 }
