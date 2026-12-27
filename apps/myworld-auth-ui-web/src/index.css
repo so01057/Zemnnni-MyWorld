@@ -186,7 +186,8 @@ body {
 .auth-notice--info { color: var(--color-notice-info); }
 /* 아이콘은 첫 줄 글자 가운데에 맞춘다(줄 높이 1.5em에서 아이콘 16px을 뺀 나머지의 반) */
 .auth-notice-icon { flex: none; margin-top: calc((1.5em - 16px) / 2); }
-.auth-notice-text { min-width: 0; overflow-wrap: anywhere; }
+/* 한글은 낱말에서 줄을 바꾸고, 긴 영문이나 주소만 칸에 맞춰 끊는다 */
+.auth-notice-text { min-width: 0; word-break: keep-all; overflow-wrap: anywhere; }
 /* 카드 위쪽 안내 줄과 아래 칸 사이는 칸 사이 간격과 같다 */
 .auth-top .auth-notice { margin-bottom: var(--space-field); }
 /* 입력 칸 바로 아래의 오류 줄. 아래 간격은 칸(.auth-field)이 정한다 */

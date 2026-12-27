@@ -14,7 +14,7 @@ const block = (view) => {
 
 test('대기 상태 link는 잇기 확인 화면으로, existing은 로그인 확인 화면으로 간다', () => {
   assert.match(app, /const PENDING_VIEW = \{ existing: 'oauth-confirm', link: 'oauth-link' \};/);
-  assert.match(app, /setView\(PENDING_VIEW\[json\.data\.status\] \?\? 'oauth-register'\)/);
+  assert.match(app, /goTo\(PENDING_VIEW\[json\.data\.status\] \?\? 'oauth-register'\)/);
 });
 
 test('잇기 요청(confirm)은 버튼을 눌렀을 때만 간다: confirm fetch는 한 곳이고 화면을 열 때 부르지 않는다', () => {
@@ -48,10 +48,13 @@ test('로그인 확인 화면의 "연결된 계정"은 닉네임과 가린 이�
 test('확인이 거절되면 로그인 화면으로 돌아가고, 아니면 확인 화면에 남는다', () => {
   const start = app.indexOf('const handleOAuthConfirm = ');
   const body = app.slice(start, app.indexOf('\n  };', start));
-  assert.match(body, /const failed = confirmFailure\(res\.status, json, fallback\);\s*if \(failed\.next === 'login'\) returnToLogin\(failed\.message\);\s*else setError\(failed\.message\);/);
-  assert.match(body, /catch \(err\) \{ setError\(messageOf\(err, MSG\.request\)\); \}/);
+  assert.match(body, /else if \(request\.here\(\)\) showFailure\(confirmFailure\(res\.status, json, fallback\)\);/);
+  /* 소셜 가입도 같은 길로 돌아간다 */
+  assert.match(app, /showFailure\(socialRegisterFailure\(res\.status, json\)\);/);
+  assert.match(app, /if \(next === 'login'\) returnToLogin\(message\);/);
+  assert.match(body, /catch \(err\) \{ if \(request\.here\(\)\) setError\(messageOf\(err, MSG\.request\)\); \}/);
   const back = app.slice(app.indexOf('const returnToLogin = '), start);
-  for (const step of ["setPendingToken('');", 'setPendingInfo(null);', 'setError(message);', 'setFocusTitle(true);', "setView('login');"]) {
+  for (const step of ["setPendingToken('');", 'setPendingInfo(null);', 'setError(message);', 'setFocusTitle(focus);', "goTo('login');"]) {
     assert.ok(back.includes(step), `${step}가 없다`);
   }
 });

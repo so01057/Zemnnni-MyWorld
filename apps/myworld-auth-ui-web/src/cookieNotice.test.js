@@ -134,7 +134,7 @@ test('로그인 화면은 err.message를 그대로 보이지 않고, 던지는 �
   assert.doesNotMatch(app, /throw new Error\(/);
   const caught = [...app.matchAll(/catch \(err\) \{([^}]*)\}/g)].map((m) => m[1].trim());
   assert.ok(caught.length >= 4, '로그인·가입·소셜 확인·소셜 가입의 catch를 찾지 못했다');
-  for (const body of caught) assert.match(body, /^setError\(messageOf\(err, MSG\.\w+(, MSG\.\w+)?\)\);$/);
+  for (const body of caught) assert.match(body, /^if \(request\.here\(\)\) setError\(messageOf\(err, MSG\.\w+(, MSG\.\w+)?\)\);$/);
 });
 
 test('쿠키가 막혀 있으면 로그인·가입·소셜 로그인 요청을 보내기 전에 멈춘다', () => {

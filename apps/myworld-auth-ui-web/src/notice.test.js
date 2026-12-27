@@ -226,8 +226,8 @@ test('소셜 안내 줄은 소셜 버튼 바로 위에, 버튼이 없으면 카�
 
 test('오류 줄은 화면마다 하나씩 있고 모두 같은 live 영역이다', () => {
   assert.match(app, /const errorMsg = <LiveNotice line=\{\{ \.\.\.errorLine\.line, message: shownError \}\} \/>;/);
-  assert.equal([...app.matchAll(/\{errorMsg\}/g)].length, 5);
-  for (const view of ['login', 'register', 'oauth-confirm', 'oauth-link', 'oauth-register']) {
+  assert.equal([...app.matchAll(/\{errorMsg\}/g)].length, 6);
+  for (const view of ['login', 'register', 'oauth-retry', 'oauth-confirm', 'oauth-link', 'oauth-register']) {
     const start = app.indexOf(`{view === '${view}' && `);
     assert.ok(start >= 0, `${view} 화면을 찾지 못했다`);
     const end = app.indexOf("{view === '", start + 1);
@@ -249,6 +249,21 @@ test('칸 아래 오류 줄: 칸에 오류가 있을 때만 그 칸이 줄을 �
   assert.match(app, /line\.message \? \{ 'aria-invalid': true, 'aria-describedby': id \} : \{\}/);
   assert.equal([...app.matchAll(/invalidProps\(loginIdLine, 'auth-login-id-error'\)/g)].length, 1);
   assert.equal([...app.matchAll(/invalidProps\(nicknameLine, 'auth-nickname-error'\)/g)].length, 2);
+});
+
+test('입력 칸은 모두 저마다의 id로 label과 이어져 있고, 이름과 자동 완성 속성은 더하지 않는다', () => {
+  const inputs = [...app.matchAll(/<input ([^>]*?)className="auth-input"/g)].map((m) => /id="([^"]+)"/.exec(m[1])?.[1]);
+  const labels = [...app.matchAll(/<label className="auth-label"(?: htmlFor="([^"]+)")?>/g)].map((m) => m[1]);
+  assert.equal(inputs.length, 6);
+  assert.equal(new Set(inputs).size, 6);
+  assert.deepEqual(labels, inputs);
+  const ids = [...app.matchAll(/\sid="([^"]+)"/g)].map((m) => m[1]);
+  for (const id of inputs) assert.equal(ids.filter((other) => other === id).length, 1, id);
+  assert.doesNotMatch(app, /autoComplete=|<input[^>]* name=/);
+});
+
+test('오류 줄의 한글은 낱말에서 줄을 바꾸고, 긴 낱말은 칸 안에서 끊는다', () => {
+  assert.match(css, /\.auth-notice-text \{ min-width: 0; word-break: keep-all; overflow-wrap: anywhere; \}/);
 });
 
 /* ── 누를 곳 크기 ── */
