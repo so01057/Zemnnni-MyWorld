@@ -431,6 +431,8 @@ var (
 	markedNumber = regexp.MustCompile(`^(?:지하|산)[0-9]+(?:-[0-9]+)?`)
 	/* numberMark is a word that says nothing without the name before it: 지하 or 산, a number on it or not. */
 	numberMark = regexp.MustCompile(`^(?:지하|산)(?:[0-9]|$)`)
+	/* hillName is a neighbourhood called 산 and a number ("산2동"), a name of its own unlike the lot number "산12-3". */
+	hillName = regexp.MustCompile(`^산[0-9]+동`)
 )
 
 /*
@@ -471,10 +473,10 @@ func numberedPart(a string) string {
 /*
 named is part, which starts at the i-th word of an address, squashed, with the words before it
 while it does not start with a name yet: "12길 34" of "지어낸로 12길 34" and "지하12" of "지어낸로
-지하12" say nothing without their road.
+지하12" say nothing without their road. "산2동 123-4" starts with a name (hillName).
 */
 func named(w []string, i int, part string) string {
-	for i > 0 && (startsWithDigit(w[i]) || w[i] == "길" || w[i] == "번길" || numberMark.MatchString(w[i])) {
+	for i > 0 && (startsWithDigit(w[i]) || w[i] == "길" || w[i] == "번길" || numberMark.MatchString(w[i]) && !hillName.MatchString(w[i])) {
 		i--
 		part = w[i] + part
 	}
