@@ -2149,23 +2149,23 @@ const APPS = {
         name: 'place-address-results-360', seed: true, only: 'mobile', width: 360, expectText: '지번 지어낸시 지어낸동 1-1', fulfill: PLACES_FULFILL, actions: FIND_IN_STORE('지어낸로 1'),
       },
       {
-        name: 'place-address-picked', seed: true, expectText: '주소로 찾음', noText: ['가상 빌딩', '가게 이름이나 주소'], fulfill: PLACES_FULFILL,
+        name: 'place-address-picked', seed: true, expectText: '네이버에서 찾음', noText: ['가상 빌딩', '가게 이름이나 주소'], fulfill: PLACES_FULFILL,
         actions: [...FIND_IN_STORE('지어낸로 1'), { press: 'Enter' }, { wait: 300 }, { css: '.place-card:has-text("가상 국수집")' }, { focus: ADDRESS_MAP_LINK('지어낸시 지어낸구 지어낸로 1') }],
       },
-      /* 층을 이어 적으면 "주소로 찾음"(좌표가 남는다), 다른 주소로 고치면 "직접 넣음"(좌표를 비운다) */
+      /* 층을 이어 적으면 "네이버에서 찾음"(좌표가 남는다), 다른 주소로 고치면 "직접 넣음"(좌표를 비운다) */
       {
-        name: 'place-address-floor', seed: true, only: 'mobile', expectText: '주소로 찾음', noText: ['직접 넣음', '이 주소로 넣기'], fulfill: PLACES_FULFILL,
+        name: 'place-address-floor', seed: true, only: 'mobile', expectText: '네이버에서 찾음', noText: ['직접 넣음', '이 주소로 넣기'], fulfill: PLACES_FULFILL,
         actions: [...FIND_IN_STORE('지어낸로 1'), { press: 'Enter' }, { wait: 300 }, { click: '고치기' }, { wait: 300 }, { focusedOn: 'input[id$="placeAddress"]' },
           { fill: ['input[id$="placeAddress"]', '지어낸시 지어낸구 지어낸로 1, 2층'] }, { press: 'Enter' }, { wait: 300 }, { focus: ADDRESS_MAP_LINK('지어낸시 지어낸구 지어낸로 1, 2층') }],
       },
       {
-        name: 'place-address-moved', seed: true, only: 'mobile', expectText: '직접 넣음', noText: ['주소로 찾음', '이 주소로 넣기'], fulfill: PLACES_FULFILL,
+        name: 'place-address-moved', seed: true, only: 'mobile', expectText: '직접 넣음', noText: ['네이버에서 찾음', '이 주소로 넣기'], fulfill: PLACES_FULFILL,
         actions: [...FIND_IN_STORE('지어낸로 1'), { press: 'Enter' }, { wait: 300 }, { click: '고치기' }, { wait: 300 },
           { fill: ['input[id$="placeAddress"]', '지어낸시 지어낸구 다른로 9'] }, { press: 'Enter' }, { wait: 300 }],
       },
       /* 번호 없는 동을 골라 번지를 적으면 다른 주소다(좌표를 비운다) */
       {
-        name: 'place-address-numbered', seed: true, only: 'mobile', expectText: '직접 넣음', noText: ['주소로 찾음', '이 주소로 넣기'],
+        name: 'place-address-numbered', seed: true, only: 'mobile', expectText: '직접 넣음', noText: ['네이버에서 찾음', '이 주소로 넣기'],
         fulfill: placeSearch([], [{ address: '지어낸시 새빛동', roadAddress: '', building: '', mapx: '127.0000003', mapy: '37.5000003' }]),
         actions: [...FIND_IN_STORE('지어낸시 새빛동'), { press: 'Enter' }, { wait: 300 }, { click: '고치기' }, { wait: 300 },
           { fill: ['input[id$="placeAddress"]', '지어낸시 새빛동 31'] }, { press: 'Enter' }, { wait: 300 }],
@@ -2179,7 +2179,7 @@ const APPS = {
       },
       /* 실제 서비스에 저장하고 다시 열어도 주소로 찾은 장소(좌표가 있다) 그대로다 */
       {
-        name: 'place-address-saved', only: 'mobile', expectText: '주소로 찾음', noText: ['직접 넣음'], fulfill: PLACES_FULFILL,
+        name: 'place-address-saved', only: 'mobile', expectText: '네이버에서 찾음', noText: ['직접 넣음'], fulfill: PLACES_FULFILL,
         actions: [{ click: '새 리뷰' }, { wait: 400 }, { fill: ['input[required]', '지어낸 주소 국수집'] }, { fill: [MENU_NAME(1), '가상 국수'] }, { fill: ['input[aria-label="포인트 1번째 줄"]', '지어낸 국물이 따뜻했다'] }, { css: '.concept-card' },
           { fill: [PLACE_QUERY, '지어낸로 1'] }, { press: 'Enter' }, { wait: 500 }, { press: 'Enter' }, { wait: 300 }, { click: '저장' }, { wait: 1200 }, { css: '.back-link' }, { wait: 600 }, { css: '.review-link:has-text("지어낸 주소 국수집")' }, { wait: 800 }],
       },
@@ -2734,7 +2734,7 @@ const APPS = {
         actions: [...VLOG_FIND_ADDRESS, { focusedOn: inPlace(1, 'input[id$="placeName"]') }, { valueIs: [inPlace(1, 'input[id$="placeAddress"]'), '지어낸시 지어낸구 지어낸로 1'] }],
       },
       {
-        name: 'vlog-address-card', only: 'mobile', expectText: '주소로 찾음', noText: ['직접 넣음', '이 주소로 넣기'], fulfill: PLACES_FULFILL,
+        name: 'vlog-address-card', only: 'mobile', expectText: '네이버에서 찾음', noText: ['직접 넣음', '이 주소로 넣기'], fulfill: PLACES_FULFILL,
         actions: [...VLOG_FIND_ADDRESS, { fill: [inPlace(1, 'input[id$="placeName"]'), '가상 책방'] }, { press: 'Enter' }, { wait: 300 }, { css: `${inPlace(1, '.place-card')}:has-text("가상 책방")` }],
       },
       /* 순서를 바꾸고 지운다. 포커스는 옮긴 장소의 같은 단추에 남고, 끝에 닿으면 남은 단추로 간다 */

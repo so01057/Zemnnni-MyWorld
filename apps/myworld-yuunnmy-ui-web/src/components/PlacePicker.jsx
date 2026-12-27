@@ -6,7 +6,7 @@
  *        그 사실을 칸 아래에 보인다. 담은 링크는 "지도 링크 빼기"로 뺀다(포커스는 주소 칸). 이름 칸의 Enter는 주소가 비었으면 주소 칸으로 옮기기만 한다.
  *        나누지 못한 공유 글이 주소 칸에 들어가면 주소만 남기라고 알린다. 카드와 칸이 함께 보이거나 검색 길에서 적은 글이 저장될 때는
  *        무엇이 저장되는지 한 줄로 보인다(place.js placeSaveNotice). 검색 길에서 지우면 적은 글은 저장에 쓰지 않는다.
- *        직접 넣은 카드는 "직접 넣음", 주소로 찾은 카드는 "주소로 찾음"과 "고치기"·"지우기"를 둔다. 주소로 찾지 못했거나 검색이 실패하면 곁에 직접 넣기 단추가 있다.
+ *        직접 넣은 카드는 "직접 넣음", 네이버에서 찾았지만 분류와 링크가 없는 카드(주소로 찾은 것)는 "네이버에서 찾음"과 "고치기"·"지우기"를 둔다. 주소로 찾지 못했거나 검색이 실패하면 곁에 직접 넣기 단추가 있다.
  *        아래는 검색 길. "가게 이름이나 주소" 칸(가게 이름을 따라가고, 사람이 고치면 그 값, 비우면 다시 가게 이름을 따라간다) 하나로 찾는다(T-140b).
  *        글이 주소처럼 보이면 주소 검색(GET /places/address)부터, 아니면 네이버 지역 검색(GET /places)부터 부르고 결과가 없으면 다른 쪽을 부른다(place.js findPlaces).
  *        주소 결과는 도로명·지번·건물 이름을 보이고, 고르면 이름은 가게 이름 칸의 값이다. 이름이 없으면(vlog의 간 곳) 직접 넣기 칸을 주소가 채워진 채 열어 이름만 묻는다.
@@ -68,7 +68,7 @@ export function PlaceCard({ place, className = '', tag = '', href = placeView(pl
 
 const pickedText = (place) => `장소를 골랐어요: ${place.name}`;
 
-const placeTag = (place) => (isManualPlace(place) ? '직접 넣음' : isAddressPlace(place) ? '주소로 찾음' : '');
+const placeTag = (place) => (isManualPlace(place) ? '직접 넣음' : isAddressPlace(place) ? '네이버에서 찾음' : '');
 const PickedCard = ({ place }) => <PlaceCard place={place} tag={placeTag(place)} href={placeMapHref(place)} />;
 
 /* 주소 결과 한 줄: 도로명(없으면 지번), 지번, 건물 이름 */

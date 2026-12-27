@@ -163,7 +163,7 @@ export const nameEnterAction = (manual) => (manual.address.trim() ? 'submit' : '
 /* 직접 넣은 장소: 좌표가 모두 비었다(검색 결과는 좌표를 준다) */
 export const isManualPlace = (place) => !!place && !String(place.mapx ?? '').trim() && !String(place.mapy ?? '').trim();
 
-/* 주소로 찾은 장소: 좌표는 있고 분류와 링크가 비었다(가게 검색 결과는 분류를 준다) */
+/* 주소로 찾은 장소: 좌표는 있고 분류와 링크가 비었다. 네이버가 분류와 링크를 주지 않은 가게도 같은 꼴이라 카드에는 "네이버에서 찾음"이라고 적는다 */
 export const isAddressPlace = (place) => !!place && !isManualPlace(place) && !String(place.category ?? '').trim() && !String(place.link ?? '').trim();
 
 /* 카드에서 "고치기"로 이름과 주소를 고칠 수 있는 장소: 직접 넣은 것과 주소로 찾은 것. 주소로 찾은 것에 공유 글의 링크를 더해도 고칠 수 있다 */
