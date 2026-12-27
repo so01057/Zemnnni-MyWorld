@@ -6,6 +6,7 @@
  *
  * 줄: { id, file, uploadKey, calendarId, status, message } - status는 albumUpload.js와 같다
  */
+import { cancelledText, canSend, PREPARING_TEXT, resultText } from './albumUpload.js';
 import { checkPhotoFile } from './dayPhotos.js';
 import { newUploadKey } from './uploadKey.js';
 
@@ -21,8 +22,11 @@ export const forCalendar = (row, calendarId) => (row.calendarId === calendarId ?
 
 export const failedRows = (rows) => rows.filter((r) => r.status === 'failed' || r.status === 'invalid');
 
-/* progress는 보내는 동안만 { at, total } */
-export function dayUploadText({ rows, progress }) {
-  if (progress) return `올리는 중 ${progress.at}/${progress.total}`;
-  return `${rows.length - failedRows(rows).length}/${rows.length}장 올렸어요`;
+/* progress는 보내는 동안만 { at, total, preparing }. cancelled는 한 장도 보내기 전에 그만둔 것 */
+export function dayUploadText({ rows, progress, cancelled }) {
+  if (progress) return progress.preparing ? PREPARING_TEXT : `올리는 중 ${progress.at}/${progress.total}`;
+  if (cancelled) return cancelledText(rows.filter(canSend).length);
+  /* 실패가 있으면 이 한 줄이 그것까지 말한다. 실패 목록은 읽어 주는 자리 밖에 있다 */
+  if (failedRows(rows).length > 0 || rows.some((r) => r.status === 'skipped')) return resultText(rows);
+  return `${rows.length}/${rows.length}장 올렸어요`;
 }

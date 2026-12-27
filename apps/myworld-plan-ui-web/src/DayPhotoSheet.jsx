@@ -6,16 +6,18 @@
  */
 import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { lostNotice } from './album.js';
-import { patchRow, sendPhoto, uploadBody, wait } from './albumUpload.js';
+import { hasFailure, patchRow, skipRows, stoppedWhileBusy, uploadBody, wait } from './albumUpload.js';
 import AlbumWarning from './AlbumWarning.jsx';
 import { useKnownCalendar } from './useKnownCalendar.js';
 import {
   applyUploadedPhoto, gatewayImageUrl, mergePhotoLogs, PHOTO_ACCEPT, photoActionStatus, photoLabel, uploaderName,
 } from './dayPhotos.js';
 import { dayUploadText, failedRows, forCalendar, makeDayRows } from './dayUpload.js';
-import { readLatest } from './readLatest.js';
+import { createUploadCheck } from './uploadCheck.js';
+import { UploadStopDialog } from './UploadDialog.jsx';
+import { useBackClose } from './useBackClose.js';
 import {
-  AuthorizedImage, closeUnlessBusy, returnFocusTarget, trapTabIn, useBackdropPress, useModalEscape, useModalLayer,
+  AuthorizedImage, closeUnlessBusy, errorMessage, returnFocusTarget, trapTabIn, useBackdropPress, useModalEscape, useModalLayer,
 } from '@myworld/ui-common';
 
 const WEEKDAY_LABELS = ['일', '월', '화', '수', '목', '금', '토'];
@@ -25,9 +27,10 @@ const ACTION_DONE_MS = 3000; /* 대표로·삭제 완료 문구를 보여 주는
 /*
  * calendars: 보이는 캘린더를 /calendars 순서대로({ id, calendarName, color }).
  * 캘린더마다 그날 사진 목록과 상세(members)를 받는다. 사진 목록을 못 받은 캘린더는 건너뛴다.
+ * myUserId: 답을 못 받은 사진이 저장됐는지 가릴 때 쓴다.
  * onChanged(calendarId): 올리기·대표 변경·삭제 뒤 부른다. 부모가 그 캘린더의 그날 대표를 다시 받는다.
  */
-export function DayPhotoSheet({ date, calendars, api, accessToken, gatewayUrl, onClose, onChanged }) {
+export function DayPhotoSheet({ date, calendars, api, accessToken, gatewayUrl, myUserId, onClose, onChanged }) {
   const [groups, setGroups] = useState(null); /* [{ calendar, photos, members }] - 사진이 0장인 캘린더도 담는다 */
   const [viewing, setViewing] = useState(null); /* { calendarId, photoId } */
   /* 올릴 캘린더. 열 때 첫 캘린더이고, 그 뒤에는 사용자가 고를 때만 바뀐다. 목록에서 없어지면(lost) 다시 고를 때까지 올리지 않는다 */
@@ -36,7 +39,7 @@ export function DayPhotoSheet({ date, calendars, api, accessToken, gatewayUrl, o
   const lostRef = useRef(lost);
   lostRef.current = lost;
   const pickedId = lost ? '' : targetId;
-  const [upload, setUpload] = useState(null); /* { rows, progress } - 줄은 dayUpload.js, progress는 보내는 동안만 { at, total } */
+  const [upload, setUpload] = useState(null); /* { rows, progress, cancelled } - 뜻은 dayUpload.js의 dayUploadText */
   /*
    * 처리 중에는 버튼과 select를 disabled 대신 aria-disabled로 막는다. disabled는 포커스를 BODY로 떨어뜨려
    * 화면 읽기 도구 사용자가 위치를 잃는다. 클릭과 select 변경은 busyRef로 무시한다
@@ -44,6 +47,13 @@ export function DayPhotoSheet({ date, calendars, api, accessToken, gatewayUrl, o
   const [busy, setBusyState] = useState(false);
   const busyRef = useRef(false);
   const setBusy = (value) => { busyRef.current = value; setBusyState(value); };
+  const [asking, setAsking] = useState(false); /* 올리는 중에 닫거나 그만두려 할 때 묻는 창 */
+  const [stopping, setStopping] = useState(false);
+  const stopped = useRef(false);
+  const sentRef = useRef(false); /* 고른 파일 묶음에서 한 장이라도 보내기 시작했는지 */
+  const runRef = useRef(null); /* 지금 보내기의 { controller, rows } */
+  const checkRef = useRef(null); /* 고른 파일 묶음마다 새로 만들고 다시 시도까지 쓴다(uploadCheck.js) */
+  const uploading = Boolean(upload?.progress);
   const [actionError, setActionError] = useState('');
   const [action, setAction] = useState(null); /* 대표로·삭제 진행 안내: { kind: 'cover' | 'delete', phase } */
   const actionTimer = useRef(null);
@@ -78,11 +88,54 @@ export function DayPhotoSheet({ date, calendars, api, accessToken, gatewayUrl, o
 
   /* Escape: 원본 보기면 목록으로, 목록이면 시트를 닫는다. 맨 위 창일 때만(capture 단계, 한글 조합 중이면 무시) */
   /* 올리기·대표 바꾸기·지우기 중(busy)에는 Escape·바탕 누름·✕로 닫지 않는다 */
-  const close = closeUnlessBusy(onClose, busy);
+  /* 올리는 중에 닫으려 하면 그만둘지 묻고, 그만두면 보내던 한 장을 마친 뒤 닫는다(앨범의 올리기 창과 같다) */
+  /* 아직 아무것도 보내지 않았으면 묻지 않고 바로 그만둔다. 고른 파일은 남겨 "올리기"로 다시 올린다 */
+  const cancel = () => {
+    const { controller, rows } = runRef.current;
+    controller.abort();
+    setViewing(null);
+    setUpload({ rows, progress: null, cancelled: true });
+    setBusy(false);
+  };
+  const askStop = () => {
+    if (stopping) return;
+    if (sentRef.current) setAsking(true); else cancel();
+  };
+  const close = uploading ? askStop : closeUnlessBusy(onClose, busy);
   useModalEscape(overlayRef, () => (viewing ? () => setViewing(null) : close));
   const backdrop = useBackdropPress(overlayRef, close);
 
+  useBackClose(() => {
+    if (asking) setAsking(false);
+    else askStop();
+    return false;
+  }, uploading);
+  const stop = () => { stopped.current = true; setStopping(true); setAsking(false); };
+
+  /* 브라우저 탭을 닫거나 다른 주소로 가려 할 때 */
+  useEffect(() => {
+    if (!uploading) return undefined;
+    const ask = (e) => { e.preventDefault(); };
+    window.addEventListener('beforeunload', ask);
+    return () => window.removeEventListener('beforeunload', ask);
+  }, [uploading]);
+
+  useEffect(() => {
+    stopped.current = false;
+    return () => { stopped.current = true; runRef.current?.controller.abort(); };
+  }, []);
+
   useEffect(() => () => clearTimeout(actionTimer.current), []);
+
+  /*
+   * 올리기가 끝나면 "그만두기"와 묻는 창이 사라진다. 그 화면이 그려진 뒤에 봐야 포커스가 빠진 것을 안다.
+   * 파일 선택 창이 닫히며 빠진 포커스도 함께 "사진 올리기"로 되돌린다
+   */
+  const wasUploading = useRef(false);
+  useEffect(() => {
+    if (wasUploading.current && !uploading && !boxRef.current?.contains(document.activeElement)) uploadButtonRef.current?.focus();
+    wasUploading.current = uploading;
+  }, [uploading]);
 
   /* 대표로·삭제 진행 안내를 바꾼다. 완료 문구는 잠시 보인 뒤 지운다 */
   const showAction = (kind, phase) => {
@@ -133,12 +186,6 @@ export function DayPhotoSheet({ date, calendars, api, accessToken, gatewayUrl, o
     if (historyOpen.current) loadHistory();
   };
 
-  /* 시간 제한에 걸린 장은 저장됐을 수 있어 그 캘린더의 목록을 다시 받는다. 받지 못하면 보던 것을 둔다 */
-  const reloadPhotos = async (calendarId) => {
-    const read = await readLatest(() => api(`${dayPath(calendarId)}/photos`), () => photoEdits.current).catch(() => null);
-    if (read?.value) setPhotosOf(calendarId, () => read.value);
-  };
-
   /* targets를 한 장씩 차례로 올린다. 검사에 걸린 장은 보내지 않고 문구만 남긴다. all은 화면에 둘 줄 전부다 */
   const sendRows = async (targets, all) => {
     const calendarId = pickedId;
@@ -147,35 +194,61 @@ export function DayPhotoSheet({ date, calendars, api, accessToken, gatewayUrl, o
     clearTimeout(actionTimer.current);
     setAction(null);
     setBusy(true);
+    const controller = new AbortController();
+    runRef.current = { controller, rows: all };
     let uploaded = 0;
     let unsure = false;
+    const path = `${dayPath(calendarId)}/photos`;
     for (const [i, row] of targets.entries()) {
+      if (stopped.current) break;
       if (row.status === 'invalid') continue;
-      rows = patchRow(rows, row.id, { status: 'sending', message: '' });
-      setUpload({ rows, progress: { at: i + 1, total: targets.length } });
-      let photo;
-      const { timedOut, ...result } = lostRef.current ? { status: 'ready' } : await sendPhoto(async (signal) => {
-        photo = await api(`${dayPath(calendarId)}/photos`, { method: 'POST', body: uploadBody(row), signal });
-      }, { wait, isStopped: () => lostRef.current, messageOf: (e) => e.message });
-      /* 'ready'는 캘린더가 없어져 올리지 않은 것이다 */
-      rows = patchRow(rows, row.id, result.status === 'ready' ? { status: 'failed', message: lostNotice(target.calendarName, '올리지 않았어요').text } : result);
-      if (timedOut) unsure = true;
-      if (result.status === 'done') {
-        setPhotosOf(calendarId, (photos) => applyUploadedPhoto(photos, photo));
-        uploaded += 1;
-      }
+      const at = { at: i + 1, total: targets.length };
+      setUpload({ rows, progress: { ...at, preparing: !sentRef.current } });
+      const { saved, list, unsure: maybeSaved, timedOut, ...result } = lostRef.current ? { status: 'ready' } : await checkRef.current.send(row, {
+        listKey: path,
+        list: (signal) => api(path, { signal }),
+        post: (signal) => api(path, { method: 'POST', body: uploadBody(row), signal }),
+        wait, isStopped: () => lostRef.current || stopped.current, messageOf: errorMessage,
+        signal: controller.signal,
+        onSend: () => {
+          sentRef.current = true;
+          rows = patchRow(rows, row.id, { status: 'sending', message: '', unknown: false });
+          setUpload({ rows, progress: at });
+        },
+      });
+      /* 보내기 전에 그만두었다. 화면은 cancel이 이미 바꿨고, 그사이 새 보내기가 시작됐을 수 있다 */
+      if (controller.signal.aborted) return;
+      /* 캘린더가 없어져 올리지 않은 장은 까닭을 남긴다. 사람이 그만두어 보내지 않은 장은 'ready'로 둔다 */
+      if (result.status === 'ready' && lostRef.current) rows = patchRow(rows, row.id, { status: 'failed', message: lostNotice(target.calendarName, '올리지 않았어요').text });
+      else rows = patchRow(rows, row.id, stoppedWhileBusy(result));
+      if (maybeSaved) unsure = true;
+      if (saved) setPhotosOf(calendarId, (photos) => applyUploadedPhoto(photos, saved));
+      /* 답을 못 받아 다시 읽은 목록. 보낸 캘린더의 자리에만 넣는다 */
+      if (list) setPhotosOf(calendarId, () => list);
+      if (result.status === 'done') uploaded += 1;
     }
+    if (uploaded > 0 || unsure) afterChange(calendarId);
+    if (stopped.current) {
+      rows = skipRows(rows);
+      if (!hasFailure(rows)) {
+        onClose();
+        return;
+      }
+      /* 결과와 "다시 시도"는 목록 화면에 있다 */
+      setViewing(null);
+      stopped.current = false;
+      setStopping(false);
+    }
+    setAsking(false);
     setUpload({ rows, progress: null });
     setBusy(false);
-    /* 파일 선택 창이 닫히며 포커스가 빠졌으면 올리기 버튼으로 되돌린다 */
-    if (!boxRef.current?.contains(document.activeElement)) uploadButtonRef.current?.focus();
-    if (unsure) reloadPhotos(calendarId);
-    if (uploaded > 0 || unsure) afterChange(calendarId);
   };
 
   const uploadFiles = (fileList) => {
     const rows = makeDayRows([...(fileList ?? [])], pickedId);
     if (rows.length === 0 || !pickedId || busyRef.current) return;
+    checkRef.current = createUploadCheck({ userId: myUserId });
+    sentRef.current = false;
     sendRows(rows, rows);
   };
 
@@ -185,6 +258,14 @@ export function DayPhotoSheet({ date, calendars, api, accessToken, gatewayUrl, o
     uploadButtonRef.current?.focus();
     const again = forCalendar(row, pickedId);
     sendRows([again], upload.rows.map((r) => (r.id === row.id ? again : r)));
+  };
+
+  /* 보내기 전에 그만둔 파일들을 다시 올린다. 그사이 캘린더를 바꿨으면 새 캘린더로 */
+  const uploadAgain = () => {
+    if (busyRef.current || !pickedId) return;
+    uploadButtonRef.current?.focus();
+    const rows = upload.rows.map((r) => forCalendar(r, pickedId));
+    sendRows(rows, rows);
   };
 
   const makeCover = async (calendarId, photoId) => {
@@ -202,7 +283,7 @@ export function DayPhotoSheet({ date, calendars, api, accessToken, gatewayUrl, o
       afterChange(calendarId);
     } catch (e) {
       showAction('cover', 'failed');
-      setActionError(e.message);
+      setActionError(errorMessage(e));
     } finally {
       setBusy(false);
     }
@@ -226,7 +307,7 @@ export function DayPhotoSheet({ date, calendars, api, accessToken, gatewayUrl, o
       afterChange(calendarId);
     } catch (e) {
       showAction('delete', 'failed');
-      setActionError(e.message);
+      setActionError(errorMessage(e));
     } finally {
       setBusy(false);
     }
@@ -273,7 +354,7 @@ export function DayPhotoSheet({ date, calendars, api, accessToken, gatewayUrl, o
           <div className="day-photo-viewer">
             <div className="day-photo-sheet-header">
               <button type="button" className="btn-ghost" ref={backRef} onClick={() => setViewing(null)}>← 목록</button>
-              <button type="button" className="modal-close" aria-disabled={busy} onClick={() => close?.()} aria-label="닫기">✕</button>
+              <button type="button" className="modal-close" aria-disabled={busy && !uploading} onClick={() => close?.()} aria-label="닫기">✕</button>
             </div>
             <AuthorizedImage
               placeholder="blank"
@@ -291,7 +372,7 @@ export function DayPhotoSheet({ date, calendars, api, accessToken, gatewayUrl, o
           <>
             <div className="day-photo-sheet-header">
               <p className="modal-title">{title}</p>
-              <button type="button" className="modal-close" ref={closeRef} aria-disabled={busy} onClick={() => close?.()} aria-label="닫기">✕</button>
+              <button type="button" className="modal-close" ref={closeRef} aria-disabled={busy && !uploading} onClick={() => close?.()} aria-label="닫기">✕</button>
             </div>
             {groups !== null && calendars.length > 0 && (
               <div className="day-photo-upload">
@@ -313,6 +394,7 @@ export function DayPhotoSheet({ date, calendars, api, accessToken, gatewayUrl, o
                   </select>
                 )}
                 <button type="button" className="btn-primary" ref={uploadButtonRef} aria-disabled={busy || !pickedId} onClick={() => { if (!busyRef.current && pickedId) fileRef.current?.click(); }}>사진 올리기</button>
+                {uploading && <button type="button" className="btn-secondary day-photo-upload-stop" aria-disabled={stopping} onClick={askStop}>그만두기</button>}
                 <input
                   ref={fileRef}
                   type="file"
@@ -333,24 +415,26 @@ export function DayPhotoSheet({ date, calendars, api, accessToken, gatewayUrl, o
           * 원본 보기에서 지운 뒤 목록으로 돌아와도 완료 문구가 aria-live로 읽힌다
           */}
         <div className="day-photo-upload-status" role="status" aria-live="polite">
-          {!viewPhoto && upload && (
-            <>
-              <p className="day-photo-upload-progress">{dayUploadText(upload)}</p>
-              {failedRows(upload.rows).length > 0 && (
-                <ul className="day-photo-upload-failures">
-                  {failedRows(upload.rows).map((r) => (
-                    <li key={r.id} className="day-photo-error">
-                      <span className="day-photo-error-icon" aria-hidden="true">!</span>
-                      <span className="day-photo-error-text">{r.file.name}: {r.message}</span>
-                      {r.status === 'failed' && pickedId && <button type="button" className="btn-secondary" aria-label={`${r.file.name} 다시 시도`} aria-disabled={busy} onClick={() => retryUpload(r)}>다시 시도</button>}
-                    </li>
-                  ))}
-                </ul>
-              )}
-            </>
-          )}
+          {!viewPhoto && upload && <p className="day-photo-upload-progress">{stopping ? '보내던 한 장을 마치고 그만둘게요…' : dayUploadText(upload)}</p>}
           {actionText && <p className="day-photo-upload-progress">{actionText}</p>}
         </div>
+        {!viewPhoto && upload?.cancelled && (
+          <div className="day-photo-upload day-photo-upload-again">
+            {pickedId && <button type="button" className="btn-primary" onClick={uploadAgain}>올리기</button>}
+            <button type="button" className="btn-secondary" onClick={() => close?.()}>닫기</button>
+          </div>
+        )}
+        {!viewPhoto && upload && failedRows(upload.rows).length > 0 && (
+          <ul className="day-photo-upload-failures">
+            {failedRows(upload.rows).map((r) => (
+              <li key={r.id} className="day-photo-error">
+                <span className="day-photo-error-icon" aria-hidden="true">!</span>
+                <span className="day-photo-error-text">{r.file.name}: {r.message}</span>
+                {r.status === 'failed' && pickedId && <button type="button" className="btn-secondary" aria-label={`${r.file.name} 다시 시도`} aria-disabled={busy} onClick={() => retryUpload(r)}>다시 시도</button>}
+              </li>
+            ))}
+          </ul>
+        )}
         {actionError && <p className="day-photo-error" role="alert"><span className="day-photo-error-icon" aria-hidden="true">!</span><span>{actionError}</span></p>}
         {!viewPhoto && (
           <>
@@ -422,6 +506,7 @@ export function DayPhotoSheet({ date, calendars, api, accessToken, gatewayUrl, o
           </>
         )}
       </div>
+      {asking && <UploadStopDialog noun="사진" onKeepGoing={() => setAsking(false)} onStop={stop} />}
     </div>
   );
 }
