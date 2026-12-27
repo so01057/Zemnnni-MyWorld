@@ -161,8 +161,8 @@ for (const [name, status, json, next, message] of [
   ['409 AUTH044', 409, { code: 'AUTH044', detail: '지어낸 서버 안내' }, 'login', '지어낸 서버 안내'],
   ['409 AUTH045', 409, { code: 'AUTH045', detail: '지어낸 서버 안내' }, 'login', '지어낸 서버 안내'],
   ['410 AUTH018', 410, { code: 'AUTH018', detail: '지어낸 서버 안내' }, 'login', '지어낸 서버 안내'],
-  ['409 모르는 코드', 409, { code: 'MADE001', detail: 'made up english detail' }, 'login', MSG.linkFailed],
-  ['410 본문 없음', 410, null, 'login', MSG.linkFailed],
+  ['409 모르는 코드', 409, { code: 'MADE001', detail: 'made up english detail' }, 'login', MSG.socialEnded],
+  ['410 본문 없음', 410, null, 'login', MSG.socialEnded],
   ['403 AUTH013', 403, { code: 'AUTH013', detail: '지어낸 서버 안내' }, 'login', '지어낸 서버 안내'],
   ['404 AUTH009', 404, { code: 'AUTH009', detail: '지어낸 서버 안내' }, 'login', '지어낸 서버 안내'],
   ['404 코드 없음', 404, null, 'stay', MSG.linkFailed],
@@ -203,7 +203,7 @@ test('소셜 가입 실패: 닉네임 없음·길이·문자는 모두 닉네임
 for (const [name, status, json, next, message] of [
   ['409 AUTH044', 409, { code: 'AUTH044', detail: '지어낸 서버 안내' }, 'login', '지어낸 서버 안내'],
   ['409 AUTH045', 409, { code: 'AUTH045', detail: '지어낸 서버 안내' }, 'login', '지어낸 서버 안내'],
-  ['409 본문 없음', 409, null, 'login', MSG.registerUnavailable],
+  ['409 본문 없음', 409, null, 'login', MSG.socialRegisterEnded],
   ['410 AUTH018', 410, { code: 'AUTH018', detail: '지어낸 서버 안내' }, 'login', '지어낸 서버 안내'],
   ['404 AUTH009', 404, { code: 'AUTH009', detail: '지어낸 서버 안내' }, 'login', '지어낸 서버 안내'],
   ['403 AUTH013', 403, { code: 'AUTH013', detail: '지어낸 서버 안내' }, 'login', '지어낸 서버 안내'],
@@ -217,6 +217,15 @@ for (const [name, status, json, next, message] of [
     assert.equal(confirmFailure(status, json, MSG.loginFailed).next, next);
   });
 }
+
+test('로그인 화면으로 돌아갈 때의 기본 글: 새로 가입하던 때에만 가입을 말하고, 그 밖의 소셜 로그인은 처음부터 다시 하라고 한다', () => {
+  assert.equal(socialRegisterFailure(409, null).message, '가입하지 못했어요. 소셜 로그인부터 다시 해 주세요.');
+  for (const fallback of [MSG.linkFailed, MSG.loginFailed]) {
+    assert.equal(confirmFailure(410, null, fallback).message, '소셜 로그인을 마치지 못했어요. 처음부터 다시 해 주세요.');
+    /* 확인 화면에 남는 실패의 글은 그대로다 */
+    assert.equal(confirmFailure(500, null, fallback).message, fallback);
+  }
+});
 
 test('소셜 가입 화면의 제목: 버튼과 같은 이름을 쓰고, 모르는 제공자는 이름 없이 쓴다', () => {
   assert.equal(socialRegisterTitle('KAKAO'), '카카오로 가입');
