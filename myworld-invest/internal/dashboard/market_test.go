@@ -258,6 +258,7 @@ func TestStreamSlowsDownWhileBothMarketsAreClosed(t *testing.T) {
 		"both closed":             {kr: market.Closed, us: market.Closed, interval: "5", opensIn: far, usIn: far, want: seconds(0, 60, 120)},
 		"a longer interval stays": {kr: market.Closed, us: market.Closed, interval: "100", opensIn: far, usIn: far, want: seconds(0, 100)},
 		"one opens soon":          {kr: market.Closed, us: market.Closed, interval: "50", opensIn: 55 * time.Second, usIn: far, want: seconds(0, 55, 105)},
+		"US opens soon":           {kr: market.Closed, us: market.Closed, interval: "50", opensIn: far, usIn: 55 * time.Second, want: seconds(0, 55, 105)},
 		"no hours yet":            {kr: market.Closed, us: market.Closed, interval: "50", want: seconds(0, 50, 100)},
 		"no hours of US yet":      {kr: market.Closed, us: market.Closed, interval: "50", opensIn: far, want: seconds(0, 50, 100)},
 		"KR open":                 {kr: market.Open, us: market.Closed, interval: "50", want: seconds(0, 50, 100)},
@@ -280,6 +281,10 @@ func TestStreamSlowsDownWhileBothMarketsAreClosed(t *testing.T) {
 					time.Sleep(c.opensIn)
 					cal.set(market.Open, c.us, nil)
 					time.Sleep(121*time.Second - c.opensIn)
+				} else if c.usIn > 0 && c.usIn < far {
+					time.Sleep(c.usIn)
+					cal.set(c.kr, market.Open, after(c.opensIn-c.usIn))
+					time.Sleep(121*time.Second - c.usIn)
 				} else {
 					time.Sleep(121 * time.Second)
 				}
