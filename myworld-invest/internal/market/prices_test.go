@@ -125,7 +125,7 @@ func TestPricesStayWithTheUserWhoseKeyTheyCameWith(t *testing.T) {
 	keys, toss := &userKeys{}, &priceBook{byKey: map[string]map[string]string{"test-app-k1": {"000001": "1500"}, "test-app-k2": {"000001": "1600"}}}
 	keys.set("alice", tossKey("k1"))
 	keys.set("bob", tossKey("k2"))
-	keys.set("dave", broker.Key{ID: "k3", BrokerCode: broker.KIS})
+	keys.set("dave", broker.Key{ID: "k3", BrokerCode: "KIS"})
 	p, ctx := NewPrices(keys, toss), context.Background()
 
 	expect(t, "alice", p.Get(ctx, "alice", won("000001")), map[string]string{"000001": "1500"})

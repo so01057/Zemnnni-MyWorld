@@ -29,20 +29,43 @@ func NewSyncer(repo *Repository, kindURL, nasdaqURL string) *Syncer {
 	return &Syncer{repo: repo, kindURL: kindURL, nasdaqURL: nasdaqURL}
 }
 
-// Search returns [] for a blank query, else the matches of the trimmed query.
+// Search returns [] for a blank query, else the matches of the trimmed query as it was typed. A
+// ticker with a one-letter share class typed another way (brk-b, brk/b) is looked for in the form
+// the master stores as well (see masterCode); what only that finds comes after the others.
 func (s *Syncer) Search(ctx context.Context, q string) ([]SearchResult, error) {
 	if jv.IsBlank(q) {
 		return []SearchResult{}, nil
 	}
-	rows, err := s.repo.Search(ctx, jv.Trim(q))
+	typed := jv.Trim(q)
+	rows, err := s.repo.Search(ctx, typed)
 	if err != nil {
 		return nil, err
+	}
+	if code := masterCode(typed); !strings.EqualFold(code, typed) {
+		more, err := s.repo.Search(ctx, code)
+		if err != nil {
+			return nil, err
+		}
+		rows = addNew(rows, more)
 	}
 	out := make([]SearchResult, 0, len(rows))
 	for _, m := range rows {
 		out = append(out, toSearchResult(m))
 	}
 	return out, nil
+}
+
+// addNew puts the stocks of more that rows does not have after it, up to searchMax in all.
+func addNew(rows, more []Master) []Master {
+	for _, m := range more {
+		if len(rows) >= searchMax {
+			break
+		}
+		if !slices.ContainsFunc(rows, func(x Master) bool { return x.StockCode == m.StockCode }) {
+			rows = append(rows, m)
+		}
+	}
+	return rows
 }
 
 // InitOnStartup fills an empty master (everything) or one without KR stocks (KIND only).

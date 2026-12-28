@@ -25,8 +25,8 @@ export function createInvestApi(api) {
     updateBrokerKey: (id, body) => api.put(`${BROKER_KEYS}/${id}`, body),
     updateBrokerKeyNickname: (id, nickname) => api.patch(`${BROKER_KEYS}/${id}/nickname`, { nickname }),
     deleteBrokerKey: (id) => api.delete(`${BROKER_KEYS}/${id}`),
-    /* 토스 키의 계좌 목록: accountSeq, 계좌 종류 이름(name), 계좌번호 끝 네 자리(tail)만 온다 */
-    listBrokerKeyAccounts: (id) => api.get(`${BROKER_KEYS}/${encodeURIComponent(id)}/accounts`),
+    /* 토스 키의 계좌 목록: accountSeq, 계좌 종류 이름(name), 계좌번호 끝 네 자리(tail)만 온다. options.signal로 끊는다 */
+    listBrokerKeyAccounts: (id, options) => api.get(`${BROKER_KEYS}/${encodeURIComponent(id)}/accounts`, options),
 
     listManualHoldings: () => api.get(MANUAL_HOLDINGS),
     createManualHolding: (body) => api.post(MANUAL_HOLDINGS, body),
@@ -37,8 +37,6 @@ export function createInvestApi(api) {
     getStockChart: (stockCode, period) => api.get(`${stockPath(stockCode)}/chart`, { query: { period } }),
     getStockPrice: (stockCode) => api.get(`${stockPath(stockCode)}/price`),
     getStockDetail: (stockCode) => api.get(`${stockPath(stockCode)}/detail`),
-
-    placeOrder: (body) => api.post(`${INVEST}/orders`, body),
 
     listNotificationSettings: () => api.get(`${NOTIF}/settings`),
     createNotificationSetting: (body) => api.post(`${NOTIF}/settings`, body),

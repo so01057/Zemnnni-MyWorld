@@ -153,10 +153,11 @@ export function cancelledText(rows, noun = '사진') {
   return [`올린 ${noun}이 없어요.`, count > 1 && skippedText(count)].filter(Boolean).join(' ');
 }
 
-/* 올리기 단추의 글. 장 수는 누르면 나갈 장 수다 */
+/* 올리기 단추의 글. 장 수는 누르면 나갈 장 수다. 올라갔는지 알 수 없는 장이 섞이면 실패했다고 하지 않는다 */
 export function sendLabel(rows, cancelled) {
-  const count = rows.filter(canSend).length;
-  if (hasFailure(rows)) return `실패한 ${count}장 다시 시도`;
+  const targets = rows.filter(canSend);
+  const count = targets.length;
+  if (hasFailure(rows)) return `${targets.every((r) => r.status === 'failed' && !r.unknown) ? '실패한 ' : ''}${count}장 다시 시도`;
   return cancelled ? `고른 ${count}장 올리기` : '올리기';
 }
 

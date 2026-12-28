@@ -145,9 +145,6 @@ func TestExternalValues(t *testing.T) {
 	if Text(nil) != "" || Text("  a b \n") != "a b" || Text(json.Number("1380.50")) != "1380.5" || Text(json.Number("12")) != "12" {
 		t.Fatal("text")
 	}
-	if ToLong("1,234") != 1234 || ToLong("") != 0 || ToLong("x") != 0 || ToLong(json.Number("2.0")) != 0 || ToLong("+7") != 7 {
-		t.Fatal("toLong")
-	}
 	if ToDecimal("1,234.50").String() != "1234.50" || !ToDecimal("abc").IsZero() || ToDecimal(json.Number("100")).String() != "100" ||
 		ToDecimal(json.Number("100.0")).String() != "100.0" {
 		t.Fatal("toBigDecimal")
@@ -177,12 +174,12 @@ func TestBodyLeniency(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	q, _ := b.Long("quantity")
+	q, _ := b.Decimal("quantity")
 	p, _ := b.Decimal("price")
 	a, _ := b.Bool("active")
 	l, _ := b.Str("label")
-	if q != 5 || p.String() != "70000.50" || !a || *l != "12" {
-		t.Fatalf("coercion: %d %v %v %v", q, p, a, *l)
+	if q.String() != "5" || p.String() != "70000.50" || !a || *l != "12" {
+		t.Fatalf("coercion: %v %v %v %v", q, p, a, *l)
 	}
 	if _, err := b.Str("x"); err != ErrBody {
 		t.Fatal("object into String must fail")

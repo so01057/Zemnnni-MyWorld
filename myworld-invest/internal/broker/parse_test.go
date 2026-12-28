@@ -3,7 +3,6 @@ package broker
 import (
 	"os"
 	"path/filepath"
-	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -11,9 +10,9 @@ import (
 	"github.com/so01057/Zemnnni-MyWorld/myworld-invest/internal/jv"
 )
 
-// The golden file was written by the Java clients' own parse methods (TossInvestClient,
-// KisInvestClient, KiwoomInvestClient, called by reflection on the same testdata JSON); see
-// testdata/README.md. The Go parsers must print exactly the same values.
+// The golden file was written by the Java client's own parse method (TossInvestClient, called by
+// reflection on the same testdata JSON); see testdata/README.md. The Go parser must print exactly
+// the same values.
 
 func fixture(t *testing.T, name string) map[string]any {
 	t.Helper()
@@ -42,13 +41,6 @@ func pd(d *jv.Decimal) string {
 	return d.String()
 }
 
-func day(s string) string {
-	if s == today().Format(time.DateOnly) {
-		return "TODAY"
-	}
-	return s
-}
-
 func writeBalance(b *strings.Builder, label string, x Balance) {
 	b.WriteString("BAL " + label)
 	for _, d := range []*jv.Decimal{x.TotalEvaluationAmount, x.TotalPurchaseAmount, x.TotalProfitAmount, x.TotalProfitRate,
@@ -59,14 +51,6 @@ func writeBalance(b *strings.Builder, label string, x Balance) {
 	for _, p := range x.Positions {
 		b.WriteString(strings.Join([]string{"POS", p.StockCode, ps(p.StockName), ps(p.Market), ps(p.Currency), p.Quantity.String(),
 			pd(p.AvgPrice), pd(p.CurrentPrice), pd(p.EvaluationAmount), pd(p.EvaluationAmountKrw), pd(p.ProfitAmount), pd(p.ProfitRate)}, "|") + "\n")
-	}
-}
-
-func writeTxs(b *strings.Builder, label string, list []Transaction) {
-	b.WriteString("TXS " + label + "\n")
-	for _, x := range list {
-		b.WriteString(strings.Join([]string{"TX", day(x.TradeDate), x.StockCode, ps(x.StockName), x.TradeType, ps(x.Currency),
-			strconv.FormatInt(x.Quantity, 10), pd(x.Price), pd(x.Amount), pd(x.Fee)}, "|") + "\n")
 	}
 }
 
@@ -84,10 +68,6 @@ func TestParsersMatchJavaGolden(t *testing.T) {
 	writeBalance(&b, "toss rate=1380.5", must(ParseTossBalance(fixture(t, "toss_holdings.json"), rate)))
 	writeBalance(&b, "toss rate=0", must(ParseTossBalance(fixture(t, "toss_holdings.json"), jv.Zero())))
 	writeBalance(&b, "toss norate rate=1333.33", must(ParseTossBalance(fixture(t, "toss_holdings_norate.json"), rate2)))
-	writeBalance(&b, "kis", must(ParseKISBalance(fixture(t, "kis_balance.json"))))
-	writeTxs(&b, "kis", must(ParseKISTransactions(fixture(t, "kis_ccld.json"))))
-	writeBalance(&b, "kiwoom", must(ParseKiwoomBalance(fixture(t, "kiwoom_kt00018.json"))))
-	writeTxs(&b, "kiwoom", must(ParseKiwoomTransactions(fixture(t, "kiwoom_kt00007.json"))))
 
 	want, err := os.ReadFile(filepath.Join("testdata", "golden_java.txt"))
 	if err != nil {
@@ -127,13 +107,6 @@ func TestBadShapesFallBackLikeJava(t *testing.T) {
 	if err != nil || b.TotalEvaluationAmount.String() != "0" || len(b.Positions) != 0 {
 		t.Errorf("nil raw = %+v %v", b, err)
 	}
-	if _, err := ParseKISTransactions(map[string]any{"output1": []any{map[string]any{"ord_dt": "2026-11-03"}}}); err == nil {
-		t.Error("an unreadable KIS order date fails the whole list")
-	}
-	k := kisEmptyBalance()
-	if k.DomesticEvaluationKrw != nil || k.TotalEvaluationAmount == nil {
-		t.Error("KIS empty balance sets only the totals")
-	}
 }
 
 // Java: TossInvestClientParsingTest
@@ -153,17 +126,15 @@ func TestParseTossInstant(t *testing.T) {
 }
 
 func TestClientsAndKeyHelpers(t *testing.T) {
-	c := NewClients(NewTossClient("", &Paths{}), NewKISClient(""), NewKiwoomClient(""))
-	if got := strings.Join(c.Supported(), ","); got != "KIS,TOSS,KIWOOM" {
-		t.Errorf("supported = %s (Java HashMap order is KIS,TOSS,KIWOOM)", got)
-	}
+	c := NewClients(NewTossClient("", &Paths{}))
 	lower := "toss"
 	if x, err := c.Get(&lower); err != nil || x.Code() != Toss {
 		t.Errorf("get(toss) = %v %v", x, err)
 	}
-	ebest := "ebest"
-	if _, err := c.Get(&ebest); err == nil || !strings.Contains(err.Error(), "지원하지 않는 증권사입니다: ebest") {
-		t.Errorf("get(ebest) = %v", err)
+	for _, old := range []string{"KIS", "kiwoom", "ebest"} {
+		if _, err := c.Get(&old); err == nil || !strings.Contains(err.Error(), "지원하지 않는 증권사입니다: "+old) {
+			t.Errorf("get(%s) = %v", old, err)
+		}
 	}
 	if _, err := c.Get(nil); err == nil {
 		t.Error("a null code fails (NullPointerException in Java)")
@@ -171,12 +142,6 @@ func TestClientsAndKeyHelpers(t *testing.T) {
 	for raw, want := range map[string]string{"": "****", "abcd": "****", "abcde": "abcd****", "KapseSDbbq": "Kaps****"} {
 		if got := mask(raw); got != want {
 			t.Errorf("mask(%q) = %s", raw, got)
-		}
-	}
-	for in, want := range map[string]string{"1234567801": "12345678|01", "12345678013": "12345678|01", "123": "123|01"} {
-		a, p := splitAccount(in)
-		if a+"|"+p != want {
-			t.Errorf("splitAccount(%s) = %s|%s", in, a, p)
 		}
 	}
 }

@@ -462,3 +462,59 @@ func TestManualSyncIsForAdmins(t *testing.T) {
 		}
 	}
 }
+
+func TestSearchAddsTheStoredFormAfterWhatWasTyped(t *testing.T) {
+	codes := func(list []Master) string {
+		var out []string
+		for _, m := range list {
+			out = append(out, m.StockCode)
+		}
+		return strings.Join(out, " ")
+	}
+	rows := func(codes ...string) (out []Master) {
+		for _, c := range codes {
+			out = append(out, Master{StockCode: c})
+		}
+		return out
+	}
+	if got := codes(addNew(rows("ZZZ", "FAKE.B"), rows("FAKE.B", "FAKE.BA"))); got != "ZZZ FAKE.B FAKE.BA" {
+		t.Errorf("got %s", got)
+	}
+	if got := codes(addNew(nil, rows("FAKE.B"))); got != "FAKE.B" {
+		t.Errorf("got %s", got)
+	}
+	full := make([]Master, searchMax)
+	if got := addNew(full, rows("FAKE.B")); len(got) != searchMax {
+		t.Errorf("%d rows, want %d at most", len(got), searchMax)
+	}
+}
+
+func TestRefusedManualSyncAsksForNothing(t *testing.T) {
+	asked := make(chan string, 6)
+	lists := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		asked <- r.URL.Path
+		w.WriteHeader(http.StatusServiceUnavailable)
+	}))
+	defer lists.Close()
+	r := chi.NewRouter()
+	r.Use(authheader.Optional)
+	NewHandler(context.Background(), NewSyncer(nil, lists.URL, lists.URL), nil, nil).Routes(r)
+	for role, want := range map[string]int{"": http.StatusUnauthorized, authheader.RoleUser: http.StatusForbidden} {
+		req := httptest.NewRequest(http.MethodPost, "/api/v1/invest/stocks/sync", nil)
+		if role != "" {
+			req.Header.Set(authheader.HeaderUserID, "01TESTUSER0000000000000000")
+			req.Header.Set(authheader.HeaderUserRole, role)
+		}
+		w := httptest.NewRecorder()
+		r.ServeHTTP(w, req)
+		if w.Code != want {
+			t.Fatalf("role %q: %d, want %d", role, w.Code, want)
+		}
+	}
+	/* a sync runs behind the answer, so give one that should not be there time to ask */
+	select {
+	case path := <-asked:
+		t.Fatalf("a refused request asked for %s", path)
+	case <-time.After(500 * time.Millisecond):
+	}
+}

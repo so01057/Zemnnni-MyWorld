@@ -203,7 +203,62 @@ const SAME_STORE_FULFILL = [
   { match: /\/api\/v1\/yuunnmy\/review\/reviews$/, method: 'GET', data: SAME_STORE_LIST },
   { match: /\/reviews\/[^/]+\/drafts$/, method: 'GET', data: [{ version: 2, status: 'CONFIRMED', title: '지어낸 초안 제목 2', rounds: 1 }, { version: 1, status: 'DRAFT', title: '지어낸 초안 제목', rounds: 1 }] },
 ];
-const PLACES_FULFILL = [{ match: /\/api\/v1\/yuunnmy\/review\/places$/, method: 'GET', data: FAKE_PLACES }];
+/* 주소 검색(GET /places/address)의 지어낸 결과. 건물 이름의 태그도 글로 보여야 한다 */
+const FAKE_ADDRESSES = [
+  { address: '지어낸시 지어낸동 1-1', roadAddress: '지어낸시 지어낸구 지어낸로 1', building: '가상 빌딩 <b>A동</b>', mapx: '127.0000001', mapy: '37.5000001' },
+  { address: '지어낸시 지어낸동 2-2', roadAddress: '지어낸시 지어낸구 지어낸로 1-2', building: '', mapx: '127.0000002', mapy: '37.5000002' },
+];
+const PLACE_BY_NAME = /\/api\/v1\/yuunnmy\/review\/places$/;
+const PLACE_BY_ADDRESS = /\/api\/v1\/yuunnmy\/review\/places\/address$/;
+const placeSearch = (names, addresses) => [{ match: PLACE_BY_NAME, method: 'GET', data: names }, { match: PLACE_BY_ADDRESS, method: 'GET', data: addresses }];
+const PLACES_FULFILL = placeSearch(FAKE_PLACES, FAKE_ADDRESSES);
+const NO_PLACES_FULFILL = placeSearch([], []);
+const PLACE_SEARCH_OFF = (match, code) => ({ match, method: 'GET', status: 503, problem: { code, detail: '검색을 쓸 수 없습니다.' } });
+const PLACE_QUERY = 'input[id$="place-query-input"]';
+const FIND_IN_STORE = (text) => [{ click: '가상 국수집' }, { wait: 600 }, { fill: [PLACE_QUERY, text] }, { press: 'Enter' }, { wait: 500 }];
+const ADDRESS_MAP_LINK = (address) => `.place-card a[target="_blank"][href="https://map.naver.com/p/search/${encodeURIComponent(address)}"]`;
+/*
+ * invest 대시보드(T-76f)의 지어낸 응답. 종목·계좌·금액은 실제가 아니다. 스트림은 이벤트 하나를 주고 닫힌다(화면은 다시 붙어 같은 것을 받는다).
+ * 계좌 둘에 해외 종목이 있는 것과, 계좌 하나에 환율이 없어 해외 종목이 합계에서 빠진 것 둘이다
+ */
+const FAKE_POSITION = { keyId: 'K1', accountNickname: '지어낸 일반', brokerCode: 'TOSS', currency: 'KRW', market: 'KOSPI' };
+const INVEST_TWO_ACCOUNTS = {
+  totalEvaluation: 12345600, totalPurchase: 11800000, totalProfit: 545600, totalProfitRate: 4.62,
+  domesticEvaluationKrw: 8205600, foreignEvaluationKrw: 4140000, foreignEvaluationUsd: 3000, usdKrwRate: 1380, manualFxMissing: false,
+  positions: [
+    { ...FAKE_POSITION, stockCode: '000001', stockName: '지어낸전자', quantity: 100, avgPrice: 71000, currentPrice: 82056, evaluationAmount: 8205600, evaluationAmountKrw: 8205600, profitAmount: 1105600, profitRate: 15.57, weight: 66.47 },
+    { ...FAKE_POSITION, keyId: 'MANUAL:지어낸 연금', accountNickname: '지어낸 연금', brokerCode: 'MANUAL', stockCode: 'FAKE', stockName: 'Made Up Holdings International Incorporated', currency: 'USD', market: 'NASDAQ', quantity: 12.5, avgPrice: 272.5, currentPrice: 240, evaluationAmount: 3000, evaluationAmountKrw: 4140000, profitAmount: -406.25, profitRate: -11.93, weight: 33.53 },
+  ],
+  transactions: [],
+  brokerAssets: [
+    { keyId: 'K1', accountNickname: '지어낸 일반', brokerCode: 'TOSS', evaluationAmount: 8205600, weight: 66.47, accountFallback: false },
+    { keyId: 'MANUAL:지어낸 연금', accountNickname: '지어낸 연금', brokerCode: 'MANUAL', evaluationAmount: 4140000, weight: 33.53, accountFallback: false },
+  ],
+  hasKeys: true, hasManual: true, failedBrokers: [], stale: false, staleAt: null, realtime: false,
+};
+const INVEST_NO_RATE = {
+  ...INVEST_TWO_ACCOUNTS, totalEvaluation: 8205600, totalProfit: 1105600, totalProfitRate: 15.57, foreignEvaluationKrw: 0, usdKrwRate: null, manualFxMissing: true, hasManual: false,
+  positions: [{ ...INVEST_TWO_ACCOUNTS.positions[0], weight: 100 }, { ...INVEST_TWO_ACCOUNTS.positions[1], ...FAKE_POSITION, currency: 'USD', evaluationAmountKrw: null, weight: 0 }],
+  brokerAssets: [{ ...INVEST_TWO_ACCOUNTS.brokerAssets[0], weight: 100 }],
+};
+const investDashboard = (data) => [
+  { match: /\/api\/v1\/invest\/dashboard$/, method: 'GET', data },
+  { match: /\/api\/v1\/invest\/dashboard\/stream$/, method: 'GET', respond: (route) => route.fulfill({ status: 200, contentType: 'text/event-stream', body: `event: dashboard\ndata: ${JSON.stringify(data)}\n\n` }) },
+];
+/* 화면보다 긴 목록에서 상세를 열고 닫는 장면. 아래쪽 종목을 눌러야 스크롤 자리를 볼 수 있다 */
+const INVEST_MANY = {
+  ...INVEST_TWO_ACCOUNTS,
+  positions: Array.from({ length: 20 }, (_, i) => ({ ...INVEST_TWO_ACCOUNTS.positions[0], stockCode: String(100001 + i), stockName: `지어낸종목 ${i + 1}`, evaluationAmount: 400000 - i, evaluationAmountKrw: 400000 - i, weight: 5 })),
+};
+const INVEST_DETAIL_FULFILL = [
+  ...investDashboard(INVEST_MANY),
+  { match: /\/stocks\/search$/, method: 'GET', data: [{ stockCode: '200001', nameKr: '지어낸검색', nameEn: null, country: 'KR', market: 'KOSPI' }] },
+  { match: /\/stocks\/[^/]+\/(chart|price|detail)$/, method: 'GET', data: null },
+];
+const LOW_HOLDING = '.holding-open[data-position-key="K1|KRW|100018"]';
+const HOLDINGS_SORT = '.holdings-sort select';
+const STOCK_SEARCH = '[data-tour="stock-search"]';
+const DETAIL_NAME = '.stock-page-stock-name';
 const MANUAL_ADDRESS = '지어낸시 지어낸구 지어낸로 12, 2층';
 const MANUAL_SHARE = `[네이버 지도]\n지어낸 국수집\n${MANUAL_ADDRESS}\nhttps://naver.me/fake-share`;
 /* 이름이 두 줄이라 나누지 못하는 공유 글 */
@@ -241,6 +296,7 @@ const ADD_MANUAL_PLACE = (n, name, address) => [
   { click: '+ 장소 더하기' }, { wait: 200 }, { css: inPlace(n, '[role="radio"]:has-text("직접 넣기")') }, { wait: 200 },
   { fill: [inPlace(n, 'input[id$="placeName"]'), name] }, { fill: [inPlace(n, 'input[id$="placeAddress"]'), address] },
 ];
+const VLOG_FIND_ADDRESS = [...NEW_VLOG, { click: '+ 장소 더하기' }, { wait: 200 }, { fill: [inPlace(1, PLACE_QUERY), '지어낸로 1'] }, { press: 'Enter' }, { wait: 500 }, { press: 'Enter' }, { wait: 300 }];
 const VLOG_BASICS = [
   { fill: ['input[required]', '지어낸 새 vlog 주제'] }, { fill: ['input[aria-label="그날 있었던 일 1번째 줄"]', '지어낸 우산 하나로 둘이 걸었다'] }, { css: '.concept-card' },
 ];
@@ -1118,6 +1174,12 @@ const OPEN_DAY_PHOTOS = [{ css: '.calendar-cell.selected' }, { css: '.day-sheet-
  * 둘째 요청은 "다시 시도"라 서버로 보낸다. 그만두어 보내지 않은 장이 섞이면 셋째 요청이 되어 SENT_SKIPPED가 남는다.
  * ending이 'saved'면 다시 시도가 없으므로 둘째 요청부터 SENT_SKIPPED다
  */
+/* 앞서 한 주간 → 월간 바꾸기가 앞 페이지 구실을 한다. 창을 닫은 뒤의 뒤로 가기 한 번에 주간으로 돌아가면 기록에 헛도는 칸이 없다 */
+const WEEK_THEN_MONTH = [{ css: '.calendar-view-switch [role="radio"]:has-text("주간")' }, { css: '.calendar-view-switch [role="radio"]:has-text("월간")' }];
+const LEFT_TO_WEEK = [{ back: true }, { focus: '.calendar-view-switch [role="radio"][aria-checked="true"]:has-text("주간")' }];
+const NO_DIALOG = 'body:not(:has([role="dialog"])) [aria-label="캘린더 옵션"]';
+const EVENT_TITLE = '[role="dialog"] input.form-input';
+const OPEN_NEW_EVENT = { css: '[data-tour="new-event"]' };
 const SENT_SKIPPED = '그만두어 보내지 않을 장을 보냈습니다(e2e).';
 const sentSkipped = (route) => route.fulfill({ status: 409, contentType: 'application/problem+json', body: JSON.stringify({ status: 409, code: 'FAKE409', detail: SENT_SKIPPED }) });
 const STOP_ENDING = (ending) => [
@@ -1148,7 +1210,7 @@ const PREPARING = '올릴 준비를 하고 있어요…';
 const STOP_UPLOAD = [{ click: '그만두기' }, { click: '그만 올리기' }, { wait: 3000 }];
 const START_ALBUM = [{ click: '앨범' }, { files: ['.album input[type="file"]', ALBUM_PHOTOS().slice(0, 2)] }, { click: '올리기' }];
 const DAY_RESULT = (text) => ({ focus: `.day-photo-upload-line:has-text("${text}") ~ .day-photo-upload-failures button:has-text("다시 시도")` });
-const ALBUM_RESULT = (text) => ({ focus: `.myworld-dialog:has(.album-upload-progress:text-is("${text}")) button:has-text("실패한 1장 다시 시도")` });
+const ALBUM_RESULT = (text, button) => ({ focus: `.myworld-dialog:has(.album-upload-progress:text-is("${text}")) .btn-primary:text-is("${button}")` });
 const ONE_FAILED_ONE_SKIPPED = '1장을 올리지 못했어요. 1장은 올리지 않았어요.';
 const ONE_UNKNOWN_ONE_SKIPPED = '1장은 올라갔는지 알 수 없어요. 목록을 확인해 주세요. 1장은 올리지 않았어요.';
 const PICK_DAY_PHOTOS = (count) => ({ files: ['.day-photo-sheet input[type="file"]', ALBUM_PHOTOS().slice(0, count)] });
@@ -1332,6 +1394,18 @@ const APPS = {
     join: '/api/v1/invest/membership/join',
     scenes: [
       { name: 'dashboard' },
+      { name: 'holdings', expectText: '증권사별 자산', noText: ['매수', '매도', '적용 환율', '토스 결제환율', 'NaN', 'undefined'], fulfill: investDashboard(INVEST_TWO_ACCOUNTS) },
+      { name: 'holdings-no-rate', expectText: '환율을 받지 못해 해외 종목은 합계에서 빠졌어요', noText: ['증권사별 자산', 'NaN', 'undefined'], fulfill: investDashboard(INVEST_NO_RATE) },
+      {
+        name: 'holdings-detail-focus', expectText: '지어낸종목 18', noText: ['← 뒤로', 'NaN', 'undefined'], fulfill: INVEST_DETAIL_FULFILL,
+        actions: [
+          { select: [HOLDINGS_SORT, '이름 순'], mobile: true }, { focus: LOW_HOLDING }, { scrollAt: 'keep' }, { press: 'Enter' }, { wait: 500 }, { focusedOn: DETAIL_NAME }, { scrollAt: 'top' },
+          { press: 'Escape' }, { wait: 500 }, { focusedOn: LOW_HOLDING }, { scrollAt: 'kept' },
+          { css: LOW_HOLDING }, { focusedOn: DETAIL_NAME }, { click: '← 뒤로' }, { focusedOn: LOW_HOLDING }, { scrollAt: 'kept' },
+          { css: STOCK_SEARCH }, { fill: ['.stock-search-input', '지어낸'] }, { wait: 800 }, { css: '.stock-dropdown-item' }, { focusedOn: DETAIL_NAME }, { scrollAt: 'top' },
+          { press: 'Escape' }, { wait: 500 }, { focusedOn: STOCK_SEARCH }, { scrollAt: 'kept' }, { selected: [HOLDINGS_SORT, '이름 순'], mobile: true },
+        ],
+      },
       { name: 'loading', mock: 'loading' },
       { name: 'error', mock: 'error' },
       { name: 'silent-login', login: 'silent' },
@@ -1346,6 +1420,38 @@ const APPS = {
       { name: 'calendar', seed: true },
       { name: 'period', actions: [{ click: 'Pink 캘린더' }] },
       { name: 'new-event', seed: true, actions: [{ css: '[data-tour="new-event"]' }, { wait: 400 }] },
+      /* 적은 것이 없으면 뒤로 가기 한 번에 창만 닫힌다. "취소"로 닫은 뒤에도 헛도는 칸이 없다 */
+      {
+        name: 'new-event-back', seed: true, only: 'mobile', noText: ['적던 일정을 버릴까요?'],
+        actions: [...WEEK_THEN_MONTH, OPEN_NEW_EVENT, { back: true }, { focus: NO_DIALOG }, OPEN_NEW_EVENT, { fill: [EVENT_TITLE, '지어낸 버릴 일정'] }, { click: '취소' }, { focus: NO_DIALOG }, ...LEFT_TO_WEEK],
+      },
+      /* 날짜 창 → 새 일정으로 이어져도 뒤로 가기 한 번씩이다 */
+      {
+        name: 'day-sheet-back', seed: true, only: 'mobile',
+        actions: [
+          ...WEEK_THEN_MONTH, { css: '.calendar-cell.selected' }, { back: true }, { focus: NO_DIALOG },
+          { css: '.calendar-cell.selected' }, { click: '+ 일정 추가' }, { back: true }, { focus: NO_DIALOG }, ...LEFT_TO_WEEK,
+        ],
+      },
+      /* 적은 것이 있으면 뒤로 가기, Escape, ✕ 모두 묻는다. 묻는 창의 뒤로 가기와 Escape는 그 창만 닫고 값과 포커스가 남는다 */
+      {
+        name: 'new-event-discard', seed: true, expectText: '적던 일정을 버릴까요?',
+        actions: [
+          OPEN_NEW_EVENT, { fill: [EVENT_TITLE, '지어낸 적던 일정'] },
+          { back: true }, { focused: '계속 쓰기' }, { back: true }, { focusedOn: EVENT_TITLE }, { valueIs: [EVENT_TITLE, '지어낸 적던 일정'] },
+          { press: 'Escape' }, { wait: 300 }, { focused: '계속 쓰기' }, { press: 'Escape' }, { wait: 300 }, { focusedOn: EVENT_TITLE },
+          { css: '.myworld-dialog-close' }, { click: '계속 쓰기' }, { valueIs: [EVENT_TITLE, '지어낸 적던 일정'] },
+          { focus: EVENT_TITLE }, { back: true }, { focused: '계속 쓰기' },
+        ],
+      },
+      /* 고쳤다가 되돌리면 묻지 않고, "버리기"는 두 창을 함께 닫는다 */
+      {
+        name: 'new-event-discarded', seed: true, only: 'mobile', noText: ['지어낸 버릴 일정', '적던 일정을 버릴까요?'],
+        actions: [
+          ...WEEK_THEN_MONTH, OPEN_NEW_EVENT, { fill: [EVENT_TITLE, '지어낸 버릴 일정'] }, { fill: [EVENT_TITLE, ''] }, { press: 'Escape' }, { focus: NO_DIALOG },
+          OPEN_NEW_EVENT, { fill: [EVENT_TITLE, '지어낸 버릴 일정'] }, { back: true }, { click: '버리기' }, { focus: NO_DIALOG }, ...LEFT_TO_WEEK,
+        ],
+      },
       /* 휴대폰은 날짜를 눌러 그날 창을 열어야 일정이 보인다. 시드 일정이 오늘이라 처음 고른 칸(오늘)을 누른다 */
       { name: 'day-sheet', seed: true, only: 'mobile', actions: [{ css: '.calendar-cell.selected' }, { wait: 400 }, { atBottom: '.day-sheet' }] },
       { name: 'event-detail', seed: true, actions: [{ css: '.calendar-cell.selected', mobile: true }, { click: '주간 회의' }, { wait: 400 }] },
@@ -1558,11 +1664,11 @@ const APPS = {
       },
       {
         name: 'album-upload-stop-failed', seed: 'plan-upload', expectText: ONE_FAILED_ONE_SKIPPED, noText: [SENT_SKIPPED, '올라갔는지'], fulfill: STOP_ENDING('failed'),
-        actions: [...START_ALBUM, ...STOP_UPLOAD, ALBUM_RESULT(ONE_FAILED_ONE_SKIPPED)],
+        actions: [...START_ALBUM, ...STOP_UPLOAD, ALBUM_RESULT(ONE_FAILED_ONE_SKIPPED, '실패한 1장 다시 시도')],
       },
       {
         name: 'album-upload-stop-unknown', seed: 'plan-upload', expectText: ONE_UNKNOWN_ONE_SKIPPED, noText: [SENT_SKIPPED, '올리지 못했어요'], fulfill: STOP_ENDING('unknown'),
-        actions: [...START_ALBUM, ...STOP_UPLOAD, ALBUM_RESULT(ONE_UNKNOWN_ONE_SKIPPED)],
+        actions: [...START_ALBUM, ...STOP_UPLOAD, ALBUM_RESULT(ONE_UNKNOWN_ONE_SKIPPED, '1장 다시 시도')],
       },
       {
         name: 'album-upload-stop-retry', seed: 'plan-upload', expectText: '사진 1장을 올렸어요. 1장은 올리지 않았어요.', noText: [SENT_SKIPPED], fulfill: STOP_ENDING('failed'),
@@ -1628,13 +1734,16 @@ const APPS = {
           actions: [...START_ALBUM, ...stop, { wait: 300 }, { focusedOn: '.album-upload-result' }],
         },
       ]),
+      /* Chrome이 누르지 않은 채 쌓은 칸을 건너뛰는 것은 이 장면들(*-back-twice)이 재현하지 못한다. 그 규칙은 backLayers.test.js가 지킨다 */
       /* 그만둔 뒤 한 번 더 뒤로 가면 창만 닫힌다. 기록에 빈 칸이 없어 그다음 뒤로 가기는 앞서 한 주간 → 월간 바꾸기를 되돌린다 */
       {
         name: 'day-photo-back-twice', seed: 'plan-day-stop', only: 'mobile', noText: [SENT_SKIPPED], fulfill: SLOW_LIST(0),
         actions: [
           { css: '.calendar-view-switch [role="radio"]:has-text("주간")' }, { css: '.calendar-view-switch [role="radio"]:has-text("월간")' },
           ...OPEN_DAY_PHOTOS, { wait: 4500 }, PICK_DAY_PHOTOS(2), { back: true }, { focus: `.day-photo-sheet:has-text("${NONE_SENT}") .day-photo-upload-again button` },
-          { back: true }, { focus: 'body:not(:has(.day-photo-sheet)) .day-sheet button' }, { press: 'Escape' }, { back: true },
+          { back: true }, { focus: 'body:not(:has(.day-photo-sheet)) .day-sheet button' },
+          /* 그날 창도 닫히며 쌓은 칸을 되돌린다. 되돌리기 전에 온 뒤로 가기는 그것과 겹친다(사람은 낼 수 없는 간격) */
+          { press: 'Escape' }, { focus: NO_DIALOG }, { wait: 300 }, { back: true },
           { focus: '.calendar-view-switch [role="radio"][aria-checked="true"]:has-text("주간")' },
         ],
       },
@@ -1654,7 +1763,7 @@ const APPS = {
       /* 기프티콘도 500이면 올라갔는지 알 수 없다고 한다 */
       {
         name: 'gifticon-upload-500', seed: 'plan-gifticon-lost', only: 'mobile', expectText: UNSURE, noText: ['올리지 못했어요'], fulfill: ANSWER_LOST(/\/gifticons$/, 500),
-        actions: [...OPEN_GIFTICONS, PICK_GIFTICONS(1), { click: '올리기' }, { wait: 800 }, { focusedOn: '.album-upload-result' }, { focus: '.myworld-dialog .btn-primary:text-is("실패한 1장 다시 시도")' }],
+        actions: [...OPEN_GIFTICONS, PICK_GIFTICONS(1), { click: '올리기' }, { wait: 800 }, { focusedOn: '.album-upload-result' }, { focus: '.myworld-dialog .btn-primary:text-is("1장 다시 시도")' }],
       },
       /* 다시 읽는 동안에는 캘린더를 바꿀 수 없고, 읽은 목록은 보낸 캘린더에만 들어간다 */
       {
@@ -2038,7 +2147,7 @@ const APPS = {
         actions: [{ click: '가상 국수집' }, { wait: 600 }, { click: '네이버에서 찾기' }, { wait: 500 }],
       },
       {
-        name: 'place-picked', seed: true, only: 'mobile', expectText: '장소를 골랐어요: 가상 국수집 본점', noText: ['검색어'], fulfill: PLACES_FULFILL,
+        name: 'place-picked', seed: true, only: 'mobile', expectText: '장소를 골랐어요: 가상 국수집 본점', noText: ['가게 이름이나 주소'], fulfill: PLACES_FULFILL,
         actions: [{ click: '가상 국수집' }, { wait: 600 }, { click: '네이버에서 찾기' }, { wait: 500 }, { click: '가상 국수집 본점' }, { wait: 300 }],
       },
       /*
@@ -2055,7 +2164,7 @@ const APPS = {
         actions: [{ click: '가상 국수집' }, { wait: 600 }, { click: '네이버에서 찾기' }, { wait: 500 }],
       },
       {
-        name: 'place-query-empty', seed: true, only: 'mobile', expectText: '검색어를 적어 주세요(50자까지).', fulfill: PLACES_FULFILL,
+        name: 'place-query-empty', seed: true, only: 'mobile', expectText: '가게 이름이나 주소를 적어 주세요(100자까지).', fulfill: PLACES_FULFILL,
         noRequest: /\/review\/places/,
         actions: [{ click: '가상 국수집' }, { wait: 600 }, { fill: ['input[id$="place-query-input"]', '   '] }, { click: '네이버에서 찾기' }, { wait: 400 },
           { focusedOn: 'input[id$="place-query-input"][aria-invalid="true"]' }],
@@ -2078,9 +2187,87 @@ const APPS = {
           { fill: ['input[id$="place-query-input"]', '지어낸동'] }, { click: '네이버에서 찾기' }, { wait: 500 }],
       },
       {
-        name: 'place-no-results', seed: true, only: 'mobile', expectText: '이 검색어로 찾은 장소가 없어요. 동네나 지점 이름으로 바꿔 보세요.',
-        fulfill: [{ match: /\/api\/v1\/yuunnmy\/review\/places$/, method: 'GET', data: [] }],
-        actions: [{ click: '가상 국수집' }, { wait: 600 }, { click: '네이버에서 찾기' }, { wait: 500 }],
+        name: 'place-no-results', seed: true, only: 'mobile', expectText: '가게 이름으로 안 나오면 주소로 찾아 보세요.', noText: ['주소 직접 넣기'],
+        fulfill: NO_PLACES_FULFILL,
+        actions: [{ click: '가상 국수집' }, { wait: 600 }, { click: '네이버에서 찾기' }, { wait: 500 }, { focusedOn: PLACE_QUERY }],
+      },
+      /*
+       * 같은 칸에서 주소로 찾기(T-140b). 주소처럼 보이면 주소 검색만 부르고, 결과는 도로명·지번·건물 이름이다.
+       * 키보드만으로 찾고 고르고, 고른 카드는 가게 이름과 주소로 찾는 지도 링크를 보인다
+       */
+      {
+        name: 'place-address-results', seed: true, expectText: '가상 빌딩 <b>A동</b>', fulfill: PLACES_FULFILL, noRequest: /\/review\/places$/,
+        expectRequest: [/\/places\/address\?query=/], actions: [...FIND_IN_STORE('지어낸로 1'), { focusedOn: '.place-result' }],
+      },
+      {
+        name: 'place-address-results-360', seed: true, only: 'mobile', width: 360, expectText: '지번 지어낸시 지어낸동 1-1', fulfill: PLACES_FULFILL, actions: FIND_IN_STORE('지어낸로 1'),
+      },
+      {
+        name: 'place-address-picked', seed: true, expectText: '네이버에서 찾음', noText: ['가상 빌딩', '가게 이름이나 주소'], fulfill: PLACES_FULFILL,
+        actions: [...FIND_IN_STORE('지어낸로 1'), { press: 'Enter' }, { wait: 300 }, { css: '.place-card:has-text("가상 국수집")' }, { focus: ADDRESS_MAP_LINK('지어낸시 지어낸구 지어낸로 1') }],
+      },
+      /* 층을 이어 적으면 "네이버에서 찾음"(좌표가 남는다), 다른 주소로 고치면 "직접 넣음"(좌표를 비운다) */
+      {
+        name: 'place-address-floor', seed: true, only: 'mobile', expectText: '네이버에서 찾음', noText: ['직접 넣음', '이 주소로 넣기'], fulfill: PLACES_FULFILL,
+        actions: [...FIND_IN_STORE('지어낸로 1'), { press: 'Enter' }, { wait: 300 }, { click: '고치기' }, { wait: 300 }, { focusedOn: 'input[id$="placeAddress"]' },
+          { fill: ['input[id$="placeAddress"]', '지어낸시 지어낸구 지어낸로 1, 2층'] }, { press: 'Enter' }, { wait: 300 }, { focus: ADDRESS_MAP_LINK('지어낸시 지어낸구 지어낸로 1, 2층') }],
+      },
+      {
+        name: 'place-address-moved', seed: true, only: 'mobile', expectText: '직접 넣음', noText: ['네이버에서 찾음', '이 주소로 넣기'], fulfill: PLACES_FULFILL,
+        actions: [...FIND_IN_STORE('지어낸로 1'), { press: 'Enter' }, { wait: 300 }, { click: '고치기' }, { wait: 300 },
+          { fill: ['input[id$="placeAddress"]', '지어낸시 지어낸구 다른로 9'] }, { press: 'Enter' }, { wait: 300 }],
+      },
+      /* 번호 없는 동을 골라 번지를 적으면 다른 주소다(좌표를 비운다) */
+      {
+        name: 'place-address-numbered', seed: true, only: 'mobile', expectText: '직접 넣음', noText: ['네이버에서 찾음', '이 주소로 넣기'],
+        fulfill: placeSearch([], [{ address: '지어낸시 새빛동', roadAddress: '', building: '', mapx: '127.0000003', mapy: '37.5000003' }]),
+        actions: [...FIND_IN_STORE('지어낸시 새빛동'), { press: 'Enter' }, { wait: 300 }, { click: '고치기' }, { wait: 300 },
+          { fill: ['input[id$="placeAddress"]', '지어낸시 새빛동 31'] }, { press: 'Enter' }, { wait: 300 }],
+      },
+      /* 번호 뒤에 허용한 꼴(층·호·동, 괄호 안 동 이름, 건물 이름)이 아닌 말이 오면 끝이 "호"여도 좌표를 비운다 */
+      {
+        name: 'place-address-lot', seed: true, only: 'mobile', expectText: '직접 넣음', noText: ['네이버에서 찾음', '이 주소로 넣기'], fulfill: PLACES_FULFILL,
+        actions: [...FIND_IN_STORE('지어낸로 1'), { press: 'Enter' }, { wait: 300 }, { click: '고치기' }, { wait: 300 },
+          { fill: ['input[id$="placeAddress"]', '지어낸시 지어낸동 1-1 번지 2호'] }, { press: 'Enter' }, { wait: 300 }],
+      },
+      /* 가게를 고른 뒤 이름을 비우고 주소를 골랐다가 취소하면 검색 길로 돌아가 "다시 찾기"에 포커스가 간다 */
+      {
+        name: 'place-address-cancel', seed: true, only: 'mobile', expectText: '다시 찾기', noText: ['이 주소로 넣기'], fulfill: PLACES_FULFILL,
+        actions: [{ click: '가상 국수집' }, { wait: 600 }, { click: '네이버에서 찾기' }, { wait: 500 }, { click: '가상 국수집 본점' }, { wait: 300 }, { fill: ['input[required]', ''] },
+          { click: '다시 찾기' }, { wait: 300 }, { fill: [PLACE_QUERY, '지어낸로 1'] }, { press: 'Enter' }, { wait: 500 }, { press: 'Enter' }, { wait: 300 }, { focusedOn: 'input[id$="placeName"]' },
+          { css: '.place-manual button:has-text("취소")' }, { wait: 300 }, { focusedOn: '.place-actions button:has-text("다시 찾기")' }],
+      },
+      /* 실제 서비스에 저장하고 다시 열어도 주소로 찾은 장소(좌표가 있다) 그대로다 */
+      {
+        name: 'place-address-saved', only: 'mobile', expectText: '네이버에서 찾음', noText: ['직접 넣음'], fulfill: PLACES_FULFILL,
+        actions: [{ click: '새 리뷰' }, { wait: 400 }, { fill: ['input[required]', '지어낸 주소 국수집'] }, { fill: [MENU_NAME(1), '가상 국수'] }, { fill: ['input[aria-label="포인트 1번째 줄"]', '지어낸 국물이 따뜻했다'] }, { css: '.concept-card' },
+          { fill: [PLACE_QUERY, '지어낸로 1'] }, { press: 'Enter' }, { wait: 500 }, { press: 'Enter' }, { wait: 300 }, { click: '저장' }, { wait: 1200 }, { css: '.back-link' }, { wait: 600 }, { css: '.review-link:has-text("지어낸 주소 국수집")' }, { wait: 800 }],
+      },
+      {
+        name: 'place-address-none', seed: true, only: 'mobile', expectText: '이 주소를 찾지 못했어요. 도로명과 번호까지 적어 주세요.', fulfill: NO_PLACES_FULFILL,
+        actions: [...FIND_IN_STORE('지어낸로 999'), { focusedOn: PLACE_QUERY }, { focus: '.place-results button:has-text("주소 직접 넣기")' }],
+      },
+      /* 첫 검색이 0개이고 두 번째가 한도(429)에 걸리면 "없음"이 아니라 실패로 알린다 */
+      {
+        name: 'place-second-limited', seed: true, only: 'mobile', expectText: '지금 찾을 수 없어요. 잠시 뒤 다시 찾거나', noText: ['이 주소를 찾지 못했어요.'],
+        fulfill: [{ match: PLACE_BY_ADDRESS, method: 'GET', data: [] }, { match: PLACE_BY_NAME, method: 'GET', status: 429, problem: { code: 'REVIEW032', detail: '잠시 뒤 다시 찾아 주세요.' } }],
+        actions: [...FIND_IN_STORE('지어낸로 999'), { focus: '.place-picker button:has-text("주소 직접 넣기")' }],
+      },
+      /* 주소처럼 보이는 가게 이름은 주소로 안 나오면 이름으로 한 번 더 찾는다 */
+      {
+        name: 'place-address-is-name', seed: true, only: 'mobile', expectText: '가상 국수집 본점', fulfill: placeSearch(FAKE_PLACES, []),
+        expectRequest: [/\/places\/address\?query=/, /\/places\?query=/], actions: FIND_IN_STORE('지어낸로 3길 카페'),
+      },
+      /* 지도 키만 없으면(503 REVIEW048) 주소는 직접 넣기로, 검색 키만 없으면(503 REVIEW030) 주소로는 찾는다 */
+      {
+        name: 'place-address-unavailable', seed: true, only: 'mobile', expectText: '주소 검색을 쓸 수 없어요. 주소를 직접 넣어 주세요.', noText: ['지점명이나 주소로', '가게 이름이나 주소'],
+        fulfill: [{ match: PLACE_BY_NAME, method: 'GET', data: [] }, PLACE_SEARCH_OFF(PLACE_BY_ADDRESS, 'REVIEW048')],
+        actions: [...FIND_IN_STORE('지어낸로 1'), { focus: '.place-query label:text-is("가게 이름")' }, { focus: '.place-picker button:has-text("네이버에서 찾기")' }],
+      },
+      {
+        name: 'place-name-unavailable', seed: true, only: 'mobile', expectText: '지번 지어낸시 지어낸동 1-1', noText: ['처음엔 가게 이름이에요.', '가게 이름이나 주소'],
+        fulfill: [PLACE_SEARCH_OFF(PLACE_BY_NAME, 'REVIEW030'), { match: PLACE_BY_ADDRESS, method: 'GET', data: FAKE_ADDRESSES }],
+        actions: [{ click: '가상 국수집' }, { wait: 600 }, { click: '네이버에서 찾기' }, { wait: 500 }, { focus: '.place-notice:has-text("가게 이름 검색을 쓸 수 없어요.")' }, { focus: '.place-query label:text-is("주소")' }, { fill: [PLACE_QUERY, '지어낸로 1'] }, { press: 'Enter' }, { wait: 500 }],
       },
       /* 아래 고정 바와 위 머리가 키보드 포커스를 가리지 않는다. 안내 글이 떠 바가 높아진 뒤에도. 초안 고치기 화면에는 바가 없어 머리만 본다 */
       {
@@ -2090,12 +2277,12 @@ const APPS = {
       { name: 'draft-tab-clear', seed: true, only: 'mobile', fulfill: draftFulfill(FAKE_DRAFT_COPY), actions: [...OPEN_DRAFT_1, { click: '고치기' }, { wait: 300 }, { tabClear: '.app-header' }] },
       /*
        * 주소 직접 넣기(T-127). 가게·주소·링크는 지어낸 값이다. 직접 넣기 칸은 "장소 가게 이름"·"주소"이고
-       * 검색 결과가 없으면 곁의 "주소 직접 넣기"로 넘어가 주소 칸에 포커스가 간다
+       * 주소로 찾은 결과가 없으면 곁의 "주소 직접 넣기"로 넘어가 주소 칸에 포커스가 간다
        */
       {
         name: 'place-no-results-to-manual', seed: true, only: 'mobile', expectText: '이 주소로 넣기',
-        fulfill: [{ match: /\/api\/v1\/yuunnmy\/review\/places$/, method: 'GET', data: [] }],
-        actions: [{ click: '가상 국수집' }, { wait: 600 }, { click: '네이버에서 찾기' }, { wait: 500 }, { click: '주소 직접 넣기' }, { wait: 300 },
+        fulfill: NO_PLACES_FULFILL,
+        actions: [...FIND_IN_STORE('지어낸로 999'), { click: '주소 직접 넣기' }, { wait: 300 },
           { focusedOn: 'input[id$="placeAddress"]' }],
       },
       {
@@ -2109,9 +2296,9 @@ const APPS = {
       },
       /* 키보드만으로: 주소 칸에서 Enter면 카드가 되고 "고치기"에 포커스 */
       {
-        name: 'place-manual-card', seed: true, expectText: '직접 넣음', noText: ['이 주소로 넣기', '네이버 지도에서 보기'],
+        name: 'place-manual-card', seed: true, expectText: '직접 넣음', noText: ['이 주소로 넣기'],
         actions: [{ click: '가상 국수집' }, { wait: 600 }, { click: '직접 넣기' }, { wait: 300 }, { fill: ['input[id$="placeAddress"]', MANUAL_ADDRESS] },
-          { press: 'Enter' }, { wait: 300 }, { focusedOn: '.place-actions button:first-child' }],
+          { press: 'Enter' }, { wait: 300 }, { focusedOn: '.place-actions button:first-child' }, { focus: ADDRESS_MAP_LINK(MANUAL_ADDRESS) }],
       },
       /* 공유 글을 붙여 넣으면 나눠 넣었다고 보이고, 링크만 빼면 포커스는 주소 칸 */
       {
@@ -2183,10 +2370,10 @@ const APPS = {
         name: 'place-manual-locked', seed: true, only: 'mobile', expectText: '직접 넣음', noText: ['검색해서 고르기', '고치기'],
         fulfill: MANUAL_PLACE_LOCKED_FULFILL, actions: [{ click: '가상 국수집' }, { wait: 800 }],
       },
-      /* 서버에 검색 키가 없으면(503 REVIEW030) 찾기 버튼을 숨기고 장소 없이도 저장된다고 안내한다 */
+      /* 서버에 두 검색 키가 모두 없으면(503 REVIEW030, REVIEW048) 찾기 버튼을 숨기고 장소 없이도 저장된다고 안내한다 */
       {
         name: 'place-search-unavailable', seed: true, only: 'mobile', expectText: '장소 없이도 저장돼요', noText: ['네이버에서 찾기', '직접 적어'],
-        fulfill: [{ match: /\/api\/v1\/yuunnmy\/review\/places$/, method: 'GET', status: 503, problem: { code: 'REVIEW030', detail: '가게 검색을 쓸 수 없습니다.' } }],
+        fulfill: [PLACE_SEARCH_OFF(PLACE_BY_NAME, 'REVIEW030'), PLACE_SEARCH_OFF(PLACE_BY_ADDRESS, 'REVIEW048')],
         actions: [{ click: '가상 국수집' }, { wait: 600 }, { click: '네이버에서 찾기' }, { wait: 500 }],
       },
       /*
@@ -2519,7 +2706,13 @@ const APPS = {
       {
         name: 'sponsor-admin-error', path: '/admin/sponsor-templates', user: 'admin', only: 'mobile', fulfill: TEMPLATE_400_FULFILL, noRequest: SPONSOR_CODE_REQUEST,
         expectText: '{{code}} 없이 사이트에서 받은 HTML을 그대로 넣어 주세요.',
-        actions: [...NEW_TEMPLATE, { fill: ['textarea[id$="-html"]', FAKE_OLD_TEMPLATE_HTML] }, { click: '등록' }, { wait: 500 }],
+        noText: ['요청 값이 올바르지 않'], actions: [...NEW_TEMPLATE, { fill: ['textarea[id$="-html"]', FAKE_OLD_TEMPLATE_HTML] }, { click: '등록' }, { wait: 500 }],
+      },
+      /* 쓰는 템플릿이 하나도 없고 꺼진 옛 템플릿이 있으면 펼치지 않아도 까닭이 보인다 */
+      {
+        name: 'sponsor-admin-only-old', path: '/admin/sponsor-templates', user: 'admin', only: 'mobile', noRequest: SPONSOR_CODE_REQUEST,
+        fulfill: [{ match: ADMIN_TEMPLATE_LIST, method: 'GET', data: [FAKE_TEMPLATE(3, '지어낸 옛 체험단', 'N', FAKE_OLD_TEMPLATE_HTML)] }],
+        expectText: '전에 만든 템플릿은 코드 자리가 있어 꺼 두었어요. 사이트 이름과 HTML로 다시 등록해 주세요.',
       },
       {
         name: 'sponsor-admin-off', path: '/admin/sponsor-templates', user: 'admin', only: 'mobile', fulfill: ADMIN_TEMPLATES_FULFILL, noRequest: SPONSOR_CODE_REQUEST,
@@ -2594,6 +2787,15 @@ const APPS = {
         name: 'vlog-places', expectText: '3/10곳', fulfill: PLACES_FULFILL,
         actions: [...NEW_VLOG, { fill: ['input[required]', VLOG_TOPIC] }, { click: '+ 장소 더하기' }, { wait: 200 }, { fill: [inPlace(1, 'input[id$="place-query-input"]'), '가상 국수'] }, { press: 'Enter' }, { wait: 500 },
           { css: '.place-result' }, { wait: 300 }, ...ADD_MANUAL_PLACE(2, '가상 책방', '지어낸로 1'), { press: 'Enter' }, { wait: 300 }, ...ADD_MANUAL_PLACE(3, '가상 카페', '지어낸로 2')],
+      },
+      /* vlog의 간 곳은 이름 칸이 없어, 주소를 고르면 주소를 채운 채 장소 이름을 묻는다. 적고 Enter면 카드가 된다(T-140b) */
+      {
+        name: 'vlog-address-name', only: 'mobile', expectText: '이 주소의 장소 이름을 적어 주세요.', fulfill: PLACES_FULFILL,
+        actions: [...VLOG_FIND_ADDRESS, { focusedOn: inPlace(1, 'input[id$="placeName"]') }, { valueIs: [inPlace(1, 'input[id$="placeAddress"]'), '지어낸시 지어낸구 지어낸로 1'] }],
+      },
+      {
+        name: 'vlog-address-card', only: 'mobile', expectText: '네이버에서 찾음', noText: ['직접 넣음', '이 주소로 넣기'], fulfill: PLACES_FULFILL,
+        actions: [...VLOG_FIND_ADDRESS, { fill: [inPlace(1, 'input[id$="placeName"]'), '가상 책방'] }, { press: 'Enter' }, { wait: 300 }, { css: `${inPlace(1, '.place-card')}:has-text("가상 책방")` }],
       },
       /* 순서를 바꾸고 지운다. 포커스는 옮긴 장소의 같은 단추에 남고, 끝에 닿으면 남은 단추로 간다 */
       {
@@ -3263,6 +3465,17 @@ async function holdKey(page, key) {
   await page.keyboard.up(key);
 }
 
+/* 스크롤 자리: keep은 지금 자리를 적어 두고(0이면 볼 것이 없으니 실패), kept는 그 자리인지, top은 맨 위인지 본다 */
+async function checkScroll(page, how) {
+  const { now, kept } = await page.evaluate((keep) => {
+    if (keep) window.__scrollKept = window.scrollY;
+    return { now: window.scrollY, kept: window.__scrollKept };
+  }, how === 'keep');
+  if (how === 'keep' && now === 0) throw new Error('아래로 내려가지 않아 스크롤 자리를 볼 수 없다');
+  const want = how === 'top' ? 0 : kept;
+  if (Math.abs(now - want) > 1) throw new Error(`스크롤 자리가 다르다: ${now} != ${want}`);
+}
+
 async function act(page, a, variant) {
   if (a.mobile && !variant.mobile) return undefined;
   if (a.wait) return page.waitForTimeout(a.wait);
@@ -3277,6 +3490,7 @@ async function act(page, a, variant) {
   if (a.watch) return watchText(page, a.watch);
   if (a.heard) return expectHeard(page, a.heard);
   if (a.focused) return expectFocused(page, a.focused);
+  if (a.scrollAt) return checkScroll(page, a.scrollAt);
   if (a.focusedOn) return expectFocusedOn(page, a.focusedOn);
   if (a.focus) return page.locator(a.focus).first().focus({ timeout: 5000 });
   if (a.fill) return page.locator(a.fill[0]).first().fill(a.fill[1], { timeout: 5000 });

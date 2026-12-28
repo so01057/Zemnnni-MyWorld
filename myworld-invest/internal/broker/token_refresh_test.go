@@ -18,13 +18,10 @@ import (
 )
 
 // tokenServer issues T1, T2, ... on its token path and answers every other path with ok,
-// unless reject says the bearer token is refused: 401 with no body, or rejectStatus and
-// rejectBody when set.
+// unless reject says the bearer token is refused: 401 with no body.
 type tokenServer struct {
-	issued       atomic.Int32
-	delay        time.Duration
-	rejectStatus int
-	rejectBody   string
+	issued atomic.Int32
+	delay  time.Duration
 }
 
 func (s *tokenServer) handler(tokenPath, tokenJSON string, reject func(auth string) bool, ok string) http.HandlerFunc {
@@ -35,17 +32,8 @@ func (s *tokenServer) handler(tokenPath, tokenJSON string, reject func(auth stri
 			_, _ = fmt.Fprintf(w, tokenJSON, fmt.Sprintf("T%d", n))
 			return
 		}
-		auth := r.Header.Get("Authorization")
-		if auth == "" {
-			auth = r.Header.Get("authorization")
-		}
-		if reject(auth) {
-			if s.rejectStatus == 0 {
-				w.WriteHeader(http.StatusUnauthorized)
-				return
-			}
-			w.WriteHeader(s.rejectStatus)
-			_, _ = w.Write([]byte(s.rejectBody))
+		if reject(r.Header.Get("Authorization")) {
+			w.WriteHeader(http.StatusUnauthorized)
 			return
 		}
 		_, _ = w.Write([]byte(ok))
@@ -128,133 +116,6 @@ func TestTossCandlesRetryRejectedToken(t *testing.T) {
 	got := NewTossClient(srv.URL, paths).FetchCandles(context.Background(), "ak", "as", "005930", "1d", 10, false, "KR")
 	if len(got) != 1 || s.issued.Load() != 2 {
 		t.Fatalf("candles %+v after %d issues", got, s.issued.Load())
-	}
-}
-
-func TestKiwoomRejectedTokenIsReissuedOnce(t *testing.T) {
-	s := &tokenServer{}
-	srv := httptest.NewServer(s.handler("/oauth2/token", `{"token":"%s","expires_dt":"20991231235959"}`,
-		func(auth string) bool { return auth == "Bearer T1" }, `{"tot_evlt_amt":"500"}`))
-	defer srv.Close()
-	b, err := NewKiwoomClient(srv.URL).FetchBalance(context.Background(), "wk", "ws", nil)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if b.TotalEvaluationAmount.String() != "500" || s.issued.Load() != 2 {
-		t.Fatalf("balance %s after %d issues", b.TotalEvaluationAmount, s.issued.Load())
-	}
-}
-
-func TestKiwoomTokenMessageCountsAsRejected(t *testing.T) {
-	var issued atomic.Int32
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Path == "/oauth2/token" {
-			issued.Add(1)
-			_, _ = w.Write([]byte(`{"token":"W","expires_dt":"20991231235959"}`))
-			return
-		}
-		_, _ = w.Write([]byte(`{"return_code":3,"return_msg":"token이 유효하지 않습니다"}`))
-	}))
-	defer srv.Close()
-	_, err := NewKiwoomClient(srv.URL).FetchBalance(context.Background(), "wk", "ws", nil)
-	wantAuthError(t, err, stepBalance)
-	if issued.Load() != 2 {
-		t.Fatalf("issues = %d", issued.Load())
-	}
-}
-
-func kisTestClient(t *testing.T, s *tokenServer, reject func(string) bool) *KISClient {
-	srv := httptest.NewServer(s.handler("/oauth2/tokenP", `{"access_token":"%s","expires_in":86400}`, reject,
-		`{"rt_cd":"0","output1":[],"output2":[{"scts_evlu_amt":"700"}]}`))
-	t.Cleanup(srv.Close)
-	return NewKISClient(srv.URL)
-}
-
-func TestKISDoesNotReissueWithinAMinute(t *testing.T) {
-	s := &tokenServer{}
-	c := kisTestClient(t, s, func(auth string) bool { return auth == "Bearer T1" })
-	acct := "1234567801"
-	_, err := c.FetchBalance(context.Background(), "ak", "as", &acct)
-	wantAuthError(t, err, stepIssue)
-	if s.issued.Load() != 1 {
-		t.Fatalf("issues = %d, KIS allows one a minute", s.issued.Load())
-	}
-}
-
-func TestKISReissuesAnOldRejectedToken(t *testing.T) {
-	s := &tokenServer{}
-	c := kisTestClient(t, s, func(auth string) bool { return auth == "Bearer T1" })
-	c.tokens.put(pairOf("ak", "as"), "T1", time.Now().Add(time.Hour))
-	s.issued.Store(1)
-	acct := "1234567801"
-	b, err := c.FetchBalance(context.Background(), "ak", "as", &acct)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if b.TotalEvaluationAmount.String() != "700" || s.issued.Load() != 2 {
-		t.Fatalf("balance %s after %d issues", b.TotalEvaluationAmount, s.issued.Load())
-	}
-}
-
-func TestKISExpiredTokenOn500IsReissued(t *testing.T) {
-	for _, code := range []string{"EGW00123", "EGW00121"} {
-		t.Run(code, func(t *testing.T) {
-			s := &tokenServer{rejectStatus: http.StatusInternalServerError,
-				rejectBody: `{"rt_cd":"1","msg_cd":"` + code + `","msg1":"기간이 만료된 token 입니다."}`}
-			c := kisTestClient(t, s, func(auth string) bool { return auth == "Bearer T1" })
-			c.tokens.put(pairOf("ak", "as"), "T1", time.Now().Add(time.Hour))
-			s.issued.Store(1)
-			acct := "1234567801"
-			b, err := c.FetchBalance(context.Background(), "ak", "as", &acct)
-			if err != nil {
-				t.Fatal(err)
-			}
-			if b.TotalEvaluationAmount.String() != "700" || s.issued.Load() != 2 {
-				t.Fatalf("balance %s after %d issues", b.TotalEvaluationAmount, s.issued.Load())
-			}
-			if _, err := c.FetchBalance(context.Background(), "ak", "as", &acct); err != nil || s.issued.Load() != 2 {
-				t.Fatalf("the fresh token must stay cached: err %v, issues %d", err, s.issued.Load())
-			}
-		})
-	}
-}
-
-func TestKIS500WithoutTokenCodeIsNotReissued(t *testing.T) {
-	for name, body := range map[string]string{
-		"empty":    ``,
-		"html":     `<html>`,
-		"EGW00201": `{"rt_cd":"1","msg_cd":"EGW00201"}`,
-	} {
-		t.Run(name, func(t *testing.T) {
-			s := &tokenServer{rejectStatus: http.StatusInternalServerError, rejectBody: body}
-			c := kisTestClient(t, s, func(auth string) bool { return auth == "Bearer T1" })
-			c.tokens.put(pairOf("ak", "as"), "T1", time.Now().Add(time.Hour))
-			s.issued.Store(1)
-			acct := "1234567801"
-			_, err := c.FetchBalance(context.Background(), "ak", "as", &acct)
-			var api *APIError
-			if !errors.As(err, &api) || api.Kind != FailUnavailable {
-				t.Fatalf("want UNAVAILABLE, got %v", err)
-			}
-			if s.issued.Load() != 1 {
-				t.Fatalf("issues = %d, a 500 without a token code must not reissue", s.issued.Load())
-			}
-		})
-	}
-}
-
-func TestKISExpiredTokenOn500WithinAMinute(t *testing.T) {
-	s := &tokenServer{rejectStatus: http.StatusInternalServerError,
-		rejectBody: `{"rt_cd":"1","msg_cd":"EGW00123","msg1":"기간이 만료된 token 입니다."}`}
-	c := kisTestClient(t, s, func(auth string) bool { return auth == "Bearer T1" })
-	acct := "1234567801"
-	_, err := c.FetchBalance(context.Background(), "ak", "as", &acct)
-	wantAuthError(t, err, stepIssue)
-	if !strings.Contains(err.Error(), "재발급 최소 간격") {
-		t.Fatalf("err = %v, want the reissue gap", err)
-	}
-	if s.issued.Load() != 1 {
-		t.Fatalf("issues = %d, KIS allows one a minute", s.issued.Load())
 	}
 }
 
@@ -436,18 +297,79 @@ func TestInvalidateKeepsANewerToken(t *testing.T) {
 	}
 }
 
+/* a server that runs for months sees many pairs; only the ones with a live token may stay */
+func TestTokenCacheDropsExpiredTokens(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		var c tokenCache
+		for i := range 500 {
+			id, want := pairOf(fmt.Sprintf("app-%d", i), "s"), fmt.Sprintf("T%d", i)
+			got, err := c.obtain(context.Background(), id, func(context.Context) (string, time.Time, error) {
+				return want, time.Now().Add(time.Hour), nil
+			})
+			if err != nil || got != want {
+				t.Fatalf("pair %d got %q, %v", i, got, err)
+			}
+			time.Sleep(time.Minute)
+		}
+		/* one pair a minute, each token good for an hour */
+		if len(c.m) != 60 || len(c.issuing) != 0 {
+			t.Fatalf("%d tokens and %d issues kept, want 60 and 0", len(c.m), len(c.issuing))
+		}
+		if _, ok := c.get(pairOf("app-499", "s")); !ok {
+			t.Fatal("a live token must stay")
+		}
+	})
+}
+
+/* real time on purpose: this one is for go test -race, whose detector does not get on with fake timers */
+func TestTokenCacheDropsExpiredTokensWhileOthersUseIt(t *testing.T) {
+	var c tokenCache
+	var wg sync.WaitGroup
+	for w := range 8 {
+		wg.Go(func() {
+			for i := range 200 {
+				/* two workers share each pair */
+				name := fmt.Sprintf("app-%d-%d", w/2, i)
+				id := pairOf(name, "s")
+				got, err := c.obtain(context.Background(), id, func(context.Context) (string, time.Time, error) {
+					return name, time.Now().Add(time.Millisecond), nil
+				})
+				if err != nil || got != name {
+					t.Errorf("%s got %q, %v", name, got, err)
+				}
+				if kept, ok := c.get(id); ok && kept != name {
+					t.Errorf("%s has the token of %s", name, kept)
+				}
+				if i%3 == 0 {
+					c.invalidate(id, name)
+				}
+				if i%5 == 0 {
+					c.forget(id)
+				}
+			}
+		})
+	}
+	wg.Wait()
+	time.Sleep(20 * time.Millisecond)
+	c.put(pairOf("last", "s"), "last", time.Now().Add(time.Hour))
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if len(c.m) != 1 || len(c.issuing) != 0 {
+		t.Fatalf("%d tokens and %d issues kept, want 1 and 0", len(c.m), len(c.issuing))
+	}
+}
+
 func TestConcurrentColdStartIssuesOnce(t *testing.T) {
+	noGaps(t)
 	s := &tokenServer{delay: 50 * time.Millisecond}
-	srv := httptest.NewServer(s.handler("/oauth2/token", `{"token":"%s","expires_dt":"20991231235959"}`,
-		func(string) bool { return false }, `{}`))
-	defer srv.Close()
-	c := NewKiwoomClient(srv.URL)
+	c := tossTestClient(t, s, func(string) bool { return false })
+	acct := "7"
 	var wg sync.WaitGroup
 	for i := 0; i < 20; i++ {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			if _, err := c.FetchBalance(context.Background(), "wk", "ws", nil); err != nil {
+			if _, err := c.FetchBalance(context.Background(), "ak", "as", &acct); err != nil {
 				t.Error(err)
 			}
 		}()

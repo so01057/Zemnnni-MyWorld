@@ -13,7 +13,7 @@ import { adminApi } from '../api.js';
 import { formatTime } from '../lib/access.js';
 import { errorText } from '../lib/messages.js';
 import {
-  TEMPLATE_LIMITS, emptyTemplateForm, formErrorText, isOldPlaceholderTemplate, sameTemplate, serverTemplateErrors, splitTemplates, templateBody, templateErrors, templateForm,
+  TEMPLATE_LIMITS, emptyTemplateForm, formErrorText, isOldPlaceholderTemplate, oldTemplatesNotice, sameTemplate, serverTemplateErrors, splitTemplates, templateBody, templateErrors, templateForm,
 } from '../lib/sponsorTemplates.js';
 import { Link, setLeaveGuard } from '../router.jsx';
 import { AdminOnly } from './AdminOnly.jsx';
@@ -69,7 +69,7 @@ export function TemplateEditor({ template, onCancel, onSaved, admin }) {
     } catch (err) {
       if (STALE.includes(err?.code)) { dirty.current = false; onCancel(errorText(err, 'admin'), true); return; }
       const serverErrors = serverTemplateErrors(err, errorText(err, 'admin'));
-      /* 이름 중복(REVIEW045)처럼 같은 문구를 칸 아래에 붙였으면 폼 아래 일반 안내에는 두지 않는다 */
+      /* 까닭을 칸 아래에 붙였으면 폼 아래 일반 안내에는 두지 않는다 */
       setError(formErrorText(serverErrors, errorText(err, 'admin')) ? err : null);
       setErrors(serverErrors);
       const firstServer = ORDER.find((k) => serverErrors[k]);
@@ -167,6 +167,7 @@ function TemplatesPanel({ api }) {
   useEffect(() => { load(); }, [load]);
 
   const { active, off } = splitTemplates(list);
+  const oldNotice = oldTemplatesNotice({ active, off });
 
   const back = async (message, reload) => {
     setEditing(null);
@@ -202,7 +203,7 @@ function TemplatesPanel({ api }) {
         <h1 className="page-title" tabIndex={-1} ref={headingRef}>협찬 템플릿</h1>
         <button type="button" className="btn btn-primary" onClick={() => { setNotice(''); setEditing('new'); }}>+ 새 템플릿</button>
       </div>
-      <p className="muted small">리뷰 사이트마다 고정인 협찬 코드 HTML이에요. 등록해 두면 리뷰 입력에서 사이트만 고르면 돼요.</p>
+      <p className="muted small keep-words">리뷰 사이트마다 고정인 협찬 코드 HTML이에요. 등록해 두면 리뷰 입력에서 사이트만 고르면 돼요.</p>
       {notice && <Notice tone="info">{notice}</Notice>}
       {actionError && !disabling && <Notice>{errorText(actionError, 'admin')}</Notice>}
       {error && (
@@ -221,6 +222,7 @@ function TemplatesPanel({ api }) {
               ))}
             </ol>
           )}
+          {oldNotice && <Notice tone="info">{oldNotice}</Notice>}
           <details className="archived-concepts">
             <summary>꺼진 템플릿 {off.length}개</summary>
             {off.length === 0 ? <p className="muted small">없어요.</p> : (

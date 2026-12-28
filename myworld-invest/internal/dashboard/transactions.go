@@ -26,8 +26,8 @@ import (
 // RecentTxs is how many trades a dashboard carries, and the page size of TxList.
 const RecentTxs = broker.TxPageSize
 
-// txItem is one broker transaction as the screens get it. A client that only knows trades (KIS,
-// Kiwoom) leaves Type empty: BUY and SELL are told from TradeType, anything else is OTHER.
+// txItem is one broker transaction as the screens get it. A client that only knows trades
+// leaves Type empty: BUY and SELL are told from TradeType, anything else is OTHER.
 func txItem(key broker.Key, t broker.Transaction) Transaction {
 	cur := broker.KRW
 	if t.Currency != nil {
@@ -297,7 +297,7 @@ type txSource struct {
 // broker gives. Without a cursor it starts at the newest line with filter; with the NextCursor of
 // an earlier page it goes on from there, with the filter that page had (filter is not read).
 // Every page is read from the brokers as it is asked for, through their rate limits. Toss gives
-// pages and takes the filter itself; KIS and Kiwoom give their trades at once, filtered here.
+// pages and takes the filter itself; the trades of a client without pages are filtered here.
 // A cursor that does not read, or that names a key the user does not have (any more), is
 // ErrTxCursor, and so is one Toss no longer takes: the screen starts again from the first page.
 //

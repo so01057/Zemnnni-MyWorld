@@ -382,9 +382,6 @@ func (s *KeyService) decrypt(k Key) (Key, bool) {
 	return k, true
 }
 
-// Supported lists the brokers a key can be registered for: Toss only.
-func (s *KeyService) Supported() []string { return []string{Toss} }
-
 // Account is one account of a key as the screen shows it: the accountSeq to store as the key's
 // account, a name for the kind of account, and the last four characters of its number.
 type Account struct {

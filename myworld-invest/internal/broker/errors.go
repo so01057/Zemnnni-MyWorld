@@ -115,11 +115,8 @@ func classify(broker, step string, err error) *APIError {
 		e.Status = st.Status
 		return e
 	}
-	if errors.Is(err, errShape) || errors.Is(err, errNullAccount) || errors.Is(err, errNoPath) {
+	if errors.Is(err, errShape) || errors.Is(err, errNoPath) {
 		kind := FailResponse
-		if errors.Is(err, errNullAccount) {
-			kind = FailAccount
-		}
 		if errors.Is(err, errNoPath) {
 			kind = FailConfig
 		}

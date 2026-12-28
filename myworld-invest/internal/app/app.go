@@ -30,7 +30,6 @@ import (
 	"github.com/so01057/Zemnnni-MyWorld/myworld-invest/internal/httpx"
 	"github.com/so01057/Zemnnni-MyWorld/myworld-invest/internal/market"
 	"github.com/so01057/Zemnnni-MyWorld/myworld-invest/internal/notification"
-	"github.com/so01057/Zemnnni-MyWorld/myworld-invest/internal/order"
 	"github.com/so01057/Zemnnni-MyWorld/myworld-invest/internal/platform"
 	"github.com/so01057/Zemnnni-MyWorld/myworld-invest/internal/quote"
 	"github.com/so01057/Zemnnni-MyWorld/myworld-invest/internal/stock"
@@ -89,7 +88,6 @@ type Services struct {
 	Holdings  *holding.Service
 	Dividends *dividend.Service
 	Quotes    *quote.Hub
-	Orders    *order.Service
 	Syncer    *stock.Syncer
 	Chart     *stock.ChartService
 	Detail    *stock.DetailService
@@ -113,9 +111,8 @@ func (s *Services) KeysChanged(userID string) {
 func Build(pool *pgxpool.Pool, cfg platform.Config, cipher *crypto.Cipher, paths *broker.Paths) *Services {
 	u := cfg.URLs
 	toss := broker.NewTossClient(u.Toss, paths)
-	clients := broker.NewClients(toss, broker.NewKISClient(u.KIS), broker.NewKiwoomClient(u.Kiwoom))
-	keyRepo := broker.NewRepository(pool)
-	keys := broker.NewKeyService(keyRepo, cipher, clients)
+	clients := broker.NewClients(toss)
+	keys := broker.NewKeyService(broker.NewRepository(pool), cipher, clients)
 	dash := dashboard.NewService(keys, clients)
 	stocks := stock.NewRepository(pool)
 	detail := stock.NewDetailService(stocks, u.Naver, u.Yahoo)
@@ -137,7 +134,6 @@ func Build(pool *pgxpool.Pool, cfg platform.Config, cipher *crypto.Cipher, paths
 		Holdings:  holdings,
 		Dividends: dividend.NewService(dividend.NewRepository(pool), keys, toss),
 		Quotes:    quote.NewHub(quote.NewTossFeed(toss, u.TossWS), quote.Options{Enabled: cfg.QuoteRealtime, OnQuote: noteQuote(prices)}),
-		Orders:    order.NewService(keyRepo, clients, cipher, cfg.TradingEnabled),
 		Syncer:    stock.NewSyncer(stocks, u.KIND, u.Nasdaq),
 		Chart:     stock.NewChartService(stocks, keys, toss, u.Yahoo),
 		Detail:    detail,
@@ -192,7 +188,6 @@ func Mount(r chi.Router, bg context.Context, s *Services) {
 	dashboard.NewHandler(s.Dashboard, s.Quotes, bg.Done()).Routes(r)
 	dashboard.NewTxHandler(s.Dashboard).Routes(r)
 	dividend.NewHandler(s.Dividends).Routes(r)
-	order.NewHandler(s.Orders).Routes(r)
 	holding.NewHandler(s.Holdings).Routes(r.With(afterWrite(s.Dashboard.ManualChanged)))
 	market.NewHandler(s.Indicators).Routes(r)
 	stock.NewHandler(bg, s.Syncer, s.Chart, s.Detail).Routes(r)

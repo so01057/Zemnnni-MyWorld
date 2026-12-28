@@ -78,7 +78,7 @@ const tossOnlyText = "지금은 토스증권 키만 등록할 수 있습니다. 
 
 func TestRegisterTakesTossOnly(t *testing.T) {
 	store := &rows{keys: map[string]Key{}}
-	svc := NewKeyService(store, testCipher(t), NewClients(NewTossClient("", &Paths{}), NewKISClient(""), NewKiwoomClient("")))
+	svc := NewKeyService(store, testCipher(t), NewClients(NewTossClient("", &Paths{})))
 	ctx := context.Background()
 	for _, code := range []*string{text("KIS"), text("KIWOOM"), text("kiwoom"), text("EBEST"), text(""), text("TOSS "), nil} {
 		_, err := svc.Register(ctx, "u1", KeyInput{BrokerCode: code, AppKey: text("a"), AppSecret: text("b")})
@@ -91,9 +91,6 @@ func TestRegisterTakesTossOnly(t *testing.T) {
 	if err != nil || out.BrokerCode != Toss || !out.Supported || store.inserts != 1 {
 		t.Fatalf("toss key: %+v, %v, inserts %d", out, err, store.inserts)
 	}
-	if got := svc.Supported(); len(got) != 1 || got[0] != Toss {
-		t.Fatalf("supported = %v", got)
-	}
 	_, err = svc.Register(ctx, "u1", KeyInput{BrokerCode: text("TOSS"), AppKey: text("a"), AppSecret: text("b"), Nickname: text("a\x00b")})
 	wantProblem(t, err, http.StatusBadRequest, "COMMON400", "제어 문자")
 }
@@ -101,10 +98,10 @@ func TestRegisterTakesTossOnly(t *testing.T) {
 func TestOldKeyOfAnotherBrokerIsOnlyRenamedOrDeleted(t *testing.T) {
 	/* the old key is not a cipher text at all: nothing here may need to decrypt it */
 	store := &rows{keys: map[string]Key{
-		"old":  {ID: "old", UserID: "u1", BrokerCode: Kiwoom, AppKey: unreadable, AppSecret: unreadable, UseYn: "Y"},
+		"old":  {ID: "old", UserID: "u1", BrokerCode: "KIWOOM", AppKey: unreadable, AppSecret: unreadable, UseYn: "Y"},
 		"toss": {ID: "toss", UserID: "u1", BrokerCode: Toss, AppKey: "x", AppSecret: "y", UseYn: "Y"},
 	}}
-	svc := NewKeyService(store, testCipher(t), NewClients(NewTossClient("", &Paths{}), NewKiwoomClient("")))
+	svc := NewKeyService(store, testCipher(t), NewClients(NewTossClient("", &Paths{})))
 	ctx := context.Background()
 
 	_, err := svc.Update(ctx, "u1", "old", KeyInput{AppKey: text("new"), AppSecret: text("new")})
@@ -150,8 +147,8 @@ func TestDecryptedLeavesOtherBrokersAloneWithoutALog(t *testing.T) {
 
 	mine := testCipher(t)
 	store := &rows{keys: map[string]Key{
-		"old":  {ID: "old", UserID: "u1", BrokerCode: Kiwoom, AppKey: unreadable, AppSecret: unreadable, UseYn: "Y"},
-		"kis":  {ID: "kis", UserID: "u1", BrokerCode: KIS, AppKey: sealed(t, mine, "a"), AppSecret: sealed(t, mine, "b"), UseYn: "Y"},
+		"old":  {ID: "old", UserID: "u1", BrokerCode: "KIWOOM", AppKey: unreadable, AppSecret: unreadable, UseYn: "Y"},
+		"kis":  {ID: "kis", UserID: "u1", BrokerCode: "KIS", AppKey: sealed(t, mine, "a"), AppSecret: sealed(t, mine, "b"), UseYn: "Y"},
 		"toss": {ID: "toss", UserID: "u1", BrokerCode: Toss, AppKey: sealed(t, mine, "ak"), AppSecret: sealed(t, mine, "as"), UseYn: "Y"},
 	}}
 	keys, skipped, err := NewKeyService(store, mine, NewClients()).Decrypted(context.Background(), "u1")
@@ -279,11 +276,11 @@ func TestKeyAccountsShowSeqNameAndTailOnly(t *testing.T) {
 	cipher := testCipher(t)
 	store := &rows{keys: map[string]Key{
 		"toss":   {ID: "toss", UserID: "u1", BrokerCode: Toss, AppKey: sealed(t, cipher, "ak"), AppSecret: sealed(t, cipher, "as"), UseYn: "Y"},
-		"old":    {ID: "old", UserID: "u1", BrokerCode: KIS, AppKey: sealed(t, cipher, "ak"), AppSecret: sealed(t, cipher, "as"), UseYn: "Y"},
+		"old":    {ID: "old", UserID: "u1", BrokerCode: "KIS", AppKey: sealed(t, cipher, "ak"), AppSecret: sealed(t, cipher, "as"), UseYn: "Y"},
 		"broken": {ID: "broken", UserID: "u1", BrokerCode: Toss, AppKey: unreadable, AppSecret: unreadable, UseYn: "Y"},
 		"gone":   {ID: "gone", UserID: "u1", BrokerCode: Toss, AppKey: sealed(t, cipher, "ak"), AppSecret: sealed(t, cipher, "as"), UseYn: "N"},
 	}}
-	svc := NewKeyService(store, cipher, NewClients(c, NewKISClient("")))
+	svc := NewKeyService(store, cipher, NewClients(c))
 	ctx := context.Background()
 
 	list, err := svc.Accounts(ctx, "u1", "toss")

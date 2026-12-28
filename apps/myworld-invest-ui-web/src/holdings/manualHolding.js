@@ -59,7 +59,17 @@ export function holdingFormOf(row) {
     quantity: text(row.quantityText) || plainDecimal(row.quantity),
     avgPrice: text(row.avgPriceText) || plainDecimal(row.avgPrice),
     memo: text(row.memo),
+    ...storedDividend(row),
   };
+}
+
+/*
+ * 화면에 칸이 없는 주당 배당금. PUT은 줄 전체를 바꾸므로 받은 값을 글자열 그대로 들고 있다가 함께 보내야 지워지지 않는다.
+ * 어느 종목의 값인지(stockCode)도 들고 있어, 종목을 바꾸면 보내지 않는다(앞 종목의 배당금이다)
+ */
+function storedDividend(row) {
+  const perShare = text(row.dividendPerShareText) || plainDecimal(row.dividendPerShare);
+  return perShare ? { dividend: { perShare, stockCode: text(row.stockCode) } } : {};
 }
 
 /* 1e-7 같은 지수 표기를 입력 칸에 넣지 않는다 */
@@ -106,7 +116,9 @@ export function validateHolding(form) {
   if (countChars(memo) > MEMO_MAX) errors.memo = '메모는 100자까지 적을 수 있습니다.';
 
   if (Object.keys(errors).length > 0) return { errors, body: null };
-  return { errors, body: { accountLabel, stockCode, quantity, avgPrice, memo } };
+  const body = { accountLabel, stockCode, quantity, avgPrice, memo };
+  if (form.dividend?.stockCode === stockCode) body.dividendPerShare = form.dividend.perShare;
+  return { errors, body };
 }
 
 /* "0012.500" → { integer: "12", decimals: "5", value: "12.5" }. 0보다 큰 십진수 글자열이 아니면 null */
@@ -152,21 +164,26 @@ export function saveFailure(fields, message) {
   return { fields: known, message: hasKnown && !unknown ? '' : text(message) };
 }
 
-/* 목록 한 줄의 수량·평균단가 글. 수량은 글자열 그대로 천 단위 쉼표만 넣어 소수 8자리까지 모두 보인다 */
-export function quantityText(quantity) {
-  const plain = plainDecimal(quantity);
-  if (!/^\d+(\.\d+)?$/.test(plain)) return '-';
-  const [whole, fraction] = plain.split('.');
-  const grouped = whole.replace(/\B(?=(\d{3})+(?!\d))/g, ',');
-  return `${fraction ? `${grouped}.${fraction}` : grouped}주`;
+/* "1234567.5" → { whole: "1,234,567", fraction: "5" }. 천 단위 쉼표는 글자열에 넣고 숫자로 바꾸지 않는다(끝자리를 잃는다) */
+function grouped(value) {
+  const plain = plainDecimal(value);
+  if (!/^\d+(\.\d+)?$/.test(plain)) return null;
+  const [whole, fraction = ''] = plain.split('.');
+  return { whole: whole.replace(/\B(?=(\d{3})+(?!\d))/g, ','), fraction };
 }
 
+/* 목록 한 줄의 수량·평균단가 글. 소수 8자리까지 모두 보인다 */
+export function quantityText(quantity) {
+  const n = grouped(quantity);
+  return n ? `${[n.whole, n.fraction].filter(Boolean).join('.')}주` : '-';
+}
+
+/* 달러는 소수 둘째 자리까지 채운다($12.50) */
 export function avgPriceText(avgPrice, currency) {
-  if (avgPrice === null || avgPrice === undefined || avgPrice === '') return '-';
-  const n = Number(avgPrice);
-  if (!Number.isFinite(n)) return '-';
-  if (currency === 'KRW') return `${n.toLocaleString('ko-KR', { maximumFractionDigits: PRICE_SCALE_MAX })}원`;
-  return `$${n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: PRICE_SCALE_MAX })}`;
+  const n = grouped(avgPrice);
+  if (!n) return '-';
+  if (currency === 'KRW') return `${[n.whole, n.fraction].filter(Boolean).join('.')}원`;
+  return `$${n.whole}.${n.fraction.padEnd(2, '0')}`;
 }
 
 /* 같은 묶음끼리 모아 묶음 이름순으로 보인다. 묶음 안은 받은 순서 그대로 */

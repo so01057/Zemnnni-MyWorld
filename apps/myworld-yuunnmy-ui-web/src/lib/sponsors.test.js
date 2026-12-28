@@ -23,8 +23,7 @@ test('협찬 코드(T-40bb): 요약·자리 표시·한도', () => {
 
 test('협찬 코드 칸 이름과 안내(T-40bo)', () => {
   assert.equal(SPONSOR_CODE_LABEL, '협찬 코드(있으면 붙여 넣기)');
-  assert.match(SPONSOR_CODE_HINT, /'HTML코드로 삽입' 코드를 그대로 붙여 넣어 주세요/);
-  assert.match(SPONSOR_CODE_HINT, /확정 전에 넣어 주세요/);
+  assert.equal(SPONSOR_CODE_HINT, '이 리뷰에만 넣을 HTML을 붙여 넣어 주세요.');
 });
 
 const templates = [

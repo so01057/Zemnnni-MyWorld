@@ -287,9 +287,6 @@ func TestTossRefusedKeyIsNotAskedAgainForAMinute(t *testing.T) {
 			t.Fatalf("user message = %q", UserMessage(err))
 		}
 	}
-	if res, _ := c.PlaceOrder(ctx, probeOne, probeTwo, nil, nil, nil, nil, 1, nil); res.Message != failMessages[failForbidden] {
-		t.Fatalf("order = %+v", res)
-	}
 	if got := s.calls.Load(); got != 1 {
 		t.Fatalf("token calls within 50 seconds = %d, want 1", got)
 	}
@@ -398,9 +395,7 @@ func TestBrokerCallsCarryUserAgentAndAccept(t *testing.T) {
 		mu.Unlock()
 		switch r.URL.Path {
 		case "/oauth2/token":
-			_, _ = w.Write([]byte(`{"access_token":"T1","token":"T1","expires_in":3600,"expires_dt":"20991231235959","return_code":0}`))
-		case "/oauth2/tokenP":
-			_, _ = w.Write([]byte(kisToken.body))
+			_, _ = w.Write([]byte(`{"access_token":"T1","expires_in":3600}`))
 		case "/api/v1/exchange-rate":
 			_, _ = w.Write([]byte(tossRate.body))
 		case "/api/v1/accounts":
@@ -412,29 +407,23 @@ func TestBrokerCallsCarryUserAgentAndAccept(t *testing.T) {
 		case "/api/v1/candles":
 			_, _ = w.Write([]byte(`{"result":{"candles":[]}}`))
 		default:
-			_, _ = w.Write([]byte(`{"rt_cd":"0","return_code":0,"output1":[],"output2":[]}`))
+			w.WriteHeader(http.StatusNotFound)
 		}
 	}))
 	defer srv.Close()
 	ctx := context.Background()
-	acct := fullAcct
 	toss := NewTossClient(srv.URL, tossPaths())
 	if _, err := toss.FetchBalance(ctx, probeOne, probeTwo, nil); err != nil {
 		t.Fatal(err)
 	}
 	_, _ = toss.FetchTransactions(ctx, probeOne, probeTwo, nil)
 	_ = toss.FetchCandles(ctx, probeOne, probeTwo, "005930", "1d", 10, false, "KR")
-	_, _ = NewKISClient(srv.URL).FetchBalance(ctx, probeOne, probeTwo, &acct)
-	_, _ = NewKiwoomClient(srv.URL).FetchBalance(ctx, probeOne, probeTwo, &acct)
 
 	for _, call := range []string{"POST /oauth2/token", "GET /api/v1/exchange-rate", "GET /api/v1/accounts", "GET /api/v1/holdings",
-		"GET /api/v1/transactions", "GET /api/v1/candles", "POST /oauth2/tokenP"} {
+		"GET /api/v1/transactions", "GET /api/v1/candles"} {
 		if _, ok := seen[call]; !ok {
 			t.Errorf("no %s call was made", call)
 		}
-	}
-	if len(seen) < 9 {
-		t.Errorf("calls = %d, want the KIS and Kiwoom balance calls too: %v", len(seen), seen)
 	}
 	for call, h := range seen {
 		if h[0] != httpx.UserAgent || h[1] != "application/json" {

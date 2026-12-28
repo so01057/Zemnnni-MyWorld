@@ -46,7 +46,7 @@ export function HoldingList({ rows, onEdit, onDelete }) {
                     <span>{row.stockCode}</span>
                     {row.market && <span>{row.market}</span>}
                     <span>{quantityText(row.quantityText ?? row.quantity)}</span>
-                    <span>평균 {avgPriceText(row.avgPrice, row.currency)}</span>
+                    <span>평균 {avgPriceText(row.avgPriceText ?? row.avgPrice, row.currency)}</span>
                   </div>
                   {row.memo && <p className="mh-item-memo">{row.memo}</p>}
                 </div>

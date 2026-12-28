@@ -87,7 +87,7 @@ test('저장된 글과 같은 글이 칸에 있으면 그대로라고 알리고 
   const saved = { postType: POST_VLOG, storeName: '지어낸 산책', points: ['지어낸 일'], conceptId: 'c1', places: [one, two] };
   const form = formFromReview(saved);
   assert.equal(keptPlaceText(saved, form), '');
-  const slot = { ...form.places[0], place: { ...place('고른 다른 곳', '지어낸로 8'), mapx: '1270000000', mapy: '375000000' }, mode: 'manual', manualPlace: { ...emptyManualPlace(), name: one.name, address: one.roadAddress } };
+  const slot = { ...form.places[0], place: { ...place('고른 다른 곳', '지어낸로 8'), category: '음식점', mapx: '1270000000', mapy: '375000000' }, mode: 'manual', manualPlace: { ...emptyManualPlace(), name: one.name, address: one.roadAddress } };
   const mixed = { ...form, places: [slot, form.places[1]] };
   assert.equal(patchBody(saved, mixed), null);
   assert.equal(keptPlaceText(saved, mixed), '장소는 저장된 그대로예요: 가상 책방, 지어낸로 1');
@@ -96,7 +96,7 @@ test('저장된 글과 같은 글이 칸에 있으면 그대로라고 알리고 
 
 test('맛집 리뷰도 저장된 글과 같으면 고른 카드를 대신 저장하지 않는다', () => {
   const saved = { storeName: '가상 국수집', menus: [{ name: '가상 국수' }], points: ['맛'], conceptId: 'c1', place: place('가상 국수집', '지어낸로 1') };
-  const form = editHead(formFromReview(saved), { mode: 'manual', place: { ...place('고른 본점', '지어낸로 8'), mapx: '1270000000', mapy: '375000000' }, manualPlace: { ...emptyManualPlace(), address: '지어낸로 1' } });
+  const form = editHead(formFromReview(saved), { mode: 'manual', place: { ...place('고른 본점', '지어낸로 8'), category: '음식점', mapx: '1270000000', mapy: '375000000' }, manualPlace: { ...emptyManualPlace(), address: '지어낸로 1' } });
   assert.equal(patchBody(saved, form), null);
   assert.equal(keptPlaceText(saved, form), '장소는 저장된 그대로예요: 가상 국수집, 지어낸로 1');
   assert.equal(headSlot(formAfterSave(saved, form)).place.name, '가상 국수집');
@@ -228,7 +228,7 @@ test('바뀐 것이 없거나 저장이 실패하면 세 곳이 그대로고, �
   const same = formWhenSame(savedReview, form);
   assert.deepEqual(names(turn(same, POST_VLOG).places), ['가상 책방', '가상 카페', '가상 공원']);
   /* 칸의 글이 저장된 곳과 같아 카드를 되돌릴 때도 나머지는 남는다 */
-  const kept = editHead(form, { mode: 'manual', place: { ...place('고른 본점', '지어낸로 8'), mapx: '1270000000', mapy: '375000000' }, manualPlace: { ...emptyManualPlace(), name: three[0].name, address: three[0].roadAddress } });
+  const kept = editHead(form, { mode: 'manual', place: { ...place('고른 본점', '지어낸로 8'), category: '음식점', mapx: '1270000000', mapy: '375000000' }, manualPlace: { ...emptyManualPlace(), name: three[0].name, address: three[0].roadAddress } });
   assert.notEqual(keptPlaceText(savedReview, kept), '');
   assert.deepEqual(names(turn(formWhenSame(savedReview, kept), POST_VLOG).places), ['가상 책방', '가상 카페', '가상 공원']);
   /* 저장이 실패하면 화면은 폼을 바꾸지 않는다(ReviewPage persist). 바뀐 칸이 있어 보냈다가 실패한 폼도 세 곳이다 */
