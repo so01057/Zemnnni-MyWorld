@@ -8,6 +8,7 @@
  *        그래도 안 되면 onAuthFailed를 부른다(토큰 정리·로그인 화면 이동은 앱 쪽 세션이 맡는다).
  *        재발급이 오류를 던지면 로그인이 끝났는지 모르는 것이라 onAuthFailed 없이 그 오류를 그대로 던진다.
  *        재시도는 요청을 보낸 토큰과 새 토큰의 사용자가 같을 때만 한다. 다르면 받은 401을 그대로 던진다.
+ *        keepalive를 넘기면 화면을 떠나도 요청이 끝까지 간다. 토큰을 다시 받은 뒤의 재시도에도 똑같이 붙는다.
  *        signal(AbortSignal)을 넘기면 끊긴 때 그 까닭(AbortError 등)을 그대로 던지고 onAuthFailed를 부르지 않는다. 토큰 재발급은 끊지 않는다.
  */
 import { isDifferentUser } from '../auth/jwt.js';
@@ -111,7 +112,8 @@ function buildUrl(baseUrl, path, query) {
  *                       없으면 401 재시도를 하지 않는다
  * onAuthFailed        — 재발급까지 실패했을 때 호출
  *
- * body는 객체(JSON으로 직렬화), 이미 직렬화한 JSON 문자열, FormData 중 하나. signal은 요청을 끊을 AbortSignal(선택)
+ * body는 객체(JSON으로 직렬화), 이미 직렬화한 JSON 문자열, FormData 중 하나. signal은 요청을 끊을 AbortSignal(선택),
+ * keepalive는 fetch에 그대로 넘길 값(선택)
  */
 export function createApiClient({ baseUrl = '', getAccessToken, refreshAccessToken, onAuthFailed } = {}) {
   let refreshing = null;
@@ -125,7 +127,7 @@ export function createApiClient({ baseUrl = '', getAccessToken, refreshAccessTok
     return refreshing;
   };
 
-  const send = (url, { method, body, headers, credentials, signal }, token) => {
+  const send = (url, { method, body, headers, credentials, signal, keepalive }, token) => {
     const finalHeaders = { ...headers };
     if (token) finalHeaders.Authorization = `Bearer ${token}`;
     let finalBody = body;
@@ -135,12 +137,12 @@ export function createApiClient({ baseUrl = '', getAccessToken, refreshAccessTok
       finalHeaders['Content-Type'] = 'application/json';
       finalBody = JSON.stringify(body);
     }
-    return fetch(url, { method, headers: finalHeaders, body: finalBody, credentials, ...(signal && { signal }) });
+    return fetch(url, { method, headers: finalHeaders, body: finalBody, credentials, ...(signal && { signal }), ...(keepalive !== undefined && { keepalive }) });
   };
 
-  const request = async (path, { method = 'GET', body, query, headers, credentials, signal } = {}) => {
+  const request = async (path, { method = 'GET', body, query, headers, credentials, signal, keepalive } = {}) => {
     const url = buildUrl(baseUrl, path, query);
-    const options = { method, body, headers, credentials, signal };
+    const options = { method, body, headers, credentials, signal, keepalive };
     const authFailed = () => { signal?.throwIfAborted(); onAuthFailed?.(); };
     const token = getAccessToken?.();
     let res = await send(url, options, token);

@@ -7,6 +7,7 @@
  *        답은 뒤바뀌어 올 수 있어, 칸마다 언제 안 값인지(knownAt) 적고 그보다 먼저 보낸 읽기의 값은 쓰지 않는다.
  */
 import { UNKNOWN_SETTINGS } from './planSettings.js';
+import { REREAD_LIMIT_MS } from './settingsLeave.js';
 
 /* 처음 읽기가 실패하면 이만큼 뒤에 한 번 더 읽는다 */
 export const REREAD_DELAY_MS = 2000;
@@ -18,9 +19,9 @@ const cellsOf = Object.keys;
 const wait = (ms) => new Promise((resolve) => { setTimeout(resolve, ms); });
 
 /**
- * read()               저장된 설정을 읽는다
+ * read(limitMs)        저장된 설정을 읽는다. limitMs를 주면 그 시간에 끊는다
  * send(edit)           바꾼 칸만 저장하고 저장된 설정을 돌려준다. 떠날 때도 쓰므로 부르는 즉시 나가야 한다
- * onChange(settings)   화면이 쓸 값이 바뀔 때마다. unread는 다시 읽기까지 실패해 저장된 값을 모른다는 뜻이다
+ * onChange(settings)   화면이 쓸 값이 바뀔 때마다. known은 저장된 값을 읽었다는 뜻이고, unread는 다시 읽기까지 실패해 모른다는 뜻이다
  * onSaveFailed(글)     change로 바꾼 것을 저장하지 못했을 때
  */
 export function createSettingsStore({ read, send, onChange, onSaveFailed }) {
@@ -31,11 +32,13 @@ export function createSettingsStore({ read, send, onChange, onSaveFailed }) {
   let jobs = [];
   let clock = 0;
   const knownAt = {};
+  /* 칸마다, 됐는지 모르게 실패한 저장이 끝난 때. knownAt이 이보다 뒤가 아니면 저장된 값을 믿을 수 없다 */
+  const doubtedAt = {};
   let run = 0;
   let timer = null;
 
   const publish = () => {
-    onChange({ ...Object.assign({}, saved, ...jobs.filter((job) => job.shown).map((job) => job.edit)), unread: unread && !known });
+    onChange({ ...Object.assign({}, saved, ...jobs.filter((job) => job.shown).map((job) => job.edit)), unread: unread && !known, known });
   };
   const tick = () => { clock += 1; return clock; };
   const learn = (answer, cells, at) => {
@@ -45,9 +48,10 @@ export function createSettingsStore({ read, send, onChange, onSaveFailed }) {
     });
     publish();
   };
-  const reread = async () => {
+  const isDoubted = (cell) => cell in doubtedAt && !(knownAt[cell] > doubtedAt[cell]);
+  const reread = async (limitMs) => {
     const at = tick();
-    const answer = await read();
+    const answer = await read(limitMs);
     known = true;
     learn(answer, cellsOf(answer), at);
   };
@@ -58,6 +62,8 @@ export function createSettingsStore({ read, send, onChange, onSaveFailed }) {
     job.sending = true;
     const error = await send(job.edit).then((answer) => learn(answer, cellsOf(job.edit), tick()), (e) => e);
     job.sending = false;
+    /* 됐는지 모르는 실패: 끊김, 시간 초과, 5xx */
+    if (error && !(error.status < 500)) cellsOf(job.edit).forEach((cell) => { doubtedAt[cell] = tick(); });
     return error ?? null;
   };
 
@@ -74,8 +80,8 @@ export function createSettingsStore({ read, send, onChange, onSaveFailed }) {
     try {
       const error = await job.answered;
       if (!error || isReplaced()) return;
-      /* 됐는지 모르게 실패했으면(끊김, 시간 초과, 5xx) 한 번 다시 읽어 저장돼 있는지 본다 */
-      const isRead = !(error.status < 500) && await reread().then(() => true, () => wait(GIVE_UP_DELAY_MS));
+      /* 이 저장이나 같은 칸의 앞 저장이 됐는지 모르면 한 번 다시 읽어 맞춘다 */
+      const isRead = cellsOf(edit).some(isDoubted) && await reread(REREAD_LIMIT_MS).then(() => true, () => wait(GIVE_UP_DELAY_MS));
       const isStored = isRead && cellsOf(edit).every((cell) => saved[cell] === edit[cell]);
       if (!isStored && !isReplaced()) throw error;
     } finally {

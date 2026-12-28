@@ -1830,6 +1830,15 @@ const APPS = {
         fulfill: [...FAKE_PERIODS, { match: /\/plan\/settings$/, method: 'GET', status: 500, problem: { code: 'COMMON500' } }],
         actions: [{ focus: NO_PINK }, OPEN_WEEK, { focus: NO_PINK }, { css: '[aria-label="캘린더 옵션"]' }, { focus: '.toggle-row:has-text("Pink 주기 표시"):has(input:disabled)' }, { focus: `.plan-options-panel:has-text("${SETTINGS_UNREAD}")` }, { focus: PINK_DESCRIBED }],
       },
+      /* 설정을 읽지 못하면 Pink 기록 창의 주기 칸과 저장은 꺼지고 까닭이 보이며, 날짜 기록은 켜져 있다 */
+      {
+        name: 'period-cells-off', expectText: '설정을 불러오지 못해 지금은 바꿀 수 없어요', noText: ['설정을 불러오는 중이에요'],
+        fulfill: [{ match: /\/plan\/settings$/, method: 'GET', status: 500, problem: { code: 'COMMON500' } }],
+        actions: [
+          { click: 'Pink 캘린더' }, { click: '+ 기록 추가' }, { focus: '[role="dialog"]:has-text("설정을 불러오지 못해 지금은 바꿀 수 없어요"):has(fieldset:disabled input:disabled):has(fieldset button:disabled:has-text("저장")) .btn-primary:enabled:has-text("기록 추가")' },
+          { scroll: 0 },
+        ],
+      },
       /* 못 읽었다는 줄이 보인 뒤 다른 설정을 저장하며 값을 알게 되면, 줄이 사라지고 스위치와 Pink가 돌아온다 */
       {
         name: 'settings-recovered', seed: true, noText: [SETTINGS_UNREAD, '설정을 저장하지 못했어요'], fulfill: [...FAKE_PERIODS, ...SETTINGS_RECOVER()],
