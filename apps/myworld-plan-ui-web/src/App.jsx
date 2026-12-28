@@ -26,9 +26,10 @@ import { CALENDAR_VIEWS, searchWithout } from './calendarView.js';
 import { abandonBackEntry } from './useBackClose.js';
 import { useCalendarView } from './useCalendarView.js';
 import { useHeldEscape } from './useHeldEscape.js';
-import { knownSettings, readSettings, settingsPayload } from './planSettings.js';
+import { usePlanSettings } from './usePlanSettings.js';
 import { handleMenuEscape } from './menuEscape.js';
 import { createOutsidePress } from './outsidePress.js';
+import AlbumWarning from './AlbumWarning.jsx';
 import { PUSH_FAILED_MESSAGE, isPushOn, turnOnPush } from './pushSubscription.js';
 
 const GATEWAY_URL = import.meta.env.VITE_GATEWAY_URL ?? 'http://localhost:8080';
@@ -166,12 +167,12 @@ function usePlanApi(api) {
 }
 
 /* ── iOS 스타일 토글 스위치 ── */
-function ToggleRow({ label, checked, disabled = false, onChange }) {
+function ToggleRow({ label, checked, disabled = false, describedBy, onChange }) {
   return (
     <label className={`toggle-row${disabled ? ' disabled' : ''}`}>
       <span className="toggle-row-label">{label}</span>
       <span className="toggle-switch">
-        <input type="checkbox" checked={checked} disabled={disabled} onChange={onChange} />
+        <input type="checkbox" checked={checked} disabled={disabled} aria-describedby={describedBy} onChange={onChange} />
         <span className="toggle-switch-track"><span className="toggle-switch-thumb" /></span>
       </span>
     </label>
@@ -408,11 +409,12 @@ const PLAN_OPTIONS_PANEL_WIDTH = 320;
 function PlanOptionsMenu({
   calendars, visibleIds, onToggleVisible, onSolo, onShowAll, activeCalendarId, onSelectSettings, onAdd,
   showHolidays, onToggleShowHolidays, showAnniversaries, onToggleShowAnniversaries,
-  showPeriod, onToggleShowPeriod,
+  showPeriod, settingsUnread, onToggleShowPeriod,
   notificationTime, onChangeNotificationTime,
   onShowRecurrenceManager,
 }) {
   const [open, setOpen] = useState(false);
+  const unreadId = useId();
   const rootRef = useRef(null);
   const triggerRef = useRef(null);
   /* 항목이 메뉴를 닫기 전에 포커스를 메뉴 버튼으로 옮긴다. 모달이 API 응답 뒤에 늦게 떠도 연 요소(메뉴 버튼)를 잃지 않는다 */
@@ -519,7 +521,8 @@ function PlanOptionsMenu({
           <ToggleRow label="공휴일 표시" checked={showHolidays} onChange={onToggleShowHolidays} />
           <ToggleRow label="기념일 표시" checked={showAnniversaries} onChange={onToggleShowAnniversaries} />
           {/* 설정을 받기 전(null)에는 켜짐과 꺼짐을 모르므로 누를 수 없다 */}
-          <ToggleRow label="Pink 주기 표시" checked={showPeriod === true} disabled={showPeriod === null} onChange={onToggleShowPeriod} />
+          <ToggleRow label="Pink 주기 표시" checked={showPeriod === true} disabled={showPeriod === null} describedBy={settingsUnread ? unreadId : undefined} onChange={onToggleShowPeriod} />
+          {settingsUnread && <AlbumWarning id={unreadId}>설정을 불러오지 못했어요. 새로고침해 주세요.</AlbumWarning>}
           <label className="notif-time-setting">
             내일 일정 알림 시각
             <input type="time" className="form-input" value={notificationTime} onChange={onChangeNotificationTime} />
@@ -1864,15 +1867,6 @@ export default function App() {
   /* 화면 테마(시스템/라이트/다크)는 계정 단위 설정이다. 훅이 <html>에 data-theme와 color-scheme을 붙이고,
      설정 API가 없거나 실패하면 SYSTEM으로 동작한다 */
   const { mode: themeMode, resolved: resolvedTheme, setMode: setThemeMode } = useThemePreference({ accessToken, api: sessionApi });
-  /* 표시 토글/생리 주기 수동값은 개인화 설정으로 DB(pl_user_settings)에 저장 - 기기 바뀌어도 유지됨.
-     로드 전까지는 켠 상태를 기본값으로 사용(백엔드 defaults()와 동일)하되, Pink는 꺼 둔 사람에게 잠깐도 보이면 안 되므로
-     답을 받기 전에는 모름(null)으로 두고 그리지 않는다. 답이 실패하면 계속 모름이다 */
-  const [showHolidays, setShowHolidays] = useState(true);
-  const [showAnniversaries, setShowAnniversaries] = useState(true);
-  const [showPeriod, setShowPeriod] = useState(null);
-  const [defaultCycleLength, setDefaultCycleLength] = useState(null);
-  const [historyCycleCount, setHistoryCycleCount] = useState(null);
-  const [notificationTime, setNotificationTime] = useState('09:00');
   const [calendars, setCalendars] = useState([]);
   const [visibleIds, setVisibleIds] = useState([]);
   const [events, setEvents] = useState([]);
@@ -1913,6 +1907,11 @@ export default function App() {
   const [logoIconUrl, setLogoIconUrl] = useState(null);
 
   const api = usePlanApi(sessionApi);
+  /* 표시 토글/생리 주기 수동값/알림 시각은 개인화 설정으로 DB(pl_user_settings)에 저장 - 기기 바뀌어도 유지됨.
+     로드 전까지는 켠 상태를 기본값으로 사용(백엔드 Defaults()와 동일)하되, Pink는 꺼 둔 사람에게 잠깐도 보이면 안 되므로
+     저장된 값을 알기 전에는 모름(null)으로 두고 그리지 않는다. 답이 실패하면 계속 모름이다 */
+  const { settings, changeSetting, saveSettings } = usePlanSettings(api, accessToken);
+  const { showHolidays, showAnniversaries, showPeriod, defaultCycleLength, historyCycleCount, notificationTime } = settings;
   const myUserId = useMemo(() => decodeJwtPayload(accessToken)?.sub ?? '', [accessToken]);
 
   /* 웹앱 아이콘 - plan은 사용자별 업로드 없이 관리자가 설정한 전역 기본 아이콘만 쓰지만,
@@ -1940,30 +1939,6 @@ export default function App() {
       })
       .catch(() => {});
   }, [myUserId]);
-
-  const applySettings = useCallback((s) => {
-    setShowHolidays(s.showHolidays);
-    setShowAnniversaries(s.showAnniversaries);
-    setShowPeriod(s.showPeriod);
-    setDefaultCycleLength(s.defaultCycleLength);
-    setHistoryCycleCount(s.historyCycleCount);
-    setNotificationTime(s.notificationTime);
-  }, []);
-
-  useEffect(() => {
-    if (!accessToken) return;
-    api('/settings').then((s) => applySettings(readSettings(s))).catch(() => {});
-  }, [accessToken, api, applySettings]);
-
-  /* 표시 토글/생리 주기/알림 개인화 설정을 DB에 저장 - 바뀐 필드만 override로 넘기고 나머지는 현재 상태값 그대로 전송 */
-  const saveSettings = useCallback(async (overrides) => {
-    const current = { showHolidays, showAnniversaries, showPeriod, defaultCycleLength, historyCycleCount, notificationTime };
-    const now = await knownSettings(current, () => api('/settings'));
-    const payload = settingsPayload(now, overrides);
-    const saved = await api('/settings', { method: 'PUT', body: JSON.stringify(payload) });
-    if (now !== current) applySettings(readSettings(payload));
-    return saved;
-  }, [api, applySettings, showHolidays, showAnniversaries, showPeriod, defaultCycleLength, historyCycleCount, notificationTime]);
 
   const year = cursor.getFullYear();
   const month = cursor.getMonth();
@@ -2343,13 +2318,14 @@ export default function App() {
                   onSelectSettings={setSettingsCalId}
                   onAdd={() => setAddCalModal('create')}
                   showHolidays={showHolidays}
-                  onToggleShowHolidays={(e) => { const v = e.target.checked; setShowHolidays(v); saveSettings({ showHolidaysYn: v ? 'Y' : 'N' }).catch(() => {}); }}
+                  onToggleShowHolidays={(e) => changeSetting({ showHolidays: e.target.checked })}
                   showAnniversaries={showAnniversaries}
-                  onToggleShowAnniversaries={(e) => { const v = e.target.checked; setShowAnniversaries(v); saveSettings({ showAnniversariesYn: v ? 'Y' : 'N' }).catch(() => {}); }}
+                  onToggleShowAnniversaries={(e) => changeSetting({ showAnniversaries: e.target.checked })}
                   showPeriod={showPeriod}
-                  onToggleShowPeriod={(e) => { const v = e.target.checked; setShowPeriod(v); saveSettings({ showPeriodYn: v ? 'Y' : 'N' }).catch(() => {}); }}
+                  settingsUnread={settings.unread}
+                  onToggleShowPeriod={(e) => changeSetting({ showPeriod: e.target.checked })}
                   notificationTime={notificationTime}
-                  onChangeNotificationTime={(e) => { const v = e.target.value; setNotificationTime(v); saveSettings({ notificationTime: v }).catch(() => {}); }}
+                  onChangeNotificationTime={(e) => changeSetting({ notificationTime: e.target.value })}
                   onShowRecurrenceManager={() => setShowRecurrenceManager(true)}
                 />
                 {compact && (
@@ -2464,10 +2440,8 @@ export default function App() {
             await loadPeriodMarkers();
             await loadPeriodDays();
           }}
-          onSaveCycleSettings={async ({ defaultCycleLength: cycleValue, historyCycleCount: historyValue }) => {
-            await saveSettings({ defaultCycleLength: cycleValue, historyCycleCount: historyValue });
-            setDefaultCycleLength(cycleValue);
-            setHistoryCycleCount(historyValue);
+          onSaveCycleSettings={async (cycle) => {
+            await saveSettings(cycle);
             await loadPeriodDays();
           }}
         />
