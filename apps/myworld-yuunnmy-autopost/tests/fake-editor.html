@@ -88,7 +88,8 @@
   // 지도에 직접 표시(2026-12-28 실제 네이버 확인): 켜면 지도가 기본 자리로 돌아가고 검색 칸이 잠긴다. 지도 객체는 지도 요소의
   // React 안쪽(state.map)에만 있다. 지도를 누르면 그 좌표로 주소를 조회(GET addresses)한 뒤 이름 칸이 나오고, 추가를 눌러야
   // 확인이 켜진다. pinMap이 false면 지도 객체가 없고, pinShiftM은 핀이 북쪽으로 어긋나는 거리(m), pinLookup이 false면 조회를
-  // 보내지 않고, pinAdd가 false면 추가를 눌러도 아무 일이 없다.
+  // 보내지 않고, pinAdd가 false면 추가를 눌러도 아무 일이 없다. pinNameMax가 0보다 크면 이름 칸이 그 글자 수까지만 받는다.
+  // deleteBroken이면 Delete가 아무것도 지우지 않는다.
   // 대표사진(2026-12-23 실제 네이버 확인): 사진 단위(.se-module-image)마다 "대표" 버튼(.se-set-rep-image-button, 켜지면
   // se-is-selected)이 있고 하나만 켜진다. 첫 사진이 저절로 대표가 된다. 슬라이드는 보이는 두 장에만 버튼을 그리고, 다음 버튼
   // (.se-imageGroup-navigation-button-next)을 눌러야 뒤 사진 버튼을 그린다. coverBroken이면 대표 버튼을 눌러도 켜지지 않는다.
@@ -98,6 +99,7 @@
                                  pastedImages: 'keep', stickyMarks: true, linkTrailingSlash: false,
                                  imageLayout: 'ask', groupDrop: 0, groupLimit: 0, placeStale: '', placeReuse: false,
                                  placeDrawAfterPastes: 0, placeStuck: false,
+                                 pinNameMax: 0, deleteBroken: false,
                                  pinMap: true, pinShiftM: 0, pinLookup: true, pinAdd: true,
                                  coverBroken: false, hashtags: 'all'},
                                 /*FAKE_OPTIONS*/{});
@@ -596,7 +598,14 @@
     remember();
   });
   content.addEventListener('keydown', (e) => {
-    if (e.key === 'Delete' && getSelection().toString() !== picked) e.preventDefault();
+    if (e.key === 'Delete' && (OPTIONS.deleteBroken || getSelection().toString() !== picked)) e.preventDefault();
+  }, true);
+  // 그런 선택에 글자를 치면 고른 글을 바꾸지 않고 본문 맨 앞에 넣는다(2026-12-28 확인).
+  content.addEventListener('beforeinput', (e) => {
+    const now = getSelection().toString();
+    if (e.inputType !== 'insertText' || !now || now === picked) return;
+    e.preventDefault();
+    content.querySelector('.se-component:not(.se-documentTitle) .se-text-paragraph').prepend(e.data);
   }, true);
 
   function drawLateMaps() {

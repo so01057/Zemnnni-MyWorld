@@ -274,21 +274,21 @@ TAGS_JS = """
 }
 """
 
-# 본문 마지막 문단의 글을 고른다(다시 칠 때 키 입력이 그 글을 바꾸게). 글이 text와 다르면 고르지 않고 false.
-SELECT_LAST_PARAGRAPH_JS = """
+# 마지막 컴포넌트의 index번째 문단부터 끝까지 비었고 캐럿이 그 문단에 있는지. 네이버는 캐럿을 SVG로 그리므로 보이면 그 자리로 본다.
+CARET_IN_EMPTY_JS = r"""
 (cfg) => {
   const comps = [...document.querySelectorAll(cfg.component)];
   const last = comps[comps.length - 1];
-  const ps = last ? [...last.querySelectorAll(cfg.paragraph)] : [];
-  const p = ps.filter((x) => x.innerText.replace(/\u200b/g, '').trim()).pop();
-  const norm = (t) => t.replace(/\u200b/g, '').replace(/\s+/g, ' ').trim();
-  if (!p || norm(p.innerText) !== norm(cfg.text)) return false;
-  const range = document.createRange();
-  range.selectNodeContents(p);
+  const ps = last ? [...last.querySelectorAll(cfg.paragraph)].slice(cfg.index) : [];
+  if (!ps.length || ps.some((p) => p.innerText.replace(/\u200b/g, '').trim())) return false;
+  const drawn = cfg.caret ? [...document.querySelectorAll(cfg.caret)].find((e) => e.getBoundingClientRect().height > 0) : null;
+  if (drawn) {
+    const c = drawn.getBoundingClientRect(), box = ps[0].getBoundingClientRect();
+    const y = c.top + c.height / 2;
+    return y >= box.top && y <= box.bottom;
+  }
   const sel = getSelection();
-  sel.removeAllRanges();
-  sel.addRange(range);
-  return true;
+  return !!sel && sel.isCollapsed && !!sel.anchorNode && ps[0].contains(sel.anchorNode);
 }
 """
 
@@ -521,6 +521,7 @@ class EditorPage:
         self.frame = frame
         self.config = config
         self._color_none: dict[str, str] = {}
+        self._deletes = 0
 
     @staticmethod
     def open(page, config: EditorConfig, url: str) -> "EditorPage":
@@ -1190,14 +1191,34 @@ class EditorPage:
         return [str(t) for t in found] if isinstance(found, list) else None
 
     def retype_last_paragraph(self, text: str) -> bool:
-        """본문 마지막 문단(글이 text와 같을 때만)을 골라 키 입력으로 다시 친다. Enter를 치지 않아 자동완성 창이 있어도
-        가로챌 키가 없다. 고르지 못했으면 False(아무것도 치지 않음)."""
-        if not self.frame.evaluate(SELECT_LAST_PARAGRAPH_JS, {"component": self.config.component,
-                                                               "paragraph": self.config.paragraph, "text": text}):
+        """본문 마지막 문단(글이 text와 같을 때만)을 지우고 키 입력으로 다시 친다. Enter를 치지 않아 자동완성 창이 있어도 가로챌
+        키가 없다. 그 문단만 비었고 캐럿이 거기 있을 때만 친다. 아니면 지운 글을 되돌리고 False(아무것도 치지 않음)."""
+        before = self.outline()
+        last = before.components[-1] if before.components else None
+        filled = [i for i, p in enumerate(last.paragraphs) if p.strip()] if last and last.type == "text" else []
+        if not filled or last.paragraphs[filled[-1]].split() != text.split():
+            return False
+        lines = before.lines()
+        if not (self.remove_lines([" ".join(text.split())]) and self.outline().lines() == lines[:-1]
+                and self._caret_in_empty(filled[-1])):
+            self._undo_removal(lines)
             return False
         guard.insert_text(self.page, self.focus_frames(), text)
         self.settle()
         return True
+
+    def _caret_in_empty(self, index: int) -> bool:
+        return bool(self.frame.evaluate(CARET_IN_EMPTY_JS, {
+            "component": self.config.component, "paragraph": self.config.paragraph, "caret": self.config.caret,
+            "index": index}))
+
+    def _undo_removal(self, lines: list[str]) -> None:
+        """본문 줄이 lines로 돌아올 때까지 되돌리기를 누른다. 앞 블록까지 되돌리지 않게 remove_lines가 지운 횟수만큼만 누른다."""
+        for _ in range(self._deletes):
+            if self.outline().lines() == lines:
+                return
+            guard.press(self.page, self.focus_frames(), "ControlOrMeta+Z")
+            self.page.wait_for_timeout(200)
 
     def remove_lines(self, lines: list[str]) -> bool:
         """본문에서 줄들이 lines와 같은 마지막 문단(들)의 글만 지운다. 빈 문단은 남는다(그 자리에서 더 지우면 앞의 사진이나
@@ -1205,6 +1226,7 @@ class EditorPage:
 
         네이버는 스크립트로 만든 선택(Range)을 지우지 않는다(2026-12-28 확인). 사람처럼 세 번 눌러 고르고 Delete를 친다. 그러면
         보이는 한 줄만 골라져서 문단이 빌 때까지 되풀이한다. 빈 문단은 우리 글의 앞 문단에만 합친다."""
+        self._deletes = 0
         count = self.frame.evaluate(MARK_LINES_JS, {"component": self.config.component,
                                                     "paragraph": self.config.paragraph, "lines": lines}) if lines else 0
         for n in reversed(range(count)):
@@ -1217,6 +1239,7 @@ class EditorPage:
                 paragraph.click(position=point, click_count=3)
                 self.page.wait_for_timeout(100)
                 guard.press(self.page, self.focus_frames(), "Delete")
+                self._deletes += 1
                 self.page.wait_for_timeout(200)
             else:
                 return False

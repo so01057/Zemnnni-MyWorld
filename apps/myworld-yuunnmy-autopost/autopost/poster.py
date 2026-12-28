@@ -35,6 +35,7 @@ PLACE_AS_NAME = "지도 대신 가게 이름을 글로 넣었어요"
 PLACE_AS_PIN = "네이버에 없는 곳이라 지도에 직접 표시했어요"
 PLACE_ADDRESS_MISSING = "지도 아래에 주소를 넣지 못했어요. 네이버에서 직접 적어 주세요."
 PLACE_TWICE = "지도와 글이 함께 들어갔어요. 글에서 하나를 지워 주세요."
+TAGS_TEXT_CHANGED = "태그를 다시 치다가 글 끝이 달라졌어요. 네이버에서 글 끝을 확인해 주세요."
 PLACE_WINDOW_OPEN = "장소 창이 닫히지 않았어요. 글쓰기 창에서 장소 창을 닫고 글을 확인해 주세요."
 
 
@@ -197,11 +198,13 @@ class Poster:
             result.attempts.append(retry)
             start = time.monotonic()
             try:
+                before = editor.outline().lines()
                 retry.inserted = editor.retype_last_paragraph(B.plain_text(block))
                 if not retry.inserted:
-                    retry.error = "태그 문단을 고르지 못함"
-                missing = self._missing_tags(editor, wanted) or []
-                retry.checks["글"] = (editor.outline().lines() or [""])[-1] == B.plain_text(block)
+                    retry.error = "태그 문단을 비우지 못해 다시 치지 않음"
+                if retry.inserted:
+                    missing = self._missing_tags(editor, wanted) or []
+                retry.checks["글"] = editor.outline().lines() == before
                 retry.checks[HASHTAG_CHECK] = not missing
                 retry.success = retry.inserted and all(retry.checks.values())
             except PublishRefused as e:
@@ -211,6 +214,8 @@ class Poster:
                 retry.error = self._clean(e)
             finally:
                 retry.millis = int((time.monotonic() - start) * 1000)
+            if not retry.checks.get("글"):
+                rr.warnings.append(TAGS_TEXT_CHANGED)
         if missing:
             rr.warnings.append(f"해시태그로 들어가지 않은 태그 {len(missing)}개가 있어요. 네이버에서 태그를 확인해 주세요")
 
