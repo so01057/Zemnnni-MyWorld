@@ -913,6 +913,9 @@ body {
   color: var(--color-text-1);
   font-variant-numeric: tabular-nums;
 }
+.stock-pos-won { font-size: 0.72rem; color: var(--color-text-2); }
+.stock-pos-rate { font-size: 0.8rem; }
+.stock-pos-gone { padding: 4px 20px 0; font-size: 0.85rem; color: var(--color-text-2); word-break: keep-all; }
 
 /* ── 반응형 ── */
 @media (max-width: 1100px) {

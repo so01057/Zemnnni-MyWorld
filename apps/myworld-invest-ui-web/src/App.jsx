@@ -15,8 +15,8 @@ import { createQuoteBoard } from './dashboard/quoteBoard.js';
 import { DIVIDEND_KEY, INTERVAL_KEY, STEALTH_KEY, loadInterval, loadStealth, saveUserValue } from './userPrefs.js';
 import { useDividends } from './useDividends.js';
 import {
-    DEFAULT_SORT, colorPnl, dashboardScreen, failedBrokerActions, filteredSummary, hasValue, krwText, manualGroupsOf,
-    moneyText, numberText, percentText, sharesText, signedMoneyText, tone,
+    DEFAULT_SORT, colorPnl, dashboardScreen, failedBrokerActions, filteredSummary, hasValue, manualGroupsOf,
+    numberText, percentText, sharesText,
     PENDING_LABEL, positionKey, positionWeightText, rankOf, sortPositions, transactionDisplay,
 } from './dashboard/positionDisplay.js';
 import { BROKER_LABELS, brokerColor } from './dashboard/brokers.js';
@@ -26,6 +26,7 @@ import { enterDetail, leaveDetail } from './dashboard/detailFocus.js';
 import DividendCalculator from './dashboard/DividendCalculator.jsx';
 import Holdings from './dashboard/Holdings.jsx';
 import MarketBadge from './dashboard/MarketBadge.jsx';
+import MyHolding from './dashboard/MyHolding.jsx';
 import PortfolioCharts from './dashboard/PortfolioCharts.jsx';
 import { stealthTotals } from './dashboard/summary.js';
 import StartGuide from './dashboard/StartGuide.jsx';
@@ -620,8 +621,10 @@ function StockSearchModal({ investApi, onClose, onNavigate }) {
     );
 }
 
-/* ── 종목 상세 페이지 (풀페이지) ── */
-function StockDetailPage({ stockCode, stockItem, position, investApi, hasTossKey, covered, onRegisterKey, onBack }) {
+/* ── 종목 상세 페이지 (풀페이지) ──
+   position: 보유 종목에서 열었을 때의 줄. 어느 종목인지(통화, 이름, 계좌)를 알려 준다
+   holding:  지금 대시보드의 그 줄. 시세와 새 대시보드를 따라가고, 대시보드에서 빠졌으면 null이다 ── */
+function StockDetailPage({ stockCode, stockItem, position, holding, investApi, hasTossKey, covered, onRegisterKey, onBack }) {
     const [period, setPeriod]               = useState('1D');
     const [chartData, setChartData]         = useState(null);
     const [chartLoading, setChartLoading]   = useState(false);
@@ -694,7 +697,7 @@ function StockDetailPage({ stockCode, stockItem, position, investApi, hasTossKey
 
     const stockName = detail?.stockName || position?.stockName || stockItem?.nameKr || stockItem?.nameEn || stockCode;
     const market    = detail?.market || stockItem?.market;
-    const curPrice  = (liveOn ? Number(livePrice.currentPrice) : null) ?? detail?.currentPrice ?? position?.currentPrice;
+    const curPrice  = (liveOn ? Number(livePrice.currentPrice) : null) ?? detail?.currentPrice ?? (holding ?? position)?.currentPrice;
     const heroChange = liveOn ? Number(livePrice.priceChange ?? 0) : (detail?.priceChange ?? 0);
     const heroChangeRate = liveOn ? Number(livePrice.priceChangeRate ?? 0) : detail?.priceChangeRate;
     const dailyUp   = heroChange >= 0;
@@ -788,7 +791,7 @@ function StockDetailPage({ stockCode, stockItem, position, investApi, hasTossKey
                                     candles={displayCandles}
                                     live={tipLive}
                                     prevClose={period === '1D' ? (livePrice?.prevClosePrice ?? detail?.prevClosePrice ?? null) : null}
-                                    avgPrice={period !== '1D' && position ? Number(position.avgPrice) : null}
+                                    avgPrice={period !== '1D' && holding ? Number(holding.avgPrice) : null}
                                 />
                                 <div className="stock-chart-footer" style={{ marginTop: 6 }}>
                                     <span>{displayCandles[0]?.date} ~ {displayCandles.at(-1)?.date}{isIntraday && isUs ? ' (ET)' : ''}</span>
@@ -851,32 +854,8 @@ function StockDetailPage({ stockCode, stockItem, position, investApi, hasTossKey
                         )}
                     </div>
 
-                    {/* 내 보유 현황 (포지션에서 진입한 경우) */}
-                    {position && (
-                        <div className="card">
-                            <div className="card-title">내 보유 현황</div>
-                            <div className="stock-pos-grid">
-                                <div className="stock-pos-item"><span className="stock-pos-label">보유 수량</span><span className="stock-pos-value">{sharesText(position.quantity)}주</span></div>
-                                <div className="stock-pos-item"><span className="stock-pos-label">평균 단가</span><span className="stock-pos-value">{moneyText(position.avgPrice, position.currency)}</span></div>
-                                <div className="stock-pos-item"><span className="stock-pos-label">현재가</span><span className="stock-pos-value">{moneyText(position.currentPrice, position.currency)}</span></div>
-                                <div className="stock-pos-item">
-                                    <span className="stock-pos-label">평가금액</span>
-                                    <span className="stock-pos-value">
-                                        {moneyText(position.evaluationAmount, position.currency)}
-                                        {isUs && <div style={{ fontSize:'0.72rem', color:'var(--color-text-2)' }}>≈ {krwText(position.evaluationAmountKrw)}</div>}
-                                    </span>
-                                </div>
-                                <div className="stock-pos-item">
-                                    <span className="stock-pos-label">평가손익</span>
-                                    <span className="stock-pos-value" style={{ color: colorPnl(tone(position.profitAmount)) }}>
-                                        {signedMoneyText(position.profitAmount, position.currency)}
-                                        <div style={{ fontSize:'0.8rem' }}>{percentText(position.profitRate)}</div>
-                                    </span>
-                                </div>
-                                <div className="stock-pos-item"><span className="stock-pos-label">포트 비중</span><span className="stock-pos-value">{positionWeightText(position)}</span></div>
-                            </div>
-                        </div>
-                    )}
+                    {/* 보유 종목에서 들어온 경우에만 있다 */}
+                    {position && <MyHolding holding={holding} />}
                 </div>
             </div>
         </div>
@@ -1801,6 +1780,9 @@ export default function App() {
     /* 숫자가 실시간 시세로 바뀌는 중인가. 그동안은 세어 올리기와 막대의 움직임을 끈다 */
     const live       = d?.realtime === true || d?.quoted === true;
     const hasTossKey = keys?.some(k => k.brokerCode === 'TOSS');
+    /* 상세를 연 줄의 지금 값. 연 순간의 줄을 쥐고 있으면 시세를 따라가지 못한다 */
+    const detailKey     = stockDetailCtx?.position ? positionKey(stockDetailCtx.position) : null;
+    const detailHolding = d?.positions?.find(p => positionKey(p) === detailKey) ?? null;
     /* 마지막으로 대시보드를 받은 시각. 머리말과 폰의 안내가 같은 글을 쓴다 */
     const updatedText = lastUpdated?.toLocaleTimeString('ko-KR', { hour: '2-digit', minute: '2-digit', second: '2-digit' }) ?? '';
     const errorNotice = errorNoticeLayout(streamError, failedBrokersOf(d), showDash);
@@ -1905,6 +1887,7 @@ export default function App() {
                         stockCode={stockDetailCtx.stockCode}
                         stockItem={stockDetailCtx.stockItem}
                         position={stockDetailCtx.position}
+                        holding={detailHolding}
                         investApi={investApi}
                         hasTossKey={hasTossKey}
                         covered={showStockSearch || showModal || showManual || showSettings || showNotifModal || showIconUploader || showWithdrawal}
