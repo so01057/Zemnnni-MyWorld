@@ -5,7 +5,8 @@
  * @설명 : 종목별 구성 도넛의 조각과 그 모양(SVG path). 화면 없이 돌 수 있는 순수 함수만 둔다.
  *        호는 시작점과 끝점이 같으면 그려지지 않는다. 남는 조각이 하나면 호가 아니라 고리 전체를 그린다.
  */
-import { hasValue } from './positionDisplay.js';
+import { brokerLabel } from './brokers.js';
+import { accountText, hasValue, nameOf } from './positionDisplay.js';
 
 export const CHART_COLORS = ['#3172E0', '#2F9E44', '#E03131', '#6741D9', '#E67700', '#0CA678', '#F06595', '#74C0FC', '#A9E34B', '#FFD43B'];
 export const TOP_STOCKS = 5;
@@ -14,11 +15,19 @@ const MIN_PCT = 0.1;
 
 const pctOf = (position) => (hasValue(position?.weight) ? Number(position.weight) : 0);
 
-/* 비중이 큰 순서로 온 종목에서 위 다섯과 나머지 합("기타")을 { label, pct, color }로. 비중이 0뿐이면 빈 배열이다 */
+/*
+ * 비중이 큰 순서로 온 종목에서 위 다섯과 나머지 합("기타")을 { label, account, pct, color }로. 비중이 0뿐이면 빈 배열이다.
+ * account는 보일 종목 가운데 이름이 같은 것이 또 있을 때만 있다(같은 종목을 두 계좌에 가진 때 줄을 구별한다).
+ */
 export function stockShares(positions) {
   const list = Array.isArray(positions) ? positions : [];
   const shown = list.filter((p) => pctOf(p) > MIN_PCT);
-  const top = shown.slice(0, TOP_STOCKS).map((p) => ({ label: p.stockName || p.stockCode, pct: pctOf(p) }));
+  const named = shown.slice(0, TOP_STOCKS);
+  const repeated = (p) => named.filter((other) => nameOf(other) === nameOf(p)).length > 1;
+  const top = named.map((p) => ({
+    label: nameOf(p), pct: pctOf(p),
+    ...(repeated(p) && { account: accountText(p.accountNickname, brokerLabel(p.brokerCode)) }),
+  }));
   const rest = shown.slice(TOP_STOCKS).reduce((sum, p) => sum + pctOf(p), 0);
   const shares = rest > 0 ? [...top, { label: '기타', pct: rest }] : top;
   return shares.map((share, i) => ({ ...share, color: CHART_COLORS[i % CHART_COLORS.length] }));

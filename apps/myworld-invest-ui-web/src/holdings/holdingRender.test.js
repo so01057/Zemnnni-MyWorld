@@ -186,6 +186,10 @@ test('자산 구성: 도넛은 화면 읽기용 표와 함께 하나, 증권사�
   assert.doesNotMatch(one, /증권사별 자산/);
   const two = render(h(PortfolioCharts, { positions: POSITIONS, brokerAssets: [...assets, { ...assets[0], keyId: 'K2' }], chartKey: 0 }));
   assert.match(two, /<h2 class="card-title">증권사별 자산<\/h2>/);
+  const [position] = POSITIONS;
+  const twice = render(h(PortfolioCharts, { positions: [{ ...position, weight: 60 }, { ...position, keyId: 'K2', accountNickname: '토스 연금', weight: 40 }], brokerAssets: assets, chartKey: 0 }));
+  assert.match(twice, /<th scope="row">지어낸전자 \(토스증권 · 토스 일반\)<\/th>.*<th scope="row">지어낸전자 \(토스증권 · 토스 연금\)<\/th>/);
+  assert.equal(twice.match(/class="legend-account"/g)?.length, 2);
 });
 
 test('요약: 손익에는 색과 함께 부호가 있고, 환율이 없으면 해외와 환율이 "-"이며 안내가 곁에 있다', async () => {

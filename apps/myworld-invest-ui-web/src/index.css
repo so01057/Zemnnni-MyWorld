@@ -162,6 +162,7 @@ body {
 .legend-row { display: flex; align-items: center; gap: 8px; }
 .legend-dot { width: 9px; height: 9px; border-radius: 50%; flex-shrink: 0; }
 .legend-name { font-size: 0.82rem; color: var(--color-text-2); flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.legend-account { display: block; font-size: 0.74rem; }
 .legend-pct { font-size: 0.82rem; font-weight: 700; color: var(--color-text-1); }
 
 /* ── 브로커 패널 ── */
