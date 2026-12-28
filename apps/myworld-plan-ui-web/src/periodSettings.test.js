@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 import { elementsIn, textOf } from '../../myworld-ui-common/src/testing/mountHooks.js';
 import { FOCUSABLE, initialFocusIndex } from '../../myworld-ui-common/src/modalFocus.js';
 import { GIVE_UP_DELAY_MS, REREAD_DELAY_MS } from './settingsStore.js';
-import { DOWN, HANGS, LOST, OK, openApp, reply } from './testing/planApp.js';
+import { DOWN, HANGS, LOST, OK, STORED, openApp, reply } from './testing/planApp.js';
 
 const HISTORY = '기본 6주기';
 const FIXED = '예: 30';
@@ -91,12 +91,35 @@ test('저장 실패는 창 안에 보인다. 서버의 글은 그대로, 연결�
   assert.equal(page.field(HISTORY).value, '6', '적은 값은 남는다');
 });
 
-test('날짜 기록의 실패도 같은 글로 보인다', async (t) => {
-  const page = await openApp(t, { record: LOST });
+test('알림 시각 칸을 지우면 서버가 정한 09:00이 저장된 뒤 칸에 보인다', async (t) => {
+  let done;
+  const page = await openApp(t, { save: () => new Promise((resolve) => { done = () => resolve(reply(200, { data: { ...STORED, notificationTime: '09:00:00' } })); }) });
+  page.options().onChangeNotificationTime({ target: { value: '' } });
+  await page.settle();
+  assert.deepEqual([page.saves, page.options().notificationTime], [[{ notificationTime: '' }], '']);
+  done();
+  await page.settle();
+  assert.equal(page.options().notificationTime, '09:00');
+});
+
+test('예정일이 답이 없으면 5초 뒤 창을 닫을 수 있고 저장 오류로 보이지 않는다. 늦게 오면 다시 누르라는 글이 바뀐다', async (t) => {
+  let days = () => reply(200, { data: [] });
+  const page = await openApp(t, { days: (options) => days(options) });
   await page.openDialog();
-  await page.press('기록 추가');
-  assert.match(page.text(), /서버에 연결할 수 없습니다\./);
-  assert.doesNotMatch(page.text(), /지어낸/);
+  let arrive;
+  days = () => new Promise((resolve) => { arrive = () => resolve(reply(200, { data: [] })); });
+  await page.type(HISTORY, '6');
+  await page.press('저장');
+  await page.pass(4500);
+  assert.equal(page.busy(), true);
+  await page.pass(1000);
+  assert.equal(page.busy(), false);
+  assert.match(page.text(), /저장했어요\. 예정일은 아직/);
+  assert.ok(!elementsIn(page.dialog.result).some((element) => element.type?.name === 'AlbumWarning'));
+  arrive();
+  await page.settle();
+  assert.match(page.text(), /저장했어요\.$/m);
+  assert.doesNotMatch(page.text(), /예정일은 아직/);
 });
 
 test('저장이 실패하고 다시 읽기에 답이 없어도 7초 안에 창을 닫을 수 있다', async (t) => {

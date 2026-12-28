@@ -40,7 +40,7 @@ test('일정 창의 ✕·바탕 누름·Escape·뒤로 가기는 적은 것이 �
 for (const [name, busy] of [
   ['EventModal', 'saving'],
   ['AddCalendarModal', 'saving'],
-  ['PeriodMarkerModal', 'saving \\|\\| cycleSaving'],
+  ['PeriodMarkerModal', 'isBusy'],
   ['PeriodShareModal', 'redeeming \\|\\| creating'],
 ]) {
   test(`${name}은 처리 중에 PlanModal을 busy로 열어 둔다`, () => {

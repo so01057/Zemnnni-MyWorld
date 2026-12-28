@@ -27,6 +27,7 @@ import { abandonBackEntry } from './useBackClose.js';
 import { useCalendarView } from './useCalendarView.js';
 import { useHeldEscape } from './useHeldEscape.js';
 import { usePlanSettings } from './usePlanSettings.js';
+import { finishedWithin, limited } from './settingsLeave.js';
 import { createLatestRead } from './latestRead.js';
 import { isUnsure } from './unsure.js';
 import { handleMenuEscape } from './menuEscape.js';
@@ -74,6 +75,11 @@ const PERIOD_ALGORITHM_TEXT =
   '최근 N주기(기본 6, 설정에서 조정 가능) 간격의 평균으로 다음 Pink 예정일을 예측해요 (21~45일로 제한).\n\n' +
   '배란일 = 다음 Pink 예정일 - 14일로 역산하고, 가임기는 배란일 앞 5일 ~ 뒤 1일로 표시돼요.\n\n' +
   '"고정값 사용"으로 전환하면 평균 대신 직접 입력한 주기 길이를 항상 사용해요. Pink 기간 길이 평균은 어느 모드든 최근 N주기 확정 기록으로 계산돼요.';
+
+/* 저장은 됐는데 다시 읽기가 늦거나 실패했다 */
+const PINK_LATE = '달력에는 잠시 뒤에 보일 수 있어요.';
+const CYCLE_SAVED = '저장했어요.';
+const CYCLE_DAYS_LATE = '저장했어요. 예정일은 아직 새로 계산하지 못했으니 저장을 다시 눌러 주세요.';
 
 /* 화살표를 폰트 글리프(‹›) 대신 SVG로 그려 기기/폰트에 상관없이 동일하게 렌더링 */
 function ChevronIcon({ direction = 'left' }) {
@@ -1001,13 +1007,16 @@ function PeriodMarkerModal({ markers, settingsKnown, settingsUnread, periodDaysL
   const dateLabelId = useId();
   const [type, setType] = useState(initialEditMarker?.type ?? 'START');
   const [saving, setSaving] = useState(false);
+  const [deleting, setDeleting] = useState(false);
   const [error, setError] = useState('');
+  const [note, setNote] = useState('');
 
   const startEdit = (m) => {
     setEditingId(m.id);
     setDate(m.date);
     setType(m.type);
     setError('');
+    setNote('');
   };
 
   const cancelEdit = () => {
@@ -1070,7 +1079,7 @@ function PeriodMarkerModal({ markers, settingsKnown, settingsUnread, periodDaysL
 
     setCycleSaving(true);
     try {
-      await onSaveCycleSettings(changed);
+      setCycleNote(await onSaveCycleSettings(changed) ? CYCLE_SAVED : CYCLE_DAYS_LATE);
     } catch (e) {
       setCycleError(errorMessage(e));
     } finally {
@@ -1079,25 +1088,41 @@ function PeriodMarkerModal({ markers, settingsKnown, settingsUnread, periodDaysL
   };
 
   const submit = async () => {
-    if (!date) return;
+    if (!date || deleting) return;
     setSaving(true);
     setError('');
+    setNote('');
     try {
-      if (editingId) {
-        await onUpdate(editingId, { date, type });
-        cancelEdit();
-      } else {
-        await onSubmit({ date, type });
-      }
+      const isShown = await (editingId ? onUpdate(editingId, { date, type }) : onSubmit({ date, type }));
+      if (editingId) cancelEdit();
+      if (!isShown) setNote(`저장했어요. ${PINK_LATE}`);
     } catch (e) {
-      setError(errorMessage(e));
+      setError(isUnsure(e) ? '저장됐는지 알 수 없어요. 아래 기록에서 확인해 주세요.' : errorMessage(e));
     } finally {
       setSaving(false);
     }
   };
 
+  const remove = async (id) => {
+    if (saving || deleting) return;
+    setDeleting(true);
+    setError('');
+    setNote('');
+    try {
+      if (!await onDelete(id)) setNote(`지웠어요. ${PINK_LATE}`);
+    } catch (e) {
+      setError(isUnsure(e) ? '지워졌는지 알 수 없어요. 아래 기록에서 확인해 주세요.' : errorMessage(e));
+    } finally {
+      setDeleting(false);
+    }
+  };
+
+  const isBusy = saving || deleting || cycleSaving;
+  /* 늦게라도 예정일이 왔으면 다시 누르라고 하지 않는다 */
+  const shownCycleNote = cycleNote === CYCLE_DAYS_LATE && !periodDaysLate ? CYCLE_SAVED : cycleNote;
+
   return (
-    <PlanModal title={editingId ? 'Pink 기록 수정' : 'Pink 기록'} onClose={onClose} busy={saving || cycleSaving}>
+    <PlanModal title={editingId ? 'Pink 기록 수정' : 'Pink 기록'} onClose={onClose} busy={isBusy}>
 
         <div className="form-row">
           <label className="form-label" id={cycleLabelId}>다음 예정일 계산 방식</label>
@@ -1153,7 +1178,7 @@ function PeriodMarkerModal({ markers, settingsKnown, settingsUnread, periodDaysL
             )}
 
             {cycleError && <AlbumWarning>{cycleError}</AlbumWarning>}
-            <p role="status" style={{ fontSize: '0.82rem', color: 'var(--color-text-2)', margin: cycleNote ? '8px 0 0' : 0 }}>{cycleNote}</p>
+            <p role="status" style={{ fontSize: '0.82rem', color: 'var(--color-text-2)', margin: shownCycleNote ? '8px 0 0' : 0 }}>{shownCycleNote}</p>
             {/* 저장하는 동안 disabled로 끄면 포커스가 빠져, 실패한 뒤 키보드로 다시 누를 수 없다 */}
             <button type="button" className="btn-secondary" onClick={saveCycle} disabled={!settingsKnown} aria-disabled={cycleSaving} style={{ marginTop: 10 }}>
               {cycleSaving ? '저장 중...' : '저장'}
@@ -1178,10 +1203,11 @@ function PeriodMarkerModal({ markers, settingsKnown, settingsUnread, periodDaysL
         </div>
 
         {error && <AlbumWarning>{error}</AlbumWarning>}
+        <p role="status" style={{ fontSize: '0.82rem', color: 'var(--color-text-2)', margin: note ? '8px 0 0' : 0 }}>{note}</p>
 
         <div className="modal-actions">
-          {editingId ? <button type="button" className="btn-ghost" onClick={cancelEdit}>수정 취소</button> : <button type="button" className="btn-secondary" aria-disabled={saving || cycleSaving} onClick={() => closeUnlessBusy(onClose, saving || cycleSaving)?.()}>닫기</button>}
-          <button type="button" className="btn-primary" onClick={submit} disabled={saving || !date}>
+          {editingId ? <button type="button" className="btn-ghost" onClick={cancelEdit}>수정 취소</button> : <button type="button" className="btn-secondary" aria-disabled={isBusy} onClick={() => closeUnlessBusy(onClose, isBusy)?.()}>닫기</button>}
+          <button type="button" className="btn-primary" onClick={submit} disabled={saving || !date} aria-disabled={deleting}>
             {saving ? '저장 중...' : editingId ? '수정 완료' : '기록 추가'}
           </button>
         </div>
@@ -1195,7 +1221,7 @@ function PeriodMarkerModal({ markers, settingsKnown, settingsUnread, periodDaysL
                   <div>{m.type === 'START' ? 'Pink 시작' : 'Pink 종료'} · {m.date}</div>
                   <div className="comment-meta">
                     <button type="button" className="btn-ghost" style={{ padding: '0 4px' }} onClick={() => startEdit(m)}>수정</button>
-                    <button type="button" className="btn-ghost" style={{ padding: '0 4px' }} onClick={() => onDelete(m.id)}>삭제</button>
+                    <button type="button" className="btn-ghost" style={{ padding: '0 4px' }} aria-disabled={saving || deleting} onClick={() => remove(m.id)}>삭제</button>
                   </div>
                 </div>
               ))}
@@ -2030,31 +2056,40 @@ export default function App() {
     setHolidays(data);
   }, [api, year, month]);
 
-  const loadPeriodDays = useCallback(async () => {
+  const [readPeriodDays] = useState(createLatestRead);
+  const loadPeriodDays = useCallback(() => {
     const { from, to } = loadRange(year, month);
-    const data = await api(`/period/predictions?from=${from}&to=${to}`);
-    setPeriodDays(data);
-  }, [api, year, month]);
+    return readPeriodDays(() => api(`/period/predictions?from=${from}&to=${to}`), setPeriodDays);
+  }, [api, year, month, readPeriodDays]);
 
   /* 계산 방식은 저장됐는데 예정일을 아직 새로 받지 못했다 */
   const [periodDaysLate, setPeriodDaysLate] = useState(false);
+  const cycleSaves = useRef(0);
+  /* 저장하지 못하면 던진다. 저장한 뒤 예정일까지 제때 받았으면 true */
   const saveCycleSettings = async (changed) => {
     if (Object.keys(changed).length > 0) {
       await saveSettings(changed);
+      cycleSaves.current += 1;
       setPeriodDaysLate(true);
     }
-    try {
-      await loadPeriodDays();
-    } catch {
-      throw new Error('저장했어요. 예정일은 아직 새로 계산하지 못했으니 저장을 다시 눌러 주세요.');
-    }
-    setPeriodDaysLate(false);
+    const mine = cycleSaves.current;
+    return finishedWithin([loadPeriodDays().then(() => { if (mine === cycleSaves.current) setPeriodDaysLate(false); })]);
   };
 
-  const loadPeriodMarkers = useCallback(async () => {
-    const data = await api('/period/markers');
-    setPeriodMarkers(data);
-  }, [api]);
+  const [readPeriodMarkers] = useState(createLatestRead);
+  const loadPeriodMarkers = useCallback(() => readPeriodMarkers(() => api('/period/markers'), setPeriodMarkers), [api, readPeriodMarkers]);
+
+  /* Pink 기록을 바꾸고 기록과 예정일을 다시 읽는다. 저장하지 못했거나 됐는지 모르면 던지고, 저장한 뒤 둘 다 제때 받았으면 true */
+  const changePeriodMarker = async (path, options) => {
+    const reread = () => finishedWithin([loadPeriodMarkers(), loadPeriodDays()]);
+    try {
+      await limited((signal) => api(`/period/markers${path}`, { ...options, signal }));
+    } catch (e) {
+      if (isUnsure(e)) await reread();
+      throw e;
+    }
+    return reread();
+  };
 
   const loadPeriodShares = useCallback(async () => {
     const data = await api('/period/shares');
@@ -2513,21 +2548,9 @@ export default function App() {
           initialEditId={periodEditId}
           initialDate={periodCreateDate}
           onClose={() => { setShowPeriodModal(false); setPeriodEditId(null); setPeriodCreateDate(null); }}
-          onSubmit={async (payload) => {
-            await api('/period/markers', { method: 'POST', body: JSON.stringify(payload) });
-            await loadPeriodMarkers();
-            await loadPeriodDays();
-          }}
-          onUpdate={async (id, payload) => {
-            await api(`/period/markers/${id}`, { method: 'PUT', body: JSON.stringify(payload) });
-            await loadPeriodMarkers();
-            await loadPeriodDays();
-          }}
-          onDelete={async (id) => {
-            await api(`/period/markers/${id}`, { method: 'DELETE' });
-            await loadPeriodMarkers();
-            await loadPeriodDays();
-          }}
+          onSubmit={(payload) => changePeriodMarker('', { method: 'POST', body: JSON.stringify(payload) })}
+          onUpdate={(id, payload) => changePeriodMarker(`/${id}`, { method: 'PUT', body: JSON.stringify(payload) })}
+          onDelete={(id) => changePeriodMarker(`/${id}`, { method: 'DELETE' })}
           onSaveCycleSettings={saveCycleSettings}
         />
       )}
