@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  emptyTemplateForm, formErrorText, isOldPlaceholderTemplate, sameTemplate, serverTemplateErrors, splitTemplates, templateBody, templateErrors, templateForm,
+  emptyTemplateForm, formErrorText, isOldPlaceholderTemplate, oldTemplatesNotice, sameTemplate, serverTemplateErrors, splitTemplates, templateBody, templateErrors, templateForm,
 } from './sponsorTemplates.js';
 
 const html = '<a href="https://sponsor.example.test/c/FAKE1"><img src="https://img.example.test/t.php?code=FAKE1"></a>';
@@ -54,8 +54,18 @@ test('칸 아래에 붙인 문구는 폼 아래 일반 안내에 다시 두지 �
   const text = '같은 이름이 있어요.';
   const dup = { code: 'REVIEW045', fields: {} };
   assert.equal(formErrorText(serverTemplateErrors(dup, text), text), '');
-  /* 칸으로 옮기지 못한 오류, 다른 문구의 칸 오류와 함께 온 오류는 일반 안내에 그대로 */
+  /* 칸으로 옮기지 못한 오류, 폼에 없는 칸의 오류는 일반 안내에 그대로 */
   assert.equal(formErrorText(serverTemplateErrors({ code: 'X' }, text), text), text);
-  assert.equal(formErrorText(serverTemplateErrors({ code: 'COMMON400', fields: { html: '틀림' } }, text), text), text);
+  assert.equal(formErrorText(serverTemplateErrors({ code: 'COMMON400', fields: { html: '틀림' } }, text), text), '');
+  assert.equal(formErrorText({ codeHint: '틀림' }, text), text);
+  assert.equal(formErrorText({ html: '틀림', codeHint: '틀림' }, text), text);
   assert.equal(formErrorText(undefined, text), text);
+});
+
+test('쓰는 템플릿이 없고 {{code}} 때문에 꺼진 것이 있을 때만 다시 등록하라고 알린다', () => {
+  const old = { ...template, templateId: 't9', useYn: 'N', html: '<a href="https://sponsor.example.test/c/{{code}}">x</a>' };
+  assert.match(oldTemplatesNotice(splitTemplates([old])), /코드 자리가 있어 꺼 두었어요\. 사이트 이름과 HTML로 다시 등록해 주세요\./);
+  assert.equal(oldTemplatesNotice(splitTemplates([old, template])), '');
+  assert.equal(oldTemplatesNotice(splitTemplates([{ ...template, useYn: 'N' }])), '');
+  assert.equal(oldTemplatesNotice(splitTemplates([])), '');
 });

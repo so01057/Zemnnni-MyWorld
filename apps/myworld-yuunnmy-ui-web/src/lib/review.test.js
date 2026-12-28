@@ -4,7 +4,7 @@ import {
   createBody, formAfterSave, createReviewLoader, draftPath, firstErrorField, focusDirAfterMove, formFromReview, isAdminRoute, isLocked, lockedNotice, movePhotoTo, movedPhotoIds, resolveConceptId, parseRoute, patchBody, pollStep, photoMovedText, photoUrl, precheckPhoto, validateForm,
 } from './review.js';
 import { editHead, headSlot } from './vlog.js';
-import { manualAfterPlaceChange, placeSaveNotice } from './place.js';
+import { addressPlace, manualAfterPlaceChange, manualFromPlace, placeSaveNotice } from './place.js';
 
 const review = {
   storeName: '가상 식당', category: '맛집', location: '', sponsoredYn: 'Y', sponsorText: null,
@@ -302,7 +302,7 @@ test('작가에게 추가 요청(T-40bi): 폼으로 옮기고, 만들 때 담고
 });
 
 const PLACELESS = { storeName: '지어낸 국수', category: '', menus: [{ name: '지어낸 국수', price: '' }], points: ['지어낸 포인트'], conceptId: '', place: null };
-const PICKED = { name: '지어낸 검색 가게', category: '', address: '', roadAddress: '지어낸로 9', mapx: '1', mapy: '1', link: '' };
+const PICKED = { name: '지어낸 검색 가게', category: '음식점', address: '', roadAddress: '지어낸로 9', mapx: '1', mapy: '1', link: '' };
 const byHand = (form) => editHead(form, { mode: 'manual' });
 const noticeOf = (form) => ({ ...headSlot(form), storeName: form.storeName });
 const withText = (original, address = '지어낸로 1') => {
@@ -358,4 +358,25 @@ test('저장 순서: 직접 넣기에 적음 → 검색 길로 감 → 저장이
   const { place } = patchBody(PLACELESS, form);
   assert.equal(place.roadAddress, '지어낸로 1');
   assert.ok(placeSaveNotice(noticeOf(form), 'search').endsWith(`${place.name}, ${place.roadAddress}`));
+});
+
+test('주소로 찾은 장소: 좌표까지 저장하고, 다시 열어 그대로 두면 보낼 것이 없고, 층·호만 고치면 좌표가 남는다(T-140b)', () => {
+  const found = { address: '지어낸시 지어낸동 1-1', roadAddress: '지어낸시 지어낸로 1', building: '지어낸빌딩', mapx: '127.0000001', mapy: '37.5000001' };
+  const form = editHead(formFromReview(PLACELESS), { place: addressPlace(found, PLACELESS.storeName) });
+  const sent = patchBody(PLACELESS, form).place;
+  assert.deepEqual(sent, { name: '지어낸 국수', category: '', address: found.address, roadAddress: found.roadAddress, mapx: found.mapx, mapy: found.mapy, link: '' });
+  assert.deepEqual(createBody(form).place, sent);
+  /* 저장 뒤 다시 열기 */
+  const saved = { ...PLACELESS, place: sent };
+  const reopened = formFromReview(saved);
+  assert.deepEqual(headSlot(reopened).place, sent);
+  const editing = (address, place = sent) => editHead(formFromReview({ ...saved, place }), { mode: 'manual', manualPlace: { ...manualFromPlace(place, PLACELESS.storeName), address } });
+  assert.equal(patchBody(saved, editing(sent.roadAddress)), null);
+  const floor = patchBody(saved, editing('지어낸시 지어낸로 1, 2층')).place;
+  assert.deepEqual([floor.roadAddress, floor.mapx, floor.mapy], ['지어낸시 지어낸로 1, 2층', found.mapx, found.mapy]);
+  /* 층을 적어 저장한 것을 다시 열어 층만 바꾼다 */
+  const again = patchBody({ ...saved, place: floor }, editing('지어낸시 지어낸로 1, 3층', floor)).place;
+  assert.deepEqual([again.roadAddress, again.mapx, again.mapy], ['지어낸시 지어낸로 1, 3층', found.mapx, found.mapy]);
+  const moved = patchBody(saved, editing('지어낸시 다른로 9')).place;
+  assert.deepEqual([moved.roadAddress, moved.address, moved.mapx, moved.mapy], ['지어낸시 다른로 9', '', '', '']);
 });
