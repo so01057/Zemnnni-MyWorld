@@ -18,7 +18,7 @@
  *        그날 있었던 일 → 컨셉 → 메뉴(접어 둠) → 추가 요청 → 협찬 코드(접어 둠) 순서다. 종류를 오가도 적은 것은 남고, 보내는 것은 고른 종류의 칸뿐이다.
  *        장소는 한 목록이고 맛집 리뷰는 첫 번째 곳을 보여 준다. 그 곳을 지우면 다음 곳이 올라오고 그렇다고 알린다. 저장하면 버려지는 곳이 있거나 종류를 바꿔 저장할 수 없으면 장소 칸 아래 한 줄로 알린다(T-128c). 화면의 오류는 그 칸을 바르게 채우면 바로 사라진다.
  *        저장 답이나 다시 읽은 답은 고친 칸을 지우지 않게 맞춘다(T-128g, lib/merge.js). 저장하는 동안 고친 칸이 남으면 한 번 더 저장하라고 알리고 초안은 시작하지 않는다.
- *        사진을 기다리는 초안도 저장하지 않은 글이 있으면 시작하지 않고 그렇게 알린다(T-128i). 이 안내는 남은 글을 저장하거나 되돌릴 때까지 보인다.
+ *        사진을 기다리는 초안도 저장하지 않은 글이 있으면 시작하지 않고 그렇게 알린다(T-128i). 이 안내는 다시 저장을 시작하거나 남은 글을 되돌릴 때까지 보인다.
  *        다른 곳에서도 바뀐 칸과 겹치면 맨 위 카드에 한 줄로 알리고, 그 안내를 아직 보이지 않았으면 저장을 한 번 멈춘다.
  */
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
@@ -395,6 +395,11 @@ const SAVE_MESSAGES = {
 const draftHeldText = (when) => `${when} 고친 내용이 있어 초안은 아직 만들지 않았어요. "초안 만들기"를 한 번 더 눌러 주세요.`;
 const HELD_WHILE_SAVING = draftHeldText('저장하는 동안');
 const HELD_WHILE_UPLOADING = draftHeldText('사진을 올리는 동안');
+/* 위 안내가 저장 오류에 가려 보이지 않았으면 다음 저장 안내에 붙인다 */
+const DRAFT_NOT_MADE = '초안은 아직 만들지 않았어요.';
+/* 사진을 기다리는 초안. 그사이 고친 글이 있으면 저장해야 시작한다 */
+const DRAFT_WAITS = '사진을 다 올리면 초안을 만들어요.';
+const DRAFT_WAITS_SAVE = '고친 내용을 저장하면 사진을 다 올린 뒤 초안을 만들어요.';
 const MENUS_CLEARED_TEXT = '목록에서 빠진 메뉴를 고른 사진은 "AI가 판단"으로 돌아갔어요.';
 
 export function ReviewPage({ reviews, accessToken, reviewId }) {
@@ -425,6 +430,7 @@ export function ReviewPage({ reviews, accessToken, reviewId }) {
   const [busy, setBusy] = useState(null); /* null | 'save' | 'draft' */
   const [message, setMessage] = useState('');
   const [leftText, setLeftText] = useState(parked?.message ?? ''); /* 저장되지 않은 글이 남았다는 안내. 진행 안내(message)보다 먼저 보인다 */
+  const hiddenHold = useRef(false); /* 초안을 거뒀는데 오류에 가려 그 안내가 보이지 않았다 */
   const [deletingReview, setDeletingReview] = useState(false);
   const [deletingDraft, setDeletingDraft] = useState(null); /* 지울지 묻는 초안 버전 */
   const [draftDeleted, setDraftDeleted] = useState(() => peekFlash()?.text ?? ''); /* 초안 화면에서 마지막 버전을 지우고 넘어왔으면 그 알림 */
@@ -618,6 +624,9 @@ export function ReviewPage({ reviews, accessToken, reviewId }) {
     }
   }, [reviews, reviewId, takeReview, gate]);
 
+  /* "바꿀 수 없어요"는 맛집 리뷰로 골라져 있을 때만 맞는 말이다 */
+  const barError = vlog && saveError?.code === 'REVIEW047' ? null : saveError;
+
   /* 예약한 초안을 거두고 남은 글이 있다고 알린다 */
   const holdDraft = (text) => {
     uploads.setAutoDraft(queueId, false);
@@ -638,6 +647,7 @@ export function ReviewPage({ reviews, accessToken, reviewId }) {
       return;
     }
     if (unsaved) {
+      hiddenHold.current = Boolean(barError || draftError);
       holdDraft(HELD_WHILE_UPLOADING);
       return;
     }
@@ -714,7 +724,6 @@ export function ReviewPage({ reviews, accessToken, reviewId }) {
       holdDraft(text);
       return;
     }
-    setLeftText('');
     setMessage(text);
   };
 
@@ -725,7 +734,9 @@ export function ReviewPage({ reviews, accessToken, reviewId }) {
   const persist = async ({ thenDraft }) => {
     setSaveError(null);
     setDraftError(null);
+    /* 앞 안내를 비워야 같은 글이 다시 나와도 화면 낭독기가 읽는다 */
     setMessage('');
+    setLeftText('');
     if (!check()) return null;
     /* vlog는 저장하면 검색어만 적은 칸이 빠진다. 맛집 리뷰의 칸은 남는다 */
     const dropped = vlog && hasUnpickedQuery(form.places);
@@ -805,7 +816,10 @@ export function ReviewPage({ reviews, accessToken, reviewId }) {
     setBusy('save');
     try {
       const done = await persist({ thenDraft: false });
-      if (done) tellSaved(done);
+      if (done) {
+        tellSaved({ ...done, text: hiddenHold.current ? `${done.text} ${DRAFT_NOT_MADE}` : done.text });
+        hiddenHold.current = false;
+      }
     } catch (err) {
       await onSaveFailed(err);
     } finally {
@@ -824,17 +838,17 @@ export function ReviewPage({ reviews, accessToken, reviewId }) {
       setBusy(null);
     }
     if (!done) return;
+    hiddenHold.current = false;
     /* 저장하는 동안 고친 것이 빠진 초안을 만들지 않는다 */
     if (done.left) {
       tellSaved(done);
       return;
     }
-    setLeftText('');
     /* 저장하는 동안 사진을 더 골랐거나 다 올렸을 수 있어 지금 값을 본다 */
     const photos = uploads.summary(queueId);
     if (photos.active) {
       uploads.setAutoDraft(reviewId, true);
-      setMessage('사진을 다 올리면 초안을 만들어요.');
+      setMessage(DRAFT_WAITS);
       return;
     }
     if (photos.failed > 0) {
@@ -890,10 +904,8 @@ export function ReviewPage({ reviews, accessToken, reviewId }) {
     return <section className="card card-loading"><ProgressBar label="리뷰 불러오는 중" /><p className="muted">불러오는 중…</p></section>;
   }
 
-  /* "바꿀 수 없어요"는 맛집 리뷰로 골라져 있을 때만 맞는 말이다 */
-  const barError = vlog && saveError?.code === 'REVIEW047' ? null : saveError;
   const waitingDraft = upload.autoDraft && sum.active;
-  const barText = leftText || message;
+  const barText = waitingDraft && unsaved && !busy ? DRAFT_WAITS_SAVE : leftText || message;
   const deleteBlocked = isNew ? null : reviewDeleteBlock(review, { uploading: isUploading(upload, { withWaiting: true }) });
   const draftLabel = drafting ? '초안 만드는 중…' : busy === 'draft' ? '요청 중…' : waitingDraft ? `사진 올린 뒤 초안 (${upload.uploaded}/${upload.total})` : '초안 만들기';
 
@@ -1034,13 +1046,12 @@ export function ReviewPage({ reviews, accessToken, reviewId }) {
       )}
       {!readOnly && (
         <div className="action-bar" ref={setActionBar} role="region" aria-label="저장과 초안 만들기">
-          {(barError || draftError || barText) && (
-            <div className="action-bar-message">
-              {barError && <Notice>{barError.local ? barError.message : errorText(barError) === placesNote(review, form) ? SEE_PLACE_NOTE_TEXT : errorText(barError)}</Notice>}
-              {draftError && <Notice>{draftError.local ? draftError.message : errorText(draftError, 'draft')}</Notice>}
-              {barText && !barError && !draftError && <p className="saved" role="status">{barText}</p>}
-            </div>
-          )}
+          <div className="action-bar-message">
+            {barError && <Notice>{barError.local ? barError.message : errorText(barError) === placesNote(review, form) ? SEE_PLACE_NOTE_TEXT : errorText(barError)}</Notice>}
+            {draftError && <Notice>{draftError.local ? draftError.message : errorText(draftError, 'draft')}</Notice>}
+            {/* 알림 칸은 늘 있어야 글이 들어올 때 읽힌다 */}
+            <p className="saved" role="status">{barError || draftError ? '' : barText}</p>
+          </div>
           <div className="action-bar-buttons">
             <button type="button" className="btn btn-secondary" disabled={!!busy} onClick={save}>{busy === 'save' ? '저장 중…' : '저장'}</button>
             <button type="button" className="btn btn-primary action-main" disabled={!!busy || drafting || waitingDraft}
