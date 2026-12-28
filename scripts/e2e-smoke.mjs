@@ -241,6 +241,36 @@ await step('invest: 시장 지표는 키가 없으면 빈 목록, 로그인 없�
   return `빈 목록, KR ${state.KR.state}, US ${state.US.state}`;
 });
 
+/* 종목 마스터는 invest가 뜰 때 거래소 목록에서 채운다. 목록을 받지 못한 환경이면 줄을 만들 수 없어 없는 줄의 404까지만 보고 그렇게 적는다 */
+await step('invest: 직접 입력 종목은 보낸 칸만 고침(PATCH), 다른 종목을 보고 있었으면 409 INV028', async () => {
+  const path = '/api/v1/invest/manual-holdings';
+  const anonymous = await call('PATCH', `${path}/01smokenorow00000000000000`, { memo: 'x' }, { auth: false });
+  expect(anonymous.status === 401, `로그인 없음 status ${anonymous.status}`);
+  const missing = await call('PATCH', `${path}/01smokenorow00000000000000`, { expectedStockCode: '000001', memo: 'x' });
+  expect(missing.status === 404 && missing.json?.code === 'INV011', `없는 줄 → ${missing.status} ${missing.json?.code ?? ''}`);
+  let stockCode;
+  for (let i = 0; i < 20 && !stockCode; i++) {
+    if (i > 0) await new Promise((r) => setTimeout(r, 1000));
+    stockCode = (await call('GET', '/api/v1/invest/stocks/search?q=a')).json?.data?.[0]?.stockCode;
+  }
+  if (!stockCode) return '종목 목록이 비어 401과 404만 봄(줄을 고치는 것은 보지 못함)';
+  const created = await call('POST', path, { accountLabel: '스모크', stockCode, quantity: '1.5', avgPrice: '100.25', memo: '처음', dividendPerShare: '2' });
+  expect(ok(created), `추가 status ${created.status}`);
+  const { id } = created.json.data;
+  try {
+    const patched = await call('PATCH', `${path}/${id}`, { expectedStockCode: stockCode, memo: '고침' });
+    expect(ok(patched), `메모만 고치기 status ${patched.status}`);
+    const listed = (await call('GET', path)).json?.data?.find((x) => x.id === id);
+    const want = JSON.stringify({ ...created.json.data, memo: '고침' });
+    expect(JSON.stringify(patched.json.data) === want && JSON.stringify(listed) === want, '메모 말고 다른 칸이 바뀜');
+    const moved = await call('PATCH', `${path}/${id}`, { expectedStockCode: `${stockCode}X`, avgPrice: 1 });
+    expect(moved.status === 409 && moved.json?.code === 'INV028', `다른 종목 → ${moved.status} ${moved.json?.code ?? ''}`);
+  } finally {
+    expect(ok(await call('DELETE', `${path}/${id}`)), '직접 입력 종목 삭제 실패');
+  }
+  return '메모만 바뀜';
+});
+
 await step('invest: 알림 시각은 HH:mm으로 맞추고 범위 밖은 INV010', async () => {
   const body = (notifyTime) => ({ label: '스모크', notifyTime, active: false, emailEnabled: false, kakaoEnabled: false });
   const created = await call('POST', '/api/v1/invest/notification/settings', body('9:00'));
