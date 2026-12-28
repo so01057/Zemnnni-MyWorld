@@ -365,7 +365,7 @@ func (s *Service) Positions(ctx context.Context, userID string) ([]dashboard.Man
 			currency = p.Currency
 		}
 		out = append(out, dashboard.ManualPosition{AccountLabel: r.AccountLabel, StockCode: r.StockCode, StockName: r.StockName,
-			Market: r.Market, Currency: currency, Quantity: r.Quantity, AvgPrice: r.AvgPrice, CurrentPrice: p.Current,
+			Market: r.Market, Currency: currency, Quantity: r.Quantity, AvgPrice: r.AvgPrice, CurrentPrice: p.Current, PriceReadAt: p.ReadAt,
 			DividendPerShare: r.DividendPerShare})
 	}
 	return out, nil

@@ -14,7 +14,7 @@ const len = (s) => [...String(s ?? '')].length;
  */
 export const SPONSOR_CODE_LIMIT = 8000;
 export const SPONSOR_CODE_LABEL = '협찬 코드(있으면 붙여 넣기)';
-export const SPONSOR_CODE_HINT = "캠페인 페이지의 'HTML코드로 삽입' 코드를 그대로 붙여 넣어 주세요. 캠페인마다 달라요. 확정 전에 넣어 주세요.";
+export const SPONSOR_CODE_HINT = '이 리뷰에만 넣을 HTML을 붙여 넣어 주세요.';
 
 export const codeLength = (code) => len(code);
 

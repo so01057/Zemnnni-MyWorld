@@ -10,6 +10,7 @@ import (
 
 	"github.com/so01057/Zemnnni-MyWorld/myworld-invest/internal/jv"
 	"github.com/so01057/Zemnnni-MyWorld/myworld-invest/internal/logsafe"
+	"github.com/so01057/Zemnnni-MyWorld/myworld-invest/internal/market"
 	"github.com/so01057/Zemnnni-MyWorld/myworld-invest/internal/stock"
 )
 
@@ -19,10 +20,12 @@ type Quoter interface {
 	Quote(ctx context.Context, code string) (stock.Quote, error)
 }
 
-// Price is what a quote said about one stock. Current is nil when no price came.
+// Price is what a quote said about one stock. Current is nil when no price came. ReadAt is when
+// the call that brought it started; a price from the cache keeps it.
 type Price struct {
 	Current  *jv.Decimal
 	Currency string
+	ReadAt   time.Time
 }
 
 const (
@@ -116,7 +119,7 @@ func NewPrices(quotes Quoter) *Prices {
 // LivePrices is the prices the user's Toss key gives, by stock code → currency it trades in
 // (market.Prices). It waits market.PricesWait at most.
 type LivePrices interface {
-	Get(ctx context.Context, userID string, want map[string]string) map[string]jv.Decimal
+	Read(ctx context.Context, userID string, want map[string]string) map[string]market.PriceRead
 }
 
 // Get returns a price for every stock of want (stock code → currency) within priceWait: the one of
@@ -127,8 +130,8 @@ func (p *Prices) Get(ctx context.Context, userID string, want map[string]string)
 	defer timer.Stop()
 	out := make(map[string]Price, len(want))
 	if p.live != nil && len(want) > 0 {
-		for code, price := range p.live.Get(ctx, userID, want) {
-			out[code] = Price{Current: &price, Currency: want[code]}
+		for code, price := range p.live.Read(ctx, userID, want) {
+			out[code] = Price{Current: &price.Price, Currency: want[code], ReadAt: price.At}
 		}
 	}
 	codes := make([]string, 0, len(want))
@@ -297,6 +300,7 @@ func (p *Prices) leave(userID string, s *slots) {
 func (p *Prices) fetch(ctx context.Context, code string) (Price, bool) {
 	qctx, cancel := context.WithTimeout(ctx, priceTimeout)
 	defer cancel()
+	began := p.now()
 	q, err := p.quotes.Quote(qctx, code)
 	if err != nil {
 		slog.WarnContext(ctx, "[ManualHoldingPrices] 시세 조회 실패", "country", stock.CountryOf(code), "error", logsafe.Error(err))
@@ -305,5 +309,5 @@ func (p *Prices) fetch(ctx context.Context, code string) (Price, bool) {
 	if q.CurrentPrice == nil || q.CurrentPrice.Sign() <= 0 {
 		return Price{}, false
 	}
-	return Price{Current: q.CurrentPrice, Currency: q.Currency}, true
+	return Price{Current: q.CurrentPrice, Currency: q.Currency, ReadAt: began}, true
 }

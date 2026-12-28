@@ -2,6 +2,7 @@ package dashboard
 
 import (
 	"context"
+	"time"
 
 	"github.com/so01057/Zemnnni-MyWorld/myworld-invest/internal/broker"
 	"github.com/so01057/Zemnnni-MyWorld/myworld-invest/internal/jv"
@@ -26,6 +27,8 @@ type ManualPosition struct {
 	Quantity     jv.Decimal
 	AvgPrice     jv.Decimal
 	CurrentPrice *jv.Decimal
+	// PriceReadAt is when the request that brought CurrentPrice started, zero when not known.
+	PriceReadAt time.Time
 	// DividendPerShare is the yearly dividend of one share the user wrote, nil when none.
 	DividendPerShare *jv.Decimal
 }
@@ -98,6 +101,7 @@ func sumManual(list []ManualPosition, usdKrw jv.Decimal) manualSums {
 		eval := h.Quantity.Mul(*h.CurrentPrice)
 		profit := eval.Sub(purchase)
 		p.CurrentPrice, p.EvaluationAmount, p.ProfitAmount = h.CurrentPrice, &eval, &profit
+		p.PriceReadAt = readAt(h.CurrentPrice, h.PriceReadAt)
 		if !purchase.IsZero() {
 			rate := profit.Mul(jv.FromInt(100)).MustDiv(purchase, 2)
 			p.ProfitRate = &rate
