@@ -223,11 +223,14 @@ func (f TxFilter) valid() bool {
 
 // TxList is one page of a user's transactions over all accounts. NextCursor asks for the page
 // after it; it is null on the last page. A page can have fewer than RecentTxs lines, or none,
-// and still have a next one: HasNext says whether to go on.
+// and still have a next one: HasNext says whether to go on. FailedBrokers lists the accounts this
+// list goes without because their broker did not give their newest lines. Only a page asked
+// without a cursor has any, and the pages after it go without the same accounts.
 type TxList struct {
-	Transactions []Transaction `json:"transactions"`
-	NextCursor   *string       `json:"nextCursor"`
-	HasNext      bool          `json:"hasNext"`
+	Transactions  []Transaction  `json:"transactions"`
+	NextCursor    *string        `json:"nextCursor"`
+	HasNext       bool           `json:"hasNext"`
+	FailedBrokers []FailedBroker `json:"failedBrokers"`
 }
 
 // txCursor is what a NextCursor holds: the filter of the list and, for every account that has
@@ -290,6 +293,8 @@ type txSource struct {
 	at     int
 	next   string
 	done   bool
+	/* why the broker did not give the page of spot; nil when loading ended any other way */
+	unread error
 }
 
 // Transactions is one page of the user's transactions, RecentTxs lines at most, over every
@@ -301,9 +306,16 @@ type txSource struct {
 // A cursor that does not read, or that names a key the user does not have (any more), is
 // ErrTxCursor, and so is one Toss no longer takes: the screen starts again from the first page.
 //
-// One user reads txAtOnce lists at a time; a request that waited txWaitMax in all is ErrTxBusy. A page that was read is answered again for txKeepFor to the same user asking the
-// same filter and cursor, without a call to the brokers, and the same request sent again while
-// its page is being read waits for that read; KeysChanged drops what is kept. The
+// An account whose very first read fails at its broker is left out of the whole list and named in
+// FailedBrokers: let in later, its newest lines would come under older ones. When every account
+// fails so, the list is INV023 with the failure of the first one. An account that fails further
+// down stays in: the page ends at the lines picked until then and its cursor asks for the same
+// spot again, or is INV023 when there are none.
+//
+// One user reads txAtOnce lists at a time; a request that waited txWaitMax in all is ErrTxBusy. A
+// page that was read is answered again for txKeepFor to the same user asking the same filter and
+// cursor, without a call to the brokers, unless it has FailedBrokers. The same request sent again
+// while its page is being read waits for that read; KeysChanged drops what is kept. The
 // slices of a TxList are shared between those answers and must not be changed.
 func (s *Service) Transactions(ctx context.Context, userID string, filter TxFilter, cursor string) (TxList, error) {
 	return s.txs.do(ctx, userID, txKeyOf(filter, cursor), func() (TxList, error) {
@@ -339,8 +351,33 @@ func (s *Service) transactions(ctx context.Context, userID string, filter TxFilt
 		}
 	}
 
-	out := []Transaction{}
+	out, fails := []Transaction{}, []FailedBroker{}
 	budget := len(sources) + txExtraPages
+	if cursor == "" {
+		/* the first page of every account before a second one of any: an account the budget kept
+		   for a later request could no longer be left out there */
+		var firstErr error
+		var read []*txSource
+		for _, src := range sources {
+			budget--
+			err := s.loadTxs(ctx, src, filter)
+			if err == nil {
+				read = append(read, src)
+				continue
+			}
+			if src.unread == nil || ctx.Err() != nil {
+				return TxList{}, err
+			}
+			fails = append(fails, apiFailed(src.key, src.unread))
+			if firstErr == nil {
+				firstErr = err
+			}
+		}
+		if firstErr != nil && len(read) == 0 {
+			return TxList{}, firstErr
+		}
+		sources = read
+	}
 fill:
 	for len(out) < RecentTxs {
 		/* every account that has more needs its next line at hand before one is picked */
@@ -358,6 +395,10 @@ fill:
 				}
 				budget--
 				if err := s.loadTxs(ctx, src, filter); err != nil {
+					/* the spot that failed stays in the cursor */
+					if src.unread != nil && ctx.Err() == nil && len(out) > 0 {
+						break fill
+					}
 					return TxList{}, err
 				}
 			}
@@ -392,7 +433,7 @@ fill:
 		}
 	}
 	s.nameTxs(ctx, out, nil)
-	list := TxList{Transactions: out, HasNext: len(next.Spots) > 0}
+	list := TxList{Transactions: out, HasNext: len(next.Spots) > 0, FailedBrokers: fails}
 	if list.HasNext {
 		c := next.encode()
 		list.NextCursor = &c
@@ -400,7 +441,8 @@ fill:
 	return list, nil
 }
 
-// loadTxs reads the page of src.spot from the account's broker and stands src at spot.Skip.
+// loadTxs reads the page of src.spot from the account's broker and stands src at spot.Skip. When
+// the broker did not give it the error is INV023 and src.unread is the failure behind it.
 func (s *Service) loadTxs(ctx context.Context, src *txSource, filter TxFilter) error {
 	code := src.key.BrokerCode
 	client, err := s.clients.Get(&code)
@@ -418,6 +460,7 @@ func (s *Service) loadTxs(ctx context.Context, src *txSource, filter TxFilter) e
 			if src.spot.Cursor != "" && errors.As(err, &api) && api.Status == http.StatusBadRequest {
 				return ErrTxCursor
 			}
+			src.unread = err
 			return errTxBroker(err)
 		}
 	} else {
@@ -426,6 +469,7 @@ func (s *Service) loadTxs(ctx context.Context, src *txSource, filter TxFilter) e
 		}
 		all, err := client.FetchTransactions(ctx, k.AppKey, k.AppSecret, k.AccountNo)
 		if err != nil {
+			src.unread = err
 			return errTxBroker(err)
 		}
 		for _, t := range all {
