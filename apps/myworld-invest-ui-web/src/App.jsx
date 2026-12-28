@@ -231,11 +231,7 @@ const INTERVAL_OPTIONS = [
 ];
 
 function SettingsModal({ interval, themeMode, onIntervalChange, onThemeModeChange, onClose }) {
-    useEffect(() => {
-        const handler = (e) => { if (e.key === 'Escape') onClose(); };
-        document.addEventListener('keydown', handler);
-        return () => document.removeEventListener('keydown', handler);
-    }, [onClose]);
+    useEscape(onClose);
 
     const isCustom = !INTERVAL_OPTIONS.slice(0, -1).some(o => o.value === interval);
     const [customVal, setCustomVal] = useState(isCustom ? String(interval) : '');
@@ -1116,11 +1112,7 @@ function NotificationSettingModal({ investApi, positions, onClose }) {
         (async () => { await loadSettings(); setLoadingData(false); })();
     }, []);
 
-    useEffect(() => {
-        const handler = (e) => { if (e.key === 'Escape') (editingId ? setEditingId(null) : onClose()); };
-        document.addEventListener('keydown', handler);
-        return () => document.removeEventListener('keydown', handler);
-    }, [onClose, editingId]);
+    useEscape(() => (editingId ? setEditingId(null) : onClose()));
 
     const kakaoConnected = settings[0]?.kakaoConnected ?? false;
 
