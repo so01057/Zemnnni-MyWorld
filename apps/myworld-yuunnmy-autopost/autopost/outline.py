@@ -20,6 +20,7 @@ class Component:
     images: int = 0
     formats: tuple[str, ...] = ()
     marks: tuple[dict[str, int], ...] = ()
+    texts: tuple[str, ...] = ()
 
     def is_empty(self) -> bool:
         if self.images > 0 or self.type not in ("text", "other"):
@@ -41,6 +42,7 @@ class Outline:
                 images=int(item.get("images") or 0),
                 formats=tuple(str(f) for f in item.get("formats") or []),
                 marks=tuple(_marks(m) for m in item.get("marks") or []),
+                texts=tuple(str(t) for t in item.get("texts") or []),
             ))
         return Outline(tuple(items))
 

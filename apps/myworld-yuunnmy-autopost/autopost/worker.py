@@ -57,7 +57,7 @@ class Worker:
         return self.api
 
     def myworld_logged_in(self, eager: bool = False) -> bool:
-        """silent를 부를 간격은 LoginPacer가 정한다. 자주 불러도 된다. eager면 지금 한 번 확인한다."""
+        """silent를 부를 간격은 LoginPacer가 정한다. 자주 불러도 된다. eager면 되도록 바로 확인한다."""
         return self.myworld_api().check_login(eager)
 
     def wait_myworld_login(self, timeout_s: float, should_stop: Callable[[], bool] = lambda: False) -> bool:

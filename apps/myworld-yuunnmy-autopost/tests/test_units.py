@@ -168,6 +168,35 @@ def test_place_text_block_is_one_centered_paragraph_with_bold_name_and_no_link()
     assert B.lines(B.place_text_block("지어낸 국숫집", "")) == ["지어낸 국숫집"]
 
 
+@pytest.mark.parametrize("mapx,mapy,point", [
+    ("127.1054328", "37.3595963", (127.1054328, 37.3595963)),
+    ("1271054328", "373595963", (127.1054328, 37.3595963)),
+    (" 127.1054328 ", "373595963", (127.1054328, 37.3595963)),
+    (1271054328, 37.3595963, (127.1054328, 37.3595963)),
+    ("124", "33", (124.0, 33.0)),
+    ("132", "39", (132.0, 39.0)),
+    ("", "37.3595963", None), ("127.1054328", "", None), (None, None, None),
+    ("127.1e0", "37.3", None), ("nan", "37.3", None), ("동경", "37.3", None), ("127,1", "37.3", None),
+    ("123.99", "37.3", None), ("132.01", "37.3", None), ("127.1", "32.99", None), ("127.1", "39.01", None),
+    ("37.3595963", "127.1054328", None), ("0", "0", None), ("-127.1", "37.3", None),
+])
+def test_place_point_reads_both_forms_inside_korea_only(mapx, mapy, point):
+    found = B.place_point({"type": "place", "name": "가게", "mapx": mapx, "mapy": mapy})
+    assert found == (None if point is None else pytest.approx(point))
+
+
+def test_place_point_missing_keys_and_distance():
+    assert B.place_point({"type": "place", "name": "가게"}) is None
+    assert B.distance_m((127.0, 37.0), (127.0, 37.00018)) == pytest.approx(20.0, abs=0.1)
+    assert B.distance_m((127.0, 37.0), (127.00018, 37.0)) == pytest.approx(16.0, abs=0.1)
+
+
+def test_place_address_block_is_one_plain_centered_line():
+    block = B.place_address_block("어딘가시 <지어낸로> 1, 2층")
+    assert block == {"type": "text", "html": "<p style=\"text-align:center\">어딘가시 &lt;지어낸로&gt; 1, 2층</p>"}
+    assert B.lines(block) == ["어딘가시 <지어낸로> 1, 2층"]
+
+
 def test_place_results_related_to_query():
     assert B.place_results_related("지어낸 골목 국숫집", [("무관한 카페", "다른시 엉뚱로 1"), ("골목국숫집 본점", "")])
     assert not B.place_results_related("지어낸 골목 국숫집", [("무관한 카페", "다른시 엉뚱로 1")] * 6)

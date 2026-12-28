@@ -16,7 +16,12 @@ TITLE = "[오토 포스팅 시험] 지어낸 골목 국숫집 후기"
 PLACE_NAME = "서울역 (고속철도)"
 PLACE_ADDRESS = "서울특별시 용산구 한강대로 405"
 
-# 네이버 지도에 없는 지어낸 가게. 지도 대신 이름과 주소가 글로 들어가야 한다(0.1.14).
+# 네이버에 없는 지어낸 이름과 공공 관공서(서울특별시청)의 주소·좌표. 지도에 핀으로 들어가고 아래에 주소 줄이 생겨야 한다(0.1.15).
+PIN_NAME = "지어낸 시청 옆 국숫집"
+PIN_ADDRESS = "서울특별시 중구 세종대로 110, 2층"
+PIN_POINT = {"mapx": "126.9783882", "mapy": "37.5666103"}
+
+# 네이버 지도에 없고 좌표도 없는 지어낸 가게. 지도 대신 이름과 주소가 글로 들어가야 한다(0.1.14).
 UNLISTED_NAME = "지어낸 골목 끝 국숫집"
 UNLISTED_ADDRESS = "어딘가시 지어낸구 지어낸로 1, 2층"
 
@@ -47,6 +52,8 @@ def sample_draft() -> Draft:
         {"type": "image", "file": "03_test_table.png"},
         {"type": "text", "html": "<p>지도는 누구나 아는 공공장소(서울역)로 장소 검색 단계를 시험합니다.</p>"},
         {"type": "place", "name": PLACE_NAME, "address": PLACE_ADDRESS},
+        {"type": "place", "name": PIN_NAME, "address": PIN_ADDRESS, "link": "", **PIN_POINT},
+        {"type": "text", "html": "<p>지도 아래 주소 줄 다음의 보통 문단입니다.</p>"},
         {"type": "place", "name": UNLISTED_NAME, "address": UNLISTED_ADDRESS, "link": "", "mapx": "", "mapy": ""},
         {"type": "text", "html": "<p style=\"text-align:center\">" + " ".join("#" + t for t in TAGS) + "</p>"},
     ])
