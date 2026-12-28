@@ -422,11 +422,14 @@ body {
     0%, 100% { opacity: 1; transform: scale(1); }
     50%       { opacity: 0.35; transform: scale(0.8); }
 }
-/* 좁은 폭에서 연결 표시가 길어지면 시각이 자리를 내준다(글자 200%에서 머리말이 넘치는 만큼이 늘지 않게) */
-@media (max-width: 900px) { :is(.sse-live-quotes, .sse-late) + .last-updated { display: none; } }
+/* "시세 실시간"이 보이는 동안 좁은 폭에서는 시각이 자리를 내준다. 글자 200%에서 둘을 함께 두면 머리말에 1024px이 필요해,
+   시각의 숫자에 따라 조금 넓어져도 넘치지 않게 그보다 여유를 둔 폭에서 가른다 */
+@media (max-width: 1100px) { .sse-live-quotes + .last-updated { display: none; } }
 .sse-live  { display: flex; align-items: center; gap: 5px; white-space: nowrap; font-size: 0.72rem; font-weight: 700; color: var(--color-live); letter-spacing: 0.05em; }
 .sse-dot   { width: 7px; height: 7px; border-radius: 50%; background: var(--color-live); animation: livePulse 1.6s ease-in-out infinite; flex-shrink: 0; }
-.sse-late  { font-size: 0.72rem; font-weight: 600; color: var(--color-warning); white-space: nowrap; }
+/* 마지막으로 받은 시각은 글 아래 줄에 둔다. 글보다 짧아 머리말이 넓어지지 않고, 글자 200%에서도 두 줄이 머리말 높이(60px)에 들어간다 */
+.sse-late  { display: flex; flex-direction: column; font-size: 0.72rem; line-height: 1.2; font-weight: 600; color: var(--color-warning); white-space: nowrap; }
+.sse-late-time { font-weight: 400; font-variant-numeric: tabular-nums; }
 .sse-error { font-size: 0.72rem; color: var(--color-text-3); }
 .sse-off   { font-size: 0.72rem; color: var(--color-text-3); white-space: nowrap; }
 

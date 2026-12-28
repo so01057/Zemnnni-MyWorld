@@ -1801,6 +1801,8 @@ export default function App() {
     /* 숫자가 실시간 시세로 바뀌는 중인가. 그동안은 세어 올리기와 막대의 움직임을 끈다 */
     const live       = d?.realtime === true || d?.quoted === true;
     const hasTossKey = keys?.some(k => k.brokerCode === 'TOSS');
+    /* 마지막으로 대시보드를 받은 시각. 머리말과 폰의 안내가 같은 글을 쓴다 */
+    const updatedText = lastUpdated?.toLocaleTimeString('ko-KR', { hour: '2-digit', minute: '2-digit', second: '2-digit' }) ?? '';
     const errorNotice = errorNoticeLayout(streamError, failedBrokersOf(d), showDash);
     const openKeys   = () => { setShowManual(false); setShowModal(true); };
     const openManual = () => { setShowModal(false); setShowManual(true); };
@@ -1868,7 +1870,7 @@ export default function App() {
                     <span className={d?.quotesLive ? 'sse-live sse-live-quotes' : 'sse-live'}><span className="sse-dot" />{d?.quotesLive ? 'LIVE · 시세 실시간' : 'LIVE'}</span>
                 )}
                 {sseStatus === STREAM_STATUS.LATE && (
-                    <span className="sse-late">{LATE_TEXT}</span>
+                    <span className="sse-late">{LATE_TEXT}{updatedText && <span className="sse-late-time"> {updatedText} 기준</span>}</span>
                 )}
                 {sseStatus === STREAM_STATUS.RECONNECTING && (
                     <span className="sse-error">재연결 중...</span>
@@ -1876,8 +1878,8 @@ export default function App() {
                 {sseStatus === STREAM_STATUS.DISCONNECTED && (
                     <span className="sse-off">끊김</span>
                 )}
-                {lastUpdated && (
-                    <span className="last-updated">{lastUpdated.toLocaleTimeString('ko-KR', { hour: '2-digit', minute: '2-digit', second: '2-digit' })}</span>
+                {updatedText && sseStatus !== STREAM_STATUS.LATE && (
+                    <span className="last-updated">{updatedText}</span>
                 )}
                 <button ref={searchButtonRef} className="btn-primary" data-tour="stock-search" onClick={() => setShowStockSearch(true)}>종목검색</button>
                 <OnboardingGuide steps={INVEST_TOUR_STEPS} />
@@ -1889,7 +1891,7 @@ export default function App() {
 
             <main className={live ? 'dash-main dash-live' : 'dash-main'} ref={mainRef} tabIndex={-1}>
                 <p className="stream-status-live" role="status">{streamAnnouncement}</p>
-                {d && <PhoneStreamNotice status={sseStatus} />}
+                {d && <PhoneStreamNotice status={sseStatus} updatedText={updatedText} />}
                 {sseStatus === STREAM_STATUS.DISCONNECTED && (
                     <div className="stream-off-notice">
                         <p>실시간 연결이 끊겼어요. 지금 보이는 값은 마지막으로 받은 값이에요.</p>

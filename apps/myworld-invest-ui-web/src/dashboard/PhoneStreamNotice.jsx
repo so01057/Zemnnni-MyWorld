@@ -11,7 +11,8 @@ import { LATE_TEXT, STREAM_ANNOUNCEMENT, STREAM_STATUS } from './streamStatus.js
 
 export const RECONNECT_NOTICE_MS = 5000;
 
-export default function PhoneStreamNotice({ status }) {
+/* updatedText는 마지막으로 대시보드를 받은 시각의 글(머리말과 같은 꼴) */
+export default function PhoneStreamNotice({ status, updatedText }) {
   const reconnecting = status === STREAM_STATUS.RECONNECTING;
   const [lasting, setLasting] = useState(false);
 
@@ -21,7 +22,9 @@ export default function PhoneStreamNotice({ status }) {
     return () => { clearTimeout(timer); setLasting(false); };
   }, [reconnecting]);
 
-  if (status === STREAM_STATUS.LATE) return <p className="stream-phone-notice" aria-hidden="true">{LATE_TEXT}</p>;
+  if (status === STREAM_STATUS.LATE) {
+    return <p className="stream-phone-notice" aria-hidden="true">{updatedText ? `${LATE_TEXT} (${updatedText} 기준)` : LATE_TEXT}</p>;
+  }
   if (reconnecting && lasting) return <p className="stream-phone-notice" aria-hidden="true">{STREAM_ANNOUNCEMENT.RECONNECTING}</p>;
   return null;
 }
