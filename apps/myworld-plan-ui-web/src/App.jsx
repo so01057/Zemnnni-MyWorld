@@ -27,6 +27,8 @@ import { abandonBackEntry } from './useBackClose.js';
 import { useCalendarView } from './useCalendarView.js';
 import { useHeldEscape } from './useHeldEscape.js';
 import { usePlanSettings } from './usePlanSettings.js';
+import { createLatestRead } from './latestRead.js';
+import { isUnsure } from './unsure.js';
 import { handleMenuEscape } from './menuEscape.js';
 import { createOutsidePress } from './outsidePress.js';
 import AlbumWarning from './AlbumWarning.jsx';
@@ -1350,7 +1352,21 @@ function CalendarSettingsModal({ calendar, myUserId, onClose, onUpdate, onDelete
   const isMe = (userId) => userId === myUserId;
   const myMember = (calendar.members ?? []).find((m) => isMe(m.userId));
   const [nickname, setNickname] = useState(myMember?.nickname ?? '');
-  useEffect(() => { setNickname(myMember?.nickname ?? ''); }, [myMember?.nickname]);
+  /* 저장돼 있거나 보내는 중인 별명. 칸을 떠날 때와 닫을 때 모두 저장하므로 같은 값을 두 번 보내지 않게 적어 둔다 */
+  const sentNickname = useRef(myMember?.nickname ?? '');
+  useEffect(() => {
+    setNickname(myMember?.nickname ?? '');
+    sentNickname.current = myMember?.nickname ?? '';
+  }, [myMember?.nickname]);
+  const saveNickname = () => {
+    const before = sentNickname.current;
+    const value = nickname.trim();
+    if (value === before) return;
+    sentNickname.current = value;
+    onUpdateNickname(value).catch(() => { if (sentNickname.current === value) sentNickname.current = before; });
+  };
+  /* Escape와 뒤로 가기는 칸의 blur 없이 창을 없앤다 */
+  const close = () => { saveNickname(); onClose(); };
 
   const copyInvite = () => {
     navigator.clipboard?.writeText(calendar.inviteCode).catch(() => {});
@@ -1376,7 +1392,7 @@ function CalendarSettingsModal({ calendar, myUserId, onClose, onUpdate, onDelete
   };
 
   return (
-    <PlanModal title="캘린더 설정" onClose={onClose}>
+    <PlanModal title="캘린더 설정" onClose={close}>
 
         <div className="form-row">
           <label className="form-label">캘린더 이름</label>
@@ -1414,7 +1430,7 @@ function CalendarSettingsModal({ calendar, myUserId, onClose, onUpdate, onDelete
             value={nickname}
             placeholder={myUserId}
             onChange={(e) => setNickname(e.target.value)}
-            onBlur={() => { if (nickname !== (myMember?.nickname ?? '')) onUpdateNickname(nickname.trim()); }}
+            onBlur={saveNickname}
           />
         </div>
 
@@ -1444,14 +1460,14 @@ function CalendarSettingsModal({ calendar, myUserId, onClose, onUpdate, onDelete
           ) : (
             <button type="button" className="btn-danger" onClick={() => onRemoveMember(myUserId)}>캘린더 나가기</button>
           )}
-          <button type="button" className="btn-secondary" onClick={onClose}>닫기</button>
+          <button type="button" className="btn-secondary" onClick={close}>닫기</button>
         </div>
     </PlanModal>
   );
 }
 
 /* ── 일정 생성/수정 모달 ── */
-function EventModal({ mode, initial, calendars, myUserId, api, onClose, onSaved, onDeleted }) {
+function EventModal({ mode, initial, calendars, myUserId, api, onClose, onSaved, onUnsure, onDeleted }) {
   const [form, setForm] = useState(initial);
   const [comments, setComments] = useState([]);
   const [commentText, setCommentText] = useState('');
@@ -1462,6 +1478,7 @@ function EventModal({ mode, initial, calendars, myUserId, api, onClose, onSaved,
   const [error, setError] = useState('');
   const [members, setMembers] = useState([]);
   const [asking, setAsking] = useState(false); /* 적던 것을 버릴지 묻는 창 */
+  const [unsure, setUnsure] = useState(false); /* 저장됐는지 모르게 실패한 적이 있다. 다시 저장이 거절돼도 앞의 것은 여전히 모른다 */
   /* 꾹 누른 Escape에 묻는 창이 열렸다 닫혔다 하지 않게 한다 */
   useHeldEscape();
 
@@ -1560,7 +1577,13 @@ function EventModal({ mode, initial, calendars, myUserId, api, onClose, onSaved,
       onSaved(form.calendarId);
       onClose();
     } catch (e) {
-      setError(e.message);
+      if (isUnsure(e)) {
+        setUnsure(true);
+        setError('저장됐는지 알 수 없어요. 달력에서 확인해 주세요.');
+        onUnsure();
+      } else {
+        setError(e.message);
+      }
     } finally {
       setSaving(false);
     }
@@ -1831,7 +1854,7 @@ function EventModal({ mode, initial, calendars, myUserId, api, onClose, onSaved,
           </>
         )}
 
-        {error && <p style={{ color: '#E03131', fontSize: '0.82rem' }}>{error}</p>}
+        {error && <AlbumWarning>{error}</AlbumWarning>}
 
         {mode === 'edit' && (
           <div className="form-row">
@@ -1874,7 +1897,7 @@ function EventModal({ mode, initial, calendars, myUserId, api, onClose, onSaved,
           </div>
         </div>
     </PlanModal>
-    {asking && <DiscardDraftDialog onKeep={() => setAsking(false)} onDiscard={onClose} />}
+    {asking && <DiscardDraftDialog unsure={unsure} onKeep={() => setAsking(false)} onDiscard={onClose} />}
     </>
   );
 }
@@ -1992,11 +2015,14 @@ export default function App() {
     });
   }, [api]);
 
-  const loadEvents = useCallback(async () => {
+  const [readEvents] = useState(createLatestRead);
+  const loadEvents = useCallback(() => {
     const { from, to } = loadRange(year, month);
-    const data = await api(`/events?from=${from}T00:00:00&to=${to}T23:59:59`);
-    setEvents(data);
-  }, [api, year, month]);
+    return readEvents(() => api(`/events?from=${from}T00:00:00&to=${to}T23:59:59`), setEvents);
+  }, [api, year, month, readEvents]);
+  /* 요청을 보낸 뒤 달을 옮겼을 수 있어, 답을 받은 때 보고 있는 기간을 읽는다 */
+  const reloadEvents = useRef(loadEvents);
+  reloadEvents.current = loadEvents;
 
   const loadHolidays = useCallback(async () => {
     const { from, to } = loadRange(year, month);
@@ -2217,12 +2243,14 @@ export default function App() {
   };
   const refreshAfterEventChange = async (calendarId) => {
     rememberCalendar(getSafeLocalStorage(), calendarId);
-    try {
-      await loadEvents();
-    } finally {
-      setEventRefocusTick((n) => n + 1);
-    }
+    await reloadEvents.current().catch(() => {});
+    setEventRefocusTick((n) => n + 1);
   };
+
+  /* 지우기 답은 창을 닫은 뒤에도 온다. 그사이 연 다른 일정의 창은 두고, modal이나 같은 일정을 다시 연 창만 닫는다 */
+  const closeEvent = (modal) => setEventModal((now) => (
+    now === modal || (modal.mode === 'edit' && now?.initial.id === modal.initial.id) ? null : now
+  ));
 
   useEffect(() => {
     const target = eventReturnRef.current;
@@ -2278,10 +2306,17 @@ export default function App() {
   }, [settingsCalId, calendars]);
 
   const [settingsDetail, setSettingsDetail] = useState(null);
+  const shownSettings = useRef(null);
+  shownSettings.current = settingsCalId;
+  /* 창을 닫거나 다른 캘린더로 바꾼 뒤에 온 답은 쓰지 않는다 */
+  const loadSettingsDetail = useCallback(async (id) => {
+    const detail = await api(`/calendars/${id}`);
+    if (shownSettings.current === id) setSettingsDetail(detail);
+  }, [api]);
   useEffect(() => {
-    if (!settingsCalId) { setSettingsDetail(null); return; }
-    api(`/calendars/${settingsCalId}`).then(setSettingsDetail).catch(() => {});
-  }, [settingsCalId, api]);
+    setSettingsDetail(null);
+    if (settingsCalId) loadSettingsDetail(settingsCalId).catch(() => {});
+  }, [settingsCalId, loadSettingsDetail]);
 
   const today = new Date();
   const shownDay = selectedDay.getFullYear() === year && selectedDay.getMonth() === month
@@ -2558,9 +2593,15 @@ export default function App() {
           }}
           onRegenerateInvite={async () => { setSettingsDetail(await api(`/calendars/${settingsCalId}/invite-code/regenerate`, { method: 'POST' })); await loadCalendars(); }}
           onUpdateNickname={async (value) => {
-            await api(`/calendars/${settingsCalId}/nickname`, { method: 'PUT', body: JSON.stringify({ nickname: value }) });
-            setSettingsDetail(await api(`/calendars/${settingsCalId}`));
-            await loadEvents();
+            try {
+              await api(`/calendars/${settingsCalId}/nickname`, { method: 'PUT', body: JSON.stringify({ nickname: value }) });
+            } catch (e) {
+              /* 창이 이미 닫혔을 수 있어 화면 위에 알린다 */
+              showToast('별명을 저장하지 못했어요. 잠시 뒤 다시 시도해 주세요.');
+              throw e;
+            }
+            loadSettingsDetail(settingsCalId).catch(() => {});
+            reloadEvents.current().catch(() => {});
           }}
         />
       )}
@@ -2600,8 +2641,9 @@ export default function App() {
           calendars={calendars}
           myUserId={myUserId}
           api={api}
-          onClose={() => setEventModal(null)}
+          onClose={() => closeEvent(eventModal)}
           onSaved={refreshAfterEventChange}
+          onUnsure={() => reloadEvents.current().catch(() => {})}
           onDeleted={refreshAfterEventChange}
         />
       )}

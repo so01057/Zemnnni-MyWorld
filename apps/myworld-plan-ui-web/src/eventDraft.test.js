@@ -31,6 +31,7 @@ test('하루 종일은 날짜만 견준다', () => {
   const allDay = { ...SAVED, allDayYn: 'Y', startDt: '2026-12-28T00:00:00', endDt: '2026-12-28T23:59:59' };
   assert.equal(isDraftChanged(allDay, { ...allDay, endDt: '2026-12-28T23:59' }), false);
   assert.equal(isDraftChanged(allDay, { ...allDay, endDt: '2026-12-29T23:59' }), true);
+  assert.equal(isDraftChanged(allDay, { ...allDay, startDt: '2026-12-28T09:00', endDt: '2026-12-28T10:00' }), false, '보이지 않는 시각만 다르다');
 });
 
 test('반복을 골랐다가 "반복 안 함"으로 되돌리면 남은 세부 값은 적은 것이 아니다', () => {
