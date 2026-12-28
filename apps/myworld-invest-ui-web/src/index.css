@@ -986,6 +986,8 @@ body {
   max-width: min(260px, 100%);
 }
 .filter-select:hover { border-color: var(--color-border-hover); }
+/* 16px보다 작으면 iPhone이 고르기를 누를 때 화면을 확대한다 */
+@media (max-width: 640px) { .filter-select { font-size: 16px; } }
 
 .filter-clear-btn {
   background: none;
