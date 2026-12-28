@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { FIELD_NAMES, clashText, loadClash, mergeAnswer, savedForm, seeClash, sentFields, shownClash, unsavedFields } from './merge.js';
+import { FIELD_NAMES, bodyToSend, clashText, loadClash, lostSave, mergeAnswer, savedForm, seeClash, sentFields, shownClash, unsavedFields } from './merge.js';
 import { createBody, formFromReview, patchBody } from './review.js';
 import { POST_REVIEW, POST_VLOG, editHead, moveSlot, newSlot, placesToSave, switchPostType } from './vlog.js';
 import { emptyManualPlace } from './place.js';
@@ -240,4 +240,101 @@ test('vlog로 저장해도 보내지 않은 카테고리는 저장된 것으로 
 
 test('formFromReview로 연 화면은 저장할 것이 없다', () => {
   for (const saved of [review, vlog]) assert.deepEqual(unsavedFields(saved, formFromReview(saved), concepts), []);
+});
+
+/* 협찬 사이트를 고르면 서버는 그 사이트의 코드를 넣어 돌려준다 */
+const siteSaved = (id) => ({ sponsorTemplateId: id, sponsorCode: `<a href="https://example.com/${id}">가</a>` });
+const pickSite = (id) => (f) => ({ ...f, sponsorMode: 'template', sponsorTemplateId: id });
+
+test('협찬 사이트를 고른 것도 한 칸으로 맞춘다: 저장 답, 저장하는 동안 고침, 다른 곳의 변경, 불러오기', () => {
+  const start = open(review);
+  start.form = pickSite('site-a')(start.form);
+  const body = patchBody(review, start.form);
+  assert.deepEqual([body, sentFields(body)], [{ sponsorTemplateId: 'site-a' }, ['sponsor']]);
+  const saved = { ...review, ...siteSaved('site-a') };
+  const answer = (during) => mergeAnswer({ ...start, form: during(start.form) }, saved, { sent: { form: start.form, fields: sentFields(body) }, concepts });
+  const quiet = answer((f) => f);
+  assert.deepEqual([unsavedFields(saved, quiet.form, concepts), quiet.clash], [[], []]);
+  const late = answer(pickSite('site-b'));
+  assert.deepEqual([patchBody(saved, late.form), late.clash], [{ sponsorTemplateId: 'site-b' }, []]);
+
+  const other = { ...review, ...siteSaved('site-c') };
+  const loaded = mergeAnswer({ review: saved, form: savedForm(saved, concepts) }, other, { concepts });
+  assert.deepEqual([loaded.form.sponsorTemplateId, patchBody(other, loaded.form), loaded.clash], ['site-c', null, []]);
+  const both = mergeAnswer({ review: saved, form: pickSite('site-b')(savedForm(saved, concepts)) }, other, { concepts });
+  assert.deepEqual([both.form.sponsorTemplateId, both.clash], ['site-b', [{ field: 'sponsor', seen: false }]]);
+  const back = loadClash({ review: other, form: both.form, clash: both.clash }, concepts);
+  assert.deepEqual([back.fields, back.form.sponsorTemplateId, patchBody(other, back.form)], [['sponsor'], 'site-c', null]);
+});
+
+/* 답만 잃은 저장(T-128i): sent를 보냈고 서버에는 landed가 저장됐다 */
+const lose = (saved, sent, error = new TypeError('끊김')) => {
+  const body = patchBody(saved, sent);
+  return { landed: patched(saved, body), lost: [lostSave(sent, body, error)] };
+};
+
+test('답만 잃은 저장: 다시 읽은 값이 보낸 값이면 내 저장이고, 더 고친 값은 남아 다음에 간다(칸마다)', () => {
+  for (const [field, { mine, theirs }] of Object.entries(EDITS)) {
+    const opened = savedForm(review, concepts);
+    const sent = mine(opened);
+    const { landed, lost } = lose(review, sent);
+    const read = (form, now) => mergeAnswer({ review, form, lost }, now, { concepts });
+    const quiet = read(sent, landed);
+    assert.deepEqual([quiet.clash, patchBody(landed, quiet.form)], [[], null], `${field}: 더 고치지 않음`);
+    const more = savedForm({ ...review, ...theirs }, concepts);
+    const got = read(more, landed);
+    assert.deepEqual([got.clash, unsavedFields(landed, got.form, concepts)], [[], [field]], `${field}: 겹침이 아니고 남는다`);
+    assert.equal(value(got.form, field), value(more, field), field);
+    /* 처음 값으로 되돌렸으면 그것도 고친 것이다. 보냈던 값으로 바뀌지 않는다 */
+    const undone = read(opened, landed);
+    assert.deepEqual([undone.clash, unsavedFields(landed, undone.form, concepts)], [[], [field]], `${field}: 되돌림`);
+    const failed = read(sent, review);
+    assert.deepEqual([failed.clash, unsavedFields(review, failed.form, concepts)], [[], [field]], `${field}: 저장되지 않았으면 다시 보낸다`);
+  }
+});
+
+test('답만 잃은 사이 다른 곳에서도 바꾸었으면 겹침이다(칸마다). 보내지 않은 칸은 전과 같다', () => {
+  for (const [field, { mine, theirs }] of Object.entries(EDITS)) {
+    const opened = savedForm(review, concepts);
+    const { lost } = lose(review, mine(opened));
+    for (const form of [mine(opened), opened]) {
+      const got = mergeAnswer({ review, form, lost }, { ...review, ...theirs }, { concepts });
+      assert.deepEqual(got.clash, [{ field, seen: false }], field);
+      assert.equal(value(got.form, field), value(form, field), field);
+    }
+  }
+  const { landed, lost } = lose(review, EDITS.points.mine(savedForm(review, concepts)));
+  const got = mergeAnswer({ review, form: EDITS.menus.mine(savedForm(review, concepts)), lost }, { ...landed, ...EDITS.menus.theirs }, { concepts });
+  assert.deepEqual(got.clash, [{ field: 'menus', seen: false }]);
+});
+
+test('여러 번 답을 잃었으면 그중 하나와 같아도 내 저장이고, 본 안내대로 덮은 값이 저장됐으면 안내도 거둔다', () => {
+  const [first, second, third] = ['첫 이름', '둘째 이름', '셋째 이름'].map((storeName) => ({ ...savedForm(review, concepts), storeName }));
+  const lost = [first, second].map((form) => lostSave(form, patchBody(review, form), { status: 502 }));
+  for (const sent of [first, second]) {
+    const got = mergeAnswer({ review, form: third, clash: [{ field: 'storeName', seen: true }], lost }, { ...review, storeName: sent.storeName }, { concepts });
+    assert.deepEqual([got.clash, got.form.storeName], [[], '셋째 이름']);
+  }
+});
+
+test('답을 잃은 저장 뒤 처음 값으로 되돌리면 남은 칸으로 보고 다시 보낸다. 서버가 거절한 저장이면 보내지 않는다', () => {
+  const opened = savedForm(review, concepts);
+  for (const [field, { mine }] of Object.entries(EDITS)) {
+    const { lost } = lose(review, mine(opened));
+    /* 지운 위치는 화면에서 되살릴 수 없다 */
+    if (field !== 'location') assert.deepEqual([unsavedFields(review, opened, concepts, lost), sentFields(bodyToSend(review, opened, lost))], [[field], [field]], field);
+    assert.deepEqual(bodyToSend(review, mine(opened), lost), patchBody(review, mine(opened)), field);
+    const refused = lose(review, mine(opened), { status: 409 }).lost;
+    assert.deepEqual([unsavedFields(review, opened, concepts, refused), bodyToSend(review, opened, refused)], [[], null], field);
+  }
+  assert.equal(bodyToSend(review, opened), null);
+});
+
+test('글 종류를 바꾼 저장의 답을 잃고 종류를 되돌렸으면, 종류와 장소가 화면 값으로 남는다', () => {
+  const opened = savedForm(vlog, concepts);
+  const { landed, lost } = lose(vlog, { ...switchPostType(opened, POST_REVIEW), menus: [{ name: '가상 국수', price: '' }] });
+  assert.deepEqual([landed.postType, landed.place], [POST_REVIEW, book]);
+  const got = mergeAnswer({ review: vlog, form: opened, lost }, landed, { concepts });
+  assert.deepEqual([got.turned, got.form.postType, got.form.places.length, got.clash], [false, POST_VLOG, 2, []]);
+  assert.deepEqual(patchBody(landed, got.form).places, [book, cafe]);
 });
