@@ -500,8 +500,12 @@ body {
 /* Pink 기간: 누르는 것이 아닌 얇은 줄. 막대 모양은 월간의 .shared-period-bar를 쓴다. 예정 글자는 어두운 바탕에서도 읽히게 본문색이다 */
 .week-period { border-top: 1px solid var(--color-border); }
 .week-period > .week-axis { line-height: 21px; }
-.week-period-bars { grid-column: 2 / -1; display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); padding: 2px 0; }
-.week-period-bars .shared-period-bar { min-width: 0; height: 17px; margin: 0 2px; line-height: 15px; font-size: 0.68rem; }
+.week-period-bars { grid-column: 2 / -1; display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); row-gap: 2px; padding: 2px 0; }
+/* 자리가 모자라면 이름부터 두 글자 폭까지 줄고, 그래도 모자라면 기간이 준다. "Pink"와 "예정"은 줄지 않는다 */
+.week-period-bars .shared-period-bar { display: flex; gap: 0.3em; min-width: 0; height: 17px; margin: 0 2px; line-height: 15px; font-size: 0.68rem; }
+.week-period-bars .shared-period-bar > span { flex-shrink: 0; }
+.week-period-bars .shared-period-bar > .week-period-name { flex-shrink: 1000; min-width: 2em; overflow: hidden; text-overflow: ellipsis; }
+.week-period-bars .shared-period-bar > .week-period-range { flex-shrink: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .week-period-bars .shared-period-bar.predicted { color: var(--color-text-1); }
 .week-period-bars .shared-period-bar.cont-left { margin-left: 0; border-left: none; border-top-left-radius: 0; border-bottom-left-radius: 0; }
 .week-period-bars .shared-period-bar.cont-right { margin-right: 0; border-right: none; border-top-right-radius: 0; border-bottom-right-radius: 0; }

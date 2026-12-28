@@ -149,7 +149,10 @@ function WeekTimetable({ days, events, holidaysByDay, periodByDay, sharedPeriodB
                       style={{ gridRow: b.lane + 1, gridColumn: `${b.colStart + 1} / ${b.colEnd + 2}` }}
                       title={label}
                     >
-                      {label}
+                      {b.name && <span className="week-period-name">{b.name}</span>}
+                      <span>Pink</span>
+                      <span className="week-period-range">{b.range}</span>
+                      {b.predicted && <span>예정</span>}
                     </div>
                   );
                 })}

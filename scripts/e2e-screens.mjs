@@ -1190,6 +1190,11 @@ const FAKE_PERIODS = [
     data: () => [{ userId: 'e2e-fake-partner', nickname: '지어낸 상대', startDate: kstDateTime(-7, 0).slice(0, 10), endDate: kstDateTime(0, 0).slice(0, 10), predicted: false }],
   },
 ];
+/* 이름이 긴 상대의 하루짜리 예정이 내 기록과 겹친다. 이름만 줄고 "Pink"와 "예정"은 남아야 한다 */
+const FAKE_LONG_NAME = [FAKE_PERIODS[0], {
+  match: /\/plan\/period\/shared$/, method: 'GET',
+  data: () => [{ userId: 'e2e-fake-long', nickname: '이름이 아주 길게 지어낸 상대', startDate: kstDateTime(0, 0).slice(0, 10), endDate: kstDateTime(0, 0).slice(0, 10), predicted: true }],
+}];
 /* Pink가 어디에도 없다: 월간 칸과 막대, 주간 막대와 목록, 날짜 단추의 이름 */
 const NO_PINK = 'body:not(:has(.shared-period-bar)):not(:has(.period-day)):not(:has(.week-list-period)):not(:has([data-day][aria-label*="Pink"])) [aria-label="캘린더 옵션"]';
 const PINK_SHOWN = '.week-head-day[aria-label*="지어낸 상대 Pink 기간"], .week-list-day:has-text("지어낸 상대 Pink 기간")';
@@ -1539,6 +1544,7 @@ const APPS = {
           { focusedOn: 'body:not(:has(.plan-options-panel)) [aria-label="캘린더 옵션"]' },
         ],
       },
+      { name: 'week-period-long-name', seed: true, fulfill: FAKE_LONG_NAME, actions: [OPEN_WEEK] },
       /* "Pink 주기 표시" 답이 기록보다 늦으면 받을 때까지 그리지 않고, 켜져 있으면 받은 뒤 그린다 */
       { name: 'period-late-on', seed: true, fulfill: [...FAKE_PERIODS, ...LATE_SETTINGS('Y')], expectRequest: PERIODS_ASKED, actions: [...PINK_WAITS, { focus: PINK_SHOWN }] },
       {
