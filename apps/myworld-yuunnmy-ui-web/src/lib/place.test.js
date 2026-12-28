@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { cleanPlace, placeQuery, placeResults, placeView, samePlace, searchOutcome, noQueryText, dropsSpot, isLostPlace, settledManual, ADDRESS_OFF_TEXT, NAME_OFF_TEXT, NO_ADDRESS_TEXT, NO_NAME_TEXT, TRY_ADDRESS_TEXT,
   queryLabel, searchHint, addressBase, addressPlace, addressResults, findPlaces, isAddressPlace, isEditablePlace, looksLikeAddress, manualFromAddress, placeMapHref, placeToSave, usesManualText, SEARCH_FAILED_TEXT, SEARCH_UNAVAILABLE_TEXT,
   editManualPlace, emptyManualPlace, isManualPlace, joinLines, manualFromPlace, manualPlaceErrors, manualPlaceName, manualPlaceValue, parseShareText,
-  manualNotice, nameEnterAction, hasManualText, manualLink, manualAfterPlaceChange, isUnsplitShare, placeSaveNotice, followStoreName, undoManualPlace } from './place.js';
+  manualNotice, nameEnterAction, hasManualText, manualLink, manualAfterPlaceChange, spotDroppingText, spotLostText, isUnsplitShare, placeSaveNotice, followStoreName, undoManualPlace } from './place.js';
 
 const place = {
   name: '지어낸 국수집', category: '음식점>국수', address: '지어낸시 지어낸동 1-1', roadAddress: '지어낸시 지어낸로 1',
@@ -263,6 +263,9 @@ test('지우기: 고치기를 연 채 지우면 칸을 비우고, 그 밖에는 
   const typed = editManualPlace(emptyManualPlace(), { address: '지어낸로 1' });
   assert.equal(manualAfterPlaceChange(typed, { cleared: true }).address, '지어낸로 1');
   assert.equal(manualAfterPlaceChange(editing, { cleared: false }).editing, false);
+  /* 고치다가 다른 장소를 고르면 고치던 이름과 주소는 버린다. 좌표가 빠졌다는 표시도 함께 */
+  const renamed = editManualPlace(manualFromPlace(addressPlace(FOUND, '지어낸 국수'), ''), { name: '고치던 이름', address: '지어낸로 9' }, '');
+  assert.deepEqual(manualAfterPlaceChange(renamed, { cleared: false, mode: 'search' }), emptyManualPlace());
 });
 
 test('나누지 못한 공유 글: 머리말이나 링크가 주소에 남으면 알리고, 평범한 주소나 나눈 주소는 아니다', () => {
@@ -291,6 +294,15 @@ test('저장 안내: 검색 길에서는 저장될 글을, 직접 넣기 길에�
   const saved = manualPlaceValue(typed, '지어낸 국수');
   assert.equal(at(saved, emptyManualPlace(), 'manual'), '');
   assert.equal(at(saved, manualFromPlace(saved, '지어낸 국수'), 'manual'), '저장하면 위 장소 대신 아래에 적은 주소가 들어가요.');
+});
+
+test('저장 안내: 고치다가 다시 찾기만 하고 고르지 않으면 위 장소가 들어간다고 알린다', () => {
+  const before = addressPlace(FOUND, '지어낸 국수');
+  const at = (change) => placeSaveNotice({ place: before, manualPlace: editManualPlace(manualFromPlace(before, '지어낸 국수'), change, '지어낸 국수'), storeName: '지어낸 국수' }, 'search');
+  const notice = '저장하면 위 장소가 들어가요. 고치던 주소는 저장되지 않아요.';
+  assert.deepEqual([at({ address: '지어낸로 9' }), at({ name: '고치던 이름' })], [notice, notice]);
+  assert.deepEqual([at({}), at({ address: ` ${FOUND.roadAddress} ` })], ['', '']);
+  assert.equal(placeSaveNotice({ place: before, manualPlace: emptyManualPlace(), storeName: '지어낸 국수' }, 'search'), '');
 });
 
 test('검색 길에서 지우기: 적은 글은 남지만 저장에 쓰지 않고, 칸을 고치면 다시 쓴다', () => {
@@ -395,6 +407,7 @@ const DETAILS = ['', ' 2층', ', 2층', ' 지하 1층', ' 지하1층', ' 지하'
 /* 다른 번호이거나 헷갈리는 말 */
 const NOT_DETAILS = [' 번지 2호', ' 번지의 2', ' 번지의 2호', ' 번지 -2', ' 번지 5', ' 번지', ' 의 2', ' 의 2호', ' 산 5', ' 산 5호', ' 새빛동 5', ' 새빛동 산 5', ' 새빛동 5호', ' 새빛동', ', 새빛동 31', ' / 2', ' ~ 1', ' －1', ' － 1', ' －１', ' １', ' ㅡ 1', ' ㅡ 1호', ' .1', ' .1호',
   ' 다시 1', ' 다시 1호', ' 에서 112', ' 에서 2호', ' 번길 2호', ' 삼번길 2호', ' 새빛길 2호', ', 가상대로 9', ' -1', ' - 1', ' –1', ', -1', ' 번길 5', '번길 5', ' 9길 5', ' 길 5', '-1', '1', ' 5', ', 5', ' 2층 5', ' 101동 301', ' 301, 302호', ' 1~2층', ' 101-2호', ' 가상빌딩 5', ' 가상2차', ' (5)', ' (새빛동 5)', ' (새빛동', ' 및 2호', ' 맞은편', ' ①',
+  ' B112F', ' B12F', ' 1F2F', ' B1B2', ' 2F201호', ' 101동B1', ' 뒷편', ' 앞건물', ' 뒷건물', ' 앞집', ' 옆집', ' 뒷집', ' 건너', ' 반대편', ' 주변', ' 앞쪽', ' 뒤쪽', ' 옆쪽', ' (앞건물)',
   ' 옆건물', ' 옆 건물', ' 바로옆', ' 뒤편', ' 뒤편에', ' 부근', ' 일대', ' 2F 31', ' B1 112', ' B1F 31', ' 상가동 31', ' 상가동31', ' 2F-1', ' B1-2', ' 112F', ' B112', ' F2', ' 2 F',
   /* 번호에 바로 붙인 층·호는 다른 번호다("1102층", "1101호") */
   '2층', '1호', '2F'];
@@ -407,7 +420,6 @@ test('좌표: 번호 뒤에 허용한 꼴만 이어지면 두고, 그 밖에는 
     for (const saved of ['', ', 2층', ' 가상빌딩 101동 202호 (새빛동)']) {
       const found = { ...FOUND, roadAddress: '', address: '', [field]: from + saved };
       const manual = manualFromPlace(addressPlace(found, '지어낸 국수'), '');
-  ' B112F', ' B12F', ' 1F2F', ' B1B2', ' 2F201호', ' 101동B1', ' 뒷편', ' 앞건물', ' 뒷건물', ' 앞집', ' 옆집', ' 뒷집', ' 건너', ' 반대편', ' 주변', ' 앞쪽', ' 뒤쪽', ' 옆쪽', ' (앞건물)',
       const at = (rest) => {
         const { address, mapx, mapy } = manualPlaceValue(editManualPlace(manual, { address: from + rest }, ''), '');
         return [address, mapx, mapy];
@@ -504,6 +516,15 @@ test('좌표 빠짐: 주소로 찾은 것을 다른 주소로 고친 동안만. 
   const at = (address) => dropsSpot(editManualPlace(found, { address }, ''));
   assert.deepEqual(['지어낸로 9', `${FOUND.roadAddress} 2F`, FOUND.roadAddress, '  '].map(at), [true, false, false, false]);
   assert.equal(dropsSpot(editManualPlace(emptyManualPlace(), { address: '지어낸로 9' }, '')), false);
+});
+
+test('좌표 빠짐 안내: 결과로 말하고, 주소 검색을 쓸 수 없으면 찾으라고 하지 않는다', () => {
+  const result = '블로그에 지도 대신 주소만 들어갈 수 있어요.';
+  const retry = '지도를 넣으려면 주소로 다시 찾아 주세요.';
+  assert.equal(spotDroppingText(false), `주소가 바뀌어 지도 위치가 빠져요. ${result} ${retry}`);
+  assert.equal(spotLostText(false), `지도 위치가 빠졌어요. ${result} ${retry}`);
+  assert.equal(spotDroppingText(true), `주소가 바뀌어 지도 위치가 빠져요. ${result} 지금은 주소로 찾을 수 없어요.`);
+  assert.equal(spotLostText(true), `지도 위치가 빠졌어요. ${result} 지금은 주소로 찾을 수 없어요.`);
 });
 
 test('좌표 빠짐: 넣은 뒤에도 남고, 좌표 없이 다시 고쳐도 남는다. 저장하지 않아 새로 읽으면 없다', () => {

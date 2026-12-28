@@ -398,16 +398,42 @@ const DROPPED_LINE = '맛집 리뷰로 저장하면 사라져요.';
 /* 주소로 찾은 장소의 주소를 고쳐 좌표가 빠질 때의 안내(T-140c). 넣기 전, 넣은 뒤, 다시 찾아 좌표가 돌아오는 차례다 */
 const DROPPING_LINE = '주소가 바뀌어 지도 위치가 빠져요.';
 const LOST_LINE = '지도 위치가 빠졌어요.';
+/* 안내의 뒤 두 문장(T-140d). 주소 검색을 쓸 수 없으면 끝 문장이 바뀌고 "다시 찾기"가 없다 */
+const SPOT_RESULT = '블로그에 지도 대신 주소만 들어갈 수 있어요.';
+const SPOT_RETRY = `${SPOT_RESULT} 지도를 넣으려면 주소로 다시 찾아 주세요.`;
+const SPOT_NO_ADDRESS = `${SPOT_RESULT} 지금은 주소로 찾을 수 없어요.`;
+const UNPICKED_LINE = '저장하면 위 장소가 들어가요. 고치던 주소는 저장되지 않아요.';
 const MOVED_ADDRESS = '지어낸시 지어낸구 다른로 9';
 const FIND_AGAIN = '.place-spot button:has-text("다시 찾기")';
 /* 알림 칸은 주소를 고치며 비운 뒤, 입력이 멈추면 같은 뜻의 글을 한 번 읽는다 */
-const DROPPING_HEARD = { heard: ['', `${DROPPING_LINE} 지도에 넣으려면 주소로 다시 찾아 주세요.`] };
+const DROPPING_HEARD = { heard: ['', `${DROPPING_LINE} ${SPOT_RETRY}`] };
 const STORE_DROPPING = [...FIND_IN_STORE('지어낸로 1'), { press: 'Enter' }, { wait: 300 }, { click: '고치기' }, { wait: 300 }, { watch: '.place-picker [role="status"]' },
   { fill: ['input[id$="placeAddress"]', MOVED_ADDRESS] }, { wait: 1800 }, DROPPING_HEARD];
 const STORE_LOST = [...STORE_DROPPING, { press: 'Enter' }, { wait: 300 }];
 const VLOG_DROPPING = [...VLOG_FIND_ADDRESS, { fill: [inPlace(1, 'input[id$="placeName"]'), '가상 책방'] }, { press: 'Enter' }, { wait: 300 }, { css: inPlace(1, 'button:has-text("고치기")') }, { wait: 300 },
   { watch: inPlace(1, '[role="status"]') }, { fill: [inPlace(1, 'input[id$="placeAddress"]'), MOVED_ADDRESS] }, { wait: 1800 }, DROPPING_HEARD];
 const VLOG_LOST = [...VLOG_DROPPING, { press: 'Enter' }, { wait: 300 }];
+/* 주소 칸 아래에 보이는 글. 읽어 주기 칸에도 같은 글이 있어 화면 글(expectText)만으로는 보이는 안내가 빠진 것을 모른다 */
+const SHOWN_UNDER_INPUT = (text) => ({ css: `.place-manual .place-spot .inline-warning:has-text("${text}")` });
+/* "다시 찾기"를 누르고 고르지 않으면 저장되는 것은 위 장소다 */
+const UNPICKED = (place = '') => [{ css: `${place} ${FIND_AGAIN}`.trim() }, { wait: 300 }, { css: `${place} .place-save-notice:has-text("${UNPICKED_LINE}")`.trim() }];
+/* 첫 주소 검색은 결과를 주고 그 뒤에는 키가 없다고 답한다(503 REVIEW048). namesOff면 가게 이름 검색도 없다 */
+const ADDRESS_THEN_OFF = (namesOff = false) => [
+  namesOff ? PLACE_SEARCH_OFF(PLACE_BY_NAME, 'REVIEW030') : { match: PLACE_BY_NAME, method: 'GET', data: [] },
+  { match: PLACE_BY_ADDRESS, method: 'GET', respond: (route, n) => (n === 1
+    ? route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ success: true, data: FAKE_ADDRESSES }) })
+    : route.fulfill({ status: 503, contentType: 'application/problem+json', body: JSON.stringify({ status: 503, code: 'REVIEW048', detail: '검색을 쓸 수 없습니다.' }) })) },
+];
+const OFF_HEARD = { heard: ['', `${DROPPING_LINE} ${SPOT_NO_ADDRESS}`] };
+const NO_FIND_AGAIN = { css: '.place-spot:not(:has(button))' };
+/* 주소로 고른 뒤 다시 찾다가 주소 검색이 꺼진 것을 알고, 고치기로 주소를 바꾼다 */
+const STORE_OFF_DROPPING = [...FIND_IN_STORE('지어낸로 1'), { press: 'Enter' }, { wait: 300 }, { click: '다시 찾기' }, { wait: 300 }, { fill: [PLACE_QUERY, '지어낸로 2'] }, { press: 'Enter' }, { wait: 500 },
+  { click: '고치기' }, { wait: 300 }, { watch: '.place-picker [role="status"]' }, { fill: ['input[id$="placeAddress"]', MOVED_ADDRESS] }, { wait: 1800 }, OFF_HEARD];
+const STORE_OFF_LOST = [...STORE_OFF_DROPPING, { press: 'Enter' }, { wait: 300 }];
+const VLOG_OFF_DROPPING = [...VLOG_FIND_ADDRESS, { fill: [inPlace(1, 'input[id$="placeName"]'), '가상 책방'] }, { press: 'Enter' }, { wait: 300 }, { css: inPlace(1, 'button:has-text("바꾸기")') }, { wait: 300 },
+  { fill: [inPlace(1, PLACE_QUERY), '지어낸로 2'] }, { press: 'Enter' }, { wait: 500 }, { css: inPlace(1, 'button:has-text("고치기")') }, { wait: 300 },
+  { watch: inPlace(1, '[role="status"]') }, { fill: [inPlace(1, 'input[id$="placeAddress"]'), MOVED_ADDRESS] }, { wait: 1800 }, OFF_HEARD];
+const VLOG_OFF_LOST = [...VLOG_OFF_DROPPING, { press: 'Enter' }, { wait: 300 }];
 /* "다시 찾기"는 검색 칸을 고친 주소로 채워 연다. Enter로 찾고 첫 결과에 선 포커스에서 Enter로 고른다 */
 const FIND_AGAIN_AND_PICK = (place = '') => [{ css: `${place} ${FIND_AGAIN}`.trim() }, { wait: 300 }, { focusedOn: `${place} input[id$="place-query-input"]`.trim() },
   { valueIs: [`${place} input[id$="place-query-input"]`.trim(), MOVED_ADDRESS] }, { press: 'Enter' }, { wait: 500 }, { press: 'Enter' }, { wait: 300 }];
@@ -2662,12 +2688,23 @@ const APPS = {
         actions: [...FIND_IN_STORE('지어낸로 1'), { press: 'Enter' }, { wait: 300 }, { click: '고치기' }, { wait: 300 },
           { fill: ['input[id$="placeAddress"]', '지어낸시 지어낸구 다른로 9'] }, { press: 'Enter' }, { wait: 300 }],
       },
-      /* 좌표가 빠지면 넣기 전과 뒤에 알리고, "다시 찾기"로 고르면 좌표가 돌아온다(T-140c) */
+      /* 좌표가 빠지면 넣기 전과 뒤에 알리고, "다시 찾기"로 고르면 좌표가 돌아온다(T-140c). 주소 검색이 꺼지면 다시 찾을 길이 없다고 말한다(T-140d) */
       ...[320, 390].flatMap((width) => [
-        { name: `place-address-dropping-${width}`, seed: true, only: 'mobile', width, expectText: DROPPING_LINE, fulfill: PLACES_FULFILL, actions: STORE_DROPPING },
+        { name: `place-address-dropping-${width}`, seed: true, only: 'mobile', width, expectText: SPOT_RETRY, fulfill: PLACES_FULFILL, actions: [...STORE_DROPPING, SHOWN_UNDER_INPUT(`${DROPPING_LINE} ${SPOT_RETRY}`)] },
+        { name: `vlog-address-dropping-${width}`, only: 'mobile', width, expectText: SPOT_RETRY, fulfill: PLACES_FULFILL, actions: [...VLOG_DROPPING, SHOWN_UNDER_INPUT(`${DROPPING_LINE} ${SPOT_RETRY}`)] },
         { name: `place-address-lost-${width}`, seed: true, only: 'mobile', width, expectText: LOST_LINE, noText: ['이 주소로 넣기'], fulfill: PLACES_FULFILL, actions: STORE_LOST },
         { name: `vlog-address-lost-${width}`, only: 'mobile', width, expectText: LOST_LINE, noText: ['이 주소로 넣기'], fulfill: PLACES_FULFILL, actions: VLOG_LOST },
+        { name: `place-address-off-dropping-${width}`, seed: true, only: 'mobile', width, expectText: SPOT_NO_ADDRESS, fulfill: ADDRESS_THEN_OFF(), actions: [...STORE_OFF_DROPPING, SHOWN_UNDER_INPUT(`${DROPPING_LINE} ${SPOT_NO_ADDRESS}`), NO_FIND_AGAIN] },
+        { name: `vlog-address-off-dropping-${width}`, only: 'mobile', width, expectText: SPOT_NO_ADDRESS, fulfill: ADDRESS_THEN_OFF(), actions: [...VLOG_OFF_DROPPING, SHOWN_UNDER_INPUT(`${DROPPING_LINE} ${SPOT_NO_ADDRESS}`), NO_FIND_AGAIN] },
+        { name: `place-address-off-lost-${width}`, seed: true, only: 'mobile', width, expectText: `${LOST_LINE} ${SPOT_NO_ADDRESS}`, noText: ['이 주소로 넣기'], fulfill: ADDRESS_THEN_OFF(), actions: [...STORE_OFF_LOST, NO_FIND_AGAIN] },
+        { name: `vlog-address-off-lost-${width}`, only: 'mobile', width, expectText: `${LOST_LINE} ${SPOT_NO_ADDRESS}`, noText: ['이 주소로 넣기'], fulfill: ADDRESS_THEN_OFF(), actions: [...VLOG_OFF_LOST, NO_FIND_AGAIN] },
+        { name: `place-address-unpicked-${width}`, seed: true, only: 'mobile', width, expectText: UNPICKED_LINE, fulfill: PLACES_FULFILL, actions: [...STORE_DROPPING, ...UNPICKED()] },
+        { name: `vlog-address-unpicked-${width}`, only: 'mobile', width, expectText: UNPICKED_LINE, fulfill: PLACES_FULFILL, actions: [...VLOG_DROPPING, ...UNPICKED(inPlace(1, ''))] },
       ]),
+      {
+        name: 'place-address-off-both', seed: true, only: 'mobile', width: 320, expectText: SPOT_NO_ADDRESS, fulfill: ADDRESS_THEN_OFF(true),
+        actions: [...STORE_OFF_DROPPING, SHOWN_UNDER_INPUT(`${DROPPING_LINE} ${SPOT_NO_ADDRESS}`), NO_FIND_AGAIN],
+      },
       {
         name: 'place-address-refound', seed: true, only: 'mobile', expectText: '네이버에서 찾음', noText: ['직접 넣음', LOST_LINE, DROPPING_LINE], fulfill: PLACES_FULFILL,
         actions: [...STORE_LOST, ...FIND_AGAIN_AND_PICK()],
