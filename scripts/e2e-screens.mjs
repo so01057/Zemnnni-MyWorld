@@ -3409,6 +3409,27 @@ const APPS = {
         ],
       },
       { name: 'vlog-lost-answer-clash', only: 'mobile', seed: 'yuunnmy-vlog', fulfill: fakeSavedReview({ lostSaves: 1, theirs: { extraRequest: '지어낸 다른 탭의 부탁' } }), actions: [...LOST_THEN_REREAD, CLASH_NOTICE('추가 요청')] },
+      /* 찍은 시각을 모르는 사진에만 표시하고 놓이는 자리를 말한다(T-128f). 맛집 리뷰에는 없다. 시각은 지어낸 값 */
+      {
+        name: 'vlog-photo-time-mixed', width: 360, seed: 'yuunnmy-vlog', expectText: '찍은 시각이 없는 사진 1장은 이야기에 맞는 자리에 놓아요.',
+        fulfill: fakeSavedReview({ start: (r) => r.photos.forEach((p, i) => Object.assign(p, { takenAt: i === 0 ? '2026-05-17T18:00:00' : null })) }),
+        actions: [{ css: OPEN_VLOG }, { wait: 800 }, { css: '.photo-tile:nth-child(2) .photo-no-time:text-is("찍은 시각 없음")' }],
+      },
+      {
+        name: 'vlog-photo-time-none', width: 360, seed: 'yuunnmy-vlog', expectText: '찍은 시각이 없어 올린 순서대로 들어가요. 순서를 바꿀 수 있어요.',
+        fulfill: fakeSavedReview({ start: (r) => r.photos.forEach((p) => Object.assign(p, { takenAt: null })) }),
+        actions: [{ css: OPEN_VLOG }, { wait: 800 }, { css: '.photo-tile:nth-child(1) .photo-no-time' }, { css: '.photo-tile:nth-child(2) .photo-no-time' }],
+      },
+      {
+        name: 'vlog-photo-time-all', only: 'mobile', width: 360, seed: 'yuunnmy-vlog', expectText: '초안에는 찍은 시간 순서로 들어가요.', noText: ['찍은 시각', '여기서 바꾼 순서'],
+        fulfill: fakeSavedReview({ start: (r) => r.photos.forEach((p) => Object.assign(p, { takenAt: '2026-05-17T18:00:00' })) }),
+        actions: [{ css: OPEN_VLOG }, { wait: 800 }],
+      },
+      {
+        name: 'review-photo-time', only: 'mobile', width: 360, seed: 'yuunnmy-photo-menu', expectText: '사진을 길게 눌러 끌면 순서가 바뀌어요.', noText: ['찍은 시각', '찍은 시간'],
+        fulfill: fakeSavedReview({ start: (r) => r.photos.forEach((p) => Object.assign(p, { takenAt: null })) }),
+        actions: [{ click: '가상 짬뽕집' }, { wait: 800 }],
+      },
       /* 저장하는 동안 바꾼 사진은 저장 답 뒤에도 그대로다(T-128i). 저장 답에는 바꾸기 전의 사진 목록이 들어 있다 */
       {
         name: 'vlog-save-photos', only: 'mobile', seed: 'yuunnmy-vlog', expectText: '3/200장', fulfill: fakeSavedReview({ saveMs: 3000 }),

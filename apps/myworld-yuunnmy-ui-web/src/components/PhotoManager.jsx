@@ -15,6 +15,7 @@
  *        분석 중에는 몇 초마다 리뷰를 읽어 분석 칸만 옮기고(lib/photoGroups.js mergeAnalysis), 진척 없이 오래 지나면 멈춘다. 숨은 탭에서는 읽지 않는다.
  *        분석이 있으면 "종류별"로 묶어 보인다(외관·내부·메뉴판·메뉴별 음식·기타, 접고 펴기). 사진마다 종류 select·메뉴 select(T-40be와 같은 것)·
  *        점수 별·한 줄 설명, 사람이 고친 값은 "직접 고침". 종류는 바꾸면 바로 PATCH kind. "올린 순서" 보기는 예전 그대로(순서 바꾸기·캡션).
+ *        vlog는 찍은 시각을 모르는 사진에만 "찍은 시각 없음"을 붙이고, 사진 안내가 그런 사진이 놓이는 자리를 말한다(T-128f, lib/vlog.js photoTimeHint).
  */
 import { useEffect, useId, useRef, useState } from 'react';
 import { AuthorizedImage, ProgressBar, SegmentedControl } from '@myworld/ui-common';
@@ -29,6 +30,7 @@ import { createSerial } from '../lib/serial.js';
 import { LIMITS, PHOTO_ACCEPT, PHOTO_MAX_COUNT, focusDirAfterMove, movePhotoTo, photoMovedText, photoUrl } from '../lib/review.js';
 import { remainingSlots, summary } from '../lib/uploadQueue.js';
 import { uploads } from '../lib/uploadStore.js';
+import { NO_TIME_TEXT, hasNoTime, photoTimeHint } from '../lib/vlog.js';
 import { Modal } from './Modal.jsx';
 import { Notice } from './Notice.jsx';
 import { usePageVisible } from './usePageVisible.js';
@@ -480,6 +482,7 @@ export function PhotoManager({ reviews, accessToken, review, queueId, setReview,
         <span className="photo-badge" aria-hidden="true">{i + 1}</span>
       </div>
       <p className="photo-name" title={p.fileName}>{p.fileName}</p>
+      {vlog && hasNoTime(p) && <p className="photo-no-time">{NO_TIME_TEXT}</p>}
       <AnalysisLine photo={p} />
       <PhotoKindSelect photo={p} index={i} disabled={readOnly} pending={kindPending[p.photoId]} onSave={saveKind} />
       {showMenus && <PhotoMenuSelect photo={p} index={i} menus={menus} disabled={readOnly} pending={menuPending[p.photoId]} hintId={menuHintId} onSave={saveMenu} />}
@@ -500,9 +503,9 @@ export function PhotoManager({ reviews, accessToken, review, queueId, setReview,
                   aria-describedby={drafting ? 'photo-lock' : 'photo-hint'} onClick={() => fileRef.current?.click()}>
             <span aria-hidden="true">＋</span> 사진 추가
           </button>
-          <p className="muted small" id="photo-hint">
+          <p className="muted small keep-words" id="photo-hint">
             여러 장을 한 번에 고를 수 있어요(한 장 20MB까지).{' '}
-            {vlog ? '초안에는 찍은 시간 순서로 들어가요. 여기서 바꾼 순서는 찍은 시간이 없는 사진에만 쓰여요.' : '사진을 길게 눌러 끌면 순서가 바뀌어요.'}
+            {vlog ? photoTimeHint(photos) : '사진을 길게 눌러 끌면 순서가 바뀌어요.'}
           </p>
         </>
       )}
@@ -572,6 +575,7 @@ export function PhotoManager({ reviews, accessToken, review, queueId, setReview,
                   <span className="photo-badge" aria-hidden="true">{i + 1}</span>
                 </div>
                 <p className="photo-name" title={p.fileName}>{p.fileName}</p>
+                {vlog && hasNoTime(p) && <p className="photo-no-time">{NO_TIME_TEXT}</p>}
                 <AnalysisLine photo={p} />
                 {showMenus && <PhotoMenuSelect photo={p} index={i} menus={menus} disabled={readOnly} pending={menuPending[p.photoId]} hintId={menuHintId} onSave={saveMenu} />}
                 <CaptionInput photo={p} index={i} disabled={readOnly} onSave={saveCaption} />
