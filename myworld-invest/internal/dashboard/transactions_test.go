@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"sync"
 	"testing"
 	"testing/synctest"
 	"time"
@@ -54,6 +55,7 @@ pagedClient is a broker that gives transactions in pages, as Toss does: pages ho
 */
 type pagedClient struct {
 	fakeClient
+	mu      sync.Mutex
 	pages   map[string]map[string]broker.TxPage
 	asked   []string
 	queries []broker.TxQuery
@@ -61,6 +63,8 @@ type pagedClient struct {
 }
 
 func (c *pagedClient) FetchTransactionPage(_ context.Context, appKey, _ string, _ *string, q broker.TxQuery) (broker.TxPage, error) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
 	c.asked = append(c.asked, appKey+":"+q.Cursor)
 	c.queries = append(c.queries, q)
 	if c.pageErr != nil {

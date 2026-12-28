@@ -152,8 +152,12 @@ func (r *Repository) Insert(ctx context.Context, x Row, limit int) (bool, error)
 }
 
 // Update rewrites what the user may change on their own row in use; it reports whether there
-// was such a row.
+// was such a row. A deadlock is tried again (see again).
 func (r *Repository) Update(ctx context.Context, x Row) (bool, error) {
+	return again(func() (bool, error) { return r.update(ctx, x) })
+}
+
+func (r *Repository) update(ctx context.Context, x Row) (bool, error) {
 	tag, err := r.pool.Exec(ctx, `UPDATE inv_manual_holding SET account_label = $2, stock_code = $3, quantity = $4::text::numeric,
 		avg_price = $5::text::numeric, memo = $6, modify_dt = $7, modifier = $8, dividend_per_share = $10::text::numeric WHERE id = $1 AND user_id = $9 AND use_yn = 'Y'`,
 		x.ID, x.AccountLabel, x.StockCode, x.Quantity.PlainString(), x.AvgPrice.PlainString(), x.Memo, x.ModifyDt, x.Modifier, x.UserID,
@@ -178,7 +182,12 @@ type Change struct {
 // such row in use or it holds another stock than expected. It is one statement: a row another
 // request is changing is waited for, and its conditions and the fields left out are read from what
 // that request stored. modify_dt stays when the only field sent is a dividend that was left alone.
+// A deadlock is tried again (see again).
 func (r *Repository) Patch(ctx context.Context, c Change) (*Row, error) {
+	return again(func() (*Row, error) { return r.patch(ctx, c) })
+}
+
+func (r *Repository) patch(ctx context.Context, c Change) (*Row, error) {
 	others := c.Sent
 	others.DividendPerShare = false
 	rows, err := r.pool.Query(ctx, `WITH h AS (
@@ -240,10 +249,31 @@ func (r *Repository) Retire(ctx context.Context, userID, id string, now time.Tim
 	return retired, err
 }
 
+// again runs write, a single statement, once more when Postgres ended it for a deadlock: two rows
+// that swap their label or stock at the same time wait for each other in the unique index. A
+// statement ended so wrote nothing, so the second run does not write twice. A second deadlock is
+// errDuplicate: the label and stock are being taken by another row.
+func again[T any](write func() (T, error)) (T, error) {
+	out, err := write()
+	if deadlocked(err) {
+		out, err = write()
+	}
+	if deadlocked(err) {
+		err = errDuplicate
+	}
+	return out, err
+}
+
+func deadlocked(err error) bool { return hasCode(err, "40P01") }
+
 func duplicate(err error) error {
-	var pg *pgconn.PgError
-	if errors.As(err, &pg) && pg.Code == "23505" {
+	if hasCode(err, "23505") {
 		return errDuplicate
 	}
 	return err
+}
+
+func hasCode(err error, code string) bool {
+	var pg *pgconn.PgError
+	return errors.As(err, &pg) && pg.Code == code
 }
