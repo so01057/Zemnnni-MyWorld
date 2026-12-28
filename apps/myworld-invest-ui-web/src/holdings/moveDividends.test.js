@@ -61,6 +61,20 @@ test('옮긴 뒤 사람이 비운 배당금은 다시 열어도 비어 있다', 
   assert.equal(server.calls.length, 1);
 });
 
+test('30줄을 옮기는 동안 사람이 고친 수량, 메모, 배당금이 남는다', async () => {
+  const labels = Array.from({ length: 30 }, (_, i) => `묶음 ${i}`);
+  const storage = fakeStorage({ [MINE]: planned(labels) });
+  const rows = labels.map((label) => manualRow({ id: label, accountLabel: label }));
+  const server = fakeServer(rows, (_, turn) => {
+    if (turn === 5) Object.assign(rows[20], { quantity: 555, memo: '사람이 고침' });
+    if (turn === 6) rows[21].dividendPerShare = '7';
+    return null;
+  });
+  await moveDividends(KEYS, server, { storage });
+  assert.deepEqual([rows[20].quantity, rows[20].memo, rows[20].dividendPerShare, rows[21].dividendPerShare], [555, '사람이 고침', '1200', '7']);
+  assert.ok(server.calls.every(([, body]) => Object.keys(body).sort().join() === 'dividendOnlyIfEmpty,dividendPerShare,expectedStockCode'));
+});
+
 test('서버에 이미 적힌 배당금(0도)은 보내지 않는다', async () => {
   const storage = fakeStorage({ [MINE]: planned(['지어낸 묶음']) });
   const server = fakeServer([manualRow({ dividendPerShare: 0 })]);
