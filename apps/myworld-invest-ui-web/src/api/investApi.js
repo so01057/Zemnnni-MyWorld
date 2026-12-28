@@ -15,6 +15,8 @@ const NOTIF = `${INVEST}/notification`;
 const stockPath = (stockCode) => `${INVEST}/stocks/${encodeURIComponent(stockCode)}`;
 
 export const DASHBOARD_STREAM_PATH = `${INVEST}/dashboard/stream`;
+/* 종목 검색어의 글자 수. 서버(myworld-invest internal/stock의 maxQuery)와 같다. 넘으면 서버가 400을 준다 */
+export const SEARCH_QUERY_MAX = 150;
 
 export function createInvestApi(api) {
   return {

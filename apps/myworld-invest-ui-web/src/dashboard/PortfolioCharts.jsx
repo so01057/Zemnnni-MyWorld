@@ -39,7 +39,7 @@ export function StockComposition({ positions, chartKey }) {
         {shares.map((share, i) => (
           <li key={i} className="legend-row">
             <span className="legend-dot" style={{ background: share.color }} />
-            <span className="legend-name">{share.label}</span>
+            <span className="legend-name">{share.label}{share.account && <span className="legend-account">{share.account}</span>}</span>
             <span className="legend-pct">{weightText(share.pct)}</span>
           </li>
         ))}
@@ -50,7 +50,7 @@ export function StockComposition({ positions, chartKey }) {
           <caption>종목별 비중</caption>
           <thead><tr><th scope="col">종목</th><th scope="col">비중</th></tr></thead>
           <tbody>
-            {shares.map((share, i) => <tr key={i}><th scope="row">{share.label}</th><td>{weightText(share.pct)}</td></tr>)}
+            {shares.map((share, i) => <tr key={i}><th scope="row">{share.account ? `${share.label} (${share.account})` : share.label}</th><td>{weightText(share.pct)}</td></tr>)}
           </tbody>
         </table>
       </div>

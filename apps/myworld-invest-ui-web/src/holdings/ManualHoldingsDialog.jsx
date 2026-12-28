@@ -16,6 +16,7 @@ import {
   avgPriceLabel, avgPriceText, groupByLabel, holdingFormOf, labelsOf, quantityText, saveFailure,
   searchStatusText, stockOfSearchItem, validateHolding,
 } from './manualHolding.js';
+import { SEARCH_QUERY_MAX } from '../api/investApi.js';
 import { focusAfterRemoval, usePendingFocus } from '../common/focusAfter.js';
 import '../dialogs.css';
 
@@ -66,7 +67,7 @@ export function HoldingList({ rows, onEdit, onDelete }) {
 }
 
 /* 종목 고르기: 대시보드의 종목 검색과 같은 검색(GET /stocks/search)을 쓴다 */
-function StockPicker({ investApi, stock, error, onPick }) {
+export function StockPicker({ investApi, stock, error, onPick }) {
   const [query, setQuery] = useState('');
   const [results, setResults] = useState(null);
   const [searching, setSearching] = useState(false);
@@ -142,6 +143,7 @@ function StockPicker({ investApi, stock, error, onPick }) {
               className="dlg-input"
               autoComplete="off"
               placeholder="종목 검색"
+              maxLength={SEARCH_QUERY_MAX}
               data-stock-search=""
               value={query}
               onChange={(e) => search(e.target.value)}

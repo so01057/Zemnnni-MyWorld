@@ -4,8 +4,8 @@
  * @작성일 : 2026-12-28
  * @설명 : 보유 종목. 넓은 화면은 표, 폰 폭(640px 이하)은 카드로 저절로 바뀐다(고르는 버튼은 없다).
  *        종목 이름이 버튼이라 키보드로도 종목 상세를 연다. 줄이나 카드의 어디를 눌러도 같다.
- *        정렬은 표의 열 머리나 카드 위의 고르기로 바꾸고, 상태 하나(sort)를 App이 쥐어 폭이 바뀌거나 상세에 다녀와도 그대로다.
- *        무엇을 어떻게 적고 늘어놓을지는 positionDisplay.js가 정한다.
+ *        정렬은 위의 고르기나 표의 열 머리로 바꾸고(열이 없는 수익률·이름은 고르기로만), 상태 하나(sort)를 App이 쥐어 폭이 바뀌거나 상세에 다녀와도 그대로다.
+ *        무엇을 어떻게 적을지는 positionDisplay.js가 정한다. 순서(rank)는 App이 정해 준다: 시세로 값이 바뀌어도 자리는 그대로다.
  */
 import { useId, useMemo } from 'react';
 import { TableWrap, useMediaQuery } from '@myworld/ui-common';
@@ -13,8 +13,8 @@ import { brokerLabel } from './brokers.js';
 import HBar from './HBar.jsx';
 import MarketBadge from './MarketBadge.jsx';
 import {
-  accountText, cardSortOptions, colorPnl, krwText, moneyText, nameOf, nextSort, percentText, positionKey, sharesText,
-  signedMoneyText, positionWeightText, sortPositions, sortValue,
+  accountText, colorPnl, inRank, krwText, moneyText, nameOf, nextSort, percentText, positionKey, sharesText,
+  signedMoneyText, positionWeightText, sortOptions, sortValue,
 } from './positionDisplay.js';
 
 export const PHONE_QUERY = '(max-width: 640px)';
@@ -124,8 +124,8 @@ export function PositionCards({ positions, onOpen }) {
   );
 }
 
-export function CardSort({ id, sort, onSort }) {
-  const options = cardSortOptions(sort);
+export function SortPicker({ id, sort, onSort }) {
+  const options = sortOptions(sort);
   return (
     <div className="holdings-sort">
       <label htmlFor={id}>정렬</label>
@@ -136,16 +136,17 @@ export function CardSort({ id, sort, onSort }) {
   );
 }
 
-export default function Holdings({ positions, sort, onSort, onOpen }) {
+export default function Holdings({ positions, rank, sort, onSort, onOpen }) {
   const phone = useMediaQuery(PHONE_QUERY);
   const sortId = useId();
-  const sorted = useMemo(() => sortPositions(positions, sort), [positions, sort]);
+  const sorted = useMemo(() => inRank(positions, rank), [positions, rank]);
   if (positions.length === 0) return <div className="empty-table">보유 종목이 없습니다.</div>;
-  if (!phone) return <PositionsTable positions={sorted} sort={sort} onSort={onSort} onOpen={onOpen} />;
   return (
     <>
-      <CardSort id={sortId} sort={sort} onSort={onSort} />
-      <PositionCards positions={sorted} onOpen={onOpen} />
+      <SortPicker id={sortId} sort={sort} onSort={onSort} />
+      {phone
+        ? <PositionCards positions={sorted} onOpen={onOpen} />
+        : <PositionsTable positions={sorted} sort={sort} onSort={onSort} onOpen={onOpen} />}
     </>
   );
 }
