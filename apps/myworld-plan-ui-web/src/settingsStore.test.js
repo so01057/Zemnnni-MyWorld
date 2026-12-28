@@ -413,6 +413,63 @@ test('떠나면 확인되지 않은 칸의 마지막 값만 모아 바로 한 �
   assert.deepEqual(s.notices, []);
 });
 
+/* 토큰이 바뀔 때 거듭 보낸 저장이 늦게 닿을 때 */
+
+test('거듭 보낸 저장이 늦게 닿아도 같은 칸의 다음 값을 덮지 않고, 다른 칸은 기다리지 않는다', async (t) => {
+  const s = setup(t, { patches: [{ at: 100 }, { at: 1000 }] });
+  await s.open();
+  s.store.change({ showHolidays: false });
+  await s.pass(20);
+  s.store.leave();
+  await s.pass(150);
+  s.store.change({ showHolidays: true });
+  s.store.change({ showAnniversaries: false });
+  await s.pass(200);
+  assert.deepEqual(s.sent, [{ showHolidaysYn: 'N' }, { showHolidaysYn: 'N' }, { showAnniversariesYn: 'N' }]);
+  assert.equal(s.screen.showHolidays, true, '화면은 기다리지 않는다');
+  await s.pass(1500);
+  assert.deepEqual(s.sent.slice(3), [{ showHolidaysYn: 'Y' }]);
+  assert.deepEqual([s.stored.showHolidaysYn, s.stored.showAnniversariesYn, s.screen.showHolidays, s.notices.length], ['Y', 'N', true, 0]);
+});
+
+test('기다리는 사이 또 거듭 보내도 모두 끝난 뒤에 마지막 값만 보내고, 떠나면 기다리지 않고 바로 보낸다', async (t) => {
+  const s = setup(t, { patches: [{}, { at: 500 }, { at: 1000 }] });
+  await s.open();
+  s.store.change({ showHolidays: false });
+  s.store.change({ notificationTime: '07:15' });
+  await settle();
+  s.sent.length = 0;
+  s.store.leave();
+  assert.deepEqual(s.sent, [{ showHolidaysYn: 'N', notificationTime: '07:15' }]);
+  await s.pass(20);
+  s.store.change({ showHolidays: true });
+  await s.pass(20);
+  s.store.leave();
+  assert.deepEqual(s.sent.slice(1), [{ showHolidaysYn: 'Y', notificationTime: '07:15' }], '기다리던 값도 떠날 때 바로 나간다');
+  s.store.change({ showHolidays: false });
+  await s.pass(900);
+  assert.equal(s.sent.length, 2);
+  await s.pass(500);
+  assert.deepEqual(s.sent.slice(2), [{ showHolidaysYn: 'N' }]);
+  assert.equal(s.stored.showHolidaysYn, 'N');
+});
+
+test('거듭 보낸 저장이 실패하거나 답이 없어도 다음 값은 결국 나간다', async (t) => {
+  for (const [resend, ms] of [[{ fails: true, status: 503 }, 50], [{ hangs: true }, REQUEST_LIMIT_MS + 50]]) {
+    await t.test(resend.hangs ? '답이 없음' : '실패', async (st) => {
+      const s = setup(st, { patches: [{ at: 20 }, resend] });
+      await s.open();
+      s.store.change({ showHolidays: false });
+      await s.pass(10);
+      s.store.leave();
+      await s.pass(30);
+      s.store.change({ showHolidays: true });
+      await s.pass(ms);
+      assert.deepEqual([s.stored.showHolidaysYn, s.sent.length, s.notices.length], ['Y', 3, 0]);
+    });
+  }
+});
+
 test('저장과 다시 읽기가 모두 실패한 뒤 떠나도(WebKit의 차례) 그 칸까지 함께 보낸다', async (t) => {
   const s = setup(t, { gets: [{}, { fails: true }, { fails: true }], patches: [{ fails: true }, { fails: true }], stored: PINK_ON });
   await s.open();

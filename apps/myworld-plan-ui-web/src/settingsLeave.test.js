@@ -105,6 +105,39 @@ test('만료된 토큰으로 바꾸면 옛 토큰으로는 한 번만 보내고,
   assert.deepEqual([page.view.result.settings.showHolidays, page.notices.length], [false, 0]);
 });
 
+test('새 토큰을 받을 때 보낸 저장이 뒤바뀌어 늦게 닿아도, 그사이 다시 켠 같은 칸의 값이 서버에 남는다', async (t) => {
+  let stored = 'Y';
+  const late = [];
+  const page = await open(t, {
+    save: (options) => {
+      if (nameOf(options) === 'one') return reply(401, {});
+      const { showHolidaysYn } = JSON.parse(options.body);
+      const arrive = () => { stored = showHolidaysYn; return reply(200, { data: { ...STORED, showHolidaysYn } }); };
+      return late.length > 0 || page.saves.length < 3 ? arrive() : new Promise((resolve) => { late.push(() => resolve(arrive())); });
+    },
+  });
+  page.renew = async () => { page.token = tokenOf('me', 'two'); return page.token; };
+  /* 재시도의 답을 받기 전에 토큰이 바뀐 화면이 그려져 한 번 더 나간다 */
+  const retried = globalThis.fetch;
+  let release;
+  t.mock.method(globalThis, 'fetch', async (url, options) => {
+    const answer = await retried(url, options);
+    if (page.saves.length === 2 && !release) await new Promise((resolve) => { release = resolve; });
+    return answer;
+  });
+  await page.change({ showHolidays: false });
+  await page.view.settle();
+  assert.deepEqual([page.saves.length, late.length], [3, 1]);
+  release();
+  await page.view.settle();
+  await page.change({ showHolidays: true });
+  assert.equal(page.saves.length, 3, '늦은 저장이 끝날 때까지 기다린다');
+  late[0]();
+  await page.view.settle();
+  assert.deepEqual(page.saves.at(-1), ['two', { showHolidaysYn: 'Y' }, true]);
+  assert.deepEqual([stored, page.view.result.settings.showHolidays, page.notices.length], ['Y', true, 0]);
+});
+
 test('둘째 저장의 401이 새 토큰을 받은 뒤에 와도, 새 토큰을 받은 때 이미 두 칸을 모두 보냈다', async (t) => {
   const late = [];
   const page = await open(t, {
