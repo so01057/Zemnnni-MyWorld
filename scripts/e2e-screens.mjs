@@ -284,20 +284,21 @@ const openInvestStream = (dashboard, quote, late) => {
       start(controller) {
         const send = (event, data) => controller.enqueue(new TextEncoder().encode(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`));
         send('dashboard', dashboard);
+        if (quote) send('quote', quote);
         if (late) setInterval(() => { if (!init?.signal?.aborted) send('beat', {}); }, 20);
-        else send('quote', quote);
         init?.signal?.addEventListener('abort', () => controller.error(new DOMException('aborted', 'AbortError')));
       },
     });
     return Promise.resolve(new Response(body, { status: 200, headers: { 'Content-Type': 'text/event-stream' } }));
   };
 };
-const investLive = (css = '', late = false, dashboard = INVEST_LIVE) => [
+/* quoted 면 시세가 하나 온다. 늦은 화면에서는 보통 오지 않는다 */
+const investLive = (css = '', late = false, dashboard = INVEST_LIVE, quoted = !late) => [
   {
     match: /^\/$/, method: 'GET',
     respond: async (route) => {
       const html = await (await route.fetch()).text();
-      const head = `<head><style>${css}</style><script>(${openInvestStream})(${JSON.stringify(dashboard)}, ${JSON.stringify(INVEST_LIVE_QUOTE)}, ${late});</script>`;
+      const head = `<head><style>${css}</style><script>(${openInvestStream})(${JSON.stringify(dashboard)}, ${JSON.stringify(quoted ? INVEST_LIVE_QUOTE : null)}, ${late});</script>`;
       return route.fulfill({ status: 200, contentType: 'text/html; charset=utf-8', body: html.replace('<head>', () => head) });
     },
   },
@@ -333,9 +334,9 @@ const investDividends = (paid) => [
   {
     match: /\/api\/v1\/invest\/dividends\/summary$/, method: 'GET',
     respond: (route) => investJson(route, {
-      year: Number(new URL(route.request().url()).searchParams.get('year')), total: paid ? dividendSum(108000, 24) : dividendSum(0, 0),
-      months: Array.from({ length: 12 }, (_, i) => ({ month: i + 1, ...dividendSum(paid && i % 3 === 1 ? 36000 * (i < 9 ? 1 : 0) : 0, paid && i === 5 ? 24 : 0) })),
-      stocks: paid ? [{ stockCode: '000001', stockName: '지어낸전자', ...dividendSum(108000, 0) }, { stockCode: 'FAKE', stockName: 'Made Up Holdings International Incorporated', ...dividendSum(0, 24) }] : [],
+      year: Number(new URL(route.request().url()).searchParams.get('year')), total: paid ? dividendSum(3600000, 24) : dividendSum(0, 0),
+      months: Array.from({ length: 12 }, (_, i) => ({ month: i + 1, ...dividendSum(paid && i % 3 === 1 ? 1200000 * (i < 9 ? 1 : 0) : 0, paid && i === 5 ? 24 : 0) })),
+      stocks: paid ? [{ stockCode: '000001', stockName: '지어낸전자', ...dividendSum(3600000, 0) }, { stockCode: 'FAKE', stockName: 'Made Up Holdings International Incorporated', ...dividendSum(0, 24) }] : [],
       usdKrwRate: 1380, fxBasis: 'CURRENT', fxNote: '해외 배당은 받은 날이 아니라 지금 환율로 바꾼 금액이에요.', fxMissing: false, collectedAt: null, collecting: false, collectFailed: false,
     }),
   },
@@ -369,18 +370,41 @@ const INVEST_TRANSACTIONS = [
     },
   },
 ];
-const INVEST_DIVIDEND_DETAIL = [
+/*
+ * 계좌 둘 중 하나를 읽지 못한 목록. heals 면 처음 물은 뒤 1초가 지난 요청부터 둘 다 읽힌다. 개발 모드의 화면은 처음에
+ * 두 번 묻고 앞의 것을 버리므로(StrictMode) 몇 번째 요청인지로는 가르지 못한다
+ */
+const firstAskedAt = new WeakMap(); /* page → 시각 */
+const investTransactionsPartly = (heals) => [
+  ...investDashboard(INVEST_TWO_ACCOUNTS),
+  {
+    match: /\/api\/v1\/invest\/transactions$/, method: 'GET',
+    respond: (route) => {
+      const page = pageOf(route);
+      if (!firstAskedAt.has(page)) firstAskedAt.set(page, Date.now());
+      const healed = heals && Date.now() - firstAskedAt.get(page) > 1000;
+      const failedBrokers = [{ keyId: 'K2', accountNickname: '지어낸 둘째 계좌', brokerCode: 'TOSS', reason: 'API_FAILED', message: '지어낸 까닭으로 이 계좌를 불러오지 못했습니다.' }];
+      return investJson(route, { transactions: healed ? FAKE_TRANSACTIONS : FAKE_TRANSACTIONS.slice(0, 3), nextCursor: null, hasNext: false, failedBrokers: healed ? [] : failedBrokers });
+    },
+  },
+];
+/* 문서에 글자를 키우는 css 를 넣는다 */
+const LARGE_TEXT_PAGE = {
+  match: /^\/$/, method: 'GET',
+  respond: async (route) => route.fulfill({ status: 200, contentType: 'text/html; charset=utf-8', body: (await (await route.fetch()).text()).replace('<head>', `<head><style>${LARGE_TEXT}</style>`) }),
+};
+const investDividendDetail = (collectFailed) => [
   ...investDashboard(INVEST_WITH_DIVIDEND),
   { match: /\/stocks\/[^/]+\/(chart|price)$/, method: 'GET', data: null },
   {
     match: /\/stocks\/[^/]+\/detail$/, method: 'GET',
-    data: { stockCode: '000001', stockName: '지어낸전자', country: 'KR', market: 'KOSPI', currency: 'KRW', currentPrice: 82056, dividendPerShare: 1440, dividendYield: 1.75, warnings: [{ code: 'FAKE', name: '지어낸 투자주의' }] },
+    data: { stockCode: '000001', stockName: '지어낸전자', country: 'KR', market: 'KOSPI', currency: 'KRW', currentPrice: 82056, openPrice: 81000, highPrice: 1282500, lowPrice: 1080900, prevClosePrice: 81500, volume: 12345678, tradingAmount: 1234567890123, per: 12.3, pbr: 1.2, eps: 106671, bps: 68380, marketCap: 489000000000000, dividendPerShare: 1440, dividendYield: 1.75, warnings: [{ code: 'FAKE', name: '지어낸 투자주의' }] },
   },
   {
     match: /\/api\/v1\/invest\/dividends$/, method: 'GET',
     data: {
       dividends: Array.from({ length: 6 }, (_, i) => ({ id: `FAKE-DIVIDEND-${i}`, payDate: `2025-0${9 - i}-15`, stockCode: '000001', stockName: '지어낸전자', currency: 'KRW', grossAmount: 36000, taxAmount: 5400, netAmount: 30600, cancelled: i === 1, keyId: 'K1' })),
-      nextCursor: null, hasNext: false, collecting: false,
+      nextCursor: null, hasNext: false, collecting: false, collectFailed,
     },
   },
 ];
@@ -405,6 +429,8 @@ const INVEST_MANUAL_DIVIDEND = [
   },
 ];
 const investTab = (name) => ({ css: `.tab:has-text("${name}")` });
+const FOREIGN_ONLY = { css: '.filter-bar .filter-chip:has-text("해외")' };
+const FILTER_SCOPE_TEXT = '위의 시장·계좌 고르기는 보유 종목에만 적용돼요';
 const OPEN_FIRST_HOLDING = { css: '.holding-open[data-position-key="K1|KRW|000001"]' };
 const LARGE_TEXT = 'html { font-size: 200% !important; }';
 /* 머리말의 늦음 글에 마지막으로 받은 시각이 함께 보인다 */
@@ -1845,14 +1871,23 @@ const APPS = {
       { name: 'quotes-late', only: 'mobile', noText: ['NaN', 'undefined'], fulfill: investLive('', true), actions: [{ focus: '.stream-phone-notice:has-text("기준")' }] },
       /* 가장 좁은 폭의 글자 200%에서는 늦음 안내가 세 줄이다. 맨 아래까지 내리면 마지막 카드가 그 위로 다 올라와야 한다 */
       { name: 'quotes-late-320-large-text', only: 'mobile', width: 320, noText: ['NaN', 'undefined'], fulfill: investLive(LARGE_TEXT, true), actions: [{ focus: '.stream-phone-notice:has-text("기준")' }, { scroll: 'bottom' }] },
+      /* 시세는 왔는데 대시보드만 늦다. 시각이 잔고를 읽은 때라고 밝힌다 */
+      { name: 'quotes-late-balance', noText: ['NaN', 'undefined'], fulfill: investLive('', true, INVEST_LIVE, true), actions: [{ focus: ':is(.sse-late-time, .stream-phone-notice):has-text("잔고"):visible' }] },
       { name: 'market-closed', expectText: '장 마감', noText: ['시세 실시간', 'NaN', 'undefined'], fulfill: [...investLive('', false, INVEST_CLOSED), INVEST_INDICATORS], actions: [{ focus: '.market-strip:has-text("지어낸 해외 지수")' }] },
       { name: 'market-closed-320-large-text', only: 'mobile', width: 320, expectText: '장 마감', noText: ['NaN', 'undefined'], fulfill: [...investLive(LARGE_TEXT, false, INVEST_CLOSED), INVEST_INDICATORS] },
       { name: 'dividends', expectText: '예상 144,000원', noText: ['NaN', 'undefined'], fulfill: investDividends(true), actions: [investTab('배당'), { focus: '.dividend-months' }] },
-      { name: 'dividends-320-large-text', only: 'mobile', width: 320, expectText: '예상 144,000원', noText: ['NaN', 'undefined'], fulfill: [{ match: /^\/$/, method: 'GET', respond: async (route) => route.fulfill({ status: 200, contentType: 'text/html; charset=utf-8', body: (await (await route.fetch()).text()).replace('<head>', `<head><style>${LARGE_TEXT}</style>`) }) }, ...investDividends(true)], actions: [investTab('배당'), { focus: '.dividend-months' }] },
+      { name: 'dividends-320-large-text', only: 'mobile', width: 320, expectText: '예상 144,000원', noText: ['NaN', 'undefined'], fulfill: [LARGE_TEXT_PAGE, ...investDividends(true)], actions: [investTab('배당'), { focus: '.dividend-months' }] },
+      { name: 'dividends-filtered', only: 'mobile', expectText: FILTER_SCOPE_TEXT, noText: ['NaN', 'undefined'], fulfill: investDividends(true), actions: [FOREIGN_ONLY, investTab('배당'), { focus: '.dividend-months' }] },
       { name: 'dividends-empty', expectText: '받은 배당이 없어요', noText: ['NaN', 'undefined'], fulfill: investDividends(false), actions: [investTab('배당')] },
       { name: 'transactions', expectText: '모두 불러왔어요', noText: ['1e-8', 'NaN', 'undefined'], fulfill: INVEST_TRANSACTIONS, actions: [investTab('거래내역'), { click: '더 보기' }, { focusedOn: '.tx-end' }] },
+      { name: 'transactions-filtered', only: 'mobile', expectText: FILTER_SCOPE_TEXT, noText: ['NaN', 'undefined'], fulfill: INVEST_TRANSACTIONS, actions: [FOREIGN_ONLY, investTab('거래내역'), { focus: '.tx-more-btn' }] },
+      { name: 'transactions-one-failed', expectText: '읽지 못한 계좌 1개의 거래는 빠졌어요', noText: ['모두 불러왔어요', 'NaN', 'undefined'], fulfill: investTransactionsPartly(false), actions: [investTab('거래내역'), { focus: '.failed-brokers + .tx-more button' }] },
+      { name: 'transactions-one-failed-retried', only: 'mobile', expectText: '모두 불러왔어요', noText: ['읽지 못한 계좌', '불러오지 못한 계좌'], fulfill: investTransactionsPartly(true), actions: [investTab('거래내역'), { focus: '.failed-brokers + .tx-more button' }, { wait: 1200 }, { press: 'Enter' }, { wait: 500 }, { focusedOn: '[aria-label="거래 유형"] .filter-chip.active' }] },
       { name: 'transactions-dividend', only: 'mobile', expectText: '정산 30,600원', noText: ['매수', '매도', 'NaN', 'undefined'], fulfill: INVEST_TRANSACTIONS, actions: [investTab('거래내역'), { css: '.filter-chip:has-text("배당")' }] },
-      { name: 'detail-dividends', expectText: '유의 · 지어낸 투자주의', noText: ['NaN', 'undefined'], fulfill: INVEST_DIVIDEND_DETAIL, actions: [OPEN_FIRST_HOLDING, { focus: '.stock-dividend-list' }] },
+      { name: 'detail-dividends', expectText: '유의 · 지어낸 투자주의', noText: ['NaN', 'undefined'], fulfill: investDividendDetail(false), actions: [OPEN_FIRST_HOLDING, { focus: '.stock-dividend-list' }] },
+      { name: 'detail-dividends-failed', only: 'mobile', expectText: '일부 계좌의 배당을 모으지 못했어요', noText: ['NaN', 'undefined'], fulfill: investDividendDetail(true), actions: [OPEN_FIRST_HOLDING, { focus: '.stock-dividend-list' }] },
+      /* 글자 200%에서 시세 정보와 보유 현황의 값이 카드 밖으로 잘리지 않아야 한다 */
+      { name: 'detail-1024-large-text', only: 'mobile', width: 1024, expectText: '1,080,900원', noText: ['NaN', 'undefined'], fulfill: [LARGE_TEXT_PAGE, ...investDividendDetail(false)], actions: [OPEN_FIRST_HOLDING, { focus: '.stock-dividend-list' }] },
       { name: 'detail-gone', expectText: '지금 대시보드에 이 종목이 없어요', noText: ['NaN', 'undefined'], fulfill: INVEST_DETAIL_GONE, actions: [OPEN_FIRST_HOLDING, { wait: 5000 }, { focus: '.stock-pos-gone' }] },
       {
         name: 'manual-dividend', expectText: '주당 배당금 (USD, 선택)', noText: ['NaN', 'undefined'], fulfill: INVEST_MANUAL_DIVIDEND,
