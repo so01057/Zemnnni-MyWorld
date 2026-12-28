@@ -4,10 +4,12 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"fmt"
 	"io"
 	"maps"
 	"net/http"
 	"net/http/httptest"
+	"sync"
 	"testing"
 	"time"
 
@@ -349,6 +351,10 @@ func TestIntegrationManualHoldingPatchDividendOnlyIfEmpty(t *testing.T) {
 	/* a value that is there stays, zero too: the user wrote it */
 	for _, kept := range []string{"361.5", "0"} {
 		b.patch(id, map[string]any{"expectedStockCode": itStockKR, "dividendPerShare": kept}, 200, "")
+		/* someone else than the owner, so that a modifier written again shows */
+		if _, err := b.pool.Exec(context.Background(), `UPDATE inv_manual_holding SET modifier = $2 WHERE id = $1`, id, patchStranger); err != nil {
+			t.Fatal(err)
+		}
 		before := b.stored(id)
 		if got := b.patch(id, fill, 200, "").data(); got["dividendPerShareText"] != kept {
 			t.Fatalf("answer with %s stored = %v", kept, got)
@@ -363,6 +369,9 @@ func TestIntegrationManualHoldingPatchDividendOnlyIfEmpty(t *testing.T) {
 	both["memo"] = "함께"
 	b.patch(id, both, 200, "")
 	b.same(id, before, map[string]string{"memo": "함께"})
+	if after := b.stored(id); before["modifier"] != patchStranger || after["modifier"] != patchOwner {
+		t.Fatalf("modifier %q became %q", before["modifier"], after["modifier"])
+	}
 
 	b.patch(id, map[string]any{"expectedStockCode": itStockKR, "dividendPerShare": nil}, 200, "")
 	before = b.stored(id)
@@ -416,4 +425,76 @@ func TestIntegrationManualHoldingPatchAtOnce(t *testing.T) {
 		}
 	}
 	b.same(id, before, map[string]string{"dividendPerShare": "5.00000000"})
+}
+
+/*
+Two rows of one stock swap their labels at the same time, again and again. Each waits for the other
+in the unique index, which Postgres ends as a deadlock. Neither request is a 500 for it: a label is
+taken over, or it is a 409 and the row stays as it was.
+*/
+func TestIntegrationManualHoldingSwapAtOnce(t *testing.T) {
+	b := newPatchBed(t, "myworld_invest_it_swap")
+	ctx := context.Background()
+	/* The time between a row's own change and its look into the unique index is short. An index before
+	   it that takes its time makes the two requests meet there every time. */
+	var unique string
+	if err := b.pool.QueryRow(ctx, `SELECT pg_get_indexdef('uq_inv_manual_holding_user_label_stock'::regclass)`).Scan(&unique); err != nil {
+		t.Fatal(err)
+	}
+	for _, q := range []string{
+		`ALTER DATABASE myworld_invest_it_swap SET deadlock_timeout = '50ms'`,
+		`CREATE FUNCTION it_slowly(v varchar) RETURNS varchar LANGUAGE plpgsql IMMUTABLE AS $$ BEGIN PERFORM pg_sleep(0.1); RETURN v; END $$`,
+		`DROP INDEX uq_inv_manual_holding_user_label_stock`,
+		`CREATE INDEX ix_it_slowly ON inv_manual_holding (it_slowly(account_label))`,
+		unique,
+	} {
+		if _, err := b.pool.Exec(ctx, q); err != nil {
+			t.Fatalf("%s: %v", q, err)
+		}
+	}
+	b.pool.Reset()
+
+	for _, method := range []string{"PUT", "PATCH"} {
+		for round := range 5 {
+			labels := []string{fmt.Sprintf("%s %d 가", method, round), fmt.Sprintf("%s %d 나", method, round)}
+			ids := []string{b.add(labels[0], itStockKR), b.add(labels[1], itStockKR)}
+			answers := make([]patchAnswer, 2)
+			var sending sync.WaitGroup
+			for i := range ids {
+				body := map[string]any{"accountLabel": labels[1-i]}
+				if method == "PUT" {
+					maps.Copy(body, map[string]any{"stockCode": itStockKR, "quantity": "10.5", "avgPrice": "1000.25"})
+				} else {
+					body["expectedStockCode"] = itStockKR
+				}
+				sending.Go(func() { answers[i] = b.send(patchOwner, method, "/"+ids[i], body) })
+			}
+			sending.Wait()
+			for i, a := range answers {
+				want := labels[1-i]
+				if a.status != 200 {
+					b.want(a, 409, "INV013")
+					want = labels[i]
+				}
+				if got := b.stored(ids[i])["accountLabel"]; got != want {
+					t.Fatalf("%s round %d: answer %d, stored %q, want %q", method, round, a.status, got, want)
+				}
+			}
+		}
+	}
+
+	/* they did meet: Postgres counts the deadlocks, and writes the count a little later */
+	for end := time.Now().Add(20 * time.Second); ; time.Sleep(100 * time.Millisecond) {
+		var deadlocks int
+		if err := b.pool.QueryRow(ctx, `SELECT deadlocks FROM pg_stat_database WHERE datname = current_database()`).Scan(&deadlocks); err != nil {
+			t.Fatal(err)
+		}
+		if deadlocks >= 2 {
+			t.Logf("%d deadlocks", deadlocks)
+			return
+		}
+		if time.Now().After(end) {
+			t.Fatalf("%d deadlocks: the requests did not meet", deadlocks)
+		}
+	}
 }
