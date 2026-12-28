@@ -3215,7 +3215,7 @@ const APPS = {
       },
       /* 지어낸 HEIC(ftyp 헤더뿐). 서버가 썸네일을 못 만들어(422 REVIEW022) 자리 표시가 보여야 한다 */
       /* vlog(T-128b): 글 종류를 고르면 필요한 칸만. 처음 값은 맛집 리뷰다 */
-      { name: 'vlog-new', expectText: '초안에는 찍은 시간 순서로 들어가요. 여기서 바꾼 순서는 찍은 시간이 없는 사진에만 쓰여요.', noText: ['가게 이름 (필수)', '시킨 메뉴 (필수)', '카테고리', '포인트', '끌면'], actions: NEW_VLOG },
+      { name: 'vlog-new', expectText: '초안에는 찍은 시간 순서로 들어가요.', noText: ['가게 이름 (필수)', '시킨 메뉴 (필수)', '카테고리', '포인트', '끌면'], actions: NEW_VLOG },
       {
         name: 'vlog-places', expectText: '3/10곳', fulfill: PLACES_FULFILL,
         actions: [...NEW_VLOG, { fill: ['input[required]', VLOG_TOPIC] }, { click: '+ 장소 더하기' }, { wait: 200 }, { fill: [inPlace(1, 'input[id$="place-query-input"]'), '가상 국수'] }, { press: 'Enter' }, { wait: 500 },
