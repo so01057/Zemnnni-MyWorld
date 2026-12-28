@@ -205,7 +205,7 @@ body {
 }
 
 /* ── 탭 ── */
-.tab-bar { display: flex; border-bottom: 1px solid var(--color-border); padding: 0 4px; }
+.tab-bar { display: flex; flex-wrap: wrap; border-bottom: 1px solid var(--color-border); padding: 0 4px; }
 .tab {
   background: none; border: none; min-height: 44px; padding: 12px 16px; font-size: 0.85rem; white-space: nowrap;
   font-weight: 600; color: var(--color-text-3); cursor: pointer; font-family: inherit;
@@ -1117,6 +1117,8 @@ body {
 .dividend-table :is(th, td) { padding: 6px 8px; border-bottom: 1px solid var(--color-border); text-align: right; color: var(--color-text-1); overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
 .dividend-table :is(th, td):first-child { padding-left: 0; text-align: left; }
 .dividend-table th { font-weight: 600; }
+/* 긴 이름이 자리를 내주고 금액은 숫자와 "원"이 갈라지지 않는다 */
+.dividend-table td { overflow-wrap: break-word; }
 .dividend-table thead th { color: var(--color-text-2); white-space: nowrap; }
 .dividend-months th { width: 3.5em; white-space: nowrap; }
 .dividend-months .dividend-bar-cell { width: 55%; }
