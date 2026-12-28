@@ -214,6 +214,10 @@ test('저장이 실패하고 다시 읽기에 답이 없어도 7초 안에 창�
   await page.type(HISTORY, '6');
   await page.press('저장');
   assert.equal(page.busy(), true);
+  const saving = page.controls().at(-1).props;
+  assert.deepEqual([saving.disabled, saving['aria-disabled']], [false, true], '포커스를 잃지 않는다');
+  await page.press('저장 중...');
+  assert.equal(page.saves.length, 1, '저장하는 동안에는 다시 보내지 않는다');
   await page.pass(5000 - 200);
   assert.equal(page.busy(), true);
   await page.pass(GIVE_UP_DELAY_MS + 1000);

@@ -1034,7 +1034,8 @@ function PeriodMarkerModal({ markers, settingsKnown, settingsUnread, periodDaysL
   /* 저장된 값을 모르는 동안에는 어느 방식도 고른 것으로 보이지 않게 한다 */
   const isAverage = settingsKnown && cycleMode === 'AVERAGE';
 
-  const saveCycleSettings = async () => {
+  const saveCycle = async () => {
+    if (cycleSaving) return;
     setCycleError('');
     setCycleNote('');
 
@@ -1150,7 +1151,8 @@ function PeriodMarkerModal({ markers, settingsKnown, settingsUnread, periodDaysL
 
             {cycleError && <AlbumWarning>{cycleError}</AlbumWarning>}
             <p role="status" style={{ fontSize: '0.82rem', color: 'var(--color-text-2)', margin: cycleNote ? '8px 0 0' : 0 }}>{cycleNote}</p>
-            <button type="button" className="btn-secondary" onClick={saveCycleSettings} disabled={!settingsKnown || cycleSaving} style={{ marginTop: 10 }}>
+            {/* 저장하는 동안 disabled로 끄면 포커스가 빠져, 실패한 뒤 키보드로 다시 누를 수 없다 */}
+            <button type="button" className="btn-secondary" onClick={saveCycle} disabled={!settingsKnown} aria-disabled={cycleSaving} style={{ marginTop: 10 }}>
               {cycleSaving ? '저장 중...' : '저장'}
             </button>
           </div>
