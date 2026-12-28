@@ -1360,6 +1360,136 @@ const OPEN_DAY_PHOTOS = [{ css: '.calendar-cell.selected' }, { css: '.day-sheet-
 const WEEK_THEN_MONTH = [{ css: '.calendar-view-switch [role="radio"]:has-text("주간")' }, { css: '.calendar-view-switch [role="radio"]:has-text("월간")' }];
 const LEFT_TO_WEEK = [{ back: true }, { focus: '.calendar-view-switch [role="radio"][aria-checked="true"]:has-text("주간")' }];
 const NO_DIALOG = 'body:not(:has([role="dialog"])) [aria-label="캘린더 옵션"]';
+const OPEN_WEEK = { css: '.calendar-view-switch [role="radio"]:has-text("주간")' };
+/* 지어낸 Pink 기간. 내 기록(어제~오늘)에 예정(내일~모레)이 이어지고, 상대 기간은 앞 주에서 넘어와 오늘 겹친다 */
+const FAKE_PERIODS = [
+  {
+    match: /\/plan\/period\/predictions$/, method: 'GET',
+    data: () => [-1, 0, 1, 2].map((offset) => ({ date: kstDateTime(offset, 0).slice(0, 10), type: 'PERIOD', predicted: offset > 0, markerId: null, markerType: null })),
+  },
+  {
+    match: /\/plan\/period\/shared$/, method: 'GET',
+    data: () => [{ userId: 'e2e-fake-partner', nickname: '지어낸 상대', startDate: kstDateTime(-7, 0).slice(0, 10), endDate: kstDateTime(0, 0).slice(0, 10), predicted: false }],
+  },
+];
+/* 이름이 긴 상대의 하루짜리 예정이 내 기록과 겹친다. 이름만 줄고 "Pink"와 "예정"은 남아야 한다 */
+const FAKE_LONG_NAME = [FAKE_PERIODS[0], {
+  match: /\/plan\/period\/shared$/, method: 'GET',
+  data: () => [{ userId: 'e2e-fake-long', nickname: '이름이 아주 길게 지어낸 상대', startDate: kstDateTime(0, 0).slice(0, 10), endDate: kstDateTime(0, 0).slice(0, 10), predicted: true }],
+}];
+/* Pink가 어디에도 없다: 월간 칸과 막대, 주간 막대와 목록, 날짜 단추의 이름 */
+const NO_PINK = 'body:not(:has(.shared-period-bar)):not(:has(.period-day)):not(:has(.week-list-period)):not(:has([data-day][aria-label*="Pink"])) [aria-label="캘린더 옵션"]';
+const PINK_SHOWN = '.week-head-day[aria-label*="지어낸 상대 Pink 기간"], .week-list-day:has-text("지어낸 상대 Pink 기간")';
+/* 설정 답을 앨범을 열 때까지 붙잡아, Pink 기록이 먼저 온 화면을 만든다. 붙잡은 답은 화면(page)마다 따로 둔다 */
+const LATE_SETTINGS = (showPeriodYn) => {
+  const heldBy = new WeakMap();
+  const answer = (route) => route.fulfill({
+    status: 200, contentType: 'application/json',
+    body: JSON.stringify({ success: true, data: { showHolidaysYn: 'Y', showAnniversariesYn: 'Y', showPeriodYn, defaultCycleLength: null, historyCycleCount: null, notificationTime: '09:00:00' } }),
+  });
+  return [
+    {
+      match: /\/plan\/settings$/, method: 'GET',
+      respond: (route) => {
+        const page = route.request().frame().page();
+        const held = heldBy.get(page) ?? [];
+        heldBy.set(page, held);
+        if (held.open) return answer(route);
+        held.push(route);
+        return undefined;
+      },
+    },
+    {
+      match: /\/plan\/calendars\/[^/]+\/photos$/, method: 'GET',
+      respond: async (route) => {
+        const held = heldBy.get(route.request().frame().page()) ?? [];
+        held.open = true;
+        await Promise.all(held.splice(0).map(answer));
+        return route.fallback();
+      },
+    },
+  ];
+};
+/* 설정 답이 앨범을 열 때까지 모두 실패하고 그 뒤로는 온다. 저장은 창마다 기억한다 */
+const SETTINGS_RECOVER = () => {
+  const opened = new WeakSet();
+  const [read, save] = SETTINGS_KEPT({});
+  return [
+    save,
+    {
+      ...read,
+      respond: (route) => (opened.has(pageOf(route))
+        ? read.respond(route)
+        : route.fulfill({ status: 500, contentType: 'application/problem+json', body: JSON.stringify({ status: 500, code: 'COMMON500' }) })),
+    },
+    { match: /\/plan\/calendars\/[^/]+\/photos$/, method: 'GET', respond: (route) => { opened.add(pageOf(route)); return route.fallback(); } },
+  ];
+};
+/*
+ * 저장된 설정을 창마다 지어내 기억한다. 화면은 이 값을 읽고, 저장하면 서버처럼 보낸 칸만 바뀐다.
+ *   lost   첫 저장은 저장하고 답만 끊는다
+ *   leaves 첫 저장은 저장하지도 답하지도 않고, 앨범을 열면 화면에 pagehide 를 보낸다. 떠날 때의 저장이 닿으면 같은 사용자로 화면을 새로 연다.
+ *          정말 떠나는 문서가 보낸 요청은 여기서 지어낸 답으로 받지 못해(CI 에서 확인), 화면을 둔 채 이벤트만 보낸다
+ */
+const SETTINGS_KEPT = ({ lost = false, leaves = false }) => {
+  const tabs = new WeakMap();
+  const tabOf = (route) => {
+    const page = pageOf(route);
+    if (!tabs.has(page)) {
+      tabs.set(page, { saves: 0, left: false, data: { showHolidaysYn: 'Y', showAnniversariesYn: 'Y', showPeriodYn: 'Y', defaultCycleLength: null, historyCycleCount: null, notificationTime: '09:00' } });
+    }
+    return tabs.get(page);
+  };
+  const answer = (route, data) => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ success: true, data }) });
+  return [
+    { match: /\/plan\/settings$/, method: 'GET', respond: (route) => answer(route, tabOf(route).data) },
+    {
+      match: /\/plan\/settings$/, method: 'PATCH',
+      respond: (route) => {
+        const tab = tabOf(route);
+        tab.saves += 1;
+        if (leaves && tab.saves === 1) return undefined;
+        tab.data = { ...tab.data, ...route.request().postDataJSON() };
+        if (lost && tab.saves === 1) return route.abort('connectionreset');
+        if (!tab.left) return answer(route, tab.data);
+        const page = pageOf(route);
+        const token = (route.request().headers().authorization ?? '').replace(/^Bearer /, '');
+        return answer(route, tab.data)
+          .then(() => page.goto(`${new URL(page.url()).origin}/?accessToken=${encodeURIComponent(token)}`))
+          .catch(() => {});
+      },
+    },
+    {
+      match: /\/plan\/calendars\/[^/]+\/photos$/, method: 'GET',
+      respond: (route) => {
+        const tab = tabOf(route);
+        if (!leaves || tab.left) return route.fallback();
+        tab.left = true;
+        return pageOf(route).evaluate(() => { window.dispatchEvent(new Event('pagehide')); }).catch(() => {});
+      },
+    },
+  ];
+};
+const PLAN_OPTIONS = '[aria-label="캘린더 옵션"]';
+const SETTINGS_UNREAD = '설정을 불러오지 못했어요. 새로고침해 주세요.';
+/* 못 읽은 까닭 글이 "Pink 주기 표시" 스위치의 설명으로 이어져 있다 */
+const PINK_DESCRIBED = `xpath=//label[contains(., "Pink 주기 표시")][.//input/@aria-describedby = //p[contains(., "${SETTINGS_UNREAD}")]/@id]`;
+const SWITCHED_OFF = (label) => ({ focus: `.toggle-row:has-text("${label}"):has(input:enabled:not(:checked))` });
+const SAVE_FAILED_TOAST = '.mw-toast[role="alert"]:has-text("설정을 저장하지 못했어요. 잠시 뒤 다시 시도해 주세요.")';
+/* 월간과 주간에서 아직 없는 것을 본 뒤, 앨범을 열어 설정 답을 놓아 주고 주간으로 돌아온다 */
+const PINK_WAITS = [{ focus: NO_PINK }, OPEN_WEEK, { focus: NO_PINK }, { css: '.plan-view-tab:has-text("앨범")' }, { css: '.plan-view-tab:has-text("일정 캘린더")' }];
+const PERIODS_ASKED = [/\/plan\/period\/predictions\?/, /\/plan\/period\/shared\?/];
+/*
+ * 기기 글자를 크게 본 화면. 뿌리 글자 크기만 키운다(앱의 글자 크기는 모두 rem이다).
+ * 첫 문서를 지어내 답하면 브라우저가 로컬 API 요청을 막으므로, 앱의 첫 스크립트 끝에 한 줄을 더한다
+ */
+const BIG_TEXT = (percent) => ({
+  match: /^\/src\/main\.jsx$/, method: 'GET',
+  respond: async (route) => {
+    const res = await route.fetch();
+    return route.fulfill({ response: res, body: `${await res.text()}\n;document.documentElement.style.fontSize = '${percent}%';\n` });
+  },
+});
 const EVENT_TITLE = '[role="dialog"] input.form-input';
 const OPEN_NEW_EVENT = { css: '[data-tour="new-event"]' };
 const SENT_SKIPPED = '그만두어 보내지 않을 장을 보냈습니다(e2e).';
@@ -1673,6 +1803,75 @@ const APPS = {
           { focus: '.week-block[style*="top: 750px"]:has-text("지어낸 주간 일정"):has-text("오후 12시 30분 ~ 오후 1시 30분"), .week-list-event:has-text("지어낸 주간 일정")' },
         ],
       },
+      /* 오늘은 내 기록과 상대 기간이 겹친다. 날짜 단추의 이름으로 읽히는지도 함께 본다 */
+      {
+        name: 'week-period', seed: true, noText: ['undefined', 'NaN'], fulfill: FAKE_PERIODS,
+        actions: [OPEN_WEEK, { focus: '.week-head-day[aria-current="date"][aria-label*=", Pink 기간, 지어낸 상대 Pink 기간,"], .week-list-day[aria-current="date"]:has-text("지어낸 상대 Pink 기간")' }],
+      },
+      /* 표시를 끄면 사라진다. 저장은 지어낸 답으로 받아 다음 장면의 설정을 바꾸지 않는다. 패널을 연 채 누른 앨범 탭은 패널만 닫고 포커스가 톱니로 간다 */
+      {
+        name: 'week-period-off', seed: true, expectText: '주간 회의', noText: ['지어낸 상대', 'Pink 기간', 'Pink 예정'],
+        fulfill: [...FAKE_PERIODS, ...SETTINGS_KEPT({})], expectRequest: [/\/plan\/settings$/],
+        actions: [
+          OPEN_WEEK, { css: '[aria-label="캘린더 옵션"]' }, { click: 'Pink 주기 표시' }, { css: '.plan-view-tab:has-text("앨범")' },
+          { focusedOn: 'body:not(:has(.plan-options-panel)) [aria-label="캘린더 옵션"]' },
+        ],
+      },
+      { name: 'week-period-long-name', seed: true, fulfill: FAKE_LONG_NAME, actions: [OPEN_WEEK] },
+      /* "Pink 주기 표시" 답이 기록보다 늦으면 받을 때까지 그리지 않고, 켜져 있으면 받은 뒤 그린다 */
+      { name: 'period-late-on', seed: true, fulfill: [...FAKE_PERIODS, ...LATE_SETTINGS('Y')], expectRequest: PERIODS_ASKED, actions: [...PINK_WAITS, { focus: PINK_SHOWN }] },
+      {
+        name: 'period-late-off', seed: true, noText: ['지어낸 상대', 'Pink 기간', 'Pink 예정'], fulfill: [...FAKE_PERIODS, ...LATE_SETTINGS('N')], expectRequest: PERIODS_ASKED,
+        actions: [...PINK_WAITS, { wait: 500 }, { focus: NO_PINK }],
+      },
+      /* 답이 실패하면 월간에도 주간에도 그리지 않고, 켜짐과 꺼짐을 모르므로 스위치도 눌리지 않는다 */
+      {
+        name: 'period-failed', seed: true, noText: ['지어낸 상대', 'Pink 기간', 'Pink 예정'], expectRequest: PERIODS_ASKED,
+        fulfill: [...FAKE_PERIODS, { match: /\/plan\/settings$/, method: 'GET', status: 500, problem: { code: 'COMMON500' } }],
+        actions: [{ focus: NO_PINK }, OPEN_WEEK, { focus: NO_PINK }, { css: '[aria-label="캘린더 옵션"]' }, { focus: '.toggle-row:has-text("Pink 주기 표시"):has(input:disabled)' }, { focus: `.plan-options-panel:has-text("${SETTINGS_UNREAD}")` }, { focus: PINK_DESCRIBED }],
+      },
+      /* 못 읽었다는 줄이 보인 뒤 다른 설정을 저장하며 값을 알게 되면, 줄이 사라지고 스위치와 Pink가 돌아온다 */
+      {
+        name: 'settings-recovered', seed: true, noText: [SETTINGS_UNREAD, '설정을 저장하지 못했어요'], fulfill: [...FAKE_PERIODS, ...SETTINGS_RECOVER()],
+        actions: [
+          OPEN_WEEK, { css: PLAN_OPTIONS }, { focus: `.plan-options-panel:has-text("${SETTINGS_UNREAD}")` }, { css: PLAN_OPTIONS },
+          { css: '.plan-view-tab:has-text("앨범")' }, { css: '.plan-view-tab:has-text("일정 캘린더")' }, { focus: NO_PINK },
+          { css: PLAN_OPTIONS }, { click: '공휴일 표시' }, { focus: '.toggle-row:has-text("Pink 주기 표시"):has(input:enabled:checked)' },
+          { focus: '.toggle-row:has-text("공휴일 표시"):has(input:not(:checked))' }, { focus: PINK_SHOWN },
+        ],
+      },
+      /* 저장하지 못하면 알리고 스위치가 돌아온다. 패널을 연 채 안내를 닫을 수 있다. 전체 페이지로 찍으면 화면 크기가 바뀌며 toast가 나타나는 움직임이 다시 돌아 흐리게 찍히므로 보이는 화면만 찍는다 */
+      {
+        name: 'settings-save-failed', seed: true, expectText: '설정을 저장하지 못했어요. 잠시 뒤 다시 시도해 주세요.', expectRequest: [/\/plan\/settings$/],
+        fulfill: [{ match: /\/plan\/settings$/, method: 'PATCH', status: 500, problem: { code: 'COMMON500' } }],
+        actions: [
+          { css: PLAN_OPTIONS }, { click: '공휴일 표시' }, { focus: SAVE_FAILED_TOAST }, { focus: '.toggle-row:has-text("공휴일 표시"):has(input:checked)' },
+          { css: '.mw-toast-close' }, { focus: 'body:not(:has(.mw-toast)) [aria-label="캘린더 옵션"]' },
+          { css: PLAN_OPTIONS }, { click: '기념일 표시' }, { focus: SAVE_FAILED_TOAST }, { focus: '.toggle-row:has-text("기념일 표시"):has(input:checked)' },
+          { scroll: 0 },
+        ],
+      },
+      /* 서버는 저장했는데 답만 잃으면 다시 읽어 바꾼 값이 남고, 이어서 다른 설정을 저장해도 지켜진다 */
+      {
+        name: 'settings-answer-lost', seed: true, only: 'mobile', noText: ['설정을 저장하지 못했어요'], fulfill: SETTINGS_KEPT({ lost: true }),
+        actions: [
+          { css: PLAN_OPTIONS }, { click: 'Pink 주기 표시' }, { wait: 500 }, SWITCHED_OFF('Pink 주기 표시'),
+          { click: '공휴일 표시' }, { wait: 500 }, SWITCHED_OFF('공휴일 표시'), SWITCHED_OFF('Pink 주기 표시'),
+        ],
+      },
+      /* 첫 저장이 닿지 않은 채 떠나는 신호(pagehide)가 와도, 확인되지 않은 바꿈을 다시 보내 새로 연 화면에 둘 다 있다 */
+      {
+        name: 'settings-left', seed: true, only: 'mobile', noText: ['설정을 저장하지 못했어요'], fulfill: SETTINGS_KEPT({ leaves: true }),
+        actions: [
+          { css: PLAN_OPTIONS }, { click: '공휴일 표시' }, { click: 'Pink 주기 표시' }, { css: PLAN_OPTIONS }, { css: '.plan-view-tab:has-text("앨범")' }, { wait: 4000 },
+          { css: PLAN_OPTIONS }, SWITCHED_OFF('공휴일 표시'), SWITCHED_OFF('Pink 주기 표시'),
+        ],
+      },
+      { name: 'week-narrow', seed: true, only: 'mobile', width: 320, fulfill: FAKE_PERIODS, actions: [OPEN_WEEK] },
+      /* 글자를 키운 좁은 폰에서도 달(주간은 달과 첫날)이 보인다. 150%는 해까지 들어가고 200%는 달만 남는다. 누르기는 그 글자가 화면에 보일 때만 된다 */
+      { name: 'month-big-text', seed: true, only: 'mobile', width: 320, fulfill: [BIG_TEXT(150)], actions: [{ css: '.plan-label-short' }, { focus: '.calendar-cell.selected' }] },
+      { name: 'month-biggest-text', seed: true, only: 'mobile', width: 320, fulfill: [BIG_TEXT(200)], actions: [{ css: '.plan-label-month' }, { focus: '.calendar-cell.selected' }] },
+      { name: 'week-big-text', seed: true, only: 'mobile', width: 320, expectText: '주간 회의', fulfill: [BIG_TEXT(150), ...FAKE_PERIODS], actions: [OPEN_WEEK, { css: '.plan-label-day' }] },
       { name: 'week-list', seed: true, only: 'mobile', expectText: '일정 없음', actions: [{ css: '.calendar-view-switch [role="radio"]:has-text("주간")' }] },
       { name: 'week-day-sheet', seed: true, only: 'mobile', expectText: '주간 회의', actions: [{ css: '.calendar-view-switch [role="radio"]:has-text("주간")' }, { css: '.week-list-day[aria-current="date"]' }, { atBottom: '.day-sheet' }] },
       { name: 'album-empty', expectText: '달력에서 날짜를 눌러 사진을 올릴 수 있어요', seed: true, actions: [{ click: '앨범' }] },

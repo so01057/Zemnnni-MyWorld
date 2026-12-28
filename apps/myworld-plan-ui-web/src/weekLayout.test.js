@@ -1,7 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import {
-  allDayTimes, dayKeyOf, hiddenBarCounts, initialScrollMinutes, layoutBars, layoutDay, loadRange, slotTimes, stepCursor, weekDays, weekTitle, weekTitleShort,
+  allDayTimes, dayKeyOf, hiddenBarCounts, initialScrollMinutes, layoutBars, layoutDay, loadRange, monthForms, monthTitle, slotTimes, stepCursor, weekDays, weekForms, weekTitle, weekTitleShort,
 } from './weekLayout.js';
 
 const DAY = '2026-12-23';
@@ -19,6 +20,20 @@ test('한 주는 일요일부터 토요일까지이고 달·해를 넘는다', (
   assert.equal(weekTitle(weekDays(new Date(2026, 10, 30))), '2026년 11월 29일 ~ 12월 5일');
   assert.equal(weekTitle(cross), '2026년 12월 27일 ~ 2027년 1월 2일');
   assert.equal(weekTitleShort(cross), '12.27~1.2');
+  assert.equal(weekTitleShort(week), '12.20~26');
+});
+
+test('이동 줄의 글자는 가장 좁아도 달이 남고, 주간은 달과 첫날이 남는다', () => {
+  assert.equal(monthTitle(2026, 11), '2026년 12월');
+  assert.deepEqual(monthForms(2026, 11), [['full', '2026년 12월'], ['short', '2026.12'], ['month', '12월']]);
+  assert.deepEqual(weekForms(weekDays(new Date(2027, 0, 1))), [['range', '12.27~1.2'], ['day', '12.27']]);
+});
+
+test('이동 줄의 달·기간은 화면 읽기에 온전한 글자 한 덩어리로 읽히고, 보이는 짧은 글은 읽히지 않는다', () => {
+  const app = readFileSync(new URL('./App.jsx', import.meta.url), 'utf8');
+  assert.match(app, /<span className="plan-sr-only">\{title\}<\/span>/);
+  assert.match(app, /<span key=\{form\} className=\{`plan-label-\$\{form\}`\} aria-hidden="true">\{text\}<\/span>/);
+  assert.doesNotMatch(app, /\{year\}년 \{month \+ 1\}월/, '값마다 글자를 나누면 조각조각 읽힌다');
 });
 
 test('이전·다음은 주간이면 7일, 월간이면 한 달이고 이번 달로 돌아오면 오늘이다', () => {

@@ -6,7 +6,7 @@
  */
 import React, { useState, useEffect, useCallback, useId, useLayoutEffect, useMemo, useRef } from 'react';
 import { flushSync } from 'react-dom';
-import { AppHeader, AuthorizedImage, DatePicker, FOCUSABLE, LoginRequired, OnboardingGuide, ProgressBar, SegmentedControl, ThemeColorPicker, ThemeModeControl, closeUnlessBusy, getSafeLocalStorage, useAccentColor, useThemePreference, useAuthSession, WithdrawalDialog, darkenHex, decodeJwtPayload, pad2, redirectToLogin, resolveAccentColor } from '@myworld/ui-common';
+import { AppHeader, AuthorizedImage, DatePicker, FOCUSABLE, LoginRequired, OnboardingGuide, ProgressBar, SegmentedControl, ThemeColorPicker, ThemeModeControl, closeUnlessBusy, getSafeLocalStorage, useAccentColor, useThemePreference, useAuthSession, WithdrawalDialog, darkenHex, decodeJwtPayload, pad2, redirectToLogin, resolveAccentColor, showToast } from '@myworld/ui-common';
 import { createSingleFlight, loadKakaoSdk, shareInviteViaKakao } from './kakaoSdk.js';
 import { compareDayEvents, eventTimeLabel, formatEventTime, isBarEvent, useCompactLayout } from './eventDisplay.js';
 import { displayName, mergeDayCovers, monthGridRange, replaceDayCover } from './dayPhotos.js';
@@ -20,13 +20,16 @@ import { dropdownPlacement } from './dropdownPlacement.js';
 import { isDraftChanged } from './eventDraft.js';
 import { dayAnchor, eventReturnTarget, focusLost } from './eventFocus.js';
 import WeekView from './WeekView.jsx';
-import { loadRange, stepCursor, weekDays, weekTitle, weekTitleShort } from './weekLayout.js';
+import { computeSharedPeriodBars, groupOwnPeriodRanges, maxLanesByRow, periodRangeLabel, shownPeriods } from './periodBars.js';
+import { loadRange, monthForms, monthTitle, stepCursor, weekDays, weekForms, weekTitle } from './weekLayout.js';
 import { CALENDAR_VIEWS, searchWithout } from './calendarView.js';
 import { abandonBackEntry } from './useBackClose.js';
 import { useCalendarView } from './useCalendarView.js';
 import { useHeldEscape } from './useHeldEscape.js';
-import { settingsPayload } from './planSettings.js';
+import { usePlanSettings } from './usePlanSettings.js';
 import { handleMenuEscape } from './menuEscape.js';
+import { createOutsidePress } from './outsidePress.js';
+import AlbumWarning from './AlbumWarning.jsx';
 import { PUSH_FAILED_MESSAGE, isPushOn, turnOnPush } from './pushSubscription.js';
 
 const GATEWAY_URL = import.meta.env.VITE_GATEWAY_URL ?? 'http://localhost:8080';
@@ -116,8 +119,6 @@ function PhotoIcon() {
 /* ── 날짜 유틸 ── */
 const dateKey = (d) => `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`;
 const isSameDay = (a, b) => dateKey(a) === dateKey(b);
-/* "YYYY-MM-DD" → "M/D" - 공유 생리 칩에 기간을 한 줄로 압축해서 보여주기 위함 */
-const shortDate = (dateStr) => { const [, m, d] = dateStr.split('-'); return `${parseInt(m, 10)}/${parseInt(d, 10)}`; };
 
 /* datetime-local(<input>) 값 ↔ 서버 LocalDateTime 문자열 상호 변환 (초 단위 보정).
    서버에서 그대로 내려온 값(수정 모달 초기값 등)은 이미 초까지 포함돼 있을 수 있어 중복 부착을 막는다 */
@@ -166,12 +167,12 @@ function usePlanApi(api) {
 }
 
 /* ── iOS 스타일 토글 스위치 ── */
-function ToggleRow({ label, checked, onChange }) {
+function ToggleRow({ label, checked, disabled = false, describedBy, onChange }) {
   return (
-    <label className="toggle-row">
+    <label className={`toggle-row${disabled ? ' disabled' : ''}`}>
       <span className="toggle-row-label">{label}</span>
       <span className="toggle-switch">
-        <input type="checkbox" checked={checked} onChange={onChange} />
+        <input type="checkbox" checked={checked} disabled={disabled} aria-describedby={describedBy} onChange={onChange} />
         <span className="toggle-switch-track"><span className="toggle-switch-thumb" /></span>
       </span>
     </label>
@@ -408,11 +409,12 @@ const PLAN_OPTIONS_PANEL_WIDTH = 320;
 function PlanOptionsMenu({
   calendars, visibleIds, onToggleVisible, onSolo, onShowAll, activeCalendarId, onSelectSettings, onAdd,
   showHolidays, onToggleShowHolidays, showAnniversaries, onToggleShowAnniversaries,
-  showPeriod, onToggleShowPeriod,
+  showPeriod, settingsUnread, onToggleShowPeriod,
   notificationTime, onChangeNotificationTime,
   onShowRecurrenceManager,
 }) {
   const [open, setOpen] = useState(false);
+  const unreadId = useId();
   const rootRef = useRef(null);
   const triggerRef = useRef(null);
   /* 항목이 메뉴를 닫기 전에 포커스를 메뉴 버튼으로 옮긴다. 모달이 API 응답 뒤에 늦게 떠도 연 요소(메뉴 버튼)를 잃지 않는다 */
@@ -448,15 +450,23 @@ function PlanOptionsMenu({
 
   useEffect(() => {
     if (!open) return;
-    const handleOutside = (e) => { if (rootRef.current && !rootRef.current.contains(e.target)) setOpen(false); };
     const handleEscape = (e) => handleMenuEscape(e, closeToTrigger);
-    document.addEventListener('mousedown', handleOutside);
     document.addEventListener('keydown', handleEscape);
-    return () => {
-      document.removeEventListener('mousedown', handleOutside);
-      document.removeEventListener('keydown', handleEscape);
-    };
+    return () => document.removeEventListener('keydown', handleEscape);
   }, [open]);
+
+  /* 바깥을 누른 첫 번은 패널만 닫는다. 뒤이은 click은 패널이 닫힌 뒤에 오므로 닫혀 있어도 듣는다 */
+  const openRef = useRef(open);
+  openRef.current = open;
+  useEffect(() => {
+    const press = createOutsidePress({ isOpen: () => openRef.current, root: () => rootRef.current, close: closeToTrigger });
+    document.addEventListener('mousedown', press.onMouseDown, true);
+    document.addEventListener('click', press.onClick, true);
+    return () => {
+      document.removeEventListener('mousedown', press.onMouseDown, true);
+      document.removeEventListener('click', press.onClick, true);
+    };
+  }, []);
 
   const visibleCount = calendars.filter((c) => visibleIds.includes(c.id)).length;
 
@@ -510,7 +520,9 @@ function PlanOptionsMenu({
           <p className="plan-options-section-label">표시 설정</p>
           <ToggleRow label="공휴일 표시" checked={showHolidays} onChange={onToggleShowHolidays} />
           <ToggleRow label="기념일 표시" checked={showAnniversaries} onChange={onToggleShowAnniversaries} />
-          <ToggleRow label="Pink 주기 표시" checked={showPeriod} onChange={onToggleShowPeriod} />
+          {/* 설정을 받기 전(null)에는 켜짐과 꺼짐을 모르므로 누를 수 없다 */}
+          <ToggleRow label="Pink 주기 표시" checked={showPeriod === true} disabled={showPeriod === null} describedBy={settingsUnread ? unreadId : undefined} onChange={onToggleShowPeriod} />
+          {settingsUnread && <AlbumWarning id={unreadId}>설정을 불러오지 못했어요. 새로고침해 주세요.</AlbumWarning>}
           <label className="notif-time-setting">
             내일 일정 알림 시각
             <input type="time" className="form-input" value={notificationTime} onChange={onChangeNotificationTime} />
@@ -524,102 +536,13 @@ function PlanOptionsMenu({
   );
 }
 
-/* ── 공유 생리 기간을 시작일~종료일에 걸친 막대 하나로 이어 붙이기 위한 좌표 계산.
-   달력 그리드가 항상 6주×7일 고정이라는 점을 이용해, 각 기간을 주(week) 경계에서 잘라
-   세그먼트로 나누고(주가 바뀌면 막대도 끊어서 다음 줄에 이어 그림), 같은 줄에서 겹치는
-   막대는 레인(최대 2단)을 나눠 배정한다. 위치는 CSS Grid의 grid-row/grid-column에
-   그대로 얹으므로 셀 높이가 콘텐츠에 따라 들쭉날쭉해도 항상 정확히 정렬된다.
-
-   주의: 막대가 명시적 grid-row/grid-column을 갖는 순간, CSS Grid는 그 칸들을 먼저
-   점유된 것으로 취급하고 나서야 나머지(day cell)를 자동 배치한다 - DOM 순서상 day cell이
-   먼저 나와도 예외 없음. day cell에 explicit grid 좌표를 안 주면 막대가 걸친 칸의 day cell이
-   자기 자리를 뺏기고 뒤로 밀려버린다(실제로 겪은 버그). 그래서 CalendarGrid/PeriodCalendarGrid
-   양쪽 다 각 .calendar-cell에도 반드시 동일한 방식의 gridRow/gridColumn을 명시해야 한다 ── */
-/* 본인 생리 기록도 공유받은 상대와 동일하게 시작일~종료일이 이어진 막대로 보이도록,
-   하루 단위로 내려오는 periodDays(PERIOD 타입) 중 연속된 날짜(predicted 여부도 같아야 함)를
-   하나의 구간으로 묶는다 - computeSharedPeriodBars가 기대하는 {startDate, endDate, predicted} 형태 */
-function groupOwnPeriodRanges(periodDays) {
-  const sorted = periodDays
-    .filter((p) => p.type === 'PERIOD')
-    .map((p) => ({ date: p.date, predicted: !!p.predicted }))
-    .sort((a, b) => a.date.localeCompare(b.date));
-
-  const ranges = [];
-  for (const d of sorted) {
-    const last = ranges[ranges.length - 1];
-    let expectedNext = null;
-    if (last) {
-      const [y, m, day] = last.endDate.split('-').map(Number);
-      expectedNext = dateKey(new Date(y, m - 1, day + 1));
-    }
-    if (last && last.predicted === d.predicted && expectedNext === d.date) {
-      last.endDate = d.date;
-    } else {
-      ranges.push({ startDate: d.date, endDate: d.date, predicted: d.predicted });
-    }
-  }
-  return ranges;
-}
-
-function computeSharedPeriodBars(days, entries) {
-  const gridStartKey = dateKey(days[0]);
-  const gridEndKey = dateKey(days[days.length - 1]);
-  const indexOf = new Map(days.map((d, i) => [dateKey(d), i]));
-
-  const segments = [];
-  for (const entry of entries) {
-    const start = entry.startDate < gridStartKey ? gridStartKey : entry.startDate;
-    const end = entry.endDate > gridEndKey ? gridEndKey : entry.endDate;
-    if (start > end) continue;
-    const startIdx = indexOf.get(start);
-    const endIdx = indexOf.get(end);
-    if (startIdx == null || endIdx == null) continue;
-
-    let cursor = startIdx;
-    while (cursor <= endIdx) {
-      const rowIndex = Math.floor(cursor / 7);
-      const rowLastIdx = rowIndex * 7 + 6;
-      const segEndIdx = Math.min(endIdx, rowLastIdx);
-      /* 기간이 주(週) 경계를 넘어가면 막대가 여러 세그먼트로 끊기는데, 세그먼트마다 "8/1~8/5"
-         같은 전체 구간 라벨을 반복해서 넣으면 마치 같은 기록이 여러 번 찍힌 것처럼 보인다 -
-         라벨은 실제 시작일이 포함된 첫 세그먼트에만 달고 나머지는 이어지는 막대만 표시 */
-      segments.push({ rowIndex, colStart: cursor % 7, colEnd: segEndIdx % 7, entry, isFirstSegment: cursor === startIdx });
-      cursor = segEndIdx + 1;
-    }
-  }
-
-  const byRow = {};
-  for (const seg of segments) (byRow[seg.rowIndex] ??= []).push(seg);
-
-  const bars = [];
-  for (const rowSegs of Object.values(byRow)) {
-    rowSegs.sort((a, b) => a.colStart - b.colStart);
-    const laneEnds = []; /* laneEnds[lane] = 그 레인에 마지막으로 놓인 막대의 colEnd */
-    for (const seg of rowSegs) {
-      let lane = laneEnds.findIndex((end) => end < seg.colStart);
-      if (lane === -1) lane = Math.min(laneEnds.length, 1); /* 최대 2레인 - 3개 이상 겹치면 드물게 살짝 겹쳐 보임 */
-      laneEnds[lane] = seg.colEnd;
-      bars.push({ ...seg, lane });
-    }
-  }
-  return bars;
-}
-
-/* 막대가 차지하는 행별 최대 레인 수 - 날짜 칸의 예약 트랙 높이를 "실제로 막대가 있는 주"에만
-   내주기 위해 사용 (막대가 없는 주까지 매번 빈 자리를 예약해 달력이 통째로 밀려 보이는 것 방지) */
-function maxLanesByRow(bars) {
-  const m = {};
-  for (const bar of bars) m[bar.rowIndex] = Math.max(m[bar.rowIndex] ?? 0, bar.lane + 1);
-  return m;
-}
-
 /* ── 공유 생리 기간 막대 - 시작일 칸부터 종료일 칸까지 이어진 한 줄로 표시. 생리 관련 표시는
    전부 빨간 계열로 통일(본인 기록의 period-label과 동일 톤). 1:1 코드로 연결된 상대 한 명당
    기록 하나라 별도 그룹핑 없이 nickname 하나만 그대로 씀 ── */
 function SharedPeriodBars({ bars }) {
   return bars.map((bar) => {
     const { entry, rowIndex, colStart, colEnd, lane, isFirstSegment } = bar;
-    const rangeLabel = entry.startDate === entry.endDate ? shortDate(entry.startDate) : `${shortDate(entry.startDate)}~${shortDate(entry.endDate)}`;
+    const rangeLabel = periodRangeLabel(entry);
     return (
       <div
         key={`${entry.userId}-${entry.startDate}-${rowIndex}`}
@@ -642,7 +565,7 @@ function SharedPeriodBars({ bars }) {
 function OwnPeriodBars({ bars }) {
   return bars.map((bar) => {
     const { entry, rowIndex, colStart, colEnd, lane, isFirstSegment } = bar;
-    const rangeLabel = entry.startDate === entry.endDate ? shortDate(entry.startDate) : `${shortDate(entry.startDate)}~${shortDate(entry.endDate)}`;
+    const rangeLabel = periodRangeLabel(entry);
     return (
       <div
         key={`own-${entry.startDate}-${rowIndex}`}
@@ -1921,6 +1844,20 @@ function EventModal({ mode, initial, calendars, myUserId, api, onClose, onSaved,
   );
 }
 
+/*
+ * 이동 줄의 달·기간 글자. forms(휴대폰)를 주면 자리에 맞는 하나만 보이고, 화면 읽기에는 늘 온전한 title이 한 번 읽힌다.
+ * title은 한 글자열로 받는다. JSX에서 값을 이어 쓰면 화면 읽기에 조각으로 나뉜다
+ */
+function MonthLabel({ title, forms }) {
+  if (!forms) return <span className="plan-month-label">{title}</span>;
+  return (
+    <span className="plan-month-label">
+      <span className="plan-sr-only">{title}</span>
+      {forms.map(([form, text]) => <span key={form} className={`plan-label-${form}`} aria-hidden="true">{text}</span>)}
+    </span>
+  );
+}
+
 /* ── 메인 앱 ── */
 export default function App() {
   /* 액세스 토큰은 메모리(state)에만 둔다. URL 파라미터 → SSO 자동 로그인(silent) 순으로 채우고,
@@ -1930,14 +1867,6 @@ export default function App() {
   /* 화면 테마(시스템/라이트/다크)는 계정 단위 설정이다. 훅이 <html>에 data-theme와 color-scheme을 붙이고,
      설정 API가 없거나 실패하면 SYSTEM으로 동작한다 */
   const { mode: themeMode, resolved: resolvedTheme, setMode: setThemeMode } = useThemePreference({ accessToken, api: sessionApi });
-  /* 표시 토글/생리 주기 수동값은 개인화 설정으로 DB(pl_user_settings)에 저장 - 기기 바뀌어도 유지됨.
-     로드 전까지는 전부 켠 상태를 기본값으로 사용(백엔드 defaults()와 동일) */
-  const [showHolidays, setShowHolidays] = useState(true);
-  const [showAnniversaries, setShowAnniversaries] = useState(true);
-  const [showPeriod, setShowPeriod] = useState(true);
-  const [defaultCycleLength, setDefaultCycleLength] = useState(null);
-  const [historyCycleCount, setHistoryCycleCount] = useState(null);
-  const [notificationTime, setNotificationTime] = useState('09:00');
   const [calendars, setCalendars] = useState([]);
   const [visibleIds, setVisibleIds] = useState([]);
   const [events, setEvents] = useState([]);
@@ -1978,7 +1907,12 @@ export default function App() {
   const [logoIconUrl, setLogoIconUrl] = useState(null);
 
   const api = usePlanApi(sessionApi);
+  /* 표시 토글/생리 주기 수동값/알림 시각은 개인화 설정으로 DB(pl_user_settings)에 저장 - 기기 바뀌어도 유지됨.
+     로드 전까지는 켠 상태를 기본값으로 사용(백엔드 Defaults()와 동일)하되, Pink는 꺼 둔 사람에게 잠깐도 보이면 안 되므로
+     저장된 값을 알기 전에는 모름(null)으로 두고 그리지 않는다. 답이 실패하면 계속 모름이다 */
   const myUserId = useMemo(() => decodeJwtPayload(accessToken)?.sub ?? '', [accessToken]);
+  const { settings, changeSetting, saveSettings } = usePlanSettings({ api, accessToken, userId: myUserId, url: `${GATEWAY_URL}${PLAN_PATH}/settings`, onSaveFailed: showToast });
+  const { showHolidays, showAnniversaries, showPeriod, defaultCycleLength, historyCycleCount, notificationTime } = settings;
 
   /* 웹앱 아이콘 - plan은 사용자별 업로드 없이 관리자가 설정한 전역 기본 아이콘만 쓰지만,
      manifest link는 여전히 사용자별 동적 엔드포인트를 가리켜야 한다(같은 백엔드 fallback 체인을 타므로
@@ -2005,28 +1939,6 @@ export default function App() {
       })
       .catch(() => {});
   }, [myUserId]);
-
-  useEffect(() => {
-    if (!accessToken) return;
-    api('/settings').then((s) => {
-      setShowHolidays(s.showHolidaysYn !== 'N');
-      setShowAnniversaries(s.showAnniversariesYn !== 'N');
-      setShowPeriod(s.showPeriodYn !== 'N');
-      setDefaultCycleLength(s.defaultCycleLength ?? null);
-      setHistoryCycleCount(s.historyCycleCount ?? null);
-      setNotificationTime(s.notificationTime ? s.notificationTime.slice(0, 5) : '09:00');
-    }).catch(() => {});
-  }, [accessToken, api]);
-
-  /* 표시 토글/생리 주기/알림 개인화 설정을 DB에 저장 - 바뀐 필드만 override로 넘기고 나머지는 현재 상태값 그대로 전송 */
-  const saveSettings = useCallback(async (overrides) => {
-    return api('/settings', {
-      method: 'PUT',
-      body: JSON.stringify(settingsPayload(
-        { showHolidays, showAnniversaries, showPeriod, defaultCycleLength, historyCycleCount, notificationTime }, overrides,
-      )),
-    });
-  }, [api, showHolidays, showAnniversaries, showPeriod, defaultCycleLength, historyCycleCount, notificationTime]);
 
   const year = cursor.getFullYear();
   const month = cursor.getMonth();
@@ -2186,25 +2098,11 @@ export default function App() {
     return map;
   }, [holidays, showHolidays, showAnniversaries]);
 
-  const periodByDay = useMemo(() => {
-    const map = {};
-    if (!showPeriod) return map;
-    for (const p of periodDays) {
-      (map[p.date] ??= []).push(p);
-    }
-    return map;
-  }, [periodDays, showPeriod]);
+  const periodByDay = useMemo(() => shownPeriods(showPeriod, periodDays, (p) => p.date), [periodDays, showPeriod]);
 
   /* 1:1 코드로 연결된 상대의 생리 기간을 시작일 칸 하나에만 한 줄로 얹는다.
      캘린더와 무관하므로 visibleIds(솔로 뷰) 필터링은 더 이상 적용하지 않는다 */
-  const sharedPeriodByDay = useMemo(() => {
-    const map = {};
-    if (!showPeriod) return map;
-    for (const p of sharedPeriodDays) {
-      (map[p.startDate] ??= []).push(p);
-    }
-    return map;
-  }, [sharedPeriodDays, showPeriod]);
+  const sharedPeriodByDay = useMemo(() => shownPeriods(showPeriod, sharedPeriodDays, (p) => p.startDate), [sharedPeriodDays, showPeriod]);
 
   /* 생리 캘린더 탭 전용 - 일정 캘린더의 "생리 주기 표시" 토글과 무관하게 항상 보여줘야 하므로 showPeriod로 걸러내지 않음 */
   const periodByDayAll = useMemo(() => {
@@ -2402,11 +2300,9 @@ export default function App() {
             <div className="plan-toolbar calendar-toolbar">
               <div className="plan-toolbar-left" data-tour="calendar-nav">
                 <button type="button" className="icon-btn" aria-label={isWeek ? '이전 주' : '이전 달'} onClick={() => step(calendarView, -1)}><ChevronIcon direction="left" /></button>
-                {isWeek && compact ? (
-                  <span className="plan-month-label"><span aria-hidden="true">{weekTitleShort(week)}</span><span className="plan-sr-only">{weekTitle(week)}</span></span>
-                ) : (
-                  <span className="plan-month-label">{isWeek ? weekTitle(week) : `${year}년 ${month + 1}월`}</span>
-                )}
+                {isWeek
+                  ? <MonthLabel title={weekTitle(week)} forms={compact ? weekForms(week) : null} />
+                  : <MonthLabel title={monthTitle(year, month)} forms={compact ? monthForms(year, month) : null} />}
                 <button type="button" className="icon-btn" aria-label={isWeek ? '다음 주' : '다음 달'} onClick={() => step(calendarView, 1)}><ChevronIcon direction="right" /></button>
                 <button type="button" className="btn-ghost" onClick={() => setCursor(new Date())}>오늘</button>
               </div>
@@ -2422,13 +2318,14 @@ export default function App() {
                   onSelectSettings={setSettingsCalId}
                   onAdd={() => setAddCalModal('create')}
                   showHolidays={showHolidays}
-                  onToggleShowHolidays={(e) => { const v = e.target.checked; setShowHolidays(v); saveSettings({ showHolidaysYn: v ? 'Y' : 'N' }).catch(() => {}); }}
+                  onToggleShowHolidays={(e) => changeSetting({ showHolidays: e.target.checked })}
                   showAnniversaries={showAnniversaries}
-                  onToggleShowAnniversaries={(e) => { const v = e.target.checked; setShowAnniversaries(v); saveSettings({ showAnniversariesYn: v ? 'Y' : 'N' }).catch(() => {}); }}
+                  onToggleShowAnniversaries={(e) => changeSetting({ showAnniversaries: e.target.checked })}
                   showPeriod={showPeriod}
-                  onToggleShowPeriod={(e) => { const v = e.target.checked; setShowPeriod(v); saveSettings({ showPeriodYn: v ? 'Y' : 'N' }).catch(() => {}); }}
+                  settingsUnread={settings.unread}
+                  onToggleShowPeriod={(e) => changeSetting({ showPeriod: e.target.checked })}
                   notificationTime={notificationTime}
-                  onChangeNotificationTime={(e) => { const v = e.target.value; setNotificationTime(v); saveSettings({ notificationTime: v }).catch(() => {}); }}
+                  onChangeNotificationTime={(e) => changeSetting({ notificationTime: e.target.value })}
                   onShowRecurrenceManager={() => setShowRecurrenceManager(true)}
                 />
                 {compact && (
@@ -2458,7 +2355,7 @@ export default function App() {
                 {isWeek ? (
                   <WeekView
                     days={week} events={visibleEvents}
-                    eventsByDay={eventsByDay} holidaysByDay={holidaysByDay}
+                    eventsByDay={eventsByDay} holidaysByDay={holidaysByDay} periodByDay={periodByDay} sharedPeriodByDay={sharedPeriodByDay}
                     compact={compact} loading={loading || eventsLoading}
                     onEventClick={openEditEventFromGrid} onCreate={openCreateEvent} onOpenDay={openDaySheet}
                   />
@@ -2500,7 +2397,7 @@ export default function App() {
             <div className="plan-toolbar">
               <div className="plan-toolbar-left">
                 <button type="button" className="icon-btn" aria-label="이전 달" onClick={() => step('month', -1)}><ChevronIcon direction="left" /></button>
-                <span className="plan-month-label">{year}년 {month + 1}월</span>
+                <MonthLabel title={monthTitle(year, month)} />
                 <button type="button" className="icon-btn" aria-label="다음 달" onClick={() => step('month', 1)}><ChevronIcon direction="right" /></button>
                 <button type="button" className="btn-ghost" onClick={() => setCursor(new Date())}>오늘</button>
               </div>
@@ -2543,10 +2440,8 @@ export default function App() {
             await loadPeriodMarkers();
             await loadPeriodDays();
           }}
-          onSaveCycleSettings={async ({ defaultCycleLength: cycleValue, historyCycleCount: historyValue }) => {
-            await saveSettings({ defaultCycleLength: cycleValue, historyCycleCount: historyValue });
-            setDefaultCycleLength(cycleValue);
-            setHistoryCycleCount(historyValue);
+          onSaveCycleSettings={async (cycle) => {
+            await saveSettings(cycle);
             await loadPeriodDays();
           }}
         />
