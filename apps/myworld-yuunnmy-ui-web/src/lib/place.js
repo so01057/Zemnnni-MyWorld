@@ -213,29 +213,30 @@ const nameKept = (manual, storeName) => !manual.linkName || nameKey(manual.linkN
 const spaced = (text) => String(text ?? '').trim().replace(/\s+/g, ' ');
 
 /*
- * 공유 글의 지도 링크를 둘지 볼 때 쓰는, 담은 주소가 끝난 자리. 빈칸을 두어도 "-1", "번길 5", "9길 5", 다른 길의 번호가 이어지면 다른 주소다.
+ * 공유 글의 지도 링크를 둘지 볼 때 쓰는, 담은 주소가 끝난 자리. 빈칸을 두어도 "-1", "번길 5", "9길 5", 괄호 밖의 다른 길 번호가 이어지면 다른 주소다("- 2층"은 층이다).
  * 링크는 이름까지 같을 때만 두고 카드에서 눌러 볼 수 있어, 좌표(isAddressDetail)보다 느슨하다
  */
-const AFTER_ADDRESS = /^(?=$|[\s,(])(?![\s,]*[-‐-―−]\s*\d)(?!\s*번길)(?!.*(?:로|길) ?\d+(?:-\d+)?(?=$|[\s,()]))/;
+const AFTER_ADDRESS = /^(?=$|[\s,(])(?![\s,]*[-‐-―−]\s*\d+(?!\d|\s*층))(?!\s*번길)(?!.*(?:로|길) ?\d+(?:-\d+)?(?=$|[\s,()]))/;
 
 /* 담은 주소로 시작하는 동안만(층·호를 이어 적은 때) 같은 주소로 본다 */
 function startsWithAddress(address, base) {
   const from = spaced(base);
   const now = spaced(address);
-  return Boolean(from) && now.startsWith(from) && AFTER_ADDRESS.test(now.slice(from.length));
+  /* 괄호 안의 다른 길 번호("110 (가상로 5)")는 같은 건물의 덧말이다 */
+  return Boolean(from) && now.startsWith(from) && AFTER_ADDRESS.test(now.slice(from.length).replace(/\([^()]*\)/g, ' '));
 }
 
 const addressKept = (manual) => startsWithAddress(manual.address, manual.linkFor);
 
 /*
  * 좌표를 둔 채 주소의 번호 뒤에 이어 적을 수 있는 말만 정해 둔다. 여기 없는 꼴은 모두 다른 주소로 본다(헷갈리면 좌표를 비운다).
- *   UNIT: 단위가 붙은 숫자(2층, 지하1층, B1층, 201호, 101동)와 가동·A동. 붙여 적어도 된다(101동202호)
- *   건물 이름: 숫자가 없는 두 글자 이상의 말. 한 글자(의, 산, 및)와 주소를 잇는 말(번지, 다시, 에서), 다른 동네나 길로 끝나는 말은 아니다
+ *   UNIT: 단위가 붙은 숫자(2층, 지하1층, B1층, 201호, 101동)와 가동·A동·상가동, 영문 층 표기(2F, B1, B1F. 대소문자 무관). 붙여 적어도 된다(101동202호)
+ *   건물 이름: 숫자가 없는 두 글자 이상의 말. 한 글자(의, 산, 및)와 주소를 잇는 말(번지, 다시, 에서), 옆·뒤편·부근·일대처럼 다른 자리를 가리키는 말, 다른 동네나 길로 끝나는 말은 아니다
  *   DONG_NAME: 괄호 안의 동 이름. 괄호 안에서만 이름에 숫자가 있을 수 있다(나래로1가, 새빛1동)
  */
-const UNIT = /^(?:(?:지하|지상|[A-Za-z])?제?\d+(?:층|호실?)|제?\d+동|[가나다라마바사아자차카타파하A-Za-z]동)+$/;
+const UNIT = /^(?:(?:지하|지상|[A-Za-z])?제?\d+(?:층|호실?)|제?\d+동|(?:[가나다라마바사아자차카타파하A-Za-z]|상가)동|[Bb][1-9][Ff]?|[1-9]\d?[Ff])+$/;
 const BUILDING_WORD = /^[가-힣A-Za-z][가-힣A-Za-z&·]+$/;
-const LINKING_WORD = /번지|번길|번째|필지|블록|블럭|다시|대시|에서|부터|까지|그리고|또는|혹은|근처|인근|건너편|맞은편|(?:시|군|구|읍|면|동|리|로|길)$/;
+const LINKING_WORD = /번지|번길|번째|필지|블록|블럭|다시|대시|에서|부터|까지|그리고|또는|혹은|근처|인근|건너편|맞은편|옆|뒤편|뒷편|부근|일대(?:에|$)|(?:시|군|구|읍|면|동|리|로|길)$/;
 const DONG_NAME = /^[가-힣]+(?:\d+가|\d*동|리)$/;
 
 const isDetailWord = (word) => UNIT.test(word) || (BUILDING_WORD.test(word) && !LINKING_WORD.test(word));
