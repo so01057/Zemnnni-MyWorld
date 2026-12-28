@@ -16,19 +16,20 @@ type tossOf struct {
 	takes  time.Duration
 }
 
-func (l tossOf) Get(ctx context.Context, userID string, want map[string]string) map[string]jv.Decimal {
+func (l tossOf) Read(ctx context.Context, userID string, want map[string]string) map[string]market.PriceRead {
 	if userID != alice {
 		return nil
 	}
+	at := time.Now()
 	select {
 	case <-time.After(l.takes):
 	case <-ctx.Done():
 	}
-	out := map[string]jv.Decimal{}
+	out := map[string]market.PriceRead{}
 	for code := range want {
 		if v, ok := l.prices[code]; ok {
 			p, _ := jv.Parse(v)
-			out[code] = p
+			out[code] = market.PriceRead{Price: p, At: at}
 		}
 	}
 	return out
