@@ -31,7 +31,8 @@ import { stealthTotals } from './dashboard/summary.js';
 import StartGuide from './dashboard/StartGuide.jsx';
 import BrokerKeyDialog from './keys/BrokerKeyDialog.jsx';
 import ManualHoldingsDialog from './holdings/ManualHoldingsDialog.jsx';
-import { followOpener, usePendingFocus } from './common/focusAfter.js';
+import { focusWhenShown, followOpener, usePendingFocus } from './common/focusAfter.js';
+import { useEscape } from './common/useEscape.js';
 import { INVEST_TOUR_STEPS } from './tour/tourSteps.js';
 
 const GATEWAY_URL    = import.meta.env.VITE_GATEWAY_URL  ?? 'http://localhost:8080';
@@ -556,11 +557,7 @@ function StockSearchModal({ investApi, onClose, onNavigate }) {
         return () => document.removeEventListener('mousedown', handler);
     }, []);
 
-    useEffect(() => {
-        const handler = (e) => { if (e.key === 'Escape') onClose(); };
-        document.addEventListener('keydown', handler);
-        return () => document.removeEventListener('keydown', handler);
-    }, [onClose]);
+    useEscape(onClose);
 
     return (
         <div className="modal-backdrop" onClick={onClose}>
@@ -627,7 +624,7 @@ function StockSearchModal({ investApi, onClose, onNavigate }) {
 }
 
 /* ── 종목 상세 페이지 (풀페이지) ── */
-function StockDetailPage({ stockCode, stockItem, position, investApi, hasTossKey, onRegisterKey, onBack }) {
+function StockDetailPage({ stockCode, stockItem, position, investApi, hasTossKey, covered, onRegisterKey, onBack }) {
     const [period, setPeriod]               = useState('1D');
     const [chartData, setChartData]         = useState(null);
     const [chartLoading, setChartLoading]   = useState(false);
@@ -677,11 +674,8 @@ function StockDetailPage({ stockCode, stockItem, position, investApi, hasTossKey
         return () => { clearInterval(priceTimer); clearInterval(candleTimer); };
     }, [stockCode, period]);
 
-    useEffect(() => {
-        const handler = (e) => { if (e.key === 'Escape') onBack(); };
-        document.addEventListener('keydown', handler);
-        return () => document.removeEventListener('keydown', handler);
-    }, [onBack]);
+    /* 위에 창이 떠 있으면 Escape는 그 창의 것이다 */
+    useEscape(onBack, !covered);
 
     /* liveOn: 폴링된 현재가 보유 여부(히어로·뱃지용)
        tipLive: 차트 끝점을 라이브 값으로 덮을지 — 마지막 캔들이 시간외면 그 가격을
@@ -1821,6 +1815,11 @@ export default function App() {
         setStockDetailCtx(null);
         setPendingFocus(leaveDetail(() => mainRef.current, detailOriginRef.current, () => searchButtonRef.current));
     };
+    /* 고르지 않고 검색 창을 닫으면 연 버튼으로 돌아간다. 뒤에 있던 상세는 그대로다 */
+    const closeSearch = () => {
+        setShowStockSearch(false);
+        setPendingFocus(focusWhenShown(() => searchButtonRef.current));
+    };
     /* 키나 직접 입력을 바꾼 뒤: 키 목록과 대시보드를 바로 다시 읽는다(스트림의 다음 회차를 기다리지 않는다) */
     const reloadAfterChange = () => { fetchKeys(); fetchDashboard(); };
 
@@ -1907,6 +1906,7 @@ export default function App() {
                         position={stockDetailCtx.position}
                         investApi={investApi}
                         hasTossKey={hasTossKey}
+                        covered={showStockSearch || showModal || showManual || showSettings || showNotifModal || showIconUploader || showWithdrawal}
                         onRegisterKey={openKeys}
                         onBack={closeDetail}
                     />
@@ -2040,7 +2040,7 @@ export default function App() {
             {showStockSearch && (
                 <StockSearchModal
                     investApi={investApi}
-                    onClose={() => setShowStockSearch(false)}
+                    onClose={closeSearch}
                     onNavigate={(item) => {
                         openDetail({ stockCode: item.stockCode, stockItem: item });
                         setShowStockSearch(false);
