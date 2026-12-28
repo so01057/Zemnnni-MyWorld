@@ -86,10 +86,7 @@ function WeekTimetable({ days, events, holidaysByDay, periodByDay, sharedPeriodB
     if (!toggle.current) return;
     const head = headRef.current;
     const target = head.querySelector(`.week-more[data-col="${toggle.current.col}"]`) ?? head.querySelector('.week-more');
-    if (!target) return;
-    target.focus({ preventScroll: true });
-    /* 8줄이 넘으면 종일 칸 안에서 스크롤되므로 "접기"가 보이게 그 칸만 내린다 */
-    if (expanded) target.parentElement.scrollTop = target.parentElement.scrollHeight;
+    target?.focus({ preventScroll: true });
   }, [expanded]);
 
   /* 처음 열 때 한 번만 맞춘다. 주를 넘길 때는 보던 시간대를 그대로 둔다 */
@@ -199,7 +196,7 @@ function WeekTimetable({ days, events, holidaysByDay, periodByDay, sharedPeriodB
                 </button>
               ))}
               {foldable && expanded && (
-                <button type="button" className="week-more" style={{ gridRow: rows, gridColumn: '1 / -1' }} aria-expanded onClick={() => toggleBars(false)}>접기</button>
+                <button type="button" className="week-more" style={{ gridRow: `1 / ${rows + 1}`, gridColumn: '1 / -1' }} aria-expanded onClick={() => toggleBars(false)}>접기</button>
               )}
             </div>
           </div>

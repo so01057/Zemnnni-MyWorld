@@ -479,7 +479,8 @@ body {
   box-shadow: var(--shadow-card);
 }
 /* overflow-anchor: 일정이 늦게 와 머리가 커질 때 스크롤 고정이 그만큼 더 내려 지금 시각이 머리 뒤로 가는 것을 막는다 */
-.week-scroll { position: absolute; inset: 0; overflow-y: auto; overflow-anchor: none; }
+/* 아래 여백: 끝까지 내리면 떠 있는 새 일정 버튼(.fab-new-event)이 토요일 밤 칸을 덮지 않는다 */
+.week-scroll { position: absolute; inset: 0; overflow-y: auto; overflow-anchor: none; padding-bottom: 84px; }
 .week-row { display: grid; grid-template-columns: 64px repeat(7, minmax(0, 1fr)); }
 .week-axis { position: relative; font-size: 0.72rem; color: var(--color-text-2); text-align: right; padding-right: 8px; }
 .week-head { position: sticky; top: 0; z-index: 4; background: var(--color-bg-surface); border-bottom: 1px solid var(--color-border-hover); }
@@ -506,10 +507,11 @@ body {
 
 .week-allday { border-top: 1px solid var(--color-border); }
 .week-allday > .week-axis { padding-top: 6px; }
+/* 펼쳐서 7줄이 넘으면 이 안에서 스크롤한다. "접기"가 바닥에 늘 붙어 있고, 그 위에 막대가 반쯤 잘려 아래에 더 있음을 알린다 */
 .week-allday-cells {
   grid-column: 2 / -1;
   display: grid; grid-template-columns: repeat(7, minmax(0, 1fr));
-  max-height: 212px; overflow-y: auto; scrollbar-width: none;
+  max-height: 222px; overflow-y: auto; scrollbar-width: none; scroll-padding-bottom: 26px;
 }
 .week-allday-cells::-webkit-scrollbar { display: none; }
 .week-allday-cell { grid-row: 1 / -1; border-left: 1px solid var(--color-border); cursor: pointer; }
@@ -523,7 +525,9 @@ body {
   background: transparent; color: var(--color-text-2);
   font: inherit; font-size: 0.72rem; font-weight: 700; cursor: pointer;
 }
-.week-more:hover { background: var(--color-bg-alt); }
+/* 펼친 동안의 "접기". 모든 줄에 걸친 자리의 바닥에 놓아야 스크롤해도 붙어 있다 */
+.week-more[aria-expanded="true"] { position: sticky; bottom: 0; z-index: 2; align-self: end; height: 26px; margin: 0; border-radius: 0; border-top: 1px solid var(--color-border); background: var(--color-bg-surface); }
+.week-more:hover, .week-more[aria-expanded="true"]:hover { background: var(--color-bg-alt); }
 
 .week-hour { position: absolute; right: 8px; transform: translateY(-50%); white-space: nowrap; }
 .week-day {
@@ -546,7 +550,7 @@ body {
 .week-block:hover { background: color-mix(in srgb, var(--event-color) 26%, var(--color-bg-surface)); }
 .week-block.short { flex-direction: row; gap: 6px; }
 .week-block-title { flex-shrink: 0; max-width: 100%; font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.week-block-time { max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
+.week-block-time { max-width: 100%; word-break: keep-all; overflow: hidden; text-overflow: ellipsis; }
 .week-block.short .week-block-time { white-space: nowrap; }
 .week-now { position: absolute; left: 0; right: 0; z-index: 2; border-top: 2px solid var(--color-today); pointer-events: none; }
 .week-now::before { content: ''; position: absolute; left: -4px; top: -5px; width: 8px; height: 8px; border-radius: 50%; background: var(--color-today); }
