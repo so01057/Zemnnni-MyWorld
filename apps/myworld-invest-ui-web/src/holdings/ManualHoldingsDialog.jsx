@@ -13,10 +13,11 @@ import ConfirmDialog from '../common/ConfirmDialog.jsx';
 import Field from '../common/Field.jsx';
 import {
   EMPTY_HOLDING_FORM, HOLDINGS_EMPTY_NOTE, INVEST_BASIS_NOTE, LABEL_MAX,
-  avgPriceLabel, avgPriceText, groupByLabel, holdingFormOf, labelsOf, quantityText, saveFailure,
+  avgPriceLabel, avgPriceText, dividendLabel, groupByLabel, holdingFormOf, labelsOf, pickStock, quantityText, saveFailure,
   searchStatusText, stockOfSearchItem, validateHolding,
 } from './manualHolding.js';
 import { SEARCH_QUERY_MAX } from '../api/investApi.js';
+import { holdingRename } from '../dashboard/detailHolding.js';
 import { focusAfterRemoval, usePendingFocus } from '../common/focusAfter.js';
 import '../dialogs.css';
 
@@ -193,7 +194,7 @@ function HoldingForm({ investApi, initial, editing, labels, saving, errors, mess
       </Field>
 
       <StockPicker investApi={investApi} stock={form.stock} error={errors.stockCode}
-        onPick={(stock) => setForm((f) => ({ ...f, stock }))} />
+        onPick={(stock) => setForm((f) => pickStock(f, stock))} />
 
       <div className="dlg-field-pair">
         <Field label="수량 (주)" error={errors.quantity}>
@@ -211,6 +212,14 @@ function HoldingForm({ investApi, initial, editing, labels, saving, errors, mess
         </Field>
       </div>
 
+      <Field label={dividendLabel(form.stock)} error={errors.dividendPerShare}
+        hint="한 주가 한 해에 주는 배당금(세전)입니다. 비우면 알려진 배당금으로 예상 배당을 냅니다.">
+        {(field) => (
+          <input {...field} type="text" inputMode="decimal" className="dlg-input" autoComplete="off"
+            value={form.dividendPerShare} onChange={set('dividendPerShare')} />
+        )}
+      </Field>
+
       <Field label="메모 (선택)" error={errors.memo}>
         {(field) => <textarea {...field} className="dlg-input dlg-textarea" rows={2} value={form.memo} onChange={set('memo')} />}
       </Field>
@@ -227,6 +236,7 @@ function HoldingForm({ investApi, initial, editing, labels, saving, errors, mess
   );
 }
 
+/* onChanged는 저장하거나 지운 뒤에 부른다. 묶음 이름만 바꿨으면 그 바뀜(holdingRename)을 넘긴다 */
 export default function ManualHoldingsDialog({ investApi, onClose, onChanged }) {
   const [rows, setRows] = useState(null);
   const [loadError, setLoadError] = useState('');
@@ -262,7 +272,7 @@ export default function ManualHoldingsDialog({ investApi, onClose, onChanged }) 
       else await investApi.updateManualHolding(editing.id, checked.body);
       await load();
       setEditing(null);
-      onChanged?.();
+      onChanged?.(editing === 'new' ? null : holdingRename(editing, checked.body));
     } catch (err) {
       const failure = saveFailure(err?.fields, errorMessage(err, '저장하지 못했습니다.'));
       setErrors(failure.fields);
@@ -284,7 +294,7 @@ export default function ManualHoldingsDialog({ investApi, onClose, onChanged }) 
       ));
       setDeleteTarget(null);
       await load();
-      onChanged?.();
+      onChanged?.(null);
     } catch (err) {
       setDeleteError(errorMessage(err, '지우지 못했습니다.'));
     } finally {

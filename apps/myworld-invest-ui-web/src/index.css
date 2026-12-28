@@ -316,8 +316,8 @@ body {
     background: var(--color-bg-surface); border: 1px solid var(--color-warning); border-radius: var(--radius-md); box-shadow: var(--shadow-card);
     font-size: 0.82rem; font-weight: 600; color: var(--color-warning); text-align: center; word-break: keep-all;
   }
-  /* 떠 있는 동안은 맨 아래까지 내렸을 때 마지막 카드가 안내 위로 다 올라오게 한다. 글자를 키우면 안내가 두 줄이 되므로 두 줄 높이로 둔다 */
-  .dash-main:has(> .stream-phone-notice) { padding-bottom: calc(42px + 2.7rem + env(safe-area-inset-bottom, 0px)); }
+  /* 떠 있는 동안은 맨 아래까지 내렸을 때 마지막 카드가 안내 위로 다 올라오게 한다. 좁은 폭에서 글자를 200%로 키우면 안내가 세 줄이 되므로 세 줄 높이로 둔다 */
+  .dash-main:has(> .stream-phone-notice) { padding-bottom: calc(42px + 4rem + env(safe-area-inset-bottom, 0px)); }
 }
 /* 늘 있는 알림 칸. 화면에는 안 보이고 화면 읽기 프로그램만 읽는다 */
 .stream-status-live, .visually-hidden {
@@ -915,7 +915,7 @@ body {
 }
 .stock-pos-won { font-size: 0.72rem; color: var(--color-text-2); }
 .stock-pos-rate { font-size: 0.8rem; }
-.stock-pos-gone { padding: 4px 20px 0; font-size: 0.85rem; color: var(--color-text-2); word-break: keep-all; }
+.stock-pos-gone { padding: 4px 20px 16px; font-size: 0.85rem; color: var(--color-text-2); word-break: keep-all; }
 
 /* ── 반응형 ── */
 @media (max-width: 1100px) {
@@ -935,7 +935,7 @@ body {
      여기는 invest 화면 전용 반응형 규칙만 남긴다 */
   /* 모바일에서 LIVE/시간 숨겨서 버튼 공간 확보 */
   .sse-live, .sse-late, .sse-error, .sse-off, .last-updated { display: none !important; }
-  /* 거래내역·배당 표는 가로로 넘긴다(TableWrap) */
+  /* 거래내역 표는 가로로 넘긴다(TableWrap) */
   .data-table { min-width: 700px; }
   /* 대시보드 여백 축소 */
   .dash-main { padding: 12px; }
@@ -1093,79 +1093,56 @@ body {
 .pos-mkt-badge.us { background: #1864ab; }
 
 /* ==========================================================================
-   배당 계산기
+   거래내역, 배당 탭
    ========================================================================== */
-.dividend-wrap { display: flex; flex-direction: column; }
-.dividend-summary {
-  display: flex;
-  align-items: center;
-  gap: 20px;
-  padding: 16px 20px;
-  border-bottom: 1px solid var(--color-border);
-  background: var(--color-bg-alt);
-  flex-wrap: wrap;
+.tab-tools { display: flex; align-items: center; gap: 6px 10px; flex-wrap: wrap; padding: 12px 16px; font-size: 0.82rem; color: var(--color-text-2); }
+.tab-error { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; padding: 12px 16px; font-size: 0.86rem; font-weight: 600; color: var(--color-warning); word-break: keep-all; }
+.trade-badge.other { background: var(--color-bg-alt); color: var(--color-text-1); }
+.tx-time { color: var(--color-text-2); }
+.tx-stock { display: inline-flex; align-items: center; gap: 5px; }
+.tx-time, .data-table .tx-number { font-variant-numeric: tabular-nums; }
+.tx-more { display: flex; justify-content: center; padding: 12px 16px; }
+.tx-more-btn { min-height: 44px; min-width: 120px; padding: 0 20px; }
+.tx-more-btn[aria-disabled="true"] { cursor: progress; }
+.tx-end { padding: 12px 16px; text-align: center; font-size: 0.8rem; color: var(--color-text-2); }
+
+.dividend-wrap { display: flex; flex-direction: column; min-width: 0; word-break: keep-all; }
+.dividend-part { padding: 16px; border-top: 1px solid var(--color-border); }
+.dividend-title { font-size: 0.86rem; font-weight: 700; color: var(--color-text-1); text-align: left; }
+.dividend-value { font-size: 1.2rem; font-weight: 700; color: var(--color-text-1); font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.dividend-note { font-size: 0.8rem; color: var(--color-text-2); }
+.dividend-status { padding: 0 16px 12px; font-size: 0.8rem; color: var(--color-text-2); }
+.dividend-status:empty { padding: 0; }
+.dividend-table { width: 100%; max-width: 720px; border-collapse: collapse; font-size: 0.82rem; }
+.dividend-table :is(th, td) { padding: 6px 8px; border-bottom: 1px solid var(--color-border); text-align: right; color: var(--color-text-1); overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
+.dividend-table :is(th, td):first-child { padding-left: 0; text-align: left; }
+.dividend-table th { font-weight: 600; }
+.dividend-table thead th { color: var(--color-text-2); white-space: nowrap; }
+.dividend-months th { width: 3.5em; white-space: nowrap; }
+.dividend-months .dividend-bar-cell { width: 55%; }
+.dividend-bar { height: 10px; border-radius: 3px; background: var(--color-primary); }
+.dividend-table .dividend-none { color: var(--color-text-2); }
+
+/* 종목 상세의 배당과 매수 유의 */
+.stock-dividend-received { padding: 10px 20px 16px; border-top: 1px solid var(--color-border); word-break: keep-all; }
+.stock-dividend-total { font-size: 0.86rem; color: var(--color-text-1); overflow-wrap: anywhere; }
+.stock-dividend-list { list-style: none; font-size: 0.82rem; color: var(--color-text-2); font-variant-numeric: tabular-nums; }
+.stock-dividend-list li { display: flex; justify-content: space-between; gap: 12px; padding: 4px 0; }
+.stock-warning-badge {
+  display: inline-block; padding: 1px 6px; border: 1px solid var(--color-warning); border-radius: 4px;
+  font-size: 0.72rem; font-weight: 700; color: var(--color-warning); background: var(--color-bg-surface);
 }
-.dividend-summary-item { display: flex; flex-direction: column; gap: 3px; }
-.dividend-summary-label {
-  font-size: 0.72rem;
-  font-weight: 600;
-  color: var(--color-text-3);
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
-}
-.dividend-summary-value { font-size: 1.2rem; font-weight: 700; color: var(--color-text-1); }
-.dividend-summary-divider { width: 1px; height: 32px; background: var(--color-border); align-self: center; flex-shrink: 0; }
-.dividend-input-wrap {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-sm);
-  padding: 0 8px;
-  background: var(--color-bg-surface);
-  width: 120px;
-  transition: var(--transition);
-}
-.dividend-input-wrap:focus-within {
-  border-color: var(--color-primary);
-  box-shadow: 0 0 0 2px rgba(49,114,224,0.12);
-}
-.dividend-currency { font-size: 0.78rem; color: var(--color-text-3); flex-shrink: 0; }
-.dividend-input {
-  min-height: 44px;
-  border: none;
-  outline: none;
-  background: transparent;
-  font-size: 0.82rem;
-  color: var(--color-text-1);
-  font-family: monospace;
-  width: 100%;
-}
-.dividend-freq-select {
-  background: var(--color-bg-alt);
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-sm);
-  min-height: 44px;
-  padding: 4px 8px;
-  font-size: 0.78rem;
-  color: var(--color-text-2);
-  font-family: inherit;
-  cursor: pointer;
-  transition: var(--transition);
-}
-.dividend-freq-select:hover { border-color: var(--color-border-hover); }
-.dividend-notice {
-  padding: 10px 20px;
-  font-size: 0.74rem;
-  color: var(--color-text-3);
-  border-top: 1px solid var(--color-border);
-}
-/* 배당 합계 바로 아래의 환율 없음 안내. 글이 없을 때는 자리를 차지하지 않는다 */
-.dividend-fx-notice:empty { padding: 0; border: 0; }
-.dividend-fx-notice:not(:empty) {
-  border-top: 0; border-bottom: 1px solid var(--color-border);
-  font-weight: 600; color: var(--color-warning); word-break: keep-all;
-}
+
+/* ==========================================================================
+   지수·환율 한 줄과 장 마감
+   ========================================================================== */
+.market-strip { list-style: none; display: flex; flex-wrap: wrap; gap: 4px 18px; font-size: 0.82rem; color: var(--color-text-1); font-variant-numeric: tabular-nums; }
+.market-name { color: var(--color-text-2); }
+.market-closed-strip { font-weight: 700; color: var(--color-text-2); word-break: keep-all; }
+/* 머리말에서는 두 줄로 두어 폭을 아낀다. 글자 200%에서 머리말이 넘칠 수 있는 폭에서는 본문의 줄이 대신한다 */
+.market-closed-head { display: flex; flex-direction: column; font-size: 0.72rem; line-height: 1.2; font-weight: 600; color: var(--color-text-2); white-space: nowrap; }
+@media (max-width: 1240px) { .market-closed-head { display: none; } }
+@media (min-width: 1241px) { .market-closed-strip, .market-strip-closed-only { display: none; } }
 
 /* ═══════════════════════════════════════════
    알림 설정 모달

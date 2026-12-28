@@ -108,6 +108,8 @@ test('열 머리: 같은 열은 방향을 뒤집고 다른 열은 큰 값부터'
 test('보유 종목의 글: 소수 수량은 0이 되지 않고, 계좌는 증권사 이름과 명칭이다', () => {
   assert.equal(sharesText(0.25), '0.25');
   assert.equal(sharesText(1200), '1,200');
+  assert.equal(sharesText(1e-8), '0.00000001');
+  assert.equal(sharesText('2.50000000'), '2.5');
   assert.equal(sharesText(null), '-');
   assert.equal(accountText('토스 일반', '토스증권'), '토스증권 · 토스 일반');
   assert.equal(accountText('', '토스증권'), '토스증권');

@@ -292,17 +292,120 @@ const openInvestStream = (dashboard, quote, late) => {
     return Promise.resolve(new Response(body, { status: 200, headers: { 'Content-Type': 'text/event-stream' } }));
   };
 };
-const investLive = (css = '', late = false) => [
+const investLive = (css = '', late = false, dashboard = INVEST_LIVE) => [
   {
     match: /^\/$/, method: 'GET',
     respond: async (route) => {
       const html = await (await route.fetch()).text();
-      const head = `<head><style>${css}</style><script>(${openInvestStream})(${JSON.stringify(INVEST_LIVE)}, ${JSON.stringify(INVEST_LIVE_QUOTE)}, ${late});</script>`;
+      const head = `<head><style>${css}</style><script>(${openInvestStream})(${JSON.stringify(dashboard)}, ${JSON.stringify(INVEST_LIVE_QUOTE)}, ${late});</script>`;
       return route.fulfill({ status: 200, contentType: 'text/html; charset=utf-8', body: html.replace('<head>', () => head) });
     },
   },
-  { match: /\/api\/v1\/invest\/dashboard$/, method: 'GET', data: INVEST_LIVE },
+  { match: /\/api\/v1\/invest\/dashboard$/, method: 'GET', data: dashboard },
 ];
+/* 배당, 거래내역, 지수, 장 마감(T-76g)의 지어낸 응답. 종목·금액·날짜는 실제가 아니다 */
+const INVEST_INDICATORS = {
+  match: /\/api\/v1\/invest\/market\/indicators$/, method: 'GET',
+  data: [
+    { code: 'FAKE1', name: '지어낸 지수', value: 2712.34, change: 12.3, changeRate: 0.46, asOf: '2026-01-05T06:30:00Z' },
+    { code: 'FAKE2', name: '지어낸 해외 지수', value: 18345.67, change: -120.5, changeRate: -0.65, asOf: '2026-01-05T06:30:00Z' },
+    { code: 'FAKE3', name: '원/달러', value: 1380, change: null, changeRate: null, asOf: '2026-01-05T06:30:00Z' },
+  ],
+};
+const hoursLater = (hours) => new Date(Date.now() + hours * 3600000).toISOString();
+const INVEST_CLOSED = { ...INVEST_LIVE, realtime: false, marketState: { KR: { state: 'CLOSED', nextOpen: hoursLater(30) }, US: { state: 'CLOSED', nextOpen: hoursLater(44) } } };
+const INVEST_WITH_DIVIDEND = {
+  ...INVEST_TWO_ACCOUNTS,
+  positions: [
+    { ...INVEST_TWO_ACCOUNTS.positions[0], dividendPerShare: 1440, annualDividend: 144000, annualDividendKrw: 144000 },
+    { ...INVEST_TWO_ACCOUNTS.positions[1], dividendPerShare: null, annualDividend: null, annualDividendKrw: null },
+  ],
+};
+const investJson = (route, data) => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ success: true, data }) });
+const dividendSum = (krw, usd) => {
+  const currencies = [['KRW', krw, 1], ['USD', usd, 1380]].filter(([, gross]) => gross > 0)
+    .map(([currency, gross]) => ({ currency, grossAmount: gross, taxAmount: gross * 0.15, netAmount: gross * 0.85, count: 1 }));
+  const won = krw + usd * 1380;
+  return { currencies, grossKrw: won, taxKrw: won * 0.15, netKrw: won * 0.85 };
+};
+const investDividends = (paid) => [
+  ...investDashboard(INVEST_WITH_DIVIDEND), INVEST_INDICATORS,
+  {
+    match: /\/api\/v1\/invest\/dividends\/summary$/, method: 'GET',
+    respond: (route) => investJson(route, {
+      year: Number(new URL(route.request().url()).searchParams.get('year')), total: paid ? dividendSum(108000, 24) : dividendSum(0, 0),
+      months: Array.from({ length: 12 }, (_, i) => ({ month: i + 1, ...dividendSum(paid && i % 3 === 1 ? 36000 * (i < 9 ? 1 : 0) : 0, paid && i === 5 ? 24 : 0) })),
+      stocks: paid ? [{ stockCode: '000001', stockName: '지어낸전자', ...dividendSum(108000, 0) }, { stockCode: 'FAKE', stockName: 'Made Up Holdings International Incorporated', ...dividendSum(0, 24) }] : [],
+      usdKrwRate: 1380, fxBasis: 'CURRENT', fxNote: '해외 배당은 받은 날이 아니라 지금 환율로 바꾼 금액이에요.', fxMissing: false, collectedAt: null, collecting: false, collectFailed: false,
+    }),
+  },
+];
+const FAKE_TRADE = { tradeDate: '2026-01-05', currency: 'KRW', stockCode: '000001', stockName: '지어낸전자', brokerCode: 'TOSS', accountNickname: '지어낸 일반', settled: true, cancelled: false };
+const FAKE_CASH = { ...FAKE_TRADE, stockCode: null, stockName: null, tradeType: null };
+const FAKE_TRANSACTIONS = [
+  { ...FAKE_TRADE, type: 'BUY', tradeType: 'BUY', quantity: 0, quantityExact: '0.00000001', price: 82000, amount: 1, transactionTime: '2026-01-05T01:12:00Z' },
+  { ...FAKE_TRADE, type: 'SELL', tradeType: 'SELL', quantity: 3, quantityExact: '3', price: null, amount: null, settled: false },
+  { ...FAKE_TRADE, type: 'DIVIDEND', tradeType: null, flow: 'IN', amount: 36000, netAmount: 30600 },
+  { ...FAKE_TRADE, type: 'DIVIDEND', tradeType: null, flow: 'IN', amount: 36000, netAmount: 30600 },
+  { ...FAKE_CASH, type: 'EXCHANGE', flow: 'IN', currency: 'USD', amount: 100, exchangeRate: 1380.5, transactionTime: '2026-01-04T23:05:00Z' },
+  { ...FAKE_CASH, type: 'EXCHANGE', flow: 'OUT', amount: 138050, exchangeRate: 1380.5, transactionTime: '2026-01-04T23:05:00Z' },
+  { ...FAKE_CASH, type: 'DEPOSIT', flow: 'IN', amount: 500000 },
+  { ...FAKE_CASH, type: 'WITHDRAWAL', flow: 'IN', amount: 20000, cancelled: true },
+];
+const FAKE_MORE_TRANSACTIONS = [
+  { ...FAKE_TRADE, type: 'TRANSFER_IN', tradeType: null, flow: 'IN', tradeDate: '2025-12-30', quantityExact: '2.5', price: null, amount: null },
+  { ...FAKE_CASH, type: 'INTEREST', flow: 'IN', tradeDate: '2025-12-29', amount: 12 },
+];
+const INVEST_TRANSACTIONS = [
+  ...investDashboard(INVEST_TWO_ACCOUNTS),
+  {
+    match: /\/api\/v1\/invest\/transactions$/, method: 'GET',
+    respond: (route) => {
+      const asked = new URL(route.request().url()).searchParams;
+      if (asked.has('cursor')) return investJson(route, { transactions: FAKE_MORE_TRANSACTIONS, nextCursor: null, hasNext: false });
+      const types = asked.get('types')?.split(',');
+      if (types) return investJson(route, { transactions: FAKE_TRANSACTIONS.filter((t) => types.includes(t.type)), nextCursor: null, hasNext: false });
+      return investJson(route, { transactions: FAKE_TRANSACTIONS, nextCursor: 'next', hasNext: true });
+    },
+  },
+];
+const INVEST_DIVIDEND_DETAIL = [
+  ...investDashboard(INVEST_WITH_DIVIDEND),
+  { match: /\/stocks\/[^/]+\/(chart|price)$/, method: 'GET', data: null },
+  {
+    match: /\/stocks\/[^/]+\/detail$/, method: 'GET',
+    data: { stockCode: '000001', stockName: '지어낸전자', country: 'KR', market: 'KOSPI', currency: 'KRW', currentPrice: 82056, dividendPerShare: 1440, dividendYield: 1.75, warnings: [{ code: 'FAKE', name: '지어낸 투자주의' }] },
+  },
+  {
+    match: /\/api\/v1\/invest\/dividends$/, method: 'GET',
+    data: {
+      dividends: Array.from({ length: 6 }, (_, i) => ({ id: `FAKE-DIVIDEND-${i}`, payDate: `2025-0${9 - i}-15`, stockCode: '000001', stockName: '지어낸전자', currency: 'KRW', grossAmount: 36000, taxAmount: 5400, netAmount: 30600, cancelled: i === 1, keyId: 'K1' })),
+      nextCursor: null, hasNext: false, collecting: false,
+    },
+  },
+];
+/* 상세를 연 뒤에 오는 대시보드에는 그 종목이 없다. 스트림은 닫힐 때마다 다시 붙으므로 다음 회차에 바뀐다 */
+const openedDetail = new WeakSet(); /* page */
+const INVEST_DETAIL_GONE = [
+  ...investDashboard(INVEST_TWO_ACCOUNTS),
+  {
+    match: /\/api\/v1\/invest\/dashboard\/stream$/, method: 'GET',
+    respond: (route) => {
+      const data = openedDetail.has(pageOf(route)) ? { ...INVEST_TWO_ACCOUNTS, positions: INVEST_TWO_ACCOUNTS.positions.slice(1) } : INVEST_TWO_ACCOUNTS;
+      return route.fulfill({ status: 200, contentType: 'text/event-stream', body: `event: dashboard\ndata: ${JSON.stringify(data)}\n\n` });
+    },
+  },
+  { match: /\/stocks\/[^/]+\/(chart|price|detail)$/, method: 'GET', respond: (route) => { openedDetail.add(pageOf(route)); return investJson(route, null); } },
+];
+const INVEST_MANUAL_DIVIDEND = [
+  ...investDashboard(INVEST_TWO_ACCOUNTS),
+  {
+    match: /\/api\/v1\/invest\/manual-holdings$/, method: 'GET',
+    data: [{ id: 'FAKE-ROW', accountLabel: '지어낸 연금', stockCode: 'FAKE', stockName: 'Made Up Holdings', market: 'NASDAQ', currency: 'USD', quantity: 12.5, quantityText: '12.5', avgPrice: 272.5, avgPriceText: '272.5', dividendPerShare: 1.25, dividendPerShareText: '1.25', memo: null }],
+  },
+];
+const investTab = (name) => ({ css: `.tab:has-text("${name}")` });
+const OPEN_FIRST_HOLDING = { css: '.holding-open[data-position-key="K1|KRW|000001"]' };
 const LARGE_TEXT = 'html { font-size: 200% !important; }';
 /* 머리말의 늦음 글에 마지막으로 받은 시각이 함께 보인다 */
 const LATE_TIME_SHOWN = [{ focus: '.sse-late .sse-late-time:visible' }];
@@ -1610,6 +1713,20 @@ const APPS = {
       { name: 'quotes-late-901-large-text', only: 'mobile', width: 901, expectText: '값이 늦어지고 있어요', noText: ['NaN', 'undefined'], fulfill: investLive(LARGE_TEXT, true), actions: LATE_TIME_SHOWN },
       { name: 'quotes-late-960-large-text', only: 'mobile', width: 960, expectText: '값이 늦어지고 있어요', noText: ['NaN', 'undefined'], fulfill: investLive(LARGE_TEXT, true), actions: LATE_TIME_SHOWN },
       { name: 'quotes-late', only: 'mobile', noText: ['NaN', 'undefined'], fulfill: investLive('', true), actions: [{ focus: '.stream-phone-notice:has-text("기준")' }] },
+      /* 가장 좁은 폭의 글자 200%에서는 늦음 안내가 세 줄이다. 맨 아래까지 내리면 마지막 카드가 그 위로 다 올라와야 한다 */
+      { name: 'quotes-late-320-large-text', only: 'mobile', width: 320, noText: ['NaN', 'undefined'], fulfill: investLive(LARGE_TEXT, true), actions: [{ focus: '.stream-phone-notice:has-text("기준")' }, { scroll: 'bottom' }] },
+      { name: 'market-closed', expectText: '장 마감', noText: ['시세 실시간', 'NaN', 'undefined'], fulfill: [...investLive('', false, INVEST_CLOSED), INVEST_INDICATORS], actions: [{ focus: '.market-strip:has-text("지어낸 해외 지수")' }] },
+      { name: 'market-closed-320-large-text', only: 'mobile', width: 320, expectText: '장 마감', noText: ['NaN', 'undefined'], fulfill: [...investLive(LARGE_TEXT, false, INVEST_CLOSED), INVEST_INDICATORS] },
+      { name: 'dividends', expectText: '예상 144,000원', noText: ['NaN', 'undefined'], fulfill: investDividends(true), actions: [investTab('배당'), { focus: '.dividend-months' }] },
+      { name: 'dividends-empty', expectText: '받은 배당이 없어요', noText: ['NaN', 'undefined'], fulfill: investDividends(false), actions: [investTab('배당')] },
+      { name: 'transactions', expectText: '모두 불러왔어요', noText: ['1e-8', 'NaN', 'undefined'], fulfill: INVEST_TRANSACTIONS, actions: [investTab('거래내역'), { click: '더 보기' }, { focusedOn: '.tx-end' }] },
+      { name: 'transactions-dividend', only: 'mobile', expectText: '정산 30,600원', noText: ['매수', '매도', 'NaN', 'undefined'], fulfill: INVEST_TRANSACTIONS, actions: [investTab('거래내역'), { css: '.filter-chip:has-text("배당")' }] },
+      { name: 'detail-dividends', expectText: '유의 · 지어낸 투자주의', noText: ['NaN', 'undefined'], fulfill: INVEST_DIVIDEND_DETAIL, actions: [OPEN_FIRST_HOLDING, { focus: '.stock-dividend-list' }] },
+      { name: 'detail-gone', expectText: '지금 대시보드에 이 종목이 없어요', noText: ['NaN', 'undefined'], fulfill: INVEST_DETAIL_GONE, actions: [OPEN_FIRST_HOLDING, { wait: 5000 }, { focus: '.stock-pos-gone' }] },
+      {
+        name: 'manual-dividend', expectText: '주당 배당금 (USD, 선택)', noText: ['NaN', 'undefined'], fulfill: INVEST_MANUAL_DIVIDEND,
+        actions: [{ css: '.header-more-btn' }, { click: '보유 종목 직접 입력' }, { css: '[aria-label="Made Up Holdings 고치기"]' }, { focus: '.dlg-input' }],
+      },
       { name: 'loading', mock: 'loading' },
       { name: 'error', mock: 'error' },
       { name: 'silent-login', login: 'silent' },

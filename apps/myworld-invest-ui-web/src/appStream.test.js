@@ -8,6 +8,7 @@ import { elementsIn, mountHooks, textOf } from '../../myworld-ui-common/src/test
 import { RECONNECT_BASE_MS } from './dashboard/dashboardStream.js';
 import { QUOTE_FLUSH_MS } from './dashboard/quoteBoard.js';
 import { IDLE_TICK_MS, LATE_MIN_MS, LATE_TEXT } from './dashboard/streamStatus.js';
+import { holdingRename } from './dashboard/detailHolding.js';
 import { loadApp } from './testing/loadApp.js';
 
 const loading = loadApp();
@@ -205,11 +206,61 @@ test('스트림이 다시 붙으면 값은 두고 "시세 실시간"만 거둔�
   assert.equal(live(), 'LIVE · 시세 실시간');
 });
 
-test('값이 늦으면 머리말과 폰 안내에 마지막으로 받은 시각이 한 번씩 있고, 알림 칸에는 시각이 없다', async () => {
+test('시세가 얹힌 동안 늦으면 그 시각이 잔고를 읽은 때라고 밝힌다', async () => {
   await send('dashboard', DASHBOARD);
   await send('quote', quote(120, 2000));
   await flush();
   assert.equal(live(), 'LIVE · 시세 실시간');
+  await fallBehind();
+  const [, time] = textOf(classed('sse-late')[0]).match(/ 잔고 (\d{2}:\d{2}) 기준$/);
+  assert.equal(textOf(await drawChild('PhoneStreamNotice')), `${LATE_TEXT} (잔고 ${time} 기준)`);
+});
+
+test('두 장이 모두 닫혔으면 연결된 동안 머리말과 본문에 장 마감이 있고, 하나라도 열리면 없다', async () => {
+  await send('dashboard', DASHBOARD);
+  assert.equal(classed('market-closed-head').length, 0);
+  assert.equal(shown('MarketStrip').props.closed, '');
+  const closed = { KR: { state: 'CLOSED', nextOpen: null }, US: { state: 'CLOSED', nextOpen: null } };
+  await send('dashboard', { ...DASHBOARD, marketState: closed });
+  assert.equal(textOf(classed('market-closed-head')[0]), '장 마감');
+  assert.equal(shown('MarketStrip').props.closed, '장 마감');
+  streams.at(-1).close();
+  await drawn();
+  assert.equal(classed('market-closed-head').length, 0);
+});
+
+test('상세를 연 채 직접 입력의 묶음 이름을 바꿔도 보유 현황이 그 줄을 따라간다', async () => {
+  const manual = (label) => ({ ...held(`MANUAL:${label}`, 'A', 100), brokerCode: 'MANUAL', accountNickname: label });
+  await send('dashboard', { ...DASHBOARD, positions: [manual('가 묶음')] });
+  shown('Holdings').props.onOpen(shown('Holdings').props.positions[0]);
+  await drawn();
+  elementsIn(view.result).find((el) => el.props?.moreActions).props.moreActions.find((action) => action.key === 'manual-holdings').onClick();
+  await drawn();
+  shown('ManualHoldingsDialog').props.onChanged(holdingRename({ stockCode: 'A', currency: 'KRW', accountLabel: '가 묶음' }, { stockCode: 'A', accountLabel: '나 묶음' }));
+  await drawn();
+  assert.equal(shown('StockDetailPage').props.position.accountNickname, '나 묶음');
+  await send('dashboard', { ...DASHBOARD, positions: [manual('나 묶음')] });
+  assert.equal(shown('StockDetailPage').props.holding?.accountNickname, '나 묶음');
+});
+
+test('상세의 "내 보유 현황"에는 연 때의 줄이 아니라 지금 줄을 넘긴다', async (t) => {
+  /* 상세의 시세 폴링이 시험을 붙들지 않게 한다 */
+  const { setInterval: realInterval } = globalThis;
+  globalThis.setInterval = () => 0;
+  t.after(() => { globalThis.setInterval = realInterval; });
+  await send('dashboard', DASHBOARD);
+  shown('Holdings').props.onOpen(DASHBOARD.positions[0]);
+  await drawn();
+  await send('quote', quote(120, 2000));
+  await flush();
+  const mine = async () => elementsIn(await drawChild('StockDetailPage')).find((el) => el.type?.name === 'MyHolding').props.holding;
+  assert.equal((await mine()).currentPrice, 120);
+  await send('dashboard', { ...DASHBOARD, positions: [DASHBOARD.positions[1]] });
+  assert.equal(await mine(), null);
+});
+
+test('값이 늦으면 머리말과 폰 안내에 마지막으로 받은 시각이 한 번씩 있고, 알림 칸에는 시각이 없다', async () => {
+  await send('dashboard', DASHBOARD);
   assert.equal(await drawChild('PhoneStreamNotice'), null);
   const updated = textOf(classed('last-updated')[0]);
   assert.match(updated, /\d{2}:\d{2}:\d{2}$/);

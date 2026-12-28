@@ -11,6 +11,7 @@
 const INVEST = '/api/v1/invest';
 const BROKER_KEYS = `${INVEST}/broker-keys`;
 const MANUAL_HOLDINGS = `${INVEST}/manual-holdings`;
+const DIVIDENDS = `${INVEST}/dividends`;
 const NOTIF = `${INVEST}/notification`;
 const stockPath = (stockCode) => `${INVEST}/stocks/${encodeURIComponent(stockCode)}`;
 
@@ -21,6 +22,12 @@ export const SEARCH_QUERY_MAX = 150;
 export function createInvestApi(api) {
   return {
     getDashboard: () => api.get(`${INVEST}/dashboard`),
+
+    /* 거래내역 한 쪽(50건까지). 첫 쪽은 { types }, 다음 쪽은 { cursor }만 보낸다. 아래 셋도 options.signal로 끊는다 */
+    listTransactions: (query, options) => api.get(`${INVEST}/transactions`, { ...options, query }),
+    getDividendSummary: (year, options) => api.get(`${DIVIDENDS}/summary`, { ...options, query: { year } }),
+    listDividends: (query, options) => api.get(DIVIDENDS, { ...options, query }),
+    listMarketIndicators: (options) => api.get(`${INVEST}/market/indicators`, options),
 
     listBrokerKeys: () => api.get(BROKER_KEYS),
     createBrokerKey: (body) => api.post(BROKER_KEYS, body),
