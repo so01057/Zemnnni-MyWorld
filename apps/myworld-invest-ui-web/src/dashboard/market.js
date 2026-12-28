@@ -47,3 +47,10 @@ export function indicatorRows(list) {
     color: colorPnl(x.changeRate),
   }));
 }
+
+/* 값이 오기 전에 잡아 둘 자리. 서버가 주는 셋(코스피, 코스닥, 달러 환율)의 이름과 자릿수로 폭을 맞춘다 */
+export const INDICATOR_PLACES = [['코스피', '0,000.00'], ['코스닥', '0,000.00'], ['달러 환율', '0,000.00']]
+  .map(([name, value]) => ({ code: name, name, value, change: '+0.00%', color: 'inherit' }));
+
+/* 토스 계좌가 있는가(값을 읽지 못한 계좌도 센다). 지수는 토스 키로만 온다 */
+export const hasTossAccount = (dashboard) => [...(dashboard?.brokerAssets ?? []), ...(dashboard?.failedBrokers ?? [])].some((a) => a.brokerCode === 'TOSS');

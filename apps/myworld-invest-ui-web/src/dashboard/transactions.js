@@ -5,6 +5,7 @@
  * @설명 : 거래내역 탭의 판단(유형 칩, 한 줄에 보일 글)과 이어 읽기. 유형은 색이 아니라 글자로 구분한다.
  *        tradeType은 매수·매도만 말하므로 읽지 않고 type을 읽는다. 배당이나 입출금이 매도로 보이지 않게 한다.
  */
+import { failedBrokersOf } from './streamEvents.js';
 import { NO_VALUE, hasValue, moneyText, sharesText, transactionDisplay } from './positionDisplay.js';
 
 /* types는 서버의 types 조건이다. 비어 있으면 모든 유형(이자, 수수료, 입출고까지)이다 */
@@ -69,19 +70,34 @@ export function transactionRow(t) {
   };
 }
 
-export const NO_PAGES = { rows: [], cursor: null, hasNext: false };
+/* failed는 읽지 못해 이 목록에서 빠진 계좌다 */
+export const NO_PAGES = { rows: [], cursor: null, hasNext: false, failed: [] };
 /* 서버는 0건이면서 다음이 있다고 할 수 있다. 눌러도 아무 일이 없는 것처럼 보이지 않게 이만큼은 이어 읽는다 */
 export const READS_AT_ONCE = 3;
 
-/* from(NO_PAGES면 처음) 뒤를 읽어 이어 붙인다. 조건은 cursor 안에 있어 첫 쪽에만 보낸다. 내용이 같은 줄도 지우지 않는다 */
+/* from(NO_PAGES면 처음) 뒤를 읽어 이어 붙인다. 조건은 cursor 안에 있어 첫 쪽에만 보낸다. 내용이 같은 줄도 지우지 않는다.
+   빠진 계좌는 첫 쪽만 말해 준다(이어 읽은 답은 늘 빈 배열이다) */
 export async function readTransactions(investApi, types, from, options) {
   let pages = from;
   for (let i = 0; i < READS_AT_ONCE; i += 1) {
     const query = pages.cursor ? { cursor: pages.cursor } : { types: types || undefined };
     const got = await investApi.listTransactions(query, options);
     const cursor = got?.nextCursor ?? null;
-    pages = { rows: [...pages.rows, ...(got?.transactions ?? [])], cursor, hasNext: got?.hasNext === true && cursor !== null };
+    pages = {
+      rows: [...pages.rows, ...(got?.transactions ?? [])], cursor, hasNext: got?.hasNext === true && cursor !== null,
+      failed: pages.cursor ? pages.failed : failedBrokersOf(got),
+    };
     if (!pages.hasNext || pages.rows.length > from.rows.length) break;
   }
   return pages;
+}
+
+/* 목록 끝과 빈 목록에서 "모두 불러왔어요", "없어요" 대신 적는 글 */
+export const missingText = (failed) => `읽지 못한 계좌 ${failed.length}개의 거래는 빠졌어요`;
+
+/* 줄이 하나도 없을 때의 글 */
+export function emptyText({ hasNext, failed }) {
+  if (hasNext) return '아직 찾은 거래가 없어요. 더 보기를 누르면 이어서 찾아요.';
+  if (failed.length > 0) return `읽은 계좌에서는 찾은 거래가 없어요. ${missingText(failed)}.`;
+  return '거래내역이 없어요. 토스 계좌의 거래만 보여요.';
 }

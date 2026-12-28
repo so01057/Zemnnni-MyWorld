@@ -70,6 +70,6 @@ test('0건이면서 다음이 있으면 몇 쪽은 이어 읽되 끝없이 읽�
   const found = apiOf([empty, { transactions: [{}], nextCursor: 'd', hasNext: true }]);
   assert.equal((await readTransactions(found, '', NO_PAGES)).rows.length, 1);
   const none = apiOf(Array.from({ length: 10 }, () => empty));
-  assert.deepEqual(await readTransactions(none, '', NO_PAGES), { rows: [], cursor: 'c', hasNext: true });
+  assert.deepEqual(await readTransactions(none, '', NO_PAGES), { rows: [], cursor: 'c', hasNext: true, failed: [] });
   assert.equal(none.asked.length, READS_AT_ONCE);
 });

@@ -340,3 +340,52 @@ test('로그인하면 옛 배당 계획의 값을 서버로 옮기고, 옮긴 �
   assert.ok(asked.slice(patched).includes('dashboard'));
   assert.equal(stored['investDividendMoved:user-b'], 'Y');
 });
+
+test('시장이나 계좌를 골라 둔 동안만 거래내역과 배당 탭에 전체가 보인다고 적고, 보유 종목 탭에는 없다', async () => {
+  await send('dashboard', DASHBOARD);
+  const note = () => classed('tab-filter-note').length;
+  const open = async (name) => { classed('tab').find((el) => textOf(el).startsWith(name)).props.onClick(); await drawn(); };
+  await open('배당');
+  assert.equal(note(), 0);
+  shown('FilterBar').props.onMarketChange('US');
+  await drawn();
+  assert.equal(note(), 1);
+  await open('거래내역');
+  assert.equal(note(), 1);
+  await open('보유 종목');
+  assert.equal(note(), 0);
+  shown('FilterBar').props.onMarketChange('ALL');
+  shown('FilterBar').props.onAccountChange('K1');
+  await open('배당');
+  assert.equal(note(), 1);
+});
+
+test('종목 상세: 앞 종목의 늦은 답은 버린다', async (t) => {
+  const { setInterval: realInterval } = globalThis;
+  globalThis.setInterval = () => 0;
+  t.after(() => { globalThis.setInterval = realInterval; });
+  await send('dashboard', DASHBOARD);
+  shown('Holdings').props.onOpen(DASHBOARD.positions[0]);
+  await drawn();
+  const { React } = await loading;
+  const { type, props } = shown('StockDetailPage');
+  const answers = {};
+  const later = (kind) => (code) => new Promise((resolve) => { answers[`${kind} ${code}`] = resolve; });
+  const investApi = { getStockChart: later('chart'), getStockPrice: later('price'), getStockDetail: later('detail') };
+  let stockCode = 'A';
+  const page = mountHooks(React, () => type({ ...props, investApi, stockCode, position: undefined, holding: null, stockItem: { nameKr: `지어낸 ${stockCode}`, country: 'KR' } }));
+  await page.settle();
+  stockCode = 'B';
+  await page.settle();
+  answers['detail B']({ stockCode: 'B', stockName: '뒤 종목', currentPrice: 20 });
+  answers['chart B']({ candles: [{ close: 1 }, { close: 2 }] });
+  await page.settle();
+  answers['detail A']({ stockCode: 'A', stockName: '앞 종목', currentPrice: 10 });
+  answers['price A']({ currentPrice: 11 });
+  answers['chart A']({ candles: [{ close: 5 }, { close: 6 }, { close: 7 }] });
+  await page.settle();
+  const named = (name) => elementsIn(page.result).find((el) => el.props?.className === name || el.type?.name === name);
+  assert.equal(textOf(named('stock-page-stock-name')), '뒤 종목');
+  assert.match(textOf(named('stock-page-price')), /^20원/);
+  assert.equal(named('LineChart').props.candles.length, 2);
+});

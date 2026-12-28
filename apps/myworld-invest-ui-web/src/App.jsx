@@ -10,23 +10,23 @@ import { DASHBOARD_STREAM_PATH, SEARCH_QUERY_MAX, createInvestApi } from './api/
 import { openDashboardStream } from './dashboard/dashboardStream.js';
 import PhoneStreamNotice from './dashboard/PhoneStreamNotice.jsx';
 import { LATE_TEXT, STREAM_STATUS, lateTimeText, nextStreamAnnouncement, streamIdleTimeoutMs, streamLateAfterMs } from './dashboard/streamStatus.js';
-import { REASON_DECRYPT_FAILED, errorNoticeLayout, failedBrokersOf, parseQuote, parseStreamError } from './dashboard/streamEvents.js';
+import { errorNoticeLayout, failedBrokersOf, parseQuote, parseStreamError } from './dashboard/streamEvents.js';
 import { createQuoteBoard } from './dashboard/quoteBoard.js';
 import { INTERVAL_KEY, STEALTH_KEY, loadInterval, loadStealth, saveUserValue } from './userPrefs.js';
 import {
-    DEFAULT_SORT, colorPnl, dashboardScreen, failedBrokerActions, filteredSummary, hasValue, manualGroupsOf,
+    DEFAULT_SORT, colorPnl, dashboardScreen, filteredSummary, hasValue, manualGroupsOf,
     numberText, percentText, sharesText,
     PENDING_LABEL, positionKey, positionWeightText, rankOf, sortPositions,
 } from './dashboard/positionDisplay.js';
 import { BROKER_LABELS, brokerColor } from './dashboard/brokers.js';
-import BrokerBadge from './dashboard/BrokerBadge.jsx';
 import DashboardSummary from './dashboard/DashboardSummary.jsx';
 import { enterDetail, leaveDetail } from './dashboard/detailFocus.js';
 import { detailHoldingOf, followRename } from './dashboard/detailHolding.js';
 import { stockDividendInfo } from './dashboard/dividend.js';
 import DividendTab from './dashboard/DividendTab.jsx';
+import FailedBrokersNotice from './dashboard/FailedBrokersNotice.jsx';
 import Holdings from './dashboard/Holdings.jsx';
-import { marketClosedText } from './dashboard/market.js';
+import { hasTossAccount, marketClosedText } from './dashboard/market.js';
 import MarketStrip from './dashboard/MarketStrip.jsx';
 import MyHolding from './dashboard/MyHolding.jsx';
 import PortfolioCharts from './dashboard/PortfolioCharts.jsx';
@@ -141,45 +141,8 @@ function FilterBar({ filterMarket, filterAccount, onMarketChange, onAccountChang
     );
 }
 
-/* ── 대시보드에서 빠진 계좌 ──
-   문구는 서버가 만든 message를 그대로 쓴다. 키를 읽지 못한 계좌는 다시 등록해야 하므로 키 관리로 가는 버튼을 둔다 */
 function ErrorNoticeIcon() {
     return <span className="error-notice-icon" aria-hidden="true">!</span>;
-}
-
-/* title이 오면 스트림 오류 문구를 제목으로 올려 상자 하나로 합친다. 개수는 제목 뒤에 남긴다 */
-function FailedBrokersNotice({ failedBrokers, title, onManageKeys, onManual }) {
-    if (failedBrokers.length === 0) return null;
-    const count = `불러오지 못한 계좌 ${failedBrokers.length}개`;
-    return (
-        <section className="failed-brokers" role="alert" aria-label="불러오지 못한 계좌">
-            <div className="failed-brokers-title">
-                <ErrorNoticeIcon />
-                {title ? <span>{title} <span className="failed-brokers-count">({count})</span></span> : <span>{count}</span>}
-            </div>
-            <ul className="failed-brokers-list">
-                {failedBrokers.map((f) => (
-                    <li key={f.keyId} className="failed-brokers-item">
-                        <div className="failed-brokers-text">
-                            <div className="failed-brokers-name">
-                                <BrokerBadge brokerCode={f.brokerCode} small />
-                                <strong>{f.accountNickname}</strong>
-                            </div>
-                            <p className="failed-brokers-message">{f.message}</p>
-                        </div>
-                        {failedBrokerActions(f, REASON_DECRYPT_FAILED).length > 0 && (
-                            <div className="failed-brokers-actions">
-                                {failedBrokerActions(f, REASON_DECRYPT_FAILED).map((action) => (action === 'keys'
-                                    ? <button key={action} type="button" className="btn-secondary failed-brokers-action" onClick={onManageKeys}>API 키 관리</button>
-                                    : <button key={action} type="button" className="btn-secondary failed-brokers-action" onClick={onManual}>직접 입력</button>
-                                ))}
-                            </div>
-                        )}
-                    </li>
-                ))}
-            </ul>
-        </section>
-    );
 }
 
 /* ── 설정 모달 ── */
@@ -592,6 +555,10 @@ function StockDetailPage({ stockCode, stockItem, position, holding, investApi, h
     const [detail, setDetail]               = useState(null);
     const [detailLoading, setDetailLoading] = useState(false);
     const [livePrice, setLivePrice]         = useState(null);
+    /* 답이 오기 전에 다른 종목으로 옮겼으면 그 답은 버린다 */
+    const shownCode = useRef(stockCode);
+    shownCode.current = stockCode;
+    const left = () => shownCode.current !== stockCode;
 
     const country    = detail?.country ?? stockItem?.country ?? (position?.currency === 'USD' ? 'US' : 'KR');
     const isUs       = country !== 'KR';
@@ -601,24 +568,27 @@ function StockDetailPage({ stockCode, stockItem, position, holding, investApi, h
         if (!silent) { setChartLoading(true); setChartError(''); setChartData(null); }
         try {
             const data = await investApi.getStockChart(stockCode, per);
+            if (left()) return;
             if (!data?.candles?.length) { if (!silent) setChartError('차트 데이터가 없습니다.'); return; }
             setChartData(data);
-        } catch (err) { if (!silent) setChartError(errorMessage(err, '조회 실패')); }
-        finally { if (!silent) setChartLoading(false); }
+        } catch (err) { if (!silent && !left()) setChartError(errorMessage(err, '조회 실패')); }
+        finally { if (!silent && !left()) setChartLoading(false); }
     };
 
     const fetchQuote = async () => {
         try {
             const data = await investApi.getStockPrice(stockCode);
-            if (data?.currentPrice != null) setLivePrice(data);
+            if (data?.currentPrice != null && !left()) setLivePrice(data);
         } catch { /* ignore */ }
     };
 
     const fetchDetail = async () => {
+        setDetail(null);
         setDetailLoading(true);
         try {
-            setDetail(await investApi.getStockDetail(stockCode));
-        } catch { /* ignore */ } finally { setDetailLoading(false); }
+            const data = await investApi.getStockDetail(stockCode);
+            if (!left()) setDetail(data);
+        } catch { /* ignore */ } finally { if (!left()) setDetailLoading(false); }
     };
 
     useEffect(() => { setPeriod('1D'); setLivePrice(null); fetchChart('1D'); fetchDetail(); }, [stockCode]);
@@ -1716,8 +1686,8 @@ export default function App() {
         return result;
     }, [dashboard, filterMarket, filterAccount]);
 
+    const isFiltered = filterMarket !== 'ALL' || filterAccount !== 'ALL';
     const filteredKpi = useMemo(() => {
-        const isFiltered = filterMarket !== 'ALL' || filterAccount !== 'ALL';
         if (!isFiltered || filteredPositions.length === 0) return null;
         return filteredSummary(filteredPositions, dashboard?.usdKrwRate);
     }, [filteredPositions, filterMarket, filterAccount, dashboard]);
@@ -1867,7 +1837,7 @@ export default function App() {
                 )}
 
                 {/* 상세를 여는 동안에도 두고 숨기기만 한다. 닫을 때 값을 다시 받느라 돌아온 자리가 밀리지 않게 한다 */}
-                {showDash && <MarketStrip investApi={investApi} closed={closedText} hidden={stockDetailCtx !== null} />}
+                {showDash && <MarketStrip investApi={investApi} closed={closedText} hidden={stockDetailCtx !== null} reserved={hasTossAccount(d)} />}
 
                 {/* 종목 상세 풀페이지 */}
                 {stockDetailCtx && (
@@ -1947,6 +1917,10 @@ export default function App() {
                                     배당
                                 </button>
                             </div>
+                            {/* 거래내역과 배당 API에는 시장·계좌 조건이 없다. 고른 채 보면 걸러진 값으로 읽힌다 */}
+                            {activeTab !== 'positions' && isFiltered && (
+                                <p className="tab-filter-note">위의 시장·계좌 고르기는 보유 종목에만 적용돼요. 여기에는 전체가 보여요.</p>
+                            )}
                             {activeTab === 'positions' && (
                                 <Holdings
                                     positions={filteredPositions}

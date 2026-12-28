@@ -921,7 +921,7 @@ body {
 @media (max-width: 1100px) {
   .stock-page-body { grid-template-columns: 1fr; }
   .stock-page-info-col { flex-direction: row; flex-wrap: wrap; }
-  .stock-page-info-col > .card { flex: 1; min-width: 280px; }
+  .stock-page-info-col > .card { flex: 1; min-width: min(17.5rem, 100%); }
 }
 @media (max-width: 900px) {
   .chart-row { grid-template-columns: minmax(0, 1fr); }
@@ -998,7 +998,7 @@ body {
 }
 .filter-select:hover { border-color: var(--color-border-hover); }
 /* 16px보다 작으면 iPhone이 고르기를 누를 때 화면을 확대한다 */
-@media (max-width: 640px) { .filter-select { font-size: 16px; } }
+@media (max-width: 640px) { .filter-select { font-size: max(16px, 0.8rem); } }
 
 .filter-clear-btn {
   background: none;
@@ -1097,6 +1097,9 @@ body {
    ========================================================================== */
 .tab-tools { display: flex; align-items: center; gap: 6px 10px; flex-wrap: wrap; padding: 12px 16px; font-size: 0.82rem; color: var(--color-text-2); }
 .tab-error { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; padding: 12px 16px; font-size: 0.86rem; font-weight: 600; color: var(--color-warning); word-break: keep-all; }
+.tab-filter-note { padding: 12px 16px 0; font-size: 0.82rem; color: var(--color-text-1); word-break: keep-all; }
+/* 거래내역 카드 안의 빠진 계좌 상자 */
+.card > .failed-brokers { margin: 0 16px; }
 .trade-badge.other { background: var(--color-bg-alt); color: var(--color-text-1); }
 .tx-time { color: var(--color-text-2); }
 .tx-stock { display: inline-flex; align-items: center; gap: 5px; }
@@ -1124,6 +1127,7 @@ body {
 .dividend-months .dividend-bar-cell { width: 55%; }
 .dividend-bar { height: 10px; border-radius: 3px; background: var(--color-primary); }
 .dividend-table .dividend-none { color: var(--color-text-2); }
+.dividend-expected { margin-top: 8px; }
 
 /* 종목 상세의 배당과 매수 유의 */
 .stock-dividend-received { padding: 10px 20px 16px; border-top: 1px solid var(--color-border); word-break: keep-all; }
@@ -1138,6 +1142,10 @@ body {
 /* ==========================================================================
    지수·환율 한 줄과 장 마감
    ========================================================================== */
+/* 겹친 두 줄이 한 칸을 같이 쓴다. 자리를 잡는 줄은 보이지 않고 높이만 정한다 */
+.market-strip-box { display: grid; }
+.market-strip-box > .market-strip { grid-area: 1 / 1; align-content: start; min-width: 0; }
+.market-strip-place { visibility: hidden; }
 .market-strip { list-style: none; display: flex; flex-wrap: wrap; gap: 4px 18px; font-size: 0.82rem; color: var(--color-text-1); font-variant-numeric: tabular-nums; }
 .market-name { color: var(--color-text-2); }
 .market-closed-strip { font-weight: 700; color: var(--color-text-2); word-break: keep-all; }
