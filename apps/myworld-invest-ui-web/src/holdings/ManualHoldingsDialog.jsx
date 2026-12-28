@@ -67,7 +67,7 @@ export function HoldingList({ rows, onEdit, onDelete }) {
 }
 
 /* 종목 고르기: 대시보드의 종목 검색과 같은 검색(GET /stocks/search)을 쓴다 */
-function StockPicker({ investApi, stock, error, onPick }) {
+export function StockPicker({ investApi, stock, error, onPick }) {
   const [query, setQuery] = useState('');
   const [results, setResults] = useState(null);
   const [searching, setSearching] = useState(false);

@@ -28,14 +28,15 @@ async function bundle() {
       contents: `
         import { createElement } from 'react';
         import { renderToStaticMarkup } from 'react-dom/server';
-        import { HoldingList } from './ManualHoldingsDialog.jsx';
+        import { HoldingList, StockPicker } from './ManualHoldingsDialog.jsx';
         import BrokerBadge from '../dashboard/BrokerBadge.jsx';
         import DashboardNotices from '../dashboard/DashboardNotices.jsx';
         import StartGuide from '../dashboard/StartGuide.jsx';
         import Holdings, { SortPicker, PositionCards, PositionsTable } from '../dashboard/Holdings.jsx';
         import PortfolioCharts from '../dashboard/PortfolioCharts.jsx';
         import DashboardSummary from '../dashboard/DashboardSummary.jsx';
-        export { createElement, renderToStaticMarkup, HoldingList, BrokerBadge, DashboardNotices, StartGuide, Holdings, SortPicker, PositionCards, PositionsTable, PortfolioCharts, DashboardSummary };
+        import MyHolding from '../dashboard/MyHolding.jsx';
+        export { createElement, renderToStaticMarkup, HoldingList, BrokerBadge, DashboardNotices, StartGuide, Holdings, SortPicker, PositionCards, PositionsTable, PortfolioCharts, DashboardSummary, StockPicker, MyHolding };
       `,
       resolveDir: here,
       loader: 'jsx',
@@ -144,6 +145,26 @@ test('보유 종목: 표와 카드 모두 이름이 버튼이고 계좌는 이�
     assert.doesNotMatch(html, /<script/i);
     assert.doesNotMatch(html, />0원</);
   }
+});
+
+test('종목 상세의 "내 보유 현황"은 카드와 같은 글로 적고, 줄이 없어지면 옛 값 대신 없다고 적는다', async () => {
+  const { createElement: h, renderToStaticMarkup: render, MyHolding, PositionCards } = await loadComponents();
+  const priced = { ...POSITIONS[1], currentPrice: 20, evaluationAmount: 60, evaluationAmountKrw: 82800, profitAmount: 22.5, profitRate: 60, weight: 40 };
+  for (const position of [...POSITIONS, priced]) {
+    const [detail, card] = [h(MyHolding, { holding: position }), h(PositionCards, { positions: [position], onOpen() {} })].map((el) => render(el));
+    const values = [...detail.matchAll(/class="stock-pos-value"[^>]*>(.*?)<\/span>/g)].flatMap((m) => m[1].split(/<[^>]+>/).filter(Boolean));
+    assert.ok(values.length >= 7);
+    for (const value of values) assert.ok(card.includes(value.replace(/주$/, '')), `${value} ← ${card}`);
+  }
+  const gone = render(h(MyHolding, { holding: null }));
+  assert.match(gone, /내 보유 현황/);
+  assert.match(gone, /지금 대시보드에 이 종목이 없어요\./);
+  assert.doesNotMatch(gone, /stock-pos-value/);
+});
+
+test('직접 입력의 종목 검색 칸은 150자까지만 받는다', async () => {
+  const { createElement: h, renderToStaticMarkup: render, StockPicker } = await loadComponents();
+  assert.match(render(h(StockPicker, { investApi: {}, stock: null, error: '', onPick() {} })), /<input[^>]* maxlength="150"/i);
 });
 
 test('정렬: 고르기는 넓은 표에도 있고, 고르기와 열 머리가 서로를 따라가며, 폭이 바뀌어도 순서가 그대로다', async () => {
