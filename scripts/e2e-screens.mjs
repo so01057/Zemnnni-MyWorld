@@ -1410,27 +1410,25 @@ const LATE_SETTINGS = (showPeriodYn) => {
     },
   ];
 };
-/* 설정 답이 앨범을 열 때까지 모두 실패하고 그 뒤로는 온다. 저장은 지어낸 답으로 받는다 */
+/* 설정 답이 앨범을 열 때까지 모두 실패하고 그 뒤로는 온다. 저장은 창마다 기억한다 */
 const SETTINGS_RECOVER = () => {
   const opened = new WeakSet();
+  const [read, save] = SETTINGS_KEPT({});
   return [
-    { match: /\/plan\/settings$/, method: 'PUT', data: {} },
+    save,
     {
-      match: /\/plan\/settings$/, method: 'GET',
+      ...read,
       respond: (route) => (opened.has(pageOf(route))
-        ? route.fulfill({
-          status: 200, contentType: 'application/json',
-          body: JSON.stringify({ success: true, data: { showHolidaysYn: 'Y', showAnniversariesYn: 'Y', showPeriodYn: 'Y', defaultCycleLength: null, historyCycleCount: null, notificationTime: '09:00:00' } }),
-        })
+        ? read.respond(route)
         : route.fulfill({ status: 500, contentType: 'application/problem+json', body: JSON.stringify({ status: 500, code: 'COMMON500' }) })),
     },
     { match: /\/plan\/calendars\/[^/]+\/photos$/, method: 'GET', respond: (route) => { opened.add(pageOf(route)); return route.fallback(); } },
   ];
 };
 /*
- * 저장된 설정을 창마다 지어내 기억한다. 화면은 이 값을 읽고 저장한다.
+ * 저장된 설정을 창마다 지어내 기억한다. 화면은 이 값을 읽고, 저장하면 서버처럼 보낸 칸만 바뀐다.
  *   lost   첫 저장은 저장하고 답만 끊는다
- *   leaves 첫 저장은 답하지 않고, 앨범을 열면 화면에 pagehide 를 보낸다. 떠날 때의 저장이 닿으면 같은 사용자로 화면을 새로 연다.
+ *   leaves 첫 저장은 저장하지도 답하지도 않고, 앨범을 열면 화면에 pagehide 를 보낸다. 떠날 때의 저장이 닿으면 같은 사용자로 화면을 새로 연다.
  *          정말 떠나는 문서가 보낸 요청은 여기서 지어낸 답으로 받지 못해(CI 에서 확인), 화면을 둔 채 이벤트만 보낸다
  */
 const SETTINGS_KEPT = ({ lost = false, leaves = false }) => {
@@ -1446,14 +1444,14 @@ const SETTINGS_KEPT = ({ lost = false, leaves = false }) => {
   return [
     { match: /\/plan\/settings$/, method: 'GET', respond: (route) => answer(route, tabOf(route).data) },
     {
-      match: /\/plan\/settings$/, method: 'PUT',
+      match: /\/plan\/settings$/, method: 'PATCH',
       respond: (route) => {
         const tab = tabOf(route);
         tab.saves += 1;
         if (leaves && tab.saves === 1) return undefined;
-        tab.data = route.request().postDataJSON();
+        tab.data = { ...tab.data, ...route.request().postDataJSON() };
         if (lost && tab.saves === 1) return route.abort('connectionreset');
-        if (!leaves || tab.saves !== 2) return answer(route, tab.data);
+        if (!tab.left) return answer(route, tab.data);
         const page = pageOf(route);
         const token = (route.request().headers().authorization ?? '').replace(/^Bearer /, '');
         return answer(route, tab.data)
@@ -1813,7 +1811,7 @@ const APPS = {
       /* 표시를 끄면 사라진다. 저장은 지어낸 답으로 받아 다음 장면의 설정을 바꾸지 않는다. 패널을 연 채 누른 앨범 탭은 패널만 닫고 포커스가 톱니로 간다 */
       {
         name: 'week-period-off', seed: true, expectText: '주간 회의', noText: ['지어낸 상대', 'Pink 기간', 'Pink 예정'],
-        fulfill: [...FAKE_PERIODS, { match: /\/plan\/settings$/, method: 'PUT', data: {} }], expectRequest: [/\/plan\/settings$/],
+        fulfill: [...FAKE_PERIODS, ...SETTINGS_KEPT({})], expectRequest: [/\/plan\/settings$/],
         actions: [
           OPEN_WEEK, { css: '[aria-label="캘린더 옵션"]' }, { click: 'Pink 주기 표시' }, { css: '.plan-view-tab:has-text("앨범")' },
           { focusedOn: 'body:not(:has(.plan-options-panel)) [aria-label="캘린더 옵션"]' },
@@ -1845,7 +1843,7 @@ const APPS = {
       /* 저장하지 못하면 알리고 스위치가 돌아온다. 패널을 연 채 안내를 닫을 수 있다. 전체 페이지로 찍으면 화면 크기가 바뀌며 toast가 나타나는 움직임이 다시 돌아 흐리게 찍히므로 보이는 화면만 찍는다 */
       {
         name: 'settings-save-failed', seed: true, expectText: '설정을 저장하지 못했어요. 잠시 뒤 다시 시도해 주세요.', expectRequest: [/\/plan\/settings$/],
-        fulfill: [{ match: /\/plan\/settings$/, method: 'PUT', status: 500, problem: { code: 'COMMON500' } }],
+        fulfill: [{ match: /\/plan\/settings$/, method: 'PATCH', status: 500, problem: { code: 'COMMON500' } }],
         actions: [
           { css: PLAN_OPTIONS }, { click: '공휴일 표시' }, { focus: SAVE_FAILED_TOAST }, { focus: '.toggle-row:has-text("공휴일 표시"):has(input:checked)' },
           { css: '.mw-toast-close' }, { focus: 'body:not(:has(.mw-toast)) [aria-label="캘린더 옵션"]' },
@@ -1861,7 +1859,7 @@ const APPS = {
           { click: '공휴일 표시' }, { wait: 500 }, SWITCHED_OFF('공휴일 표시'), SWITCHED_OFF('Pink 주기 표시'),
         ],
       },
-      /* 앞 저장의 답을 받기 전에 떠나는 신호(pagehide)가 오면, 기다리던 바꿈까지 저장돼 새로 연 화면에 있다 */
+      /* 첫 저장이 닿지 않은 채 떠나는 신호(pagehide)가 와도, 확인되지 않은 바꿈을 다시 보내 새로 연 화면에 둘 다 있다 */
       {
         name: 'settings-left', seed: true, only: 'mobile', noText: ['설정을 저장하지 못했어요'], fulfill: SETTINGS_KEPT({ leaves: true }),
         actions: [
