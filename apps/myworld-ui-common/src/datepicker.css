@@ -219,11 +219,11 @@
 }
 
 .myworld-datepicker .react-datepicker__day-name:first-child {
-  color: #E03131;
+  color: var(--mw-color-sunday, #b02525);
 }
 
 .myworld-datepicker .react-datepicker__day-name:last-child {
-  color: #3172E0;
+  color: var(--mw-color-saturday, #1c5fb8);
 }
 
 /* ── 날짜 셀 ── */

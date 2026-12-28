@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"slices"
 	"strings"
 	"sync"
@@ -486,6 +487,37 @@ func TestSearchAddsTheStoredFormAfterWhatWasTyped(t *testing.T) {
 	full := make([]Master, searchMax)
 	if got := addNew(full, rows("FAKE.B")); len(got) != searchMax {
 		t.Errorf("%d rows, want %d at most", len(got), searchMax)
+	}
+}
+
+func TestSearchTakesUpTo150Characters(t *testing.T) {
+	/* a Korean letter is three bytes: characters are counted */
+	korean, latin := strings.Repeat("가", 150), strings.Repeat("a", 150)
+	for _, q := range []string{korean, latin, "  " + korean + " ", "a"} {
+		if got, err := searchText(q); err != nil || got != strings.TrimSpace(q) {
+			t.Errorf("%q: %q, %v", q, got, err)
+		}
+	}
+	r := chi.NewRouter()
+	r.Use(authheader.Optional)
+	/* no repository: a query that is too long must not get that far, and a blank one never did */
+	NewHandler(context.Background(), NewSyncer(nil, "", ""), nil, nil).Routes(r)
+	for _, c := range []struct {
+		q, body string
+		status  int
+	}{
+		{korean + "가", "검색어는 150자까지 적을 수 있어요.", http.StatusBadRequest},
+		{latin + "a", "검색어는 150자까지 적을 수 있어요.", http.StatusBadRequest},
+		{strings.Repeat(" ", 160), `[]`, http.StatusOK},
+	} {
+		req := httptest.NewRequest(http.MethodGet, "/api/v1/invest/stocks/search?q="+url.QueryEscape(c.q), nil)
+		req.Header.Set(authheader.HeaderUserID, "01TESTUSER0000000000000000")
+		req.Header.Set(authheader.HeaderUserRole, authheader.RoleUser)
+		w := httptest.NewRecorder()
+		r.ServeHTTP(w, req)
+		if w.Code != c.status || !strings.Contains(w.Body.String(), c.body) || c.status != http.StatusOK && !strings.Contains(w.Body.String(), "COMMON400") {
+			t.Errorf("%d characters: %d %s", len([]rune(c.q)), w.Code, w.Body)
+		}
 	}
 }
 

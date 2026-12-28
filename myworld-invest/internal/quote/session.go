@@ -97,6 +97,11 @@ func (s *session) serve(ctx context.Context, cred Credential) (*Failure, time.Ti
 				lost <- err
 				return
 			}
+			/* here and not where the frame is handled: frames may wait in the channel below */
+			at := time.Now().UnixMilli()
+			for i := range f.Quotes {
+				f.Quotes[i].ReceivedAt = at
+			}
 			select {
 			case in <- f:
 			case <-rctx.Done():

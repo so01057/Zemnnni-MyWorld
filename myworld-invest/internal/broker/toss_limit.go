@@ -343,25 +343,34 @@ type sender func(ctx context.Context, method, url string, body []byte, headers .
 // far away is errTossBusy.
 func (c *TossClient) call(ctx context.Context, id pairID, group tossGroup, method, url string, body []byte,
 	headers ...string) (map[string]any, error) {
+	resp, _, err := c.callAt(ctx, id, group, method, url, body, headers...)
+	return resp, err
+}
+
+// callAt is call and when the request that got the answer went out: after the wait for its turn,
+// and for a GET sent again after a 429 the time of the second one. Zero when nothing was sent.
+func (c *TossClient) callAt(ctx context.Context, id pairID, group tossGroup, method, url string, body []byte,
+	headers ...string) (resp map[string]any, sentAt time.Time, err error) {
 	send := c.send
 	if send == nil {
 		send = callMap
 	}
 	for try := 0; ; try++ {
 		if err := c.limits.wait(ctx, id, group); err != nil {
-			return nil, err
+			return nil, sentAt, err
 		}
+		sentAt = time.Now()
 		resp, err := send(ctx, method, url, body, headers...)
 		var st *httpx.StatusError
 		if !errors.As(err, &st) || st.Status != http.StatusTooManyRequests {
 			if err == nil {
 				c.limits.passed(id, group)
 			}
-			return resp, err
+			return resp, sentAt, err
 		}
 		c.limits.refused(ctx, id, group, st.RetryAfter)
 		if try > 0 || method != get {
-			return nil, err
+			return nil, sentAt, err
 		}
 	}
 }

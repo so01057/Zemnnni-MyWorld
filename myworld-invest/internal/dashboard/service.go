@@ -157,6 +157,19 @@ type Position struct {
 	// the same in KRW at today's rate, nil when there is no rate. Both are before tax.
 	AnnualDividend    *jv.Decimal `json:"annualDividend"`
 	AnnualDividendKrw *jv.Decimal `json:"annualDividendKrw"`
+	// PriceReadAt is just before the request that brought CurrentPrice went out (UTC, in
+	// milliseconds), also when the price is shown again later. A quote whose ReceivedAt is the same
+	// or later is the newer price. Nil when CurrentPrice is nil or the time is not known.
+	PriceReadAt *int64 `json:"priceReadAt"`
+}
+
+// readAt is Position.PriceReadAt of a price asked at at.
+func readAt(price *jv.Decimal, at time.Time) *int64 {
+	if price == nil || at.IsZero() {
+		return nil
+	}
+	ms := at.UnixMilli()
+	return &ms
 }
 
 // Transaction is TransactionItem: one line of an account's history. The fields up to BrokerCode
@@ -522,7 +535,7 @@ func (s *Service) collect(ctx context.Context, userID string, p patience) (colle
 			}
 			positions = append(positions, Position{KeyID: key.ID, AccountNickname: name, StockCode: p.StockCode,
 				StockName: p.StockName, Market: p.Market, Currency: cur, Quantity: p.Quantity, AvgPrice: p.AvgPrice,
-				CurrentPrice: p.CurrentPrice, EvaluationAmount: p.EvaluationAmount, EvaluationAmountKrw: evalKrw,
+				CurrentPrice: p.CurrentPrice, PriceReadAt: readAt(p.CurrentPrice, bal.ReadAt), EvaluationAmount: p.EvaluationAmount, EvaluationAmountKrw: evalKrw,
 				ProfitAmount: p.ProfitAmount, ProfitRate: p.ProfitRate, Weight: jv.Zero(), BrokerCode: code})
 		}
 		for _, t := range list {
