@@ -1538,6 +1538,51 @@ func TestIntegrationSettingsPatch(t *testing.T) {
 		}
 	})
 
+	t.Run("the edges of the ranges are accepted", func(t *testing.T) {
+		c := client{t: t, url: srv.URL}
+		u := newUser()
+		got := data(c.call(u, "PATCH", path, map[string]any{"defaultCycleLength": 60, "historyCycleCount": 2}, 200))
+		want := with(defaults, map[string]any{"defaultCycleLength": 60.0, "historyCycleCount": 2.0})
+		if !maps.Equal(got, want) || !maps.Equal(read(t, u), want) {
+			t.Errorf("got %v, want %v", got, want)
+		}
+	})
+
+	t.Run("PATCH writes modify_dt only when it changes a field", func(t *testing.T) {
+		c := client{t: t, url: srv.URL}
+		u := newUser()
+		c.call(u, "PUT", path, full, 200)
+		old := time.Date(2000, 1, 1, 0, 0, 0, 0, time.UTC)
+		if _, err := pool.Exec(ctx, `UPDATE pl_user_settings SET modify_dt = $2 WHERE user_id = $1`, u.ID, old); err != nil {
+			t.Fatal(err)
+		}
+		modified := func() time.Time {
+			var at time.Time
+			if err := pool.QueryRow(ctx, `SELECT modify_dt FROM pl_user_settings WHERE user_id = $1`, u.ID).Scan(&at); err != nil {
+				t.Fatal(err)
+			}
+			return at
+		}
+		c.call(u, "PATCH", path, map[string]any{}, 200)
+		if at := modified(); !at.Equal(old) {
+			t.Errorf("an empty change moved modify_dt to %v", at)
+		}
+		c.call(u, "PATCH", path, map[string]any{"showPeriodYn": "Y"}, 200)
+		if at := modified(); !at.After(old) {
+			t.Errorf("a change left modify_dt at %v", at)
+		}
+	})
+
+	t.Run("PUT refuses a wrong time", func(t *testing.T) {
+		c := client{t: t, url: srv.URL}
+		u := newUser()
+		c.call(u, "PUT", path, full, 200)
+		c.code(u, "PUT", path, with(full, map[string]any{"notificationTime": "25:00"}), 400, "COMMON400")
+		if got := read(t, u); !maps.Equal(got, full) {
+			t.Errorf("after a wrong time %v, want %v", got, full)
+		}
+	})
+
 	patch := func(body string) request { return request{"PATCH", path, "application/json", body} }
 	pair := []request{patch(`{"showHolidaysYn":"N"}`), patch(`{"defaultCycleLength":33}`)}
 	changed := map[string]any{"showHolidaysYn": "N", "defaultCycleLength": 33.0}
