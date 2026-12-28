@@ -280,6 +280,25 @@ await step('plan: 정회원 가입 → 캘린더 → 일정 생성 → 기간 �
   return '400일 초과 조회는 PLAN044';
 });
 
+await step('plan: 설정은 보낸 칸만 저장 (PATCH) → 다시 조회 → 원래 값으로 되돌림', async () => {
+  const path = '/api/v1/plan/settings';
+  const before = await call('GET', path);
+  expect(ok(before), `설정 조회 status ${before.status}`);
+  const original = before.json.data.showPeriodYn;
+  const changed = original === 'N' ? 'Y' : 'N';
+  const same = (r, want) => ok(r) && Object.keys(want).every((k) => r.json.data[k] === want[k]);
+  try {
+    const patched = await call('PATCH', path, { showPeriodYn: changed });
+    expect(same(patched, { ...before.json.data, showPeriodYn: changed }), `한 칸 저장 → ${patched.status} ${JSON.stringify(patched.json?.data)}`);
+    const after = await call('GET', path);
+    expect(same(after, { ...before.json.data, showPeriodYn: changed }), `다시 조회 → ${after.status} ${JSON.stringify(after.json?.data)}`);
+  } finally {
+    await call('PATCH', path, { showPeriodYn: original });
+  }
+  expect(same(await call('GET', path), before.json.data), '원래 값으로 돌아오지 않음');
+  return `showPeriodYn ${original} → ${changed} → ${original}`;
+});
+
 await step('plan: 캘린더에서 나간 멤버는 일정 담당자에서도 빠짐 (알림이 더 가지 않음)', async () => {
   const ownerToken = token;
   const c = await call('POST', '/api/v1/plan/calendars', { calendarName: '스모크 공유', color: '#0ea5e9' });

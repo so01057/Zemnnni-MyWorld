@@ -120,7 +120,10 @@
 .bk-item-masked { font-size: 0.78rem; font-family: monospace; color: var(--color-text-2); overflow-wrap: anywhere; }
 .bk-unsupported { font-size: 0.8rem; font-weight: 700; color: var(--color-warning); }
 /* 확인하지 못한 키의 경고와 "다시 확인" */
-.bk-warning { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; scroll-margin-bottom: 16px; }
+.bk-warning { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; }
+/* 경고와 그 아래 결과 한 줄. 늘 있는 칸이라 비어 있을 때는 간격을 차지하지 않게 흐름에서 뺀다 */
+.bk-check { display: flex; flex-direction: column; gap: 8px; scroll-margin-bottom: 16px; }
+.bk-check:not(:has(> :not(:empty))) { position: absolute; }
 .bk-warning .dlg-alert { align-self: stretch; }
 .bk-warning .dlg-btn[aria-disabled="true"] { opacity: 0.6; cursor: default; }
 /* 명칭 바로 고치기: 명칭이 곧 버튼이다(누를 곳 44px). 고칠 수 있다는 것은 색이 아니라 "명칭 고치기" 글자로 알린다 */

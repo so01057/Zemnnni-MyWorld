@@ -6,16 +6,18 @@
  */
 import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { AppHeader, LoginRequired, OnboardingGuide, IconUploader, TableWrap, ThemeColorPicker, ThemeModeControl, decodeJwtPayload, errorMessage, redirectToLogin, userStorageKey, useAccentColor, useAuthSession, useThemePreference, WithdrawalDialog, darkenHex, resolveAccentColor } from '@myworld/ui-common';
-import { DASHBOARD_STREAM_PATH, createInvestApi } from './api/investApi.js';
+import { DASHBOARD_STREAM_PATH, SEARCH_QUERY_MAX, createInvestApi } from './api/investApi.js';
 import { openDashboardStream } from './dashboard/dashboardStream.js';
-import { STREAM_STATUS, nextStreamAnnouncement, streamIdleTimeoutMs } from './dashboard/streamStatus.js';
-import { REASON_DECRYPT_FAILED, errorNoticeLayout, failedBrokersOf, parseStreamError } from './dashboard/streamEvents.js';
+import PhoneStreamNotice from './dashboard/PhoneStreamNotice.jsx';
+import { LATE_TEXT, STREAM_STATUS, nextStreamAnnouncement, streamIdleTimeoutMs, streamLateAfterMs } from './dashboard/streamStatus.js';
+import { REASON_DECRYPT_FAILED, errorNoticeLayout, failedBrokersOf, parseQuote, parseStreamError } from './dashboard/streamEvents.js';
+import { createQuoteBoard } from './dashboard/quoteBoard.js';
 import { DIVIDEND_KEY, INTERVAL_KEY, STEALTH_KEY, loadInterval, loadStealth, saveUserValue } from './userPrefs.js';
 import { useDividends } from './useDividends.js';
 import {
-    DEFAULT_SORT, colorPnl, dashboardScreen, failedBrokerActions, filteredSummary, hasValue, krwText, manualGroupsOf,
-    moneyText, numberText, percentText, sharesText, signedMoneyText, tone,
-    PENDING_LABEL, positionKey, positionWeightText, transactionDisplay,
+    DEFAULT_SORT, colorPnl, dashboardScreen, failedBrokerActions, filteredSummary, hasValue, manualGroupsOf,
+    numberText, percentText, sharesText,
+    PENDING_LABEL, positionKey, positionWeightText, rankOf, sortPositions, transactionDisplay,
 } from './dashboard/positionDisplay.js';
 import { BROKER_LABELS, brokerColor } from './dashboard/brokers.js';
 import BrokerBadge from './dashboard/BrokerBadge.jsx';
@@ -24,12 +26,14 @@ import { enterDetail, leaveDetail } from './dashboard/detailFocus.js';
 import DividendCalculator from './dashboard/DividendCalculator.jsx';
 import Holdings from './dashboard/Holdings.jsx';
 import MarketBadge from './dashboard/MarketBadge.jsx';
+import MyHolding from './dashboard/MyHolding.jsx';
 import PortfolioCharts from './dashboard/PortfolioCharts.jsx';
 import { stealthTotals } from './dashboard/summary.js';
 import StartGuide from './dashboard/StartGuide.jsx';
 import BrokerKeyDialog from './keys/BrokerKeyDialog.jsx';
 import ManualHoldingsDialog from './holdings/ManualHoldingsDialog.jsx';
-import { followOpener, usePendingFocus } from './common/focusAfter.js';
+import { focusWhenShown, followOpener, usePendingFocus } from './common/focusAfter.js';
+import { useEscape } from './common/useEscape.js';
 import { INVEST_TOUR_STEPS } from './tour/tourSteps.js';
 
 const GATEWAY_URL    = import.meta.env.VITE_GATEWAY_URL  ?? 'http://localhost:8080';
@@ -228,11 +232,7 @@ const INTERVAL_OPTIONS = [
 ];
 
 function SettingsModal({ interval, themeMode, onIntervalChange, onThemeModeChange, onClose }) {
-    useEffect(() => {
-        const handler = (e) => { if (e.key === 'Escape') onClose(); };
-        document.addEventListener('keydown', handler);
-        return () => document.removeEventListener('keydown', handler);
-    }, [onClose]);
+    useEscape(onClose);
 
     const isCustom = !INTERVAL_OPTIONS.slice(0, -1).some(o => o.value === interval);
     const [customVal, setCustomVal] = useState(isCustom ? String(interval) : '');
@@ -554,11 +554,7 @@ function StockSearchModal({ investApi, onClose, onNavigate }) {
         return () => document.removeEventListener('mousedown', handler);
     }, []);
 
-    useEffect(() => {
-        const handler = (e) => { if (e.key === 'Escape') onClose(); };
-        document.addEventListener('keydown', handler);
-        return () => document.removeEventListener('keydown', handler);
-    }, [onClose]);
+    useEscape(onClose);
 
     return (
         <div className="modal-backdrop" onClick={onClose}>
@@ -574,6 +570,7 @@ function StockSearchModal({ investApi, onClose, onNavigate }) {
                             type="text"
                             className="stock-search-input"
                             placeholder="종목명 또는 코드 (삼성전자 · NVDA · 005930)"
+                            maxLength={SEARCH_QUERY_MAX}
                             value={query}
                             onChange={e => handleQueryChange(e.target.value)}
                             onFocus={() => suggestions.length > 0 && setShowSug(true)}
@@ -624,8 +621,10 @@ function StockSearchModal({ investApi, onClose, onNavigate }) {
     );
 }
 
-/* ── 종목 상세 페이지 (풀페이지) ── */
-function StockDetailPage({ stockCode, stockItem, position, investApi, hasTossKey, onRegisterKey, onBack }) {
+/* ── 종목 상세 페이지 (풀페이지) ──
+   position: 보유 종목에서 열었을 때의 줄. 어느 종목인지(통화, 이름, 계좌)를 알려 준다
+   holding:  지금 대시보드의 그 줄. 시세와 새 대시보드를 따라가고, 대시보드에서 빠졌으면 null이다 ── */
+function StockDetailPage({ stockCode, stockItem, position, holding, investApi, hasTossKey, covered, onRegisterKey, onBack }) {
     const [period, setPeriod]               = useState('1D');
     const [chartData, setChartData]         = useState(null);
     const [chartLoading, setChartLoading]   = useState(false);
@@ -675,11 +674,8 @@ function StockDetailPage({ stockCode, stockItem, position, investApi, hasTossKey
         return () => { clearInterval(priceTimer); clearInterval(candleTimer); };
     }, [stockCode, period]);
 
-    useEffect(() => {
-        const handler = (e) => { if (e.key === 'Escape') onBack(); };
-        document.addEventListener('keydown', handler);
-        return () => document.removeEventListener('keydown', handler);
-    }, [onBack]);
+    /* 위에 창이 떠 있으면 Escape는 그 창의 것이다 */
+    useEscape(onBack, !covered);
 
     /* liveOn: 폴링된 현재가 보유 여부(히어로·뱃지용)
        tipLive: 차트 끝점을 라이브 값으로 덮을지 — 마지막 캔들이 시간외면 그 가격을
@@ -701,7 +697,7 @@ function StockDetailPage({ stockCode, stockItem, position, investApi, hasTossKey
 
     const stockName = detail?.stockName || position?.stockName || stockItem?.nameKr || stockItem?.nameEn || stockCode;
     const market    = detail?.market || stockItem?.market;
-    const curPrice  = (liveOn ? Number(livePrice.currentPrice) : null) ?? detail?.currentPrice ?? position?.currentPrice;
+    const curPrice  = (liveOn ? Number(livePrice.currentPrice) : null) ?? detail?.currentPrice ?? (holding ?? position)?.currentPrice;
     const heroChange = liveOn ? Number(livePrice.priceChange ?? 0) : (detail?.priceChange ?? 0);
     const heroChangeRate = liveOn ? Number(livePrice.priceChangeRate ?? 0) : detail?.priceChangeRate;
     const dailyUp   = heroChange >= 0;
@@ -795,7 +791,7 @@ function StockDetailPage({ stockCode, stockItem, position, investApi, hasTossKey
                                     candles={displayCandles}
                                     live={tipLive}
                                     prevClose={period === '1D' ? (livePrice?.prevClosePrice ?? detail?.prevClosePrice ?? null) : null}
-                                    avgPrice={period !== '1D' && position ? Number(position.avgPrice) : null}
+                                    avgPrice={period !== '1D' && holding ? Number(holding.avgPrice) : null}
                                 />
                                 <div className="stock-chart-footer" style={{ marginTop: 6 }}>
                                     <span>{displayCandles[0]?.date} ~ {displayCandles.at(-1)?.date}{isIntraday && isUs ? ' (ET)' : ''}</span>
@@ -858,32 +854,8 @@ function StockDetailPage({ stockCode, stockItem, position, investApi, hasTossKey
                         )}
                     </div>
 
-                    {/* 내 보유 현황 (포지션에서 진입한 경우) */}
-                    {position && (
-                        <div className="card">
-                            <div className="card-title">내 보유 현황</div>
-                            <div className="stock-pos-grid">
-                                <div className="stock-pos-item"><span className="stock-pos-label">보유 수량</span><span className="stock-pos-value">{sharesText(position.quantity)}주</span></div>
-                                <div className="stock-pos-item"><span className="stock-pos-label">평균 단가</span><span className="stock-pos-value">{moneyText(position.avgPrice, position.currency)}</span></div>
-                                <div className="stock-pos-item"><span className="stock-pos-label">현재가</span><span className="stock-pos-value">{moneyText(position.currentPrice, position.currency)}</span></div>
-                                <div className="stock-pos-item">
-                                    <span className="stock-pos-label">평가금액</span>
-                                    <span className="stock-pos-value">
-                                        {moneyText(position.evaluationAmount, position.currency)}
-                                        {isUs && <div style={{ fontSize:'0.72rem', color:'var(--color-text-2)' }}>≈ {krwText(position.evaluationAmountKrw)}</div>}
-                                    </span>
-                                </div>
-                                <div className="stock-pos-item">
-                                    <span className="stock-pos-label">평가손익</span>
-                                    <span className="stock-pos-value" style={{ color: colorPnl(tone(position.profitAmount)) }}>
-                                        {signedMoneyText(position.profitAmount, position.currency)}
-                                        <div style={{ fontSize:'0.8rem' }}>{percentText(position.profitRate)}</div>
-                                    </span>
-                                </div>
-                                <div className="stock-pos-item"><span className="stock-pos-label">포트 비중</span><span className="stock-pos-value">{positionWeightText(position)}</span></div>
-                            </div>
-                        </div>
-                    )}
+                    {/* 보유 종목에서 들어온 경우에만 있다 */}
+                    {position && <MyHolding holding={holding} />}
                 </div>
             </div>
         </div>
@@ -1120,11 +1092,7 @@ function NotificationSettingModal({ investApi, positions, onClose }) {
         (async () => { await loadSettings(); setLoadingData(false); })();
     }, []);
 
-    useEffect(() => {
-        const handler = (e) => { if (e.key === 'Escape') (editingId ? setEditingId(null) : onClose()); };
-        document.addEventListener('keydown', handler);
-        return () => document.removeEventListener('keydown', handler);
-    }, [onClose, editingId]);
+    useEscape(() => (editingId ? setEditingId(null) : onClose()));
 
     const kakaoConnected = settings[0]?.kakaoConnected ?? false;
 
@@ -1498,6 +1466,8 @@ export default function App() {
     const [prefsOwner, setPrefsOwner] = useState(dividendKey);
     const [refreshInterval, setRefreshInterval] = useState(() => loadInterval(intervalKey));
     const [dashboard, setDashboard]       = useState(null);
+    /* 서버의 대시보드와 실시간 시세는 모두 여기로 들어가고, 합친 것이 dashboard가 된다 */
+    const [quoteBoard]                    = useState(() => createQuoteBoard(setDashboard));
     /* 첫 데이터를 받기 전에 스트림과 REST 조회가 모두 실패하면 true. 스피너 대신 오류와 다시 시도를 보인다 */
     const [dashboardFailed, setDashboardFailed] = useState(false);
     /* 스트림이 보낸 event:error {code, message}. 다음 event:dashboard가 오면 지운다 */
@@ -1512,7 +1482,7 @@ export default function App() {
     const [logoIconUrl, setLogoIconUrl] = useState(null);
     const [activeTab, setActiveTab]       = useState('positions');
     const [lastUpdated, setLastUpdated]   = useState(null);
-    /* 실시간 연결 표시: 연결됨 | 재연결 중 | 끊김. openDashboardStream의 onStatus만 바꾼다 */
+    /* 실시간 연결 표시: 연결됨 | 값이 늦음 | 재연결 중 | 끊김. openDashboardStream의 onStatus만 바꾼다 */
     const [sseStatus, setSseStatus]       = useState(STREAM_STATUS.RECONNECTING);
     /* 화면 읽기 프로그램에 알릴 글. 상태가 바뀔 때만 바뀐다 */
     const [streamAnnouncement, setStreamAnnouncement] = useState('');
@@ -1543,6 +1513,8 @@ export default function App() {
     }
     /* SSE 차트 점멸 방지용 — 이전 포지션 구성 핑거프린트 저장 */
     const prevFingerprintRef = useRef('');
+    /* 스트림의 마지막 회차가 말한 realtime(서버의 시세 연결이 붙어 있는가) */
+    const realtimeRef = useRef(false);
 
     /* 커스텀 아이콘이 반영되도록 manifest link를 사용자별 동적 엔드포인트로 교체.
        blob: URL은 Android WebAPK 백그라운드 갱신이 원래 manifest URL을 재조회하는 방식이라 반드시 실 네트워크 URL이어야 함 */
@@ -1635,7 +1607,9 @@ export default function App() {
         if (!accessToken) return;
         setLoading(true);
         try {
-            setDashboard(await investApi.getDashboard());
+            const data = await investApi.getDashboard();
+            /* 한 번 조회의 realtime은 늘 false다. 시세 연결의 표시는 스트림이 말한 대로 둔다 */
+            quoteBoard.receiveDashboard({ ...data, realtime: realtimeRef.current });
             setStreamError(null);
             setLastUpdated(new Date());
             setChartKey(k => k + 1);
@@ -1648,6 +1622,7 @@ export default function App() {
        끊기면 openDashboardStream이 간격을 늘려 가며 다시 붙고, 그때의 최신 토큰을 쓴다.
        토큰이 갱신돼도 붙어 있는 연결은 그대로 둔다.
        열린 연결이 갱신 주기의 몇 배 동안 조용하면 스스로 끊고 다시 붙는다(streamIdleTimeoutMs).
+       연결은 살아 있는데 대시보드만 오래 안 오면 끊지 않고 표시만 바꾼다(streamLateAfterMs).
     ── */
     useEffect(() => {
         if (!isLoggedIn) return;
@@ -1657,27 +1632,35 @@ export default function App() {
         setStreamError(null);
         let received = false;
         let fallingBack = false;
+        let marketState = null;
         const controller = new AbortController();
 
         const handleDashboard = (raw) => {
             try {
                 const data = JSON.parse(raw);
 
-                /* 포지션 구성(종목코드+비중)이 변했을 때만 차트 재애니메이션 */
+                /* 포지션 구성(종목코드+비중)이 변했을 때만 차트 재애니메이션. 실시간이면 비중이 늘 조금씩 바뀌므로 종목만 본다 */
                 const fp = (data.positions ?? [])
-                    .map(p => `${p.stockCode}:${parseFloat(p.weight ?? 0).toFixed(2)}`)
+                    .map(p => data.realtime === true ? p.stockCode : `${p.stockCode}:${parseFloat(p.weight ?? 0).toFixed(2)}`)
                     .sort().join('|');
                 const chartChanged = fp !== prevFingerprintRef.current;
                 prevFingerprintRef.current = fp;
 
                 received = true;
-                setDashboard(data);
+                realtimeRef.current = data.realtime === true;
+                marketState = data.marketState;
+                quoteBoard.receiveDashboard(data);
                 setLastUpdated(new Date());
                 if (chartChanged) setChartKey(k => k + 1);
                 setDashboardFailed(false);
                 setStreamError(null);
                 setLoading(false);
             } catch { /* JSON 파싱 오류 무시 */ }
+        };
+
+        const handleQuote = (raw) => {
+            const quote = parseQuote(raw);
+            if (quote) quoteBoard.receiveQuote(quote);
         };
 
         /* 서버가 보낸 event:error는 스트림이 살아 있으니 스피너를 멈추고 서버 문구를 보이며,
@@ -1699,7 +1682,7 @@ export default function App() {
                 .then((data) => {
                     if (controller.signal.aborted) return;
                     received = true;
-                    setDashboard(data);
+                    quoteBoard.receiveDashboard(data);
                     setLastUpdated(new Date());
                     setChartKey(k => k + 1);
                 })
@@ -1712,10 +1695,15 @@ export default function App() {
             signal: controller.signal,
             getAccessToken: () => accessTokenRef.current,
             refreshAccessToken: refreshSession,
-            onStatus: setSseStatus,
+            onStatus: (status) => {
+                setSseStatus(status);
+                if (status === STREAM_STATUS.RECONNECTING) quoteBoard.reconnecting();
+            },
             idleTimeoutMs: streamIdleTimeoutMs(refreshInterval),
+            lateAfterMs: () => streamLateAfterMs(refreshInterval, marketState),
             onEvent: ({ event, data }) => {
                 if (event === 'dashboard') handleDashboard(data);
+                else if (event === 'quote') handleQuote(data);
                 else if (event === 'error') handleServerError(data);
             },
             onDisconnect: handleConnectionLost,
@@ -1727,7 +1715,7 @@ export default function App() {
         fetchKeys();
 
         /* 끊으면 openDashboardStream이 그 자리에서 표시를 끊김으로 바꾼다 */
-        return () => controller.abort();
+        return () => { controller.abort(); quoteBoard.pause(); };
     }, [isLoggedIn, refreshInterval, streamAttempt]);
 
     useEffect(() => {
@@ -1747,6 +1735,9 @@ export default function App() {
         setRefreshInterval(val);
         saveUserValue(intervalKey, String(val));
     };
+
+    /* 종목의 자리는 새 수집을 받을 때(round)와 사람이 정렬을 바꿀 때만 다시 정한다. 시세로는 값만 바뀐다 */
+    const holdingsRank = useMemo(() => rankOf(sortPositions(dashboard?.positions ?? [], holdingsSort)), [dashboard?.round, holdingsSort]);
 
     const filteredPositions = useMemo(() => {
         let result = dashboard?.positions ?? [];
@@ -1786,7 +1777,14 @@ export default function App() {
     /* 키가 없어도 직접 입력이 있으면 대시보드를 보인다. 둘 다 없을 때만 안내 화면이다 */
     const screen     = dashboardScreen(d);
     const showDash   = screen === 'dashboard';
+    /* 숫자가 실시간 시세로 바뀌는 중인가. 그동안은 세어 올리기와 막대의 움직임을 끈다 */
+    const live       = d?.realtime === true || d?.quoted === true;
     const hasTossKey = keys?.some(k => k.brokerCode === 'TOSS');
+    /* 상세를 연 줄의 지금 값. 연 순간의 줄을 쥐고 있으면 시세를 따라가지 못한다 */
+    const detailKey     = stockDetailCtx?.position ? positionKey(stockDetailCtx.position) : null;
+    const detailHolding = d?.positions?.find(p => positionKey(p) === detailKey) ?? null;
+    /* 마지막으로 대시보드를 받은 시각. 머리말과 폰의 안내가 같은 글을 쓴다 */
+    const updatedText = lastUpdated?.toLocaleTimeString('ko-KR', { hour: '2-digit', minute: '2-digit', second: '2-digit' }) ?? '';
     const errorNotice = errorNoticeLayout(streamError, failedBrokersOf(d), showDash);
     const openKeys   = () => { setShowManual(false); setShowModal(true); };
     const openManual = () => { setShowModal(false); setShowManual(true); };
@@ -1799,6 +1797,11 @@ export default function App() {
     const closeDetail = () => {
         setStockDetailCtx(null);
         setPendingFocus(leaveDetail(() => mainRef.current, detailOriginRef.current, () => searchButtonRef.current));
+    };
+    /* 고르지 않고 검색 창을 닫으면 연 버튼으로 돌아간다. 뒤에 있던 상세는 그대로다 */
+    const closeSearch = () => {
+        setShowStockSearch(false);
+        setPendingFocus(focusWhenShown(() => searchButtonRef.current));
     };
     /* 키나 직접 입력을 바꾼 뒤: 키 목록과 대시보드를 바로 다시 읽는다(스트림의 다음 회차를 기다리지 않는다) */
     const reloadAfterChange = () => { fetchKeys(); fetchDashboard(); };
@@ -1846,7 +1849,10 @@ export default function App() {
                 )}
             >
                 {sseStatus === STREAM_STATUS.CONNECTED && (
-                    <span className="sse-live"><span className="sse-dot" />LIVE</span>
+                    <span className={d?.quotesLive ? 'sse-live sse-live-quotes' : 'sse-live'}><span className="sse-dot" />{d?.quotesLive ? 'LIVE · 시세 실시간' : 'LIVE'}</span>
+                )}
+                {sseStatus === STREAM_STATUS.LATE && (
+                    <span className="sse-late">{LATE_TEXT}{updatedText && <span className="sse-late-time"> {updatedText} 기준</span>}</span>
                 )}
                 {sseStatus === STREAM_STATUS.RECONNECTING && (
                     <span className="sse-error">재연결 중...</span>
@@ -1854,8 +1860,8 @@ export default function App() {
                 {sseStatus === STREAM_STATUS.DISCONNECTED && (
                     <span className="sse-off">끊김</span>
                 )}
-                {lastUpdated && (
-                    <span className="last-updated">{lastUpdated.toLocaleTimeString('ko-KR', { hour: '2-digit', minute: '2-digit', second: '2-digit' })}</span>
+                {updatedText && sseStatus !== STREAM_STATUS.LATE && (
+                    <span className="last-updated">{updatedText}</span>
                 )}
                 <button ref={searchButtonRef} className="btn-primary" data-tour="stock-search" onClick={() => setShowStockSearch(true)}>종목검색</button>
                 <OnboardingGuide steps={INVEST_TOUR_STEPS} />
@@ -1865,8 +1871,9 @@ export default function App() {
                                 onWithdrawn={() => { setShowWithdrawal(false); expireSession(); }} />
             )}
 
-            <main className="dash-main" ref={mainRef} tabIndex={-1}>
+            <main className={live ? 'dash-main dash-live' : 'dash-main'} ref={mainRef} tabIndex={-1}>
                 <p className="stream-status-live" role="status">{streamAnnouncement}</p>
+                {d && <PhoneStreamNotice status={sseStatus} updatedText={updatedText} />}
                 {sseStatus === STREAM_STATUS.DISCONNECTED && (
                     <div className="stream-off-notice">
                         <p>실시간 연결이 끊겼어요. 지금 보이는 값은 마지막으로 받은 값이에요.</p>
@@ -1880,8 +1887,10 @@ export default function App() {
                         stockCode={stockDetailCtx.stockCode}
                         stockItem={stockDetailCtx.stockItem}
                         position={stockDetailCtx.position}
+                        holding={detailHolding}
                         investApi={investApi}
                         hasTossKey={hasTossKey}
+                        covered={showStockSearch || showModal || showManual || showSettings || showNotifModal || showIconUploader || showWithdrawal}
                         onRegisterKey={openKeys}
                         onBack={closeDetail}
                     />
@@ -1922,7 +1931,7 @@ export default function App() {
                                 </div>
                             </div>
                         )}
-                        <DashboardSummary dashboard={d} keys={keys} onManageKeys={openKeys} />
+                        <DashboardSummary dashboard={d} live={live} keys={keys} onManageKeys={openKeys} />
 
                         {/* 필터 바 */}
                         <div data-tour="filter-bar">
@@ -1953,6 +1962,7 @@ export default function App() {
                             {activeTab === 'positions' && (
                                 <Holdings
                                     positions={filteredPositions}
+                                    rank={holdingsRank}
                                     sort={holdingsSort}
                                     onSort={setHoldingsSort}
                                     onOpen={(p) => openDetail({ stockCode: p.stockCode, position: p })}
@@ -2015,7 +2025,7 @@ export default function App() {
             {showStockSearch && (
                 <StockSearchModal
                     investApi={investApi}
-                    onClose={() => setShowStockSearch(false)}
+                    onClose={closeSearch}
                     onNavigate={(item) => {
                         openDetail({ stockCode: item.stockCode, stockItem: item });
                         setShowStockSearch(false);

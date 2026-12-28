@@ -1,8 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { RECONNECT_MAX_MS, openDashboardStream, reconnectDelayMs } from './dashboardStream.js';
+import { CONNECT_TIMEOUT_MS, RECONNECT_MAX_MS, STABLE_CONNECTION_MS, openDashboardStream, reconnectDelayMs } from './dashboardStream.js';
 import { SSE_MAX_PENDING_CHARS } from './sseParser.js';
-import { IDLE_TICK_MS } from './streamStatus.js';
+import { IDLE_TICK_MS, streamIdleTimeoutMs, streamLateAfterMs } from './streamStatus.js';
 
 const URL_NO_TOKEN = 'http://gateway.test/api/v1/invest/dashboard/stream?interval=5';
 const encoder = new TextEncoder();
@@ -65,7 +65,6 @@ test('토큰은 Authorization 헤더로만 가고 주소에는 없다', async ()
     assert.equal(h.calls[0].url, URL_NO_TOKEN);
     assert.doesNotMatch(h.calls[0].url, /access_token|token-1/);
     assert.equal(h.calls[0].authorization, 'Bearer token-1');
-    assert.equal(h.calls[0].signal, h.controller.signal);
 });
 
 test('dashboard와 서버가 보낸 error 이벤트를 차례로 넘기고 연결은 유지한다', async () => {
@@ -90,8 +89,8 @@ test('끊기면 늘어나는 간격으로 다시 붙고 그때의 최신 토큰�
     );
     await h.run;
     assert.deepEqual(h.log, ['disconnect', 'disconnect', 'disconnect', 'open', 'dashboard:1', 'disconnect', 'disconnect']);
-    /* 이벤트를 받으면 간격이 처음으로 돌아간다 */
-    assert.deepEqual(h.delays, [1000, 2000, 4000, 1000, 2000]);
+    /* 이벤트를 하나 받았어도 금방 닫힌 연결은 간격을 처음으로 돌리지 않는다 */
+    assert.deepEqual(h.delays, [1000, 2000, 4000, 8000, 16000]);
     assert.deepEqual(h.calls.map(c => c.authorization).slice(0, 4), ['Bearer token-1', 'Bearer token-2', 'Bearer token-3', 'Bearer token-4']);
 });
 
@@ -139,7 +138,7 @@ test('로그인을 확인하지 못하면(갱신이 오류로 끝남) 끊긴 것
     );
     await h.run;
     assert.deepEqual(h.log, ['open', 'dashboard:1', 'disconnect', 'disconnect', 'disconnect', 'disconnect', 'open', 'dashboard:2', 'disconnect']);
-    assert.deepEqual(h.delays, [1000, 2000, 4000, 8000, 1000]);
+    assert.deepEqual(h.delays, [1000, 2000, 4000, 8000, 16000]);
     assert.equal(h.calls[5].authorization, 'Bearer token-new');
     /* 끊김(더 붙지 않음)은 화면이 끊은 마지막에만 나온다 */
     assert.deepEqual(h.statuses, ['reconnecting', 'connected', 'reconnecting', 'connected', 'reconnecting', 'disconnected']);
@@ -474,4 +473,161 @@ test('줄바꿈 없이 상한을 넘게 오면 버리고 끊은 뒤 다시 붙�
     assert.equal(warnings.length, 1);
     assert.equal(warnings[0].length, 1);
     assert.doesNotMatch(warnings[0][0], /xxxx/);
+});
+
+/* ── 가짜 시계: 응답 머리 시간 제한, 재연결 간격, 값이 늦음 ── */
+
+/* 모든 타이머와 시각이 한 시계를 쓴다. answers는 요청마다의 답이다: 'hang'이면 머리가 오지 않고, 그 밖은 열린 연결이 된다 */
+function timeline(answers, { interval = 5, marketState = null } = {}) {
+    let time = 0;
+    let seq = 0;
+    const timers = new Map();
+    const setTimer = (fn, ms) => { seq += 1; timers.set(seq, { fn, at: time + ms }); return seq; };
+    const clearTimer = (id) => timers.delete(id);
+    const controller = new AbortController();
+    const connections = [];
+    const statuses = [];
+    const run = openDashboardStream({
+        url: URL_NO_TOKEN,
+        signal: controller.signal,
+        getAccessToken: () => 'token-1',
+        refreshAccessToken: async () => null,
+        onStatus: (s) => statuses.push(s),
+        onEvent: () => {},
+        onDisconnect: () => {},
+        onStopped: () => assert.fail('멈춤이 아니다'),
+        idleTimeoutMs: streamIdleTimeoutMs(interval),
+        lateAfterMs: () => streamLateAfterMs(interval, marketState),
+        fetchImpl: (url, { signal }) => {
+            const connection = { at: time, signal };
+            connections.push(connection);
+            const answer = answers.shift();
+            return new Promise((resolve, reject) => {
+                signal.addEventListener('abort', () => reject(new DOMException('aborted', 'AbortError')));
+                if (answer === 'hang') return;
+                const body = new ReadableStream({
+                    start(c) {
+                        connection.send = (text) => c.enqueue(encoder.encode(text));
+                        connection.close = () => c.close();
+                        signal.addEventListener('abort', () => { try { c.error(new DOMException('aborted', 'AbortError')); } catch { /* 이미 닫힘 */ } });
+                    },
+                });
+                resolve(new Response(body, { status: 200 }));
+                answer?.(connection);
+            });
+        },
+        setTimer, setTick: setTimer, clearTick: clearTimer, now: () => time,
+    });
+    /* ms만큼 흘린다. 그사이 울릴 타이머를 시각 순서로 울린다 */
+    const pass = async (ms) => {
+        const until = time + ms;
+        for (;;) {
+            await settle();
+            const due = [...timers].filter(([, t]) => t.at <= until).sort((a, b) => a[1].at - b[1].at)[0];
+            if (!due) break;
+            timers.delete(due[0]);
+            time = Math.max(time, due[1].at);
+            due[1].fn();
+        }
+        time = until;
+        await settle();
+    };
+    return {
+        connections, statuses, pass,
+        starts: () => connections.map((c) => c.at),
+        /* 연결 하나를 ms 동안 이어 간다. 15초마다 주석 줄이 오고 beat가 더 할 일을 한다 */
+        async keep(connection, ms, beat = () => {}) {
+            for (let done = 0; done < ms; done += 5000) {
+                if (done % 15000 === 0) connection.send(':\n\n');
+                beat(connection);
+                await pass(5000);
+            }
+        },
+        async end() { controller.abort(); await run; assert.equal(controller.signal.aborted, true); },
+    };
+}
+
+const DASHBOARD = 'event:dashboard\ndata:{}\n\n';
+const QUOTE = 'event:quote\ndata:{}\n\n';
+
+test('응답 머리가 30초 안에 오지 않으면 끊고, 실패로 세어 늘어나는 간격으로 다시 붙는다', async () => {
+    assert.equal(CONNECT_TIMEOUT_MS, 30000);
+    const t = timeline(['hang', 'hang', (c) => c.send(DASHBOARD)]);
+    await t.pass(29999);
+    assert.equal(t.connections[0].signal.aborted, false);
+    await t.pass(1);
+    assert.equal(t.connections[0].signal.aborted, true);
+    /* 30초 + 1초 뒤 두 번째, 그 요청도 30초 뒤 끊기고 2초 뒤 세 번째 */
+    await t.pass(33000);
+    assert.deepEqual(t.starts(), [0, 31000, 63000]);
+    assert.deepEqual(t.statuses, ['reconnecting', 'connected']);
+    /* 머리를 받은 뒤에는 이 제한이 걸리지 않는다 */
+    await t.keep(t.connections[2], 60000);
+    assert.equal(t.connections[2].signal.aborted, false);
+    await t.end();
+});
+
+test('하나 주고 바로 닫는 서버에는 1·2·4…30초로 늘어나는 간격으로 붙는다', async () => {
+    const t = timeline(Array.from({ length: 9 }, () => (c) => { c.send(DASHBOARD); c.close(); }));
+    await t.pass(121000);
+    const starts = t.starts();
+    assert.deepEqual(starts.slice(1).map((at, i) => at - starts[i]), [1000, 2000, 4000, 8000, 16000, 30000, 30000, 30000]);
+    await t.end();
+});
+
+test('10초 넘게 이어지며 이벤트를 준 연결이 닫히면 1초 뒤에 다시 붙는다', async () => {
+    assert.equal(STABLE_CONNECTION_MS, 10000);
+    const brief = (c) => { c.send(DASHBOARD); c.close(); };
+    const t = timeline([brief, brief, (c) => c.send(DASHBOARD), (c) => c.send(':\n\n'), brief]);
+    await t.pass(3000);
+    const long = t.connections[2];
+    await t.keep(long, 30 * 60 * 1000, (c) => c.send(DASHBOARD));
+    long.close();
+    await t.pass(1000);
+    assert.equal(t.connections.length, 4);
+    assert.equal(t.connections[3].at - long.at, 30 * 60 * 1000 + 1000);
+    /* 이벤트 없이 주석 줄만 온 연결은 오래 이어졌어도 간격을 돌리지 않는다 */
+    await t.keep(t.connections[3], 20000);
+    t.connections[3].close();
+    await t.pass(1999);
+    assert.equal(t.connections.length, 4);
+    await t.pass(1);
+    assert.equal(t.connections.length, 5);
+    await t.end();
+});
+
+test('연결은 살아 있는데 대시보드만 60초 동안 안 오면 값이 늦음이 되고, 받으면 돌아온다', async () => {
+    const t = timeline([(c) => c.send(DASHBOARD)]);
+    const [connection] = t.connections;
+    /* 시세는 와도 대시보드가 아니다 */
+    await t.keep(connection, 55000, (c) => c.send(QUOTE));
+    assert.deepEqual(t.statuses, ['reconnecting', 'connected']);
+    await t.keep(connection, 5000);
+    assert.deepEqual(t.statuses, ['reconnecting', 'connected', 'late']);
+    await t.keep(connection, 60000);
+    assert.equal(connection.signal.aborted, false);
+    assert.equal(t.connections.length, 1);
+    connection.send(DASHBOARD);
+    await t.pass(0);
+    assert.deepEqual(t.statuses, ['reconnecting', 'connected', 'late', 'connected']);
+    await t.end();
+});
+
+test('대시보드가 제때 오면 시세가 하나도 없어도(장이 닫힘) 늦은 것이 아니다', async () => {
+    const t = timeline([(c) => c.send(DASHBOARD)]);
+    await t.keep(t.connections[0], 5 * 60 * 1000, (c) => c.send(DASHBOARD));
+    assert.deepEqual(t.statuses, ['reconnecting', 'connected']);
+    await t.end();
+
+    /* 두 시장이 모두 닫히면 서버가 회차를 60초 넘게 늦춘다. 그 간격은 늦은 것이 아니다 */
+    const closed = { KR: { state: 'CLOSED' }, US: { state: 'CLOSED' } };
+    const night = timeline([(c) => c.send(DASHBOARD)], { marketState: closed });
+    for (let round = 0; round < 3; round += 1) {
+        await night.keep(night.connections[0], 65000);
+        night.connections[0].send(DASHBOARD);
+    }
+    assert.deepEqual(night.statuses, ['reconnecting', 'connected']);
+    await night.keep(night.connections[0], 180000);
+    assert.equal(night.statuses.at(-1), 'late');
+    await night.end();
 });

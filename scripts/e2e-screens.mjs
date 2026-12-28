@@ -255,6 +255,57 @@ const INVEST_DETAIL_FULFILL = [
   { match: /\/stocks\/search$/, method: 'GET', data: [{ stockCode: '200001', nameKr: '지어낸검색', nameEn: null, country: 'KR', market: 'KOSPI' }] },
   { match: /\/stocks\/[^/]+\/(chart|price|detail)$/, method: 'GET', data: null },
 ];
+/* 스트림은 붙지 못하고 한 번 조회만 답한다. 화면은 "다시 연결" 안내를 띄운 채 마지막 값을 보인다 */
+const INVEST_STREAM_LOST = [
+  { match: /\/api\/v1\/invest\/dashboard$/, method: 'GET', data: INVEST_TWO_ACCOUNTS },
+  { match: /\/api\/v1\/invest\/dashboard\/stream$/, method: 'GET', status: 503, problem: { code: 'COMMON503', detail: '지어낸 연결 오류입니다.' } },
+];
+/*
+ * 시세가 흐르는 화면. route.fulfill 은 응답을 열어 둘 수 없으므로, 문서에 fetch 를 바꾸는 글을 넣어 스트림만 열린 채로 지어낸다.
+ * css 는 글자를 키우는 데 쓴다. late 는 연결은 살아 있는데 대시보드가 더 오지 않는 화면이다: 60초를 기다리지 않게
+ * 화면이 연결을 5초마다 살피는 것(streamStatus.js 의 IDLE_TICK_MS)을 빨리 돌리고 그만큼 시계(Date.now)를 앞으로 옮긴다
+ */
+const INVEST_LIVE = {
+  ...INVEST_TWO_ACCOUNTS, realtime: true, marketState: { KR: { state: 'OPEN', nextOpen: null }, US: { state: 'CLOSED', nextOpen: null } },
+  positions: INVEST_TWO_ACCOUNTS.positions.map((p) => ({ ...p, priceReadAt: 1000 })),
+};
+const INVEST_LIVE_QUOTE = { stockCode: '000001', currentPrice: 82100, change: null, changeRate: null, currency: 'KRW', time: '', receivedAt: 2000 };
+const openInvestStream = (dashboard, quote, late) => {
+  const plainFetch = window.fetch.bind(window);
+  if (late) {
+    const [now, setTimer] = [Date.now, window.setTimeout.bind(window)];
+    let skipped = 0;
+    Date.now = () => now() + skipped;
+    window.setTimeout = (run, ms, ...rest) => (ms === 5000 && skipped < 65000 ? setTimer(() => { skipped += 5000; run(); }, 50) : setTimer(run, ms, ...rest));
+  }
+  window.fetch = (input, init) => {
+    if (!String(input?.url ?? input).includes('/api/v1/invest/dashboard/stream')) return plainFetch(input, init);
+    const body = new ReadableStream({
+      start(controller) {
+        const send = (event, data) => controller.enqueue(new TextEncoder().encode(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`));
+        send('dashboard', dashboard);
+        if (late) setInterval(() => { if (!init?.signal?.aborted) send('beat', {}); }, 20);
+        else send('quote', quote);
+        init?.signal?.addEventListener('abort', () => controller.error(new DOMException('aborted', 'AbortError')));
+      },
+    });
+    return Promise.resolve(new Response(body, { status: 200, headers: { 'Content-Type': 'text/event-stream' } }));
+  };
+};
+const investLive = (css = '', late = false) => [
+  {
+    match: /^\/$/, method: 'GET',
+    respond: async (route) => {
+      const html = await (await route.fetch()).text();
+      const head = `<head><style>${css}</style><script>(${openInvestStream})(${JSON.stringify(INVEST_LIVE)}, ${JSON.stringify(INVEST_LIVE_QUOTE)}, ${late});</script>`;
+      return route.fulfill({ status: 200, contentType: 'text/html; charset=utf-8', body: html.replace('<head>', () => head) });
+    },
+  },
+  { match: /\/api\/v1\/invest\/dashboard$/, method: 'GET', data: INVEST_LIVE },
+];
+const LARGE_TEXT = 'html { font-size: 200% !important; }';
+/* 머리말의 늦음 글에 마지막으로 받은 시각이 함께 보인다 */
+const LATE_TIME_SHOWN = [{ focus: '.sse-late .sse-late-time:visible' }];
 const LOW_HOLDING = '.holding-open[data-position-key="K1|KRW|100018"]';
 const HOLDINGS_SORT = '.holdings-sort select';
 const STOCK_SEARCH = '[data-tour="stock-search"]';
@@ -1669,6 +1720,28 @@ const APPS = {
           { press: 'Escape' }, { wait: 500 }, { focusedOn: STOCK_SEARCH }, { scrollAt: 'kept' }, { selected: [HOLDINGS_SORT, '이름 순'], mobile: true },
         ],
       },
+      /* 상세 위에 열린 머리말 메뉴와 도움말은 Escape로 그것만 닫힌다 */
+      {
+        name: 'holdings-detail-menus', expectText: '내 보유 현황', noText: ['NaN', 'undefined'], fulfill: INVEST_DETAIL_FULFILL,
+        actions: [
+          { css: LOW_HOLDING }, { focusedOn: DETAIL_NAME },
+          { css: '.header-more-btn' }, { focus: '.header-more-dropdown button' }, { press: 'Escape' }, { wait: 500 }, { focus: 'body:not(:has(.header-more-dropdown)) .stock-page-stock-name' },
+          { css: '.app-header .myworld-onboarding-trigger' }, { focus: '.myworld-onboarding-overlay button' }, { press: 'Escape' }, { wait: 500 }, { focus: 'body:not(:has(.myworld-onboarding-overlay)) .stock-page-stock-name' },
+        ],
+      },
+      /* 폰에서 끊긴 채 맨 아래까지 내린다. 마지막 카드가 떠 있는 안내 위로 다 올라와야 한다 */
+      { name: 'stream-lost-bottom', only: 'mobile', noText: ['NaN', 'undefined'], fulfill: INVEST_STREAM_LOST, actions: [{ wait: 6000 }, { focus: '.stream-phone-notice' }, { scroll: 'bottom' }] },
+      /* 머리말의 연결 표시가 보이는 가장 좁은 폭. 글자 200%에서 넘치는 만큼을 summary.json 과 스크린샷 폭으로 본다 */
+      { name: 'quotes-live-641', only: 'mobile', width: 641, expectText: 'LIVE · 시세 실시간', noText: ['NaN', 'undefined'], fulfill: investLive() },
+      { name: 'quotes-live-641-large-text', only: 'mobile', width: 641, expectText: 'LIVE · 시세 실시간', noText: ['NaN', 'undefined'], fulfill: investLive(LARGE_TEXT) },
+      /* 글자 200%에서 머리말이 넘치던 폭(main은 0이다). 폰 변형이라 summary.json 이 아니라 스크린샷 폭으로 본다 */
+      { name: 'quotes-live-901-large-text', only: 'mobile', width: 901, expectText: 'LIVE · 시세 실시간', noText: ['NaN', 'undefined'], fulfill: investLive(LARGE_TEXT) },
+      { name: 'quotes-live-960-large-text', only: 'mobile', width: 960, expectText: 'LIVE · 시세 실시간', noText: ['NaN', 'undefined'], fulfill: investLive(LARGE_TEXT) },
+      { name: 'quotes-late-641', only: 'mobile', width: 641, expectText: '값이 늦어지고 있어요', noText: ['NaN', 'undefined'], fulfill: investLive('', true), actions: LATE_TIME_SHOWN },
+      { name: 'quotes-late-641-large-text', only: 'mobile', width: 641, expectText: '값이 늦어지고 있어요', noText: ['NaN', 'undefined'], fulfill: investLive(LARGE_TEXT, true), actions: LATE_TIME_SHOWN },
+      { name: 'quotes-late-901-large-text', only: 'mobile', width: 901, expectText: '값이 늦어지고 있어요', noText: ['NaN', 'undefined'], fulfill: investLive(LARGE_TEXT, true), actions: LATE_TIME_SHOWN },
+      { name: 'quotes-late-960-large-text', only: 'mobile', width: 960, expectText: '값이 늦어지고 있어요', noText: ['NaN', 'undefined'], fulfill: investLive(LARGE_TEXT, true), actions: LATE_TIME_SHOWN },
+      { name: 'quotes-late', only: 'mobile', noText: ['NaN', 'undefined'], fulfill: investLive('', true), actions: [{ focus: '.stream-phone-notice:has-text("기준")' }] },
       { name: 'loading', mock: 'loading' },
       { name: 'error', mock: 'error' },
       { name: 'silent-login', login: 'silent' },

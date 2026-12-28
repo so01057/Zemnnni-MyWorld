@@ -5,54 +5,7 @@
  */
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
-import { createRequire } from 'node:module';
-import { tmpdir } from 'node:os';
-import { join, dirname } from 'node:path';
-import { fileURLToPath, pathToFileURL } from 'node:url';
-import { build } from 'esbuild';
-
-const here = dirname(fileURLToPath(import.meta.url));
-const reactDir = dirname(createRequire(import.meta.url).resolve('react/package.json'));
-
-/* 세션 상태를 테스트가 정한다. 나머지는 모두 실제 코드다 */
-const fakeSession = {
-  name: 'fake-session',
-  setup(b) {
-    b.onLoad({ filter: /[\\/]auth[\\/]useAuthSession\.js$/ }, () => ({
-      contents: 'export const useAuthSession = () => globalThis.__investTestSession;',
-      loader: 'js',
-    }));
-  },
-};
-
-async function loadApp() {
-  const out = await build({
-    stdin: {
-      contents: `
-        import * as React from 'react';
-        import App from './App.jsx';
-        export { React, App };
-      `,
-      resolveDir: here,
-      loader: 'jsx',
-    },
-    bundle: true, write: false, format: 'esm', platform: 'browser', jsx: 'automatic', logLevel: 'silent',
-    plugins: [fakeSession],
-    /* 앱과 공통 UI가 저마다 다른 react를 찾으면 기록기가 한쪽에만 걸린다. 한 벌로 묶는다(vite의 dedupe와 같다) */
-    alias: { react: reactDir },
-    loader: { '.js': 'jsx', '.css': 'empty', '.svg': 'empty', '.png': 'empty' },
-    define: { 'import.meta.env': '{}', 'process.env.NODE_ENV': '"production"' },
-  });
-  const dir = mkdtempSync(join(tmpdir(), 'invest-app-hooks-'));
-  try {
-    const file = join(dir, 'bundle.mjs');
-    writeFileSync(file, out.outputFiles[0].text);
-    return await import(pathToFileURL(file).href);
-  } finally {
-    rmSync(dir, { recursive: true, force: true });
-  }
-}
+import { loadApp } from './testing/loadApp.js';
 
 /* App을 한 번 부르고, 부른 훅의 이름을 차례로 돌려준다. effect는 돌리지 않는다 */
 function hooksCalled({ React, App }, session, stored = {}) {

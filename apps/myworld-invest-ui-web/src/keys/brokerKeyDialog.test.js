@@ -58,13 +58,22 @@ async function openDialog({ keys = [] } = {}) {
       reads.push({ id, signal, ok: (list = [ACCOUNT]) => resolve(list), fail: reject });
     }),
   };
-  const view = mountHooks(React, () => BrokerKeyDialog({ keys, investApi, onClose() {}, onChanged() {} }));
+  /* 실행기에는 창 닫기(unmount)가 없어, 창이 떠 있는 동안 한 번만 도는 effect의 뒷정리를 모아 두었다가 부른다 */
+  const slot = React.__SECRET_INTERNALS_DO_NOT_USE_OR_YOU_WILL_BE_FIRED.ReactCurrentDispatcher;
+  const cleanups = [];
+  const view = mountHooks(React, () => {
+    const hooks = slot.current;
+    slot.current = { ...hooks, useEffect: (run, deps) => hooks.useEffect(deps?.length === 0 ? () => { cleanups.push(run()); } : run, deps) };
+    return BrokerKeyDialog({ keys, investApi, onClose() {}, onChanged() {} });
+  });
   const all = () => elementsIn(view.result);
   const act = async (run) => { run(); await view.settle(); };
   const button = (text) => all().find((el) => el.type === 'button' && textOf(el) === text);
   await view.settle();
   return {
     reads, puts, act, button,
+    close: () => act(() => cleanups.forEach((run) => run?.())),
+    find: (className) => all().find((el) => el.props?.className === className),
     text: () => all().filter((el) => ['p', 'h3'].includes(el.type)).map(textOf).filter(Boolean),
     alerts: () => all().filter((el) => typeof el.type === 'function' && el.type.name.startsWith('Alert')).map(textOf),
     busy: () => all().find((el) => el.props?.title === '토스증권 API 키 관리').props.busy,
@@ -179,4 +188,33 @@ test('창을 닫으면(부른 쪽이 끊으면) 요청도 끊고 stale로 끝난
   assert.deepEqual(await checking, { stale: true });
   assert.equal(seen.aborted, true);
   assert.deepEqual(await checkKey(() => assert.fail('부르지 않는다'), { signal: closing.signal }), { stale: true });
+});
+
+test('창을 닫으면 확인하던 요청을 끊고, 늦은 결과가 화면을 바꾸지 않는다', async () => {
+  const dialog = await registered();
+  assert.equal(dialog.reads[0].signal.aborted, false);
+  await dialog.close();
+  assert.equal(dialog.reads[0].signal.aborted, true);
+  const before = dialog.text();
+  await dialog.act(() => dialog.reads[0].fail(REJECTED));
+  assert.deepEqual(dialog.text(), before);
+  assert.deepEqual(dialog.alerts(), []);
+});
+
+test('"다시 확인"이 또 실패하면 경고와 결과 글을 묶은 칸을 보이게 옮긴다. 움직임 줄이기면 바로 옮긴다', async () => {
+  const dialog = await registered(UNAVAILABLE);
+  const scrolls = [];
+  dialog.find('bk-check').ref.current = { scrollIntoView: (options) => scrolls.push(options) };
+  const again = async (at) => {
+    await dialog.press('다시 확인');
+    await dialog.act(() => dialog.reads[at].fail(UNAVAILABLE));
+  };
+  try {
+    await again(1);
+    assert.deepEqual(scrolls, [{ block: 'nearest', behavior: 'smooth' }]);
+    assert.match(textOf(dialog.find('bk-check')), /다시 확인이번에도 확인하지 못했어요\./);
+    globalThis.matchMedia = (query) => ({ matches: query.includes('prefers-reduced-motion') });
+    await again(2);
+    assert.deepEqual(scrolls[1], { block: 'nearest', behavior: 'auto' });
+  } finally { delete globalThis.matchMedia; }
 });

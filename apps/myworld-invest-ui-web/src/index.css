@@ -162,6 +162,7 @@ body {
 .legend-row { display: flex; align-items: center; gap: 8px; }
 .legend-dot { width: 9px; height: 9px; border-radius: 50%; flex-shrink: 0; }
 .legend-name { font-size: 0.82rem; color: var(--color-text-2); flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.legend-account { display: block; font-size: 0.74rem; }
 .legend-pct { font-size: 0.82rem; font-weight: 700; color: var(--color-text-1); }
 
 /* ── 브로커 패널 ── */
@@ -175,6 +176,8 @@ body {
 /* ── HBar (포트폴리오 비중 바) ── */
 .hbar-wrap { flex: 1 0 auto; min-width: 24px; height: 5px; background: var(--color-bg-alt); border-radius: 3px; overflow: hidden; }
 .hbar-fill { height: 100%; border-radius: 3px; transition: width 0.4s ease; }
+/* 실시간 시세로 초당 여러 번 바뀌는 동안에는 막대도 움직이지 않고 바로 바뀐다 */
+.dash-live .hbar-fill { transition: none; }
 @media (prefers-reduced-motion: reduce) { .hbar-fill { transition: none; } .chart-refresh { animation: none; } }
 
 /* ── 배지 ── */
@@ -304,6 +307,18 @@ body {
 }
 .stream-off-notice p { flex: 1 1 200px; min-width: 0; }
 .stream-off-action { flex-shrink: 0; min-width: 44px; min-height: 44px; padding: 0 16px; }
+/* 폰 폭의 연결 안내(PhoneStreamNotice). 머리말 표시가 숨는 폭에서만 보인다. 떠 있어서 나타나고 사라져도 보던 줄이 밀리지 않는다 */
+.stream-phone-notice { display: none; }
+@media (max-width: 640px) {
+  .stream-phone-notice {
+    display: block; position: fixed; z-index: 90; left: 50%; transform: translateX(-50%); bottom: calc(12px + env(safe-area-inset-bottom, 0px));
+    width: max-content; max-width: calc(100% - 24px); padding: 8px 16px; pointer-events: none;
+    background: var(--color-bg-surface); border: 1px solid var(--color-warning); border-radius: var(--radius-md); box-shadow: var(--shadow-card);
+    font-size: 0.82rem; font-weight: 600; color: var(--color-warning); text-align: center; word-break: keep-all;
+  }
+  /* 떠 있는 동안은 맨 아래까지 내렸을 때 마지막 카드가 안내 위로 다 올라오게 한다. 글자를 키우면 안내가 두 줄이 되므로 두 줄 높이로 둔다 */
+  .dash-main:has(> .stream-phone-notice) { padding-bottom: calc(42px + 2.7rem + env(safe-area-inset-bottom, 0px)); }
+}
 /* 늘 있는 알림 칸. 화면에는 안 보이고 화면 읽기 프로그램만 읽는다 */
 .stream-status-live, .visually-hidden {
   position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0;
@@ -407,8 +422,14 @@ body {
     0%, 100% { opacity: 1; transform: scale(1); }
     50%       { opacity: 0.35; transform: scale(0.8); }
 }
-.sse-live  { display: flex; align-items: center; gap: 5px; font-size: 0.72rem; font-weight: 700; color: var(--color-live); letter-spacing: 0.05em; }
+/* "시세 실시간"이 보이는 동안 좁은 폭에서는 시각이 자리를 내준다. 글자 200%에서 둘을 함께 두면 머리말에 1024px이 필요해,
+   시각의 숫자에 따라 조금 넓어져도 넘치지 않게 그보다 여유를 둔 폭에서 가른다 */
+@media (max-width: 1100px) { .sse-live-quotes + .last-updated { display: none; } }
+.sse-live  { display: flex; align-items: center; gap: 5px; white-space: nowrap; font-size: 0.72rem; font-weight: 700; color: var(--color-live); letter-spacing: 0.05em; }
 .sse-dot   { width: 7px; height: 7px; border-radius: 50%; background: var(--color-live); animation: livePulse 1.6s ease-in-out infinite; flex-shrink: 0; }
+/* 마지막으로 받은 시각은 글 아래 줄에 둔다. 글보다 짧아 머리말이 넓어지지 않고, 글자 200%에서도 두 줄이 머리말 높이(60px)에 들어간다 */
+.sse-late  { display: flex; flex-direction: column; font-size: 0.72rem; line-height: 1.2; font-weight: 600; color: var(--color-warning); white-space: nowrap; }
+.sse-late-time { font-weight: 400; font-variant-numeric: tabular-nums; }
 .sse-error { font-size: 0.72rem; color: var(--color-text-3); }
 .sse-off   { font-size: 0.72rem; color: var(--color-text-3); white-space: nowrap; }
 
@@ -892,6 +913,9 @@ body {
   color: var(--color-text-1);
   font-variant-numeric: tabular-nums;
 }
+.stock-pos-won { font-size: 0.72rem; color: var(--color-text-2); }
+.stock-pos-rate { font-size: 0.8rem; }
+.stock-pos-gone { padding: 4px 20px 0; font-size: 0.85rem; color: var(--color-text-2); word-break: keep-all; }
 
 /* ── 반응형 ── */
 @media (max-width: 1100px) {
@@ -910,7 +934,7 @@ body {
   /* 헤더의 데스크톱 전용 버튼/⋯ 더보기 메뉴/브랜드 텍스트 숨김은 공통 header.css(myworld-ui-common)에서 처리 —
      여기는 invest 화면 전용 반응형 규칙만 남긴다 */
   /* 모바일에서 LIVE/시간 숨겨서 버튼 공간 확보 */
-  .sse-live, .sse-error, .sse-off, .last-updated { display: none !important; }
+  .sse-live, .sse-late, .sse-error, .sse-off, .last-updated { display: none !important; }
   /* 거래내역·배당 표는 가로로 넘긴다(TableWrap) */
   .data-table { min-width: 700px; }
   /* 대시보드 여백 축소 */
@@ -973,6 +997,8 @@ body {
   max-width: min(260px, 100%);
 }
 .filter-select:hover { border-color: var(--color-border-hover); }
+/* 16px보다 작으면 iPhone이 고르기를 누를 때 화면을 확대한다 */
+@media (max-width: 640px) { .filter-select { font-size: 16px; } }
 
 .filter-clear-btn {
   background: none;

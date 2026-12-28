@@ -63,7 +63,7 @@ export default function BrokerKeyDialog({ keys, investApi, onClose, onChanged, o
   const closed = useRef(false);
   const latestForm = useRef(form);
   latestForm.current = form;
-  const warningRef = useRef(null);
+  const checkRef = useRef(null); /* 확인 결과 묶음: 경고, "다시 확인", 그 결과 한 줄 */
   const formRef = useRef(null);
   const bodyRef = useRef(null);
   const setPendingFocus = usePendingFocus();
@@ -79,10 +79,10 @@ export default function BrokerKeyDialog({ keys, investApi, onClose, onChanged, o
     return () => { closed.current = true; request.current?.abort(); };
   }, []);
 
-  /* 확인하지 못했다는 글이 나올 때마다 창 안에서 그 글 전체가 보이게 한다. 포커스는 옮기지 않는다 */
+  /* 확인하지 못했다는 글이 나올 때마다 창 안에서 경고와 "다시 확인"의 결과까지 모두 보이게 한다. 포커스는 옮기지 않는다 */
   useEffect(() => {
     if (failedChecks === 0) return;
-    warningRef.current?.scrollIntoView({ block: 'nearest', behavior: prefersReducedMotion() ? 'auto' : 'smooth' });
+    checkRef.current?.scrollIntoView({ block: 'nearest', behavior: prefersReducedMotion() ? 'auto' : 'smooth' });
   }, [failedChecks]);
 
   const forget = (id) => setUnconfirmed((map) => Object.fromEntries(Object.entries(map).filter(([key]) => key !== id)));
@@ -421,13 +421,15 @@ export default function BrokerKeyDialog({ keys, investApi, onClose, onChanged, o
             )}
 
             {message && <Alert>{message}</Alert>}
-            {warning && (
-              <div className="bk-warning" ref={warningRef}>
-                <Alert>{warning}</Alert>
-                <button type="button" className="btn-secondary dlg-btn" data-key-recheck="" aria-disabled={checking} onClick={recheck}>다시 확인</button>
-              </div>
-            )}
-            <p className="dlg-status" role="status">{checkNote}</p>
+            <div className="bk-check" ref={checkRef}>
+              {warning && (
+                <div className="bk-warning">
+                  <Alert>{warning}</Alert>
+                  <button type="button" className="btn-secondary dlg-btn" data-key-recheck="" aria-disabled={checking} onClick={recheck}>다시 확인</button>
+                </div>
+              )}
+              <p className="dlg-status" role="status">{checkNote}</p>
+            </div>
 
             <div className="dlg-actions">
               {editKey && <button type="button" className="btn-secondary dlg-btn" aria-disabled={saving} onClick={() => { if (!saving) cancelEdit(); }}>취소</button>}

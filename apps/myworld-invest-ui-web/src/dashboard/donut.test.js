@@ -55,3 +55,11 @@ test('위 다섯 종목과 나머지 합(기타)', () => {
   assert.equal(new Set(shares.map((s) => s.color)).size, 6);
   assert.deepEqual(stockShares([{ stockCode: 'ONE', weight: '100' }]).map((s) => s.label), ['ONE']);
 });
+
+test('이름이 같은 종목이 두 계좌에 있으면 그 줄에만 계좌를 적어 구별한다', () => {
+  const held = (stockName, weight, brokerCode, accountNickname) => ({ stockCode: 'FAKE', stockName, weight, brokerCode, accountNickname });
+  const shares = stockShares([held('지어낸전자', 50, 'TOSS', '지어낸 일반'), held('지어낸화학', 30, 'TOSS', '지어낸 일반'), held('지어낸전자', 20, 'MANUAL', '지어낸 연금')]);
+  assert.deepEqual(shares.map((s) => [s.label, s.account]), [
+    ['지어낸전자', '토스증권 · 지어낸 일반'], ['지어낸화학', undefined], ['지어낸전자', '직접 입력 · 지어낸 연금'],
+  ]);
+});
