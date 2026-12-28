@@ -28,6 +28,12 @@ export const NAME_OFF_TEXT = '가게 이름 검색을 쓸 수 없어요. 주소�
 export const ADDRESS_OFF_TEXT = '주소 검색을 쓸 수 없어요. 주소를 직접 넣어 주세요.';
 export const NO_NAME_TEXT = '이 이름으로 찾은 가게가 없어요. 주소를 직접 넣어 주세요.';
 
+/* 검색 칸의 이름. 키가 없어 꺼진 쪽(off)은 적지 않는다 */
+export function queryLabel(off) {
+  if (off.name) return '주소';
+  return off.address ? '가게 이름' : '가게 이름이나 주소';
+}
+
 /* 찾기 단추 곁의 안내. 키가 없어 꺼진 쪽(off)은 말하지 않는다. listed는 vlog의 간 곳(따라갈 가게 이름이 없다) */
 export function searchHint(off, listed = false) {
   if (listed) {

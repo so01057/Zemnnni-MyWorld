@@ -2224,6 +2224,12 @@ const APPS = {
         actions: [...FIND_IN_STORE('지어낸시 새빛동'), { press: 'Enter' }, { wait: 300 }, { click: '고치기' }, { wait: 300 },
           { fill: ['input[id$="placeAddress"]', '지어낸시 새빛동 31'] }, { press: 'Enter' }, { wait: 300 }],
       },
+      /* 번호 뒤에 허용한 꼴(층·호·동, 괄호 안 동 이름, 건물 이름)이 아닌 말이 오면 끝이 "호"여도 좌표를 비운다 */
+      {
+        name: 'place-address-lot', seed: true, only: 'mobile', expectText: '직접 넣음', noText: ['네이버에서 찾음', '이 주소로 넣기'], fulfill: PLACES_FULFILL,
+        actions: [...FIND_IN_STORE('지어낸로 1'), { press: 'Enter' }, { wait: 300 }, { click: '고치기' }, { wait: 300 },
+          { fill: ['input[id$="placeAddress"]', '지어낸시 지어낸동 1-1 번지 2호'] }, { press: 'Enter' }, { wait: 300 }],
+      },
       /* 가게를 고른 뒤 이름을 비우고 주소를 골랐다가 취소하면 검색 길로 돌아가 "다시 찾기"에 포커스가 간다 */
       {
         name: 'place-address-cancel', seed: true, only: 'mobile', expectText: '다시 찾기', noText: ['이 주소로 넣기'], fulfill: PLACES_FULFILL,
@@ -2254,14 +2260,14 @@ const APPS = {
       },
       /* 지도 키만 없으면(503 REVIEW048) 주소는 직접 넣기로, 검색 키만 없으면(503 REVIEW030) 주소로는 찾는다 */
       {
-        name: 'place-address-unavailable', seed: true, only: 'mobile', expectText: '주소 검색을 쓸 수 없어요. 주소를 직접 넣어 주세요.', noText: ['지점명이나 주소로'],
+        name: 'place-address-unavailable', seed: true, only: 'mobile', expectText: '주소 검색을 쓸 수 없어요. 주소를 직접 넣어 주세요.', noText: ['지점명이나 주소로', '가게 이름이나 주소'],
         fulfill: [{ match: PLACE_BY_NAME, method: 'GET', data: [] }, PLACE_SEARCH_OFF(PLACE_BY_ADDRESS, 'REVIEW048')],
-        actions: [...FIND_IN_STORE('지어낸로 1'), { focus: '.place-picker button:has-text("네이버에서 찾기")' }],
+        actions: [...FIND_IN_STORE('지어낸로 1'), { focus: '.place-query label:text-is("가게 이름")' }, { focus: '.place-picker button:has-text("네이버에서 찾기")' }],
       },
       {
-        name: 'place-name-unavailable', seed: true, only: 'mobile', expectText: '지번 지어낸시 지어낸동 1-1', noText: ['처음엔 가게 이름이에요.'],
+        name: 'place-name-unavailable', seed: true, only: 'mobile', expectText: '지번 지어낸시 지어낸동 1-1', noText: ['처음엔 가게 이름이에요.', '가게 이름이나 주소'],
         fulfill: [PLACE_SEARCH_OFF(PLACE_BY_NAME, 'REVIEW030'), { match: PLACE_BY_ADDRESS, method: 'GET', data: FAKE_ADDRESSES }],
-        actions: [{ click: '가상 국수집' }, { wait: 600 }, { click: '네이버에서 찾기' }, { wait: 500 }, { focus: '.place-notice:has-text("가게 이름 검색을 쓸 수 없어요.")' }, { fill: [PLACE_QUERY, '지어낸로 1'] }, { press: 'Enter' }, { wait: 500 }],
+        actions: [{ click: '가상 국수집' }, { wait: 600 }, { click: '네이버에서 찾기' }, { wait: 500 }, { focus: '.place-notice:has-text("가게 이름 검색을 쓸 수 없어요.")' }, { focus: '.place-query label:text-is("주소")' }, { fill: [PLACE_QUERY, '지어낸로 1'] }, { press: 'Enter' }, { wait: 500 }],
       },
       /* 아래 고정 바와 위 머리가 키보드 포커스를 가리지 않는다. 안내 글이 떠 바가 높아진 뒤에도. 초안 고치기 화면에는 바가 없어 머리만 본다 */
       {

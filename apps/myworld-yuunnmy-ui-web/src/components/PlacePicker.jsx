@@ -28,7 +28,7 @@ import {
   ADDRESS_QUERY_MAX, LINK_REMOVED_TEXT, NAME_OFF_TEXT, PLACE_ADDRESS_MAX, PLACE_NAME_MAX, SEARCH_UNAVAILABLE_TEXT, UNSPLIT_TEXT, addressPlace, editManualPlace, emptyManualPlace, findPlaces,
   isAddressPlace, isEditablePlace, isManualPlace, isUnsplitShare, manualFromAddress, placeMapHref,
   manualAfterPlaceChange, manualLink, placeSaveNotice,
-  joinLines, manualFromPlace, manualNotice, manualPlaceErrors, manualPlaceName, manualPlaceValue, nameEnterAction, parseShareText, placeQuery, placeView, searchHint, searchOutcome,
+  joinLines, manualFromPlace, manualNotice, manualPlaceErrors, manualPlaceName, manualPlaceValue, nameEnterAction, parseShareText, placeQuery, placeView, queryLabel, searchHint, searchOutcome,
   LINK_RESTORED_TEXT, NAME_LINK_LOST_TEXT, PASTE_UNDONE_TEXT, undoManualPlace, usesManualText,
 } from '../lib/place.js';
 import { PLACE_WHAT } from '../lib/vlog.js';
@@ -426,7 +426,7 @@ export function PlacePicker({ idBase, reviews, storeName, value, onChange, readO
         : <SegmentedControl options={PLACE_MODES} value={mode} onChange={changeMode} label="장소를 넣는 방법" stretch />)}
       {showQuery && (
         <div className="place-query">
-          <label className="field-label" htmlFor={`${idBase}-place-query-input`}>가게 이름이나 주소</label>
+          <label className="field-label" htmlFor={`${idBase}-place-query-input`}>{queryLabel(off)}</label>
           <input id={`${idBase}-place-query-input`} ref={queryInputRef} className="input" value={edited ?? storeName} maxLength={ADDRESS_QUERY_MAX}
                  autoComplete="off" enterKeyHint="search" aria-invalid={warning ? 'true' : undefined}
                  aria-describedby={[value ? null : `${idBase}-place-hint`, warning ? warnId : null].filter(Boolean).join(' ') || undefined}
