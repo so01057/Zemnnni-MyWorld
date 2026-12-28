@@ -6,7 +6,7 @@ import {
   comparePositions, dashboardNotices, dashboardScreen, failedBrokerActions, filteredSummary, hasAccountFallback,
   hasValue, isManual, krwText, manualGroupsOf, moneyText, numberText, percentText, signedMoneyText, staleTimeText, tone,
   PENDING_LABEL, accountText, colorPnl, nextSort, positionKey, profitKrwOf, sharesText, showsBrokerAssets, sortPositions,
-  DEFAULT_SORT, cardSortOptions, positionWeightText, sortValue, transactionDisplay, weightText,
+  DEFAULT_SORT, sortOptions, positionWeightText, sortValue, transactionDisplay, weightText,
 } from './positionDisplay.js';
 import { BROKER_COLORS, BROKER_COLOR_FALLBACK, brokerColor, brokerLabel } from './brokers.js';
 import { BROKER_KEY_TOUR_STEPS, INVEST_TOUR_STEPS } from '../tour/tourSteps.js';
@@ -83,7 +83,7 @@ test('카드의 정렬 넷: 견주는 값이 없는 종목은 맨 뒤에 이름 
     { stockName: '다리', currency: 'KRW', evaluationAmountKrw: 100, profitAmount: 0, profitRate: 0 },
     { stockName: '', stockCode: '라면', currency: 'KRW', evaluationAmountKrw: 300, profitAmount: 20, profitRate: -5 },
   ];
-  const options = cardSortOptions(DEFAULT_SORT);
+  const options = sortOptions(DEFAULT_SORT);
   assert.deepEqual(options.map((o) => [o.label, sortPositions(rows, o.sort).map((p) => p.stockName || p.stockCode).join(' ')]), [
     ['평가금액 큰 순', '나무 라면 다리 가지 하늘'],
     ['평가손익 큰 순', '라면 다리 나무 가지 하늘'],
@@ -93,11 +93,11 @@ test('카드의 정렬 넷: 견주는 값이 없는 종목은 맨 뒤에 이름 
   assert.equal(options[0].value, sortValue(DEFAULT_SORT));
 });
 
-test('표의 어느 열 머리로 정렬해도 카드의 고르기에 그 이름이 있다', () => {
+test('표의 어느 열 머리로 정렬해도 고르기에 그 이름이 있다', () => {
   for (const key of ['quantity', 'avgPrice', 'currentPrice', 'evaluationAmountKrw', 'profitKrw']) {
-    for (const dir of [-1, 1]) assert.equal(cardSortOptions({ key, dir }).filter((o) => o.value === sortValue({ key, dir })).length, 1, `${key} ${dir}`);
+    for (const dir of [-1, 1]) assert.equal(sortOptions({ key, dir }).filter((o) => o.value === sortValue({ key, dir })).length, 1, `${key} ${dir}`);
   }
-  assert.deepEqual(cardSortOptions({ key: 'profitKrw', dir: 1 }).map((o) => o.label), ['평가금액 큰 순', '평가손익 큰 순', '수익률 높은 순', '이름 순', '평가손익 작은 순']);
+  assert.deepEqual(sortOptions({ key: 'profitKrw', dir: 1 }).map((o) => o.label), ['평가금액 큰 순', '평가손익 큰 순', '수익률 높은 순', '이름 순', '평가손익 작은 순']);
 });
 
 test('열 머리: 같은 열은 방향을 뒤집고 다른 열은 큰 값부터', () => {

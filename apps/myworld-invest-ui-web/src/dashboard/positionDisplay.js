@@ -132,16 +132,16 @@ export const DEFAULT_SORT = { key: 'evaluationAmountKrw', dir: -1 };
 
 const sortOption = (key, dir, label) => ({ value: `${key}:${dir}`, label, sort: { key, dir } });
 
-/* 카드의 정렬 고르기에 늘 있는 넷 */
-const CARD_SORTS = [
+/* 정렬 고르기에 늘 있는 넷 */
+const PICKER_SORTS = [
   sortOption('evaluationAmountKrw', -1, '평가금액 큰 순'),
   sortOption('profitKrw', -1, '평가손익 큰 순'),
   sortOption('profitRate', -1, '수익률 높은 순'),
   sortOption('name', 1, '이름 순'),
 ];
 
-/* 표의 열 머리로만 고를 수 있는 것. 고른 채 폰 폭이 되면 그 이름으로 보인다 */
-const TABLE_ONLY_SORTS = [
+/* 표의 열 머리로만 고를 수 있는 것. 고르면 고르기에도 그 이름으로 보인다 */
+const HEADER_ONLY_SORTS = [
   sortOption('evaluationAmountKrw', 1, '평가금액 작은 순'),
   sortOption('profitKrw', 1, '평가손익 작은 순'),
   sortOption('quantity', -1, '수량 많은 순'),
@@ -154,8 +154,8 @@ const TABLE_ONLY_SORTS = [
 
 export const sortValue = ({ key, dir }) => `${key}:${dir}`;
 
-/* 카드의 정렬 고르기에 보일 것: 늘 있는 넷과, 지금 정렬이 그 밖이면 그것까지 */
-export const cardSortOptions = (sort) => [...CARD_SORTS, ...TABLE_ONLY_SORTS.filter((o) => o.value === sortValue(sort))];
+/* 정렬 고르기에 보일 것: 늘 있는 넷과, 지금 정렬이 그 밖이면 그것까지 */
+export const sortOptions = (sort) => [...PICKER_SORTS, ...HEADER_ONLY_SORTS.filter((o) => o.value === sortValue(sort))];
 
 /* 열 머리를 눌렀을 때: 같은 열이면 방향을 뒤집고, 다른 열이면 큰 값부터 */
 export const nextSort = (sort, key) => ({ key, dir: sort.key === key ? -sort.dir : -1 });

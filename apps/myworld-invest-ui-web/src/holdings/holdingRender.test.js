@@ -31,10 +31,10 @@ async function bundle() {
         import BrokerBadge from '../dashboard/BrokerBadge.jsx';
         import DashboardNotices from '../dashboard/DashboardNotices.jsx';
         import StartGuide from '../dashboard/StartGuide.jsx';
-        import Holdings, { CardSort, PositionCards, PositionsTable } from '../dashboard/Holdings.jsx';
+        import Holdings, { SortPicker, PositionCards, PositionsTable } from '../dashboard/Holdings.jsx';
         import PortfolioCharts from '../dashboard/PortfolioCharts.jsx';
         import DashboardSummary from '../dashboard/DashboardSummary.jsx';
-        export { createElement, renderToStaticMarkup, HoldingList, BrokerBadge, DashboardNotices, StartGuide, Holdings, CardSort, PositionCards, PositionsTable, PortfolioCharts, DashboardSummary };
+        export { createElement, renderToStaticMarkup, HoldingList, BrokerBadge, DashboardNotices, StartGuide, Holdings, SortPicker, PositionCards, PositionsTable, PortfolioCharts, DashboardSummary };
       `,
       resolveDir: here,
       loader: 'jsx',
@@ -145,8 +145,8 @@ test('보유 종목: 표와 카드 모두 이름이 버튼이고 계좌는 이�
   }
 });
 
-test('정렬: 카드에서 고른 순서가 표로 넓혔다가 돌아와도 그대로이고, 표에서 고른 것도 고르기에 이름으로 보인다', async () => {
-  const { createElement: h, renderToStaticMarkup: render, Holdings, CardSort } = await loadComponents();
+test('정렬: 고르기는 넓은 표에도 있고, 고르기와 열 머리가 서로를 따라가며, 폭이 바뀌어도 순서가 그대로다', async () => {
+  const { createElement: h, renderToStaticMarkup: render, Holdings, SortPicker, PositionsTable } = await loadComponents();
   const positions = [['나무', 10, 5], ['가지', 30, -5], ['다리', 20, 9]].map(([stockName, evaluationAmountKrw, profitRate]) => (
     { ...POSITIONS[0], stockCode: stockName, stockName, evaluationAmountKrw, profitAmount: profitRate, profitRate }));
   let sort = { key: 'evaluationAmountKrw', dir: -1 };
@@ -158,18 +158,23 @@ test('정렬: 카드에서 고른 순서가 표로 넓혔다가 돌아와도 그
       return {
         names: [...html.matchAll(/class="holding-open"[^>]*>([^<]+)</g)].map((m) => m[1]).join(' '),
         chosen: html.match(/<option[^>]* selected=""[^>]*>([^<]+)</)?.[1],
-        marked: /aria-sort/.test(html),
+        marked: html.match(/aria-sort="(\w+)".*?<\/span>([^<]+)</)?.slice(1).join(' ') ?? null,
       };
     } finally { delete globalThis.matchMedia; }
   };
-  assert.deepEqual(show(true), { names: '가지 다리 나무', chosen: '평가금액 큰 순', marked: false });
-  CardSort({ id: 's', sort, onSort }).props.children[1].props.onChange({ target: { value: 'profitRate:-1' } });
-  assert.deepEqual(show(true), { names: '다리 나무 가지', chosen: '수익률 높은 순', marked: false });
-  assert.deepEqual(show(false), { names: '다리 나무 가지', chosen: undefined, marked: false });
-  assert.deepEqual(show(true), { names: '다리 나무 가지', chosen: '수익률 높은 순', marked: false });
-  sort = { key: 'profitKrw', dir: 1 };
-  assert.deepEqual(show(false), { names: '가지 나무 다리', chosen: undefined, marked: true });
-  assert.deepEqual(show(true), { names: '가지 나무 다리', chosen: '평가손익 작은 순', marked: false });
+  const pick = (value) => SortPicker({ id: 's', sort, onSort }).props.children[1].props.onChange({ target: { value } });
+  assert.deepEqual(show(true), { names: '가지 다리 나무', chosen: '평가금액 큰 순', marked: null });
+  assert.deepEqual(show(false), { names: '가지 다리 나무', chosen: '평가금액 큰 순', marked: 'descending 평가금액' });
+  /* 표에 열이 없는 정렬은 고르기에만 보인다 */
+  pick('profitRate:-1');
+  for (const phone of [true, false]) assert.deepEqual(show(phone), { names: '다리 나무 가지', chosen: '수익률 높은 순', marked: null });
+  pick('profitKrw:-1');
+  assert.deepEqual(show(false), { names: '다리 나무 가지', chosen: '평가손익 큰 순', marked: 'descending 평가손익' });
+  /* 열 머리를 누르면(같은 열이라 뒤집힌다) 고르기도 바뀐다 */
+  const headers = PositionsTable({ positions, sort, onSort, onOpen() {} }).props.children.props.children[0].props.children.props.children[1];
+  headers.find((header) => header.key === 'profitKrw').props.onSort('profitKrw');
+  assert.deepEqual(show(false), { names: '가지 나무 다리', chosen: '평가손익 작은 순', marked: 'ascending 평가손익' });
+  assert.deepEqual(show(true), { names: '가지 나무 다리', chosen: '평가손익 작은 순', marked: null });
 });
 
 test('자산 구성: 도넛은 화면 읽기용 표와 함께 하나, 증권사별 자산은 계좌가 둘 이상일 때만', async () => {
