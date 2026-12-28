@@ -28,6 +28,7 @@ import { useCalendarView } from './useCalendarView.js';
 import { useHeldEscape } from './useHeldEscape.js';
 import { settingsPayload } from './planSettings.js';
 import { handleMenuEscape } from './menuEscape.js';
+import { createOutsidePress } from './outsidePress.js';
 import { PUSH_FAILED_MESSAGE, isPushOn, turnOnPush } from './pushSubscription.js';
 
 const GATEWAY_URL = import.meta.env.VITE_GATEWAY_URL ?? 'http://localhost:8080';
@@ -447,15 +448,23 @@ function PlanOptionsMenu({
 
   useEffect(() => {
     if (!open) return;
-    const handleOutside = (e) => { if (rootRef.current && !rootRef.current.contains(e.target)) setOpen(false); };
     const handleEscape = (e) => handleMenuEscape(e, closeToTrigger);
-    document.addEventListener('mousedown', handleOutside);
     document.addEventListener('keydown', handleEscape);
-    return () => {
-      document.removeEventListener('mousedown', handleOutside);
-      document.removeEventListener('keydown', handleEscape);
-    };
+    return () => document.removeEventListener('keydown', handleEscape);
   }, [open]);
+
+  /* 바깥을 누른 첫 번은 패널만 닫는다. 뒤이은 click은 패널이 닫힌 뒤에 오므로 닫혀 있어도 듣는다 */
+  const openRef = useRef(open);
+  openRef.current = open;
+  useEffect(() => {
+    const press = createOutsidePress({ isOpen: () => openRef.current, root: () => rootRef.current, close: closeToTrigger });
+    document.addEventListener('mousedown', press.onMouseDown, true);
+    document.addEventListener('click', press.onClick, true);
+    return () => {
+      document.removeEventListener('mousedown', press.onMouseDown, true);
+      document.removeEventListener('click', press.onClick, true);
+    };
+  }, []);
 
   const visibleCount = calendars.filter((c) => visibleIds.includes(c.id)).length;
 
