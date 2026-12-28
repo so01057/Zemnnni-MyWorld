@@ -316,6 +316,8 @@ body {
     background: var(--color-bg-surface); border: 1px solid var(--color-warning); border-radius: var(--radius-md); box-shadow: var(--shadow-card);
     font-size: 0.82rem; font-weight: 600; color: var(--color-warning); text-align: center; word-break: keep-all;
   }
+  /* 떠 있는 동안은 맨 아래까지 내렸을 때 마지막 카드가 안내 위로 다 올라오게 한다. 글자를 키우면 안내가 두 줄이 되므로 두 줄 높이로 둔다 */
+  .dash-main:has(> .stream-phone-notice) { padding-bottom: calc(42px + 2.7rem + env(safe-area-inset-bottom, 0px)); }
 }
 /* 늘 있는 알림 칸. 화면에는 안 보이고 화면 읽기 프로그램만 읽는다 */
 .stream-status-live, .visually-hidden {
@@ -420,7 +422,9 @@ body {
     0%, 100% { opacity: 1; transform: scale(1); }
     50%       { opacity: 0.35; transform: scale(0.8); }
 }
-.sse-live  { display: flex; align-items: center; gap: 5px; font-size: 0.72rem; font-weight: 700; color: var(--color-live); letter-spacing: 0.05em; }
+/* 좁은 폭에서 연결 표시가 길어지면 시각이 자리를 내준다(글자 200%에서 머리말이 넘치는 만큼이 늘지 않게) */
+@media (max-width: 900px) { :is(.sse-live-quotes, .sse-late) + .last-updated { display: none; } }
+.sse-live  { display: flex; align-items: center; gap: 5px; white-space: nowrap; font-size: 0.72rem; font-weight: 700; color: var(--color-live); letter-spacing: 0.05em; }
 .sse-dot   { width: 7px; height: 7px; border-radius: 50%; background: var(--color-live); animation: livePulse 1.6s ease-in-out infinite; flex-shrink: 0; }
 .sse-late  { font-size: 0.72rem; font-weight: 600; color: var(--color-warning); white-space: nowrap; }
 .sse-error { font-size: 0.72rem; color: var(--color-text-3); }

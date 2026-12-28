@@ -1865,7 +1865,7 @@ export default function App() {
                 )}
             >
                 {sseStatus === STREAM_STATUS.CONNECTED && (
-                    <span className="sse-live"><span className="sse-dot" />{d?.quotesLive ? 'LIVE · 시세 실시간' : 'LIVE'}</span>
+                    <span className={d?.quotesLive ? 'sse-live sse-live-quotes' : 'sse-live'}><span className="sse-dot" />{d?.quotesLive ? 'LIVE · 시세 실시간' : 'LIVE'}</span>
                 )}
                 {sseStatus === STREAM_STATUS.LATE && (
                     <span className="sse-late">{LATE_TEXT}</span>
