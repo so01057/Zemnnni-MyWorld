@@ -2,7 +2,9 @@ package broker_test
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	"net/http"
 	"strings"
 	"testing"
 	"testing/synctest"
@@ -10,6 +12,7 @@ import (
 
 	"github.com/so01057/Zemnnni-MyWorld/myworld-invest/internal/broker"
 	"github.com/so01057/Zemnnni-MyWorld/myworld-invest/internal/dashboard"
+	"github.com/so01057/Zemnnni-MyWorld/myworld-invest/internal/httpx"
 )
 
 /* asked is when the n-th call of a group from the end reached the fake, in milliseconds */
@@ -59,6 +62,86 @@ func TestPriceReadAtIsBeforeTheHoldingsCall(t *testing.T) {
 		only(t, "slow holdings and trades", res, sent)
 		if out := string(dashboard.Event("dashboard", res)); !strings.Contains(out, fmt.Sprintf(`"priceReadAt":%d`, sent)) {
 			t.Fatalf("event = %s", out)
+		}
+	})
+}
+
+func TestPriceReadAtIsOfTheRequestSentAgainAfterA429(t *testing.T) {
+	captureLog(t)
+	synctest.Test(t, func(t *testing.T) {
+		f := newFakeToss()
+		f.foreign = true
+		f.takes["ASSET"], f.refuse["ASSET"] = time.Second, 1
+		svc := dashboard.NewService(oneKey{}, broker.NewClients(f.client()))
+		res, _ := screen(t, svc)
+		if !fresh(res, 1) || f.count("ASSET") != 2 {
+			t.Fatalf("%d holdings calls: %+v", f.count("ASSET"), res)
+		}
+		/* the first took a second to be refused, and the group rested a second */
+		sent := f.asked("ASSET", 0)
+		if gap := sent - f.asked("ASSET", 1); gap < 2000 {
+			t.Fatalf("sent again after %d ms", gap)
+		}
+		only(t, "sent again after a 429", res, sent)
+
+		/* a round refused twice shows the last balance with the time of the request that got it */
+		f.fail["ASSET"] = 429
+		time.Sleep(time.Minute)
+		res, _ = screen(t, svc)
+		if !res.Stale || f.count("ASSET") != 4 {
+			t.Fatalf("%d holdings calls, want the last balance: %+v", f.count("ASSET"), res)
+		}
+		only(t, "last balance", res, sent)
+	})
+}
+
+func TestPriceReadAtIsOfTheRequestSentAgainWithANewToken(t *testing.T) {
+	captureLog(t)
+	synctest.Test(t, func(t *testing.T) {
+		f := newFakeToss()
+		f.foreign = true
+		f.takes["ASSET"], f.takes["AUTH"] = time.Second, 2*time.Second
+		f.fail["ASSET"] = http.StatusUnauthorized
+		toss := f.client()
+		/* only the first token is refused */
+		toss.SetSend(func(ctx context.Context, method, url string, body []byte, headers ...string) (map[string]any, error) {
+			resp, err := f.send(ctx, method, url, body, headers...)
+			var st *httpx.StatusError
+			if errors.As(err, &st) && st.Status == http.StatusUnauthorized {
+				f.set(func() { delete(f.fail, "ASSET") })
+			}
+			return resp, err
+		})
+		res, _ := screen(t, dashboard.NewService(oneKey{}, broker.NewClients(toss)))
+		if !fresh(res, 1) || f.count("ASSET") != 2 || f.count("AUTH") != 2 {
+			t.Fatalf("%d holdings calls, %d tokens: %+v", f.count("ASSET"), f.count("AUTH"), res)
+		}
+		sent := f.asked("ASSET", 0)
+		if gap := sent - f.asked("ASSET", 1); gap < 3000 {
+			t.Fatalf("sent again after %d ms", gap)
+		}
+		only(t, "sent again with a new token", res, sent)
+	})
+}
+
+func TestPriceReadAtIsAfterTheWaitForATurn(t *testing.T) {
+	captureLog(t)
+	synctest.Test(t, func(t *testing.T) {
+		f := newFakeToss()
+		f.foreign = true
+		/* two accounts of one key share the turns of the holdings calls */
+		svc := dashboard.NewService(accountsOfOneKey(2), broker.NewClients(f.client()))
+		res, _ := screen(t, svc)
+		if !fresh(res, 2) || f.count("ASSET") != 2 {
+			t.Fatalf("%d holdings calls: %+v", f.count("ASSET"), res)
+		}
+		got, first, second := readAts(res), f.asked("ASSET", 1), f.asked("ASSET", 0)
+		if second-first < 250 {
+			t.Fatalf("asked at %d and %d, want a wait between them", first, second)
+		}
+		/* either account may have had the first turn */
+		if len(got) != 2 || min(got["k0"], got["k1"]) != first || max(got["k0"], got["k1"]) != second {
+			t.Fatalf("priceReadAt %v, asked at %d and %d", got, first, second)
 		}
 	})
 }

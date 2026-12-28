@@ -42,8 +42,9 @@ type Balance struct {
 	ForeignPurchaseKrw    *jv.Decimal
 	UsdKrwRate            *jv.Decimal
 	Positions             []Position
-	// ReadAt is just before the call for this balance went out, so no price in it is older than
-	// that. A last balance shown again keeps its own. Zero when the client does not say.
+	// ReadAt is just before the request that got this balance went out (the last one, when it was
+	// sent again), so no price in it is older than that. A last balance shown again keeps its own.
+	// Zero when the client does not say.
 	ReadAt time.Time
 	// Stale says this is the last balance the broker gave, not a new one: its calls are being
 	// rate limited or not answered right now (Toss only). StaleAt is when the broker gave it.
