@@ -459,10 +459,141 @@ const slowSave = () => {
     { match: /\/reviews\/[^/]+\/drafts$/, method: 'POST', status: 500, problem: { code: 'COMMON500', detail: '지어낸 실패' } }];
 };
 const EXTRA_REQUEST = 'textarea[id$="extraRequest"]';
-const SAVE_LATE = (button) => [
+const SAVE_LATE = (button, says) => [
   { css: OPEN_VLOG }, { wait: 800 }, { fill: ['input[aria-label="그날 있었던 일 1번째 줄"]', '지어낸 보낸 일'] }, { click: button }, { wait: 300 }, { fill: [EXTRA_REQUEST, '지어낸 늦은 부탁'] }, { wait: 2000 },
-  { css: '.saved:has-text("저장했어요. 저장하는 동안 고친 내용은 한 번 더 저장해 주세요.")' }, { valueIs: [EXTRA_REQUEST, '지어낸 늦은 부탁'] }, { valueIs: ['input[aria-label="그날 있었던 일 1번째 줄"]', '지어낸 보낸 일'] },
+  { css: `.saved:has-text("${says}")` }, { valueIs: [EXTRA_REQUEST, '지어낸 늦은 부탁'] }, { valueIs: ['input[aria-label="그날 있었던 일 1번째 줄"]', '지어낸 보낸 일'] },
 ];
+/*
+ * 저장, 사진, 초안이 엇갈리는 장면(T-128i). 시드 글을 처음 한 번 읽고 그 뒤의 저장, 사진, 초안은 창마다 지어내 기억한다. 답은 요청이 닿은 때의 값이다.
+ *   saveMs, uploadMs  저장 답과 사진 올리기 답이 늦는 시간. 저장 답에는 실제 서비스처럼 그때의 사진 목록이 들어 있다
+ *   lostSaves         처음 몇 번의 저장은 저장하고 답을 끊는다. theirs 는 그 직후 다른 탭이 저장한 값
+ *   refusedSaves      저장하지 않고 400 으로 거절할 저장의 차례(1부터). 그 직후에도 theirs 가 저장된다
+ *   start             처음 읽은 리뷰를 고치는 함수(협찬, 사진 분석처럼 시드에 없는 값)
+ *   draftMs           초안 시작 답이 늦는 시간. 답에는 요청이 닿은 때의 사진 목록이 들어 있다
+ *   slowRead          사진을 지운 뒤 처음 읽는 답이 늦는 시간. 지우기 전의 목록을 준다
+ *   draftNeeds        초안을 시작할 때 저장돼 있어야 하는 값. 다르거나 두 번째 시작이면 실패로 답해 실패 안내가 뜬다
+ */
+const fakeSavedReview = ({ saveMs = 0, uploadMs = 0, draftMs = 0, lostSaves = 0, refusedSaves = [], theirs = {}, slowRead = 0, draftNeeds = null, start = () => {} } = {}) => {
+  const tabs = new WeakMap();
+  const tabOf = (route) => {
+    const page = route.request().frame().page();
+    if (!tabs.has(page)) tabs.set(page, { saved: null, saves: 0, drafts: 0, before: null });
+    return tabs.get(page);
+  };
+  const delay = (ms) => new Promise((r) => { setTimeout(r, ms); });
+  const copy = (value) => JSON.parse(JSON.stringify(value));
+  const answer = async (route, value, ms = 0) => {
+    const data = copy(value);
+    await delay(ms);
+    return route.fulfill({ json: { success: true, data } });
+  };
+  const photoIdOf = (route) => new URL(route.request().url()).pathname.split('/').pop();
+  return [
+    {
+      match: /\/api\/v1\/yuunnmy\/review\/reviews\/[^/]+$/, method: 'GET',
+      respond: async (route) => {
+        const tab = tabOf(route);
+        if (!tab.saved) {
+          const { review } = await reviewJson(route);
+          if (!tab.saved) {
+            start(review);
+            tab.saved = review;
+          }
+        }
+        const { before } = tab;
+        tab.before = null;
+        return before ? answer(route, before, slowRead) : answer(route, tab.saved);
+      },
+    },
+    {
+      match: /\/api\/v1\/yuunnmy\/review\/reviews\/[^/]+$/, method: 'PATCH',
+      respond: async (route) => {
+        const tab = tabOf(route);
+        const body = route.request().postDataJSON();
+        tab.saves += 1;
+        if (refusedSaves.includes(tab.saves)) {
+          Object.assign(tab.saved, theirs);
+          return route.fulfill({ status: 400, contentType: 'application/problem+json', body: JSON.stringify({ status: 400, code: 'COMMON400', detail: '지어낸 거절' }) });
+        }
+        /* 서버처럼 협찬은 한 방식을 저장하면 다른 방식의 칸을 비우고, 글 종류를 바꾸면 사진 분석을 지운다 */
+        if ('sponsorCode' in body) tab.saved.sponsorTemplateId = null;
+        if (body.sponsorTemplateId) tab.saved.sponsorCode = FAKE_SPONSOR_CODE;
+        if (body.postType) {
+          Object.assign(tab.saved, { place: null, places: null });
+          tab.saved.photos.forEach((p) => Object.assign(p, { analysis: null, analysisAt: null }));
+        }
+        Object.assign(tab.saved, body);
+        if (body.menus) tab.saved.photos.forEach((p) => { if (p.menu && p.menu !== '__none__' && !body.menus.some((m) => m.name === p.menu)) p.menu = null; });
+        if (tab.saves > lostSaves) return answer(route, tab.saved, saveMs);
+        Object.assign(tab.saved, theirs);
+        return route.abort('connectionreset');
+      },
+    },
+    {
+      match: /\/reviews\/[^/]+\/photos$/, method: 'POST',
+      respond: async (route) => {
+        await delay(uploadMs);
+        const { photos } = tabOf(route).saved;
+        photos.push({ ...photos[0], photoId: `01JFAKEPHOTO${String(photos.length).padStart(14, '0')}`, caption: null, menu: null, fileName: '03_late.png' });
+        return answer(route, photos);
+      },
+    },
+    {
+      match: /\/reviews\/[^/]+\/photos\/[^/]+$/, method: 'PATCH',
+      respond: (route) => {
+        const photo = tabOf(route).saved.photos.find((p) => p.photoId === photoIdOf(route));
+        return answer(route, Object.assign(photo, route.request().postDataJSON()));
+      },
+    },
+    {
+      match: /\/reviews\/[^/]+\/photos\/[^/]+$/, method: 'DELETE',
+      respond: (route) => {
+        const tab = tabOf(route);
+        if (slowRead) tab.before = copy(tab.saved);
+        tab.saved.photos = tab.saved.photos.filter((p) => p.photoId !== photoIdOf(route));
+        return answer(route, null);
+      },
+    },
+    {
+      match: /\/reviews\/[^/]+\/drafts$/, method: 'POST',
+      respond: (route) => {
+        const tab = tabOf(route);
+        tab.drafts += 1;
+        const ready = draftNeeds && tab.drafts === 1 && Object.entries(draftNeeds).every(([key, value]) => JSON.stringify(tab.saved[key]) === JSON.stringify(value));
+        if (!ready) return route.fulfill({ status: 500, contentType: 'application/problem+json', body: JSON.stringify({ status: 500, code: 'COMMON500', detail: '지어낸 실패' }) });
+        tab.saved.draftingYn = 'Y';
+        return answer(route, tab.saved, draftMs);
+      },
+    },
+  ];
+};
+const FIRST_POINT = 'input[aria-label="그날 있었던 일 1번째 줄"]';
+const LATE_PHOTO = { files: ['input[type="file"]', [{ name: 'late.png', mimeType: 'image/png', buffer: solidPng([94, 53, 177]) }]] };
+const BAR_SAYS = (text) => ({ css: `.action-bar .saved:has-text("${text}")` });
+/* 따옴표가 든 글이라 앞부분만 찾는다. 나머지는 expectText 로 본다 */
+const HELD_SAVING = '저장하는 동안 고친 내용이 있어 초안은 아직 만들지 않았어요.';
+const HELD_UPLOADING = '사진을 올리는 동안 고친 내용이 있어 초안은 아직 만들지 않았어요.';
+const HELD_ACTION = '"초안 만들기"를 한 번 더 눌러 주세요.';
+const LEFT_SAVING = '저장했어요. 저장하는 동안 고친 내용은 한 번 더 저장해 주세요.';
+const WAITS_FOR_SAVE = '고친 내용을 저장하면 사진을 다 올린 뒤 초안을 만들어요.';
+const DRAFT_STARTED = [{ css: '#drafting-reason' }, BAR_SAYS('만드는 중이에요.')];
+const LATE_NEEDS = { points: ['지어낸 보낸 일'], extraRequest: '지어낸 늦은 부탁' };
+/* 사진을 올리는 중에 "초안 만들기"를 누르고 저장하는 동안 고친다. 사진이 끝난 뒤에도 안내가 남아 있다 */
+const DRAFT_WHILE_UPLOADING = [{ css: OPEN_VLOG }, { wait: 800 }, { fill: [FIRST_POINT, '지어낸 보낸 일'] }, LATE_PHOTO, { click: '초안 만들기' }];
+const DRAFT_UPLOAD_LATE = [...DRAFT_WHILE_UPLOADING, { fill: [EXTRA_REQUEST, '지어낸 늦은 부탁'] }, { wait: 1500 }, BAR_SAYS(HELD_SAVING), { wait: 3500 }, { css: 'text=3/200장' }, BAR_SAYS(HELD_SAVING)];
+const DELETE_FIRST_PHOTO = [{ css: 'button[aria-label="1번째 사진 지우기"]' }, { css: '.btn-danger:text-is("지우기")' }];
+/* 저장은 됐는데 답만 잃은 뒤 같은 칸을 더 고치고, 사진을 지워 다시 읽는다 */
+const LOST_THEN_REREAD = [
+  { css: OPEN_VLOG }, { wait: 800 }, { fill: [EXTRA_REQUEST, '지어낸 첫 부탁'] }, { click: '저장' }, { css: '.action-bar .notice-warning' }, { fill: [EXTRA_REQUEST, '지어낸 둘째 부탁'] },
+  ...DELETE_FIRST_PHOTO, { css: 'text=1/200장' },
+];
+/* 처음에 지어낸 체험단을 고른 리뷰(T-128i). 답을 잃은 저장 뒤 되돌린 협찬이 초안을 시작할 때 저장돼 있어야 한다 */
+const FAKE_SITE_ID = '01JFAKETEMPLATE00000000001';
+const lostSponsor = () => fakeSavedReview({
+  lostSaves: 1, draftNeeds: { sponsorTemplateId: FAKE_SITE_ID },
+  start: (r) => Object.assign(r, { sponsoredYn: 'Y', sponsorTemplateId: FAKE_SITE_ID, sponsorTemplateName: '지어낸 체험단', sponsorCode: FAKE_SPONSOR_CODE }),
+});
+const SAVE_LOST = [{ click: '저장' }, { css: '.action-bar .notice-warning' }];
 const REMOVE_HEAD = [{ css: '.place-picker button:text-is("지우기")' }, { wait: 300 }];
 const MENU_PRICE = (n) => `input[aria-label="메뉴 ${n}번째 줄 가격 (선택)"]`;
 
@@ -2996,8 +3127,147 @@ const APPS = {
         actions: [...PHOTO_CLASH_HELD, { click: '저장' }, { wait: 800 }, { css: '.saved:has-text("저장했어요.")' }],
       },
       /* 저장하는 동안 고친 값은 남고 한 번 더 저장하면 간다. "초안 만들기"였으면 초안을 시작하지 않는다(T-128g) */
-      { name: 'vlog-save-late', only: 'mobile', seed: 'yuunnmy-vlog', expectText: '저장했어요.', noText: ['저장하는 동안 고친'], fulfill: slowSave(), actions: [...SAVE_LATE('저장'), { click: '저장' }, { wait: 2000 }, { valueIs: [EXTRA_REQUEST, '지어낸 늦은 부탁'] }] },
-      { name: 'vlog-draft-late', only: 'mobile', seed: 'yuunnmy-vlog', noText: ['만드는 중이에요'], fulfill: slowSave(), actions: SAVE_LATE('초안 만들기') },
+      { name: 'vlog-save-late', only: 'mobile', seed: 'yuunnmy-vlog', expectText: '저장했어요.', noText: ['저장하는 동안 고친'], fulfill: slowSave(), actions: [...SAVE_LATE('저장', '저장했어요. 저장하는 동안 고친 내용은 한 번 더 저장해 주세요.'), { click: '저장' }, { wait: 2000 }, { valueIs: [EXTRA_REQUEST, '지어낸 늦은 부탁'] }] },
+      { name: 'vlog-draft-late', only: 'mobile', seed: 'yuunnmy-vlog', expectText: HELD_ACTION, noText: ['만드는 중이에요'], fulfill: slowSave(), actions: SAVE_LATE('초안 만들기', HELD_SAVING) },
+      /* 사진을 기다리는 초안(T-128i): 저장하지 않은 글이 있으면 시작하지 않고 그렇게 알린다. 다시 누르면 저장한 뒤 한 번 시작한다 */
+      { name: 'vlog-draft-upload-late', seed: 'yuunnmy-vlog', expectText: HELD_ACTION, noText: ['만드는 중이에요'], fulfill: fakeSavedReview({ saveMs: 1500, uploadMs: 4000 }), actions: DRAFT_UPLOAD_LATE },
+      { name: 'vlog-draft-upload-late-320', only: 'mobile', width: 320, seed: 'yuunnmy-vlog', expectText: HELD_ACTION, noText: ['만드는 중이에요'], fulfill: fakeSavedReview({ saveMs: 1500, uploadMs: 4000 }), actions: DRAFT_UPLOAD_LATE },
+      {
+        name: 'vlog-draft-upload-again', only: 'mobile', seed: 'yuunnmy-vlog', noText: [HELD_SAVING], fulfill: fakeSavedReview({ saveMs: 1500, uploadMs: 4000, draftNeeds: LATE_NEEDS }),
+        actions: [...DRAFT_UPLOAD_LATE, { click: '초안 만들기' }, { wait: 1500 }, ...DRAFT_STARTED],
+      },
+      {
+        name: 'vlog-draft-upload-edit', only: 'mobile', seed: 'yuunnmy-vlog', noText: [HELD_UPLOADING], fulfill: fakeSavedReview({ uploadMs: 3500, draftNeeds: LATE_NEEDS }),
+        actions: [
+          ...DRAFT_WHILE_UPLOADING, BAR_SAYS('사진을 다 올리면 초안을 만들어요.'), { fill: [EXTRA_REQUEST, '지어낸 늦은 부탁'] }, BAR_SAYS(WAITS_FOR_SAVE), { wait: 3500 }, BAR_SAYS(HELD_UPLOADING), BAR_SAYS('한 번 더 눌러 주세요.'),
+          { click: '초안 만들기' }, { wait: 500 }, ...DRAFT_STARTED,
+        ],
+      },
+      {
+        name: 'vlog-draft-upload-quiet', only: 'mobile', seed: 'yuunnmy-vlog', noText: ['아직 만들지 않았어요'], fulfill: fakeSavedReview({ uploadMs: 2500, draftNeeds: { points: ['지어낸 보낸 일'] } }),
+        actions: [...DRAFT_WHILE_UPLOADING, BAR_SAYS('사진을 다 올리면 초안을 만들어요.'), { wait: 2500 }, ...DRAFT_STARTED],
+      },
+      /* 예약한 뒤 "저장"을 눌렀을 때: 답을 받았는데 남은 글이 있으면 사진을 기다리지 않고 바로 거둔다. 저장하는 사이 사진이 끝나면 답을 기다렸다 시작한다 */
+      {
+        name: 'vlog-draft-upload-save-late', only: 'mobile', seed: 'yuunnmy-vlog', fulfill: fakeSavedReview({ saveMs: 1200, uploadMs: 9000, draftNeeds: LATE_NEEDS }),
+        actions: [
+          ...DRAFT_WHILE_UPLOADING, BAR_SAYS('사진을 다 올리면 초안을 만들어요.'), { fill: [EXTRA_REQUEST, '지어낸 이른 부탁'] }, { click: '저장' }, { fill: [EXTRA_REQUEST, '지어낸 늦은 부탁'] }, BAR_SAYS(HELD_SAVING),
+          { click: '초안 만들기' }, BAR_SAYS('사진을 다 올리면 초안을 만들어요.'), { wait: 5000 }, ...DRAFT_STARTED,
+        ],
+      },
+      {
+        name: 'vlog-draft-upload-save-quiet', only: 'mobile', seed: 'yuunnmy-vlog', noText: ['아직 만들지 않았어요'], fulfill: fakeSavedReview({ saveMs: 2000, uploadMs: 4500, draftNeeds: LATE_NEEDS }),
+        actions: [...DRAFT_WHILE_UPLOADING, BAR_SAYS('사진을 다 올리면 초안을 만들어요.'), { fill: [EXTRA_REQUEST, '지어낸 늦은 부탁'] }, { click: '저장' }, { wait: 2500 }, ...DRAFT_STARTED],
+      },
+      /* 예약한 초안을 거둔 안내가 저장 오류에 가렸으면 다음 저장 안내에 붙는다 */
+      {
+        name: 'vlog-draft-upload-hidden', only: 'mobile', seed: 'yuunnmy-vlog', noText: ['만드는 중이에요'], fulfill: fakeSavedReview({ uploadMs: 6000, refusedSaves: [2] }),
+        actions: [
+          ...DRAFT_WHILE_UPLOADING, { fill: [EXTRA_REQUEST, '지어낸 늦은 부탁'] }, BAR_SAYS(WAITS_FOR_SAVE), { click: '저장' }, { css: '.action-bar .notice-warning' }, { wait: 5000 },
+          { click: '저장' }, BAR_SAYS('저장했어요. 초안은 아직 만들지 않았어요.'),
+        ],
+      },
+      /* 저장하는 동안 고른 사진도 기다린다. 초안을 시작하는 동안 바꾼 캡션은 초안 답의 옛 사진 목록에 덮이지 않는다 */
+      {
+        name: 'vlog-draft-photo-saving', only: 'mobile', seed: 'yuunnmy-vlog', expectText: '3/200장', fulfill: fakeSavedReview({ saveMs: 2500, uploadMs: 6000, draftNeeds: { points: ['지어낸 보낸 일'] } }),
+        actions: [
+          { css: OPEN_VLOG }, { wait: 800 }, { fill: [FIRST_POINT, '지어낸 보낸 일'] }, { click: '초안 만들기' }, LATE_PHOTO, BAR_SAYS('사진을 다 올리면 초안을 만들어요.'), { wait: 2500 }, ...DRAFT_STARTED,
+        ],
+      },
+      {
+        name: 'vlog-draft-caption', only: 'mobile', seed: 'yuunnmy-vlog', fulfill: fakeSavedReview({ draftMs: 2000, draftNeeds: { points: ['지어낸 보낸 일'] } }),
+        actions: [
+          { css: OPEN_VLOG }, { wait: 800 }, { fill: [FIRST_POINT, '지어낸 보낸 일'] }, { click: '초안 만들기' }, { fill: ['input[aria-label="1번째 사진 캡션"]', '지어낸 늦은 캡션'] }, { press: 'Tab' },
+          ...DRAFT_STARTED, { valueIs: ['input[aria-label="1번째 사진 캡션"]', '지어낸 늦은 캡션'] },
+        ],
+      },
+      /* 남은 글을 되돌리면 안내를 거두고, 그 뒤에 또 고쳐도 다시 보이지 않는다 */
+      {
+        name: 'vlog-save-late-undone', only: 'mobile', seed: 'yuunnmy-vlog', noText: ['저장하는 동안 고친'], fulfill: fakeSavedReview({ saveMs: 1500 }),
+        actions: [
+          { css: OPEN_VLOG }, { wait: 800 }, { fill: [FIRST_POINT, '지어낸 보낸 일'] }, { click: '저장' }, { fill: [EXTRA_REQUEST, '지어낸 늦은 부탁'] }, BAR_SAYS(LEFT_SAVING),
+          { fill: [EXTRA_REQUEST, ''] }, { wait: 300 }, { fill: [EXTRA_REQUEST, '지어낸 다시 적은 부탁'] }, { wait: 300 },
+        ],
+      },
+      /* 또 남아 같은 안내가 나올 때도 저장을 시작하며 비웠다가 넣어 다시 읽힌다 */
+      {
+        name: 'vlog-save-late-twice', only: 'mobile', seed: 'yuunnmy-vlog', expectText: LEFT_SAVING, fulfill: fakeSavedReview({ saveMs: 1500 }),
+        actions: [
+          { css: OPEN_VLOG }, { wait: 800 }, { fill: [FIRST_POINT, '지어낸 보낸 일'] }, { click: '저장' }, { fill: [EXTRA_REQUEST, '지어낸 늦은 부탁'] }, BAR_SAYS(LEFT_SAVING), { watch: '.action-bar [role="status"]' },
+          { click: '저장' }, { fill: [EXTRA_REQUEST, '지어낸 더 늦은 부탁'] }, { wait: 1500 }, BAR_SAYS(LEFT_SAVING), { heard: ['', LEFT_SAVING] },
+        ],
+      },
+      /* 글 종류를 바꿔 저장하면 서버가 사진 분석을 지우므로 다시 읽어 맞춘다 */
+      {
+        name: 'review-type-photos', only: 'mobile', seed: 'yuunnmy-photo-menu', noText: ['사진 분석 완료'], fulfill: fakeSavedReview({ start: withAnalysis }),
+        actions: [
+          { click: '가상 짬뽕집' }, { wait: 800 }, { css: '#analyze-status:has-text("사진 분석 완료 2장")' }, { css: TYPE_RADIO('vlog') }, { click: '저장' }, BAR_SAYS('저장했어요.'),
+          { css: '#analyze-status:has-text("AI가 사진마다")' },
+        ],
+      },
+      /* 협찬을 바꾼 저장의 답을 잃은 뒤 처음 사이트로 되돌리면 그 사이트가 저장되고 초안에 들어간다 */
+      {
+        name: 'review-lost-sponsor', only: 'mobile', seed: 'yuunnmy-photo-menu', fulfill: [...TEMPLATE_CHOICES_FULFILL, ...lostSponsor()],
+        actions: [
+          { click: '가상 짬뽕집' }, { wait: 800 }, { select: [SPONSOR_SELECT, '협찬 없음'] }, ...SAVE_LOST, { select: [SPONSOR_SELECT, '지어낸 체험단'] }, { click: '초안 만들기' }, ...DRAFT_STARTED,
+        ],
+      },
+      {
+        name: 'vlog-lost-sponsor', only: 'mobile', seed: 'yuunnmy-vlog', fulfill: [...TEMPLATE_CHOICES_FULFILL, ...lostSponsor()],
+        actions: [
+          { css: OPEN_VLOG }, { wait: 800 }, { css: '.fold-card summary:has-text("협찬 코드")' }, { select: [SPONSOR_SELECT, '직접 붙여 넣기'] },
+          { fill: ['textarea.sponsor-code-input', '<a href="https://sponsor.example.test/fake-sponsor-code/other">가</a>'] }, ...SAVE_LOST, { select: [SPONSOR_SELECT, '지어낸 체험단'] }, { click: '초안 만들기' }, ...DRAFT_STARTED,
+        ],
+      },
+      /* 거절된 저장과 같은 값을 다른 탭이 저장했으면 겹침이라 한 번 멈춘다 */
+      {
+        name: 'vlog-refused-clash', only: 'mobile', seed: 'yuunnmy-vlog', noText: [CLASH_LINE], fulfill: fakeSavedReview({ refusedSaves: [1], theirs: { extraRequest: '지어낸 첫 부탁' } }),
+        actions: [
+          ...LOST_THEN_REREAD, CLASH_NOTICE('추가 요청'), { click: '저장' }, BAR_WARNING('아직 저장하지 않았어요. 위쪽 안내를 보고 다시 눌러 주세요.'), { click: '저장' }, BAR_SAYS('저장했어요.'),
+          { valueIs: [EXTRA_REQUEST, '지어낸 둘째 부탁'] },
+        ],
+      },
+      /* 새 글을 만드는 동안 고쳤으면 넘어간 화면에서도 초안을 시작하지 않는다. 만들기는 실제 서비스로 보내고 답만 늦춘다 */
+      {
+        name: 'vlog-new-draft-late', only: 'mobile', seed: 'yuunnmy-vlog', expectText: HELD_ACTION, noText: ['만드는 중이에요'],
+        fulfill: [
+          { match: /\/api\/v1\/yuunnmy\/review\/reviews$/, method: 'POST', respond: async (route) => { const { res, json } = await reviewJson(route); await new Promise((r) => { setTimeout(r, 1500); }); return route.fulfill({ response: res, json }); } },
+          { match: /\/reviews\/[^/]+\/drafts$/, method: 'POST', status: 500, problem: { code: 'COMMON500', detail: '지어낸 실패' } },
+        ],
+        actions: [...NEW_VLOG, ...VLOG_BASICS, LATE_PHOTO, { click: '초안 만들기' }, { fill: [EXTRA_REQUEST, '지어낸 늦은 부탁'] }, { wait: 3000 }, { css: 'text=1/200장' }, BAR_SAYS(HELD_SAVING), { valueIs: [EXTRA_REQUEST, '지어낸 늦은 부탁'] }],
+      },
+      /* 답만 잃은 저장(T-128i): 자기가 저장한 값은 겹침이 아니고 마지막 값이 저장된다. 다른 탭도 바꾸었으면 겹침이다 */
+      {
+        name: 'vlog-lost-answer', only: 'mobile', seed: 'yuunnmy-vlog', noText: [CLASH_LINE, '아직 저장하지 않았어요'], fulfill: fakeSavedReview({ lostSaves: 1 }),
+        actions: [
+          ...LOST_THEN_REREAD, { click: '저장' }, BAR_SAYS('저장했어요.'), { click: '← 내 리뷰' }, { wait: 500 }, { css: OPEN_VLOG }, { wait: 800 }, { valueIs: [EXTRA_REQUEST, '지어낸 둘째 부탁'] },
+        ],
+      },
+      { name: 'vlog-lost-answer-clash', only: 'mobile', seed: 'yuunnmy-vlog', fulfill: fakeSavedReview({ lostSaves: 1, theirs: { extraRequest: '지어낸 다른 탭의 부탁' } }), actions: [...LOST_THEN_REREAD, CLASH_NOTICE('추가 요청')] },
+      /* 저장하는 동안 바꾼 사진은 저장 답 뒤에도 그대로다(T-128i). 저장 답에는 바꾸기 전의 사진 목록이 들어 있다 */
+      {
+        name: 'vlog-save-photos', only: 'mobile', seed: 'yuunnmy-vlog', expectText: '3/200장', fulfill: fakeSavedReview({ saveMs: 3000 }),
+        actions: [
+          { css: OPEN_VLOG }, { wait: 800 }, { fill: [FIRST_POINT, '지어낸 보낸 일'] }, { click: '저장' }, LATE_PHOTO, { fill: ['input[aria-label="1번째 사진 캡션"]', '지어낸 늦은 캡션'] }, { press: 'Tab' }, { wait: 3000 },
+          BAR_SAYS('저장했어요.'), { valueIs: ['input[aria-label="1번째 사진 캡션"]', '지어낸 늦은 캡션'] },
+        ],
+      },
+      {
+        name: 'review-save-photo-menu', only: 'mobile', seed: 'yuunnmy-photo-menu', fulfill: fakeSavedReview({ saveMs: 1500 }),
+        actions: [
+          { click: '가상 짬뽕집' }, { wait: 800 }, { fill: [EXTRA_REQUEST, '지어낸 부탁'] }, { click: '저장' }, { select: ['select[aria-label="2번째 사진 메뉴"]', '지어낸 짬뽕'] }, { wait: 1200 },
+          BAR_SAYS('저장했어요.'), { selected: ['select[aria-label="2번째 사진 메뉴"]', '지어낸 짬뽕'] },
+        ],
+      },
+      /* 저장과 엇갈려 버린 읽기는 다시 읽는다(T-128i). 앞은 저장하는 동안 읽은 것, 뒤는 저장보다 먼저 나가 저장 뒤에 온 것이다 */
+      {
+        name: 'vlog-save-photo-delete', only: 'mobile', seed: 'yuunnmy-vlog', expectText: '1/200장', fulfill: fakeSavedReview({ saveMs: 2500 }),
+        actions: [{ css: OPEN_VLOG }, { wait: 800 }, { fill: [FIRST_POINT, '지어낸 보낸 일'] }, { click: '저장' }, ...DELETE_FIRST_PHOTO, { wait: 2500 }, BAR_SAYS('저장했어요.')],
+      },
+      {
+        name: 'vlog-save-late-read', only: 'mobile', seed: 'yuunnmy-vlog', expectText: '1/200장', fulfill: fakeSavedReview({ slowRead: 2500 }),
+        actions: [{ css: OPEN_VLOG }, { wait: 800 }, { fill: [FIRST_POINT, '지어낸 보낸 일'] }, ...DELETE_FIRST_PHOTO, { click: '저장' }, BAR_SAYS('저장했어요.'), { wait: 2500 }],
+      },
       /* 그사이 초안이 생겼으면 종류가 vlog로 굳고, 막대는 장소가 아니라 초안을 까닭으로 든다 */
       {
         name: 'vlog-draft-elsewhere', only: 'mobile', seed: 'yuunnmy-vlog', expectText: '글 종류: vlog', noText: ['장소 칸의 안내', '바꿀 수 없어요. vlog인 채로'],

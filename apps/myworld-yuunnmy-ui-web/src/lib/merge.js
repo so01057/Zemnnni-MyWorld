@@ -3,13 +3,14 @@
  * @설명 : 새로 받은 리뷰를 고치던 화면에 맞추는 순수 함수(T-128g). 저장 답, 사진이나 초안 때문에 다시 읽은 답이 모두 mergeAnswer 하나를 지난다.
  *        칸마다 기준(마지막으로 받은 저장된 값. 저장 답이면 보낸 값)과 화면을 견준다. 같으면 새 값으로 바꾸고, 다르면 화면 값을 둔다.
  *        화면에서 고친 칸이 다른 곳에서도 다르게 바뀌었으면 겹친 칸(clash)이다. 장소, 메뉴, 포인트는 목록 전체가 한 칸이다.
+ *        답을 받지 못한 저장(lost)은 저장됐는지 모른다. 다시 읽은 값이 그때 보낸 값과 같으면 이 화면이 저장한 것이다(T-128i).
  */
 import { DAY_WHAT, PLACES_MAX, isEmptySlot, isVlog, newSlot, samePlaces, switchPostType } from './vlog.js';
 import { cleanPlace, manualPlaceErrors, placeToSave, samePlace, usesManualText } from './place.js';
 import { sameMenus } from './menus.js';
 import { samePoints } from './points.js';
 import { sponsorState } from './sponsors.js';
-import { cleanExtraRequest, formAfterSave, formFromReview, resolveConceptId } from './review.js';
+import { cleanExtraRequest, formAfterSave, formFromReview, patchBody, resolveConceptId } from './review.js';
 
 /* 화면의 장소. 적다 만 칸은 null이라 저장된 어느 장소와도 같지 않다(카드 위에 적다 만 글도 고친 것이다). 빈 칸은 뺀다 */
 const shownPlaces = (form) => form.places.filter((slot) => !isEmptySlot(slot)).map((slot) => {
@@ -45,6 +46,20 @@ const pick = (form, field) => Object.fromEntries(FIELDS[field].keys.map((key) =>
 const BODY_FIELDS = { place: 'places', sponsorTemplateId: 'sponsor', sponsorCode: 'sponsor' };
 export const sentFields = (body) => [...new Set(Object.keys(body).map((key) => BODY_FIELDS[key] ?? key))];
 
+/* 맛집 리뷰는 첫 번째 곳만 보낸다 */
+const sentForm = (form) => (isVlog(form) ? form : { ...form, places: form.places.slice(0, 1) });
+
+/*
+ * 실패했거나 답을 받지 못한 저장에서 보낸 것(T-128i). 다음 저장이 성공하거나 다시 읽을 때까지 lost 목록에 둔다.
+ * 서버가 거절한 것(4xx)은 저장되지 않았으므로 landed가 거짓이다. 끊김과 5xx는 저장됐을 수 있다
+ */
+export const lostSave = (form, body, error) => ({ form: sentForm(form), fields: sentFields(body), body, landed: !(error?.status >= 400 && error.status < 500) });
+const lostIn = (lost, field) => lost.filter((it) => it.fields.includes(field));
+const landedIn = (lost) => lost.filter((it) => it.landed);
+
+/* 보낸 본문이 저장됐다고 본 리뷰. 협찬은 두 칸이 한 묶음이다: 서버는 한 방식을 저장하면 다른 방식의 칸을 비운다 */
+const withBody = (review, body) => ({ ...review, ...(sentFields(body).includes('sponsor') ? { sponsorTemplateId: null, sponsorCode: null } : {}), ...body });
+
 /* 저장된 리뷰를 화면에 보이는 폼으로. 고친·보관된 컨셉은 화면이 스스로 지금 컨셉으로 바꾸므로 사람이 고친 것으로 보지 않게 여기서도 바꾼다 */
 export function savedForm(review, concepts) {
   const form = formFromReview(review);
@@ -70,20 +85,28 @@ function afterSaved(now, form, sent) {
 }
 
 /*
- * 화면 { review(마지막으로 받은 저장된 리뷰, 새 글은 null), form, clash }에 새로 받은 리뷰(now)를 맞춘다.
+ * 화면 { review(마지막으로 받은 저장된 리뷰, 새 글은 null), form, clash, lost(답을 받지 못한 저장) }에 새로 받은 리뷰(now)를 맞춘다.
  *   sent    저장 답이면 { form(보낸 때의 폼), fields(보낸 칸) }. 보낸 칸의 새 값은 이 화면이 보낸 것이라 겹치지 않는다.
  *           보내는 사이 글 종류를 바꿨으면 종류와 장소를 함께 화면 값으로 둔다
  *   seen    겹쳤다는 안내를 바로 보여 준다는 뜻
  * 돌려주는 값: form, clash([{ field, seen }]), placesLoaded(다른 곳에서 바뀐 장소를 불러왔다), placesEdited(화면의 장소를 두었다), turned(글 종류가 저장된 것으로 바뀌었다)
  */
-export function mergeAnswer({ review, form, clash = [] }, now, { sent = null, seen = false, concepts = null } = {}) {
+export function mergeAnswer({ review, form, clash = [], lost = [] }, now, { sent = null, seen = false, concepts = null } = {}) {
   const saved = savedForm(review, concepts);
   const next = savedForm(now, concepts);
   const same = (field, a, b) => FIELDS[field].same(a, b);
   const base = (field) => (sent && FIELDS[field].sentIn(sent.form) ? sent.form : saved);
-  const retyped = !same('postType', base('postType'), form);
-  const edited = new Set(FIELD_NAMES.filter((field) => !same(field, base(field), form)));
-  if (sent && retyped) edited.add('places');
+  /*
+   * 다시 읽은 답이면 보냈던 값도 기준이다. 보낸 뒤 처음 값으로 되돌린 칸도 고친 것이고, 보냈던 값이 저장돼 있으면 다른 곳의 변경이 아니다.
+   * 서버가 거절한 저장은 저장되지 않았으니 치지 않는다. 같은 값이 저장돼 있어도 다른 곳에서 저장한 것이다
+   */
+  const unsure = (field) => (sent ? [] : lostIn(landedIn(lost), field));
+  const mine = (field) => unsure(field).some((it) => same(field, it.form, next));
+  /* 보낸 뒤에 또 고쳤는가 */
+  const editedAfter = (field) => unsure(field).some((it) => !same(field, it.form, form));
+  const edited = new Set(FIELD_NAMES.filter((field) => !same(field, base(field), form) || editedAfter(field)));
+  const retyped = edited.has('postType');
+  if (retyped && (sent || editedAfter('postType'))) edited.add('places');
 
   const turned = !retyped && form.postType !== next.postType;
   const shown = turned ? switchPostType(form, next.postType) : form;
@@ -97,8 +120,8 @@ export function mergeAnswer({ review, form, clash = [] }, now, { sent = null, se
     Object.assign(merged, pick(field === 'conceptId' ? next : fresh, field));
   }
 
-  const elsewhere = (field) => !sent?.fields.includes(field) && !same(field, saved, next);
-  const kept = clash.filter((it) => edited.has(it.field) && !sent?.fields.includes(it.field));
+  const elsewhere = (field) => !sent?.fields.includes(field) && !mine(field) && !same(field, saved, next);
+  const kept = clash.filter((it) => edited.has(it.field) && !sent?.fields.includes(it.field) && !mine(it.field));
   const added = [...edited].filter((field) => elsewhere(field) && !same(field, shown, next) && !kept.some((it) => it.field === field));
   const all = [...kept, ...added.map((field) => ({ field, seen: false }))];
   return {
@@ -110,12 +133,19 @@ export function mergeAnswer({ review, form, clash = [] }, now, { sent = null, se
   };
 }
 
-/* 저장하면 저장된 값과 달라질 칸. 맛집 리뷰는 첫 번째 곳만 보내므로 뒤에 남은 곳은 치지 않는다 */
-export function unsavedFields(review, form, concepts) {
+/* 저장하면 저장된 값과 달라질 칸. 맛집 리뷰는 첫 번째 곳만 보내므로 뒤에 남은 곳은 치지 않는다. 저장됐을 수 있는 값(lost)과 달라도 남은 칸이다 */
+export function unsavedFields(review, form, concepts, lost = []) {
   const saved = savedForm(review, concepts);
-  const head = (it) => (isVlog(it) ? it : { ...it, places: it.places.slice(0, 1) });
-  const [was, shown] = saved.postType === form.postType ? [head(saved), head(form)] : [saved, form];
-  return FIELD_NAMES.filter((field) => FIELDS[field].sentIn(form) && !FIELDS[field].same(was, shown) && !(field === 'conceptId' && !form.conceptId));
+  const [was, shown] = saved.postType === form.postType ? [sentForm(saved), sentForm(form)] : [saved, form];
+  const differs = (field) => !FIELDS[field].same(was, shown) || lostIn(landedIn(lost), field).some((it) => !FIELDS[field].same(it.form, sentForm(form)));
+  return FIELD_NAMES.filter((field) => FIELDS[field].sentIn(form) && differs(field) && !(field === 'conceptId' && !form.conceptId));
+}
+
+/* PATCH 본문. 답을 받지 못한 저장이 들어가 있을 수 있으므로, 그 뒤 처음 값으로 되돌린 칸도 보낸다. 보낼 것이 없으면 null */
+export function bodyToSend(review, form, lost = []) {
+  const body = { ...patchBody(review, form) };
+  for (const it of landedIn(lost)) Object.assign(body, patchBody(withBody(review, it.body), form));
+  return Object.keys(body).length ? body : null;
 }
 
 /* 겹친 칸 가운데 지금 저장하면 다른 곳의 값을 덮는 것. 화면에 알리는 것은 이것뿐이다 */

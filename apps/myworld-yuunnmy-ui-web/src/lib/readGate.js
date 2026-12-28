@@ -42,3 +42,24 @@ export function createReadGate(reread) {
     },
   };
 }
+
+/*
+ * 사진을 바꾼 요청과 엇갈린 읽기에서 사진 목록만 버린다(T-128i). 읽는 동안 사진, 캡션, 사진 메뉴가 바뀌었으면(changed) 읽은 목록은 바뀌기 전의 것일 수 있다.
+ * 나머지 값은 그대로 주고 목록은 다시 읽는다(reread)
+ */
+export function createPhotoGate(reread) {
+  let turn = 0;
+  return {
+    changed() { turn += 1; },
+    async read(get) {
+      const mine = turn;
+      const answer = await get();
+      if (!answer || mine === turn) return answer;
+      reread();
+      return withoutPhotos(answer);
+    },
+  };
+}
+
+/* 사진 목록을 뺀 답. 받는 쪽은 있던 사진을 남긴다 */
+export const withoutPhotos = (review) => review && { ...review, photos: undefined };
