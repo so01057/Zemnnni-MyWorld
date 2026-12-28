@@ -1108,7 +1108,6 @@ function PeriodMarkerModal({ markers, settingsKnown, settingsUnread, periodDaysL
             role="group"
             aria-labelledby={cycleLabelId}
             aria-describedby={settingsKnown ? undefined : cycleOffId}
-            style={{ opacity: settingsKnown ? 1 : 0.5 }}
           >
             <div className="modal-tabs" style={{ marginBottom: 12 }}>
               <button type="button" className={`modal-tab${isAverage ? ' active' : ''}`} aria-current={isAverage ? 'true' : undefined} disabled={!settingsKnown} onClick={() => setCycleMode('AVERAGE')}>평균으로 계산</button>
@@ -1124,6 +1123,7 @@ function PeriodMarkerModal({ markers, settingsKnown, settingsUnread, periodDaysL
               placeholder="기본 6주기"
               value={historyInput}
               disabled={!settingsKnown}
+              style={{ opacity: settingsKnown ? 1 : 0.5 }}
               onChange={(e) => setHistoryInput(e.target.value)}
             />
             <p style={{ fontSize: '0.76rem', color: 'var(--color-text-2)', margin: '6px 0 0' }}>
@@ -1141,6 +1141,7 @@ function PeriodMarkerModal({ markers, settingsKnown, settingsUnread, periodDaysL
                   placeholder="예: 30"
                   value={cycleInput}
                   disabled={!settingsKnown}
+                  style={{ opacity: settingsKnown ? 1 : 0.5 }}
                   onChange={(e) => setCycleInput(e.target.value)}
                 />
                 <p style={{ fontSize: '0.76rem', color: 'var(--color-text-2)', margin: '6px 0 0' }}>

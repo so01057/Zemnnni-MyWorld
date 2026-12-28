@@ -1662,6 +1662,7 @@ const BLOG_TOC_ON = (id) => ({ focus: `.toc li.active > a[href="#${id}"]` });
  *            | { scroll: 'bottom' | px } (창을 내린다. 이 조작이 있으면 전체 페이지가 아니라 보이는 화면만 찍어, 떠 있는 공통 머리가 본문 위에 놓인 모습을 남긴다)
  *            | { headerOpaque: true } (공통 머리 .app-header가 화면 맨 위에 붙어 있고 바탕이 불투명해 아래 본문 글을 가리는지 본다)
  *            | { twice: '선택자' } (같은 자리를 빠르게 두 번 누른다) | { hold: '키' } (키를 꾹 눌러 repeat를 보낸다)
+ *            | { tall: { css, min, widths } } (폭마다 찾은 요소의 높이가 모두 min 이상인지 본다)
  *            | { back: true } (브라우저의 뒤로 가기) | { pinch: '선택자' } (그 요소 위에서 두 손가락을 벌린 뒤 한 손가락으로 왼쪽으로 민다. 휴대폰 화면만)
  *   mock: 'error' 면 DATA 요청에 500, 'loading' 이면 응답을 보류한 채 찍는다.
  *   fulfill: [{ match, method?, status?, data?, problem?, respond? }] 이면 그 요청만 지어낸 응답으로 바꾼다(실제 서버로 만들 수 없는 화면).
@@ -1772,7 +1773,7 @@ const APPS = {
       { name: 'new-event', seed: true, actions: [{ css: '[data-tour="new-event"]' }, { wait: 400 }] },
       /* 적은 것이 없으면 뒤로 가기 한 번에 창만 닫힌다. "취소"로 닫은 뒤에도 헛도는 칸이 없다 */
       {
-        name: 'new-event-back', seed: true, only: 'mobile', noText: ['적던 일정을 버릴까요?'],
+        name: 'new-event-back', seed: true, only: 'mobile', noText: ['적던 내용을 버릴까요?'],
         actions: [...WEEK_THEN_MONTH, OPEN_NEW_EVENT, { back: true }, { focus: NO_DIALOG }, OPEN_NEW_EVENT, { fill: [EVENT_TITLE, '지어낸 버릴 일정'] }, { click: '취소' }, { focus: NO_DIALOG }, ...LEFT_TO_WEEK],
       },
       /* 날짜 창 → 새 일정으로 이어져도 뒤로 가기 한 번씩이다 */
@@ -1785,18 +1786,19 @@ const APPS = {
       },
       /* 적은 것이 있으면 뒤로 가기, Escape, ✕ 모두 묻는다. 묻는 창의 뒤로 가기와 Escape는 그 창만 닫고 값과 포커스가 남는다 */
       {
-        name: 'new-event-discard', seed: true, expectText: '적던 일정을 버릴까요?',
+        name: 'new-event-discard', seed: true, expectText: '적던 내용을 버릴까요?',
         actions: [
           OPEN_NEW_EVENT, { fill: [EVENT_TITLE, '지어낸 적던 일정'] },
           { back: true }, { focused: '계속 쓰기' }, { back: true }, { focusedOn: EVENT_TITLE }, { valueIs: [EVENT_TITLE, '지어낸 적던 일정'] },
           { press: 'Escape' }, { wait: 300 }, { focused: '계속 쓰기' }, { press: 'Escape' }, { wait: 300 }, { focusedOn: EVENT_TITLE },
           { css: '.myworld-dialog-close' }, { click: '계속 쓰기' }, { valueIs: [EVENT_TITLE, '지어낸 적던 일정'] },
           { focus: EVENT_TITLE }, { back: true }, { focused: '계속 쓰기' },
+          { mobile: true, tall: { css: '.myworld-dialog-actions button', min: 44, widths: [320, 360, 390] } },
         ],
       },
       /* 고쳤다가 되돌리면 묻지 않고, "버리기"는 두 창을 함께 닫는다 */
       {
-        name: 'new-event-discarded', seed: true, only: 'mobile', noText: ['지어낸 버릴 일정', '적던 일정을 버릴까요?'],
+        name: 'new-event-discarded', seed: true, only: 'mobile', noText: ['지어낸 버릴 일정', '적던 내용을 버릴까요?'],
         actions: [
           ...WEEK_THEN_MONTH, OPEN_NEW_EVENT, { fill: [EVENT_TITLE, '지어낸 버릴 일정'] }, { fill: [EVENT_TITLE, ''] }, { press: 'Escape' }, { focus: NO_DIALOG },
           OPEN_NEW_EVENT, { fill: [EVENT_TITLE, '지어낸 버릴 일정'] }, { back: true }, { click: '버리기' }, { focus: NO_DIALOG }, ...LEFT_TO_WEEK,
@@ -3944,6 +3946,17 @@ async function expectFocusedOn(page, css) {
   }
 }
 
+/* 폭마다 css 로 찾은 단추가 모두 min(px) 이상 높은지. 다 본 뒤 원래 폭으로 돌린다 */
+async function expectTall(page, { css, min, widths }) {
+  const before = page.viewportSize();
+  for (const width of widths) {
+    await page.setViewportSize({ ...before, width });
+    const heights = await page.locator(css).evaluateAll((els) => els.map((el) => el.getBoundingClientRect().height));
+    if (!heights.length || heights.some((h) => h < min)) throw new Error(`폭 ${width}에서 ${css} 의 높이가 ${min}px 보다 낮다: ${heights.join(', ') || '없음'}`);
+  }
+  await page.setViewportSize(before);
+}
+
 /* 지금 포커스가 글이 text인 요소에 있는지 */
 async function expectFocused(page, text) {
   const now = await page.evaluate(() => {
@@ -4090,6 +4103,7 @@ async function act(page, a, variant) {
   if (a.focused) return expectFocused(page, a.focused);
   if (a.scrollAt) return checkScroll(page, a.scrollAt);
   if (a.focusedOn) return expectFocusedOn(page, a.focusedOn);
+  if (a.tall) return expectTall(page, a.tall);
   if (a.focus) return page.locator(a.focus).first().focus({ timeout: 5000 });
   if (a.fill) return page.locator(a.fill[0]).first().fill(a.fill[1], { timeout: 5000 });
   if (a.paste) {

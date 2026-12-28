@@ -16,7 +16,7 @@ export default function DiscardDraftDialog({ onKeep, onDiscard }) {
   useBackClose(onKeep);
   return (
     <Dialog
-      title="적던 일정을 버릴까요?" describedBy="discard-draft-body" onClose={onKeep}
+      title="적던 내용을 버릴까요?" describedBy="discard-draft-body" onClose={onKeep}
       actions={(
         <>
           <button type="button" className="btn-secondary" onClick={onKeep}>계속 쓰기</button>
