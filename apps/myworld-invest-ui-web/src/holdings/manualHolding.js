@@ -100,34 +100,58 @@ export function avgPriceUnit(stock) {
 
 const countChars = (s) => Array.from(s).length;
 
+/* 폼의 칸을 보낼 모양으로. 읽지 못하는 수는 null이고, 비운 배당금은 빈 글자다 */
+function normalizedForm(form) {
+  return {
+    accountLabel: text(form?.accountLabel).trim(),
+    stockCode: text(form?.stock?.stockCode).trim(),
+    quantity: normalizeQuantity(text(form?.quantity)),
+    avgPrice: normalizePrice(text(form?.avgPrice)),
+    dividendPerShare: normalizeDividend(text(form?.dividendPerShare)),
+    memo: text(form?.memo).trim(),
+  };
+}
+
 /*
  * 폼을 검사한다. 틀린 칸은 errors에 칸 이름으로 한 번에 모두 담고, 다 맞으면 보낼 본문(body)을 준다.
  * 수량, 평균단가, 주당 배당금은 자릿수를 잃지 않게 글자열로 보낸다(서버가 숫자 글자열을 그대로 읽는다).
- * 고치기(PUT)는 줄 전체를 바꾸므로 주당 배당금은 비웠어도(null) 늘 함께 보낸다.
  */
 export function validateHolding(form) {
   const errors = {};
-  const accountLabel = text(form?.accountLabel).trim();
+  const { accountLabel, stockCode, quantity, avgPrice, dividendPerShare, memo } = normalizedForm(form);
   const labelLength = countChars(accountLabel);
   if (labelLength < 1 || labelLength > LABEL_MAX) errors.accountLabel = '계좌 묶음 이름은 1~20자로 적어 주세요.';
 
-  const stockCode = text(form?.stock?.stockCode).trim();
   if (!stockCode) errors.stockCode = '종목을 골라 주세요.';
 
-  const quantity = normalizeQuantity(text(form?.quantity));
   if (quantity === null) errors.quantity = '수량은 0보다 크고 10억 이하로, 소수 8자리까지 적을 수 있습니다.';
 
-  const avgPrice = normalizePrice(text(form?.avgPrice));
   if (avgPrice === null) errors.avgPrice = '평균단가는 0보다 크고 소수 8자리까지 적을 수 있습니다.';
 
-  const dividendPerShare = normalizeDividend(text(form?.dividendPerShare));
   if (dividendPerShare === null) errors.dividendPerShare = '주당 배당금은 0 이상으로, 소수 8자리까지 적을 수 있습니다.';
 
-  const memo = text(form?.memo).trim();
   if (countChars(memo) > MEMO_MAX) errors.memo = '메모는 100자까지 적을 수 있습니다.';
 
   if (Object.keys(errors).length > 0) return { errors, body: null };
   return { errors, body: { accountLabel, stockCode, quantity, avgPrice, dividendPerShare: dividendPerShare || null, memo } };
+}
+
+/*
+ * 창을 열 때의 줄(row)에서 body로 고칠 때 보낼 것(PATCH). 열 때와 달라진 칸만 담는다: 그대로인 칸까지 보내면 그사이
+ * 다른 곳에서 고친 값을 옛값으로 덮는다. 종목을 바꿨으면 수량과 단가는 새 종목의 것이라 늘 담고, 배당금은 적었을 때만 담는다
+ * (보내지 않으면 서버가 앞 종목의 것을 지운다). 달라진 것이 없으면 null
+ */
+export function holdingPatch(row, body) {
+  const opened = normalizedForm(holdingFormOf(row));
+  const before = { ...opened, dividendPerShare: opened.dividendPerShare || null };
+  const moves = body.stockCode !== before.stockCode;
+  const sent = HOLDING_FIELDS.filter((field) => {
+    if (moves && ['quantity', 'avgPrice'].includes(field)) return true;
+    if (moves && field === 'dividendPerShare') return body.dividendPerShare !== null;
+    return body[field] !== before[field];
+  });
+  if (sent.length === 0) return null;
+  return { expectedStockCode: before.stockCode, ...Object.fromEntries(sent.map((field) => [field, body[field]])) };
 }
 
 /* "0012.500" → { integer: "12", decimals: "5", value: "12.5" }. 0 이상의 십진수 글자열이 아니면 null */

@@ -322,3 +322,21 @@ test('종목검색 창의 검색 칸은 150자까지만 받는다', async () => 
   const input = elementsIn(await drawChild('StockSearchModal')).find((el) => el.type === 'input');
   assert.equal(input.props.maxLength, 150);
 });
+
+test('로그인하면 옛 배당 계획의 값을 서버로 옮기고, 옮긴 것이 있으면 대시보드를 새로 읽는다', async () => {
+  const stored = { 'investDividend:user-b': JSON.stringify({ 'A_MANUAL:지어낸 묶음': { dps: '10', frequency: 'ANNUAL' } }) };
+  globalThis.window.localStorage = { getItem: (key) => stored[key] ?? null, setItem: (key, value) => { stored[key] = value; }, removeItem: (key) => { delete stored[key]; } };
+  const asked = [];
+  const session = globalThis.__investTestSession;
+  const accessToken = `header.${Buffer.from(JSON.stringify({ sub: 'user-b' })).toString('base64url')}.signature`;
+  globalThis.__investTestSession = { ...session, accessToken, api: {
+    ...session.api,
+    get: async (path) => { asked.push(path.split('/').at(-1)); return path.endsWith('/manual-holdings') ? [{ id: 'ROW1', stockCode: 'A', accountLabel: '지어낸 묶음', dividendPerShare: null }] : null; },
+    patch: async (path, body) => { asked.push([path.split('/').at(-1), body]); },
+  } };
+  await drawn();
+  const patched = asked.findIndex(Array.isArray);
+  assert.deepEqual(asked[patched], ['ROW1', { expectedStockCode: 'A', dividendPerShare: '10', dividendOnlyIfEmpty: true }]);
+  assert.ok(asked.slice(patched).includes('dashboard'));
+  assert.equal(stored['investDividendMoved:user-b'], 'Y');
+});

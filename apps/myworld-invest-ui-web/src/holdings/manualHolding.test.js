@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   EMPTY_HOLDING_FORM, HOLDINGS_EMPTY_NOTE, INVEST_BASIS_NOTE,
-  avgPriceLabel, avgPriceText, dividendLabel, groupByLabel, holdingFormOf, labelsOf, normalizeDividend, normalizePrice, normalizeQuantity, pickStock, quantityText, saveFailure,
+  avgPriceLabel, avgPriceText, dividendLabel, groupByLabel, holdingFormOf, holdingPatch, labelsOf, normalizeDividend, normalizePrice, normalizeQuantity, pickStock, quantityText, saveFailure,
   searchStatusText, stockOfSearchItem, validateHolding,
 } from './manualHolding.js';
 
@@ -188,4 +188,24 @@ test('같은 묶음끼리 모으고 묶음 이름순으로 보인다', () => {
   assert.deepEqual(groupByLabel(rows).map((g) => [g.label, g.items.map((r) => r.id)]), [['가나다', ['B']], ['키움 일반', ['A', 'C']]]);
   assert.deepEqual(labelsOf(rows), ['가나다', '키움 일반']);
   assert.deepEqual(groupByLabel(null), []);
+});
+
+/* 저장된 줄을 연 폼에서 change만 고쳐 보낼 것을 낸다 */
+const SAVED = { id: 'ROW1', accountLabel: '키움 일반', stockCode: '000001', stockName: '지어낸전자', market: 'KOSPI', currency: 'KRW', quantity: 3, quantityText: '3', avgPrice: 100, avgPriceText: '100', memo: '메모', dividendPerShare: 12, dividendPerShareText: '12' };
+const patchOf = (change, row = SAVED) => holdingPatch(row, validateHolding({ ...holdingFormOf(row), ...change }).body);
+
+test('고치기는 창을 열 때와 달라진 칸만, 검사를 거친 모양으로 보낸다', () => {
+  assert.deepEqual(patchOf({ memo: ' 새 메모 ' }), { expectedStockCode: '000001', memo: '새 메모' });
+  assert.deepEqual(patchOf({ quantity: '04.50', accountLabel: '키움 연금' }), { expectedStockCode: '000001', quantity: '4.5', accountLabel: '키움 연금' });
+  assert.deepEqual(patchOf({ dividendPerShare: '' }), { expectedStockCode: '000001', dividendPerShare: null });
+  assert.deepEqual(patchOf({ memo: '' }), { expectedStockCode: '000001', memo: '' });
+  /* 같은 값을 다르게 적은 것은 고친 것이 아니다 */
+  assert.equal(patchOf({ quantity: '3.0', avgPrice: '0100', dividendPerShare: '12.00', memo: '메모 ' }), null);
+  assert.equal(patchOf({}, { ...SAVED, memo: null, dividendPerShare: null, dividendPerShareText: null }), null);
+});
+
+test('종목을 바꾸면 수량과 단가를 늘 함께 보내고, 배당금은 적었을 때만 보낸다', () => {
+  const moved = pickStock(holdingFormOf(SAVED), US);
+  assert.deepEqual(patchOf(moved), { expectedStockCode: '000001', stockCode: 'FAKE', quantity: '3', avgPrice: '100' });
+  assert.deepEqual(patchOf({ ...moved, dividendPerShare: '12' }), { expectedStockCode: '000001', stockCode: 'FAKE', quantity: '3', avgPrice: '100', dividendPerShare: '12' });
 });

@@ -13,13 +13,16 @@ import ConfirmDialog from '../common/ConfirmDialog.jsx';
 import Field from '../common/Field.jsx';
 import {
   EMPTY_HOLDING_FORM, HOLDINGS_EMPTY_NOTE, INVEST_BASIS_NOTE, LABEL_MAX,
-  avgPriceLabel, avgPriceText, dividendLabel, groupByLabel, holdingFormOf, labelsOf, pickStock, quantityText, saveFailure,
+  avgPriceLabel, avgPriceText, dividendLabel, groupByLabel, holdingFormOf, holdingPatch, labelsOf, pickStock, quantityText, saveFailure,
   searchStatusText, stockOfSearchItem, validateHolding,
 } from './manualHolding.js';
 import { SEARCH_QUERY_MAX } from '../api/investApi.js';
 import { holdingRename } from '../dashboard/detailHolding.js';
 import { focusAfterRemoval, usePendingFocus } from '../common/focusAfter.js';
 import '../dialogs.css';
+
+/* 창을 연 뒤에 다른 곳에서 그 줄의 종목이 바뀌었다 */
+const STOCK_MOVED = 'INV028';
 
 function Alert({ children }) {
   return (
@@ -266,10 +269,12 @@ export default function ManualHoldingsDialog({ investApi, onClose, onChanged }) 
   const submit = async (form) => {
     const checked = validateHolding(form);
     if (!checked.body) { setErrors(checked.errors); setMessage(''); return; }
+    const patch = editing === 'new' ? null : holdingPatch(editing, checked.body);
+    if (editing !== 'new' && !patch) { setEditing(null); return; }
     setSaving(true); setErrors({}); setMessage('');
     try {
       if (editing === 'new') await investApi.createManualHolding(checked.body);
-      else await investApi.updateManualHolding(editing.id, checked.body);
+      else await investApi.patchManualHolding(editing.id, patch);
       await load();
       setEditing(null);
       onChanged?.(editing === 'new' ? null : holdingRename(editing, checked.body));
@@ -277,6 +282,8 @@ export default function ManualHoldingsDialog({ investApi, onClose, onChanged }) 
       const failure = saveFailure(err?.fields, errorMessage(err, '저장하지 못했습니다.'));
       setErrors(failure.fields);
       setMessage(failure.message);
+      /* 목록만 새로 읽는다. 폼은 열 때의 줄(editing)에 매여 있어 적던 값이 남는다 */
+      if (err?.code === STOCK_MOVED) await load();
     } finally {
       setSaving(false);
     }

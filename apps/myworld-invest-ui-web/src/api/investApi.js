@@ -39,7 +39,8 @@ export function createInvestApi(api) {
 
     listManualHoldings: () => api.get(MANUAL_HOLDINGS),
     createManualHolding: (body) => api.post(MANUAL_HOLDINGS, body),
-    updateManualHolding: (id, body) => api.put(`${MANUAL_HOLDINGS}/${encodeURIComponent(id)}`, body),
+    /* 보낸 칸만 바꾼다. body.expectedStockCode(보고 있던 종목)가 저장된 종목과 다르면 409 INV028이다. options.signal로 끊는다 */
+    patchManualHolding: (id, body, options) => api.patch(`${MANUAL_HOLDINGS}/${encodeURIComponent(id)}`, body, options),
     deleteManualHolding: (id) => api.delete(`${MANUAL_HOLDINGS}/${encodeURIComponent(id)}`),
 
     searchStocks: (q, limit) => api.get(`${INVEST}/stocks/search`, { query: { q, limit } }),
