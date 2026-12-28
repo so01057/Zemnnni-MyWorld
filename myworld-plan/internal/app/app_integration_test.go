@@ -7,6 +7,7 @@ import (
 	"crypto/rand"
 	"encoding/base64"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"image"
 	"image/jpeg"
@@ -1397,6 +1398,224 @@ func TestIntegrationNulInBody(t *testing.T) {
 	if err := pool.QueryRow(ctx, `SELECT count(*) FROM pl_events`).Scan(&events); err != nil || events != 1 {
 		t.Fatalf("events %d, want the one before, %v", events, err)
 	}
+}
+
+// TestIntegrationSettingsPatch saves settings one field at a time: the other fields stay, a null
+// is told from a missing field, a bad value saves nothing, a body without a known field makes no
+// row, and overlapping requests for different fields all stay, with and without a row before them.
+func TestIntegrationSettingsPatch(t *testing.T) {
+	ctx := context.Background()
+	pool := freshDatabase(t, ctx, adminURL(t), "myworld_plan_it_settings")
+	if err := Prepare(ctx, pool); err != nil {
+		t.Fatal(err)
+	}
+	guard, err := Guard(pool)
+	if err != nil {
+		t.Fatal(err)
+	}
+	srv := httptest.NewServer(Router(Build(pool, platform.Config{StorageLocalDir: t.TempDir()}), guard))
+	defer srv.Close()
+
+	const path = "/api/v1/plan/settings"
+	newUser := func() authheader.User { return authheader.User{ID: platform.NewID(), Role: authheader.RoleUser} }
+	read := func(t *testing.T, u authheader.User) map[string]any {
+		t.Helper()
+		return data(client{t: t, url: srv.URL}.call(u, "GET", path, nil, 200))
+	}
+	rows := func(t *testing.T, u authheader.User) int {
+		t.Helper()
+		var n int
+		if err := pool.QueryRow(ctx, `SELECT count(*) FROM pl_user_settings WHERE user_id = $1`, u.ID).Scan(&n); err != nil {
+			t.Fatal(err)
+		}
+		return n
+	}
+	/* with is base with the given fields replaced. */
+	with := func(base, change map[string]any) map[string]any {
+		out := maps.Clone(base)
+		maps.Copy(out, change)
+		return out
+	}
+	defaults := map[string]any{"showHolidaysYn": "Y", "showAnniversariesYn": "Y", "showPeriodYn": "Y",
+		"defaultCycleLength": nil, "historyCycleCount": nil, "notificationTime": "09:00:00"}
+	full := map[string]any{"showHolidaysYn": "N", "showAnniversariesYn": "N", "showPeriodYn": "N",
+		"defaultCycleLength": 30.0, "historyCycleCount": 4.0, "notificationTime": "07:30:00"}
+
+	for _, tc := range []struct {
+		name       string
+		body, want map[string]any
+	}{
+		{"holidays", map[string]any{"showHolidaysYn": "Y"}, map[string]any{"showHolidaysYn": "Y"}},
+		{"anniversaries", map[string]any{"showAnniversariesYn": "Y"}, map[string]any{"showAnniversariesYn": "Y"}},
+		{"period", map[string]any{"showPeriodYn": "Y"}, map[string]any{"showPeriodYn": "Y"}},
+		{"cycle length", map[string]any{"defaultCycleLength": 45}, map[string]any{"defaultCycleLength": 45.0}},
+		{"cycle length null", map[string]any{"defaultCycleLength": nil}, map[string]any{"defaultCycleLength": nil}},
+		{"history count", map[string]any{"historyCycleCount": 12}, map[string]any{"historyCycleCount": 12.0}},
+		{"history count null", map[string]any{"historyCycleCount": nil}, map[string]any{"historyCycleCount": nil}},
+		{"time", map[string]any{"notificationTime": "21:10"}, map[string]any{"notificationTime": "21:10:00"}},
+		{"time null", map[string]any{"notificationTime": nil}, map[string]any{"notificationTime": "09:00:00"}},
+		{"time blank", map[string]any{"notificationTime": ""}, map[string]any{"notificationTime": "09:00:00"}},
+		{"two fields and an unknown one", map[string]any{"showPeriodYn": "Y", "defaultCycleLength": nil, "extra": 1},
+			map[string]any{"showPeriodYn": "Y", "defaultCycleLength": nil}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			c := client{t: t, url: srv.URL}
+			u := newUser()
+			c.call(u, "PUT", path, full, 200)
+			want := with(full, tc.want)
+			if got := data(c.call(u, "PATCH", path, tc.body, 200)); !maps.Equal(got, want) {
+				t.Errorf("answer %v, want %v", got, want)
+			}
+			if got := read(t, u); !maps.Equal(got, want) {
+				t.Errorf("read back %v, want %v", got, want)
+			}
+			first := newUser()
+			want = with(defaults, tc.want)
+			if got := data(c.call(first, "PATCH", path, tc.body, 200)); !maps.Equal(got, want) {
+				t.Errorf("first save %v, want %v", got, want)
+			}
+			if got := read(t, first); !maps.Equal(got, want) || rows(t, first) != 1 {
+				t.Errorf("first save read back %v, want %v in one row", got, want)
+			}
+		})
+	}
+
+	t.Run("bad values save nothing", func(t *testing.T) {
+		c := client{t: t, url: srv.URL}
+		u, none := newUser(), newUser()
+		c.call(u, "PUT", path, full, 200)
+		for _, tc := range []struct {
+			field string
+			value any
+			code  string
+		}{
+			{"showHolidaysYn", nil, "COMMON400"},
+			{"showHolidaysYn", "n", "COMMON400"},
+			{"showAnniversariesYn", nil, "COMMON400"},
+			{"showAnniversariesYn", "", "COMMON400"},
+			{"showPeriodYn", nil, "COMMON400"},
+			{"showPeriodYn", true, "COMMON400"},
+			{"defaultCycleLength", 14, "PLAN041"},
+			{"defaultCycleLength", 61, "PLAN041"},
+			{"defaultCycleLength", "30", "COMMON400"},
+			{"historyCycleCount", 1, "PLAN042"},
+			{"historyCycleCount", 25, "PLAN042"},
+			{"notificationTime", "25:00", "COMMON400"},
+		} {
+			/* A good field next to the bad one is not saved either. */
+			good := map[string]any{"showHolidaysYn": "Y"}
+			if tc.field == "showHolidaysYn" {
+				good = map[string]any{"showPeriodYn": "Y"}
+			}
+			body := with(good, map[string]any{tc.field: tc.value})
+			c.code(u, "PATCH", path, body, 400, tc.code)
+			c.code(none, "PATCH", path, body, 400, tc.code)
+		}
+		c.code(u, "PATCH", path, nil, 400, "COMMON400")
+		if got := read(t, u); !maps.Equal(got, full) {
+			t.Errorf("after bad values %v, want %v", got, full)
+		}
+		if n := rows(t, none); n != 0 {
+			t.Errorf("bad values made %d rows", n)
+		}
+		c.code(authheader.User{}, "PATCH", path, map[string]any{"showPeriodYn": "N"}, 401, "COMMON401")
+	})
+
+	t.Run("nothing to change", func(t *testing.T) {
+		c := client{t: t, url: srv.URL}
+		u, none := newUser(), newUser()
+		c.call(u, "PUT", path, full, 200)
+		for _, body := range []map[string]any{{}, {"dueDateNotificationYn": "N"}} {
+			if got := data(c.call(u, "PATCH", path, body, 200)); !maps.Equal(got, full) {
+				t.Errorf("%v answered %v, want %v", body, got, full)
+			}
+			if got := data(c.call(none, "PATCH", path, body, 200)); !maps.Equal(got, defaults) {
+				t.Errorf("%v without a row answered %v, want the defaults", body, got)
+			}
+		}
+		if n := rows(t, none); n != 0 {
+			t.Errorf("an empty change made %d rows", n)
+		}
+	})
+
+	patch := func(body string) request { return request{"PATCH", path, "application/json", body} }
+	pair := []request{patch(`{"showHolidaysYn":"N"}`), patch(`{"defaultCycleLength":33}`)}
+	changed := map[string]any{"showHolidaysYn": "N", "defaultCycleLength": 33.0}
+
+	/*
+	 * Both requests wait on a lock another transaction holds on the user's row, so both have
+	 * started before either can save. One that had read the row first would write the old value of
+	 * the other's field. With a row the lock is on it; without one it is an insert rolled back.
+	 */
+	errRollback := errors.New("roll back")
+	for _, tc := range []struct {
+		name, lock string
+		hasRow     bool
+		end        error
+	}{
+		{"both wait for the row", `SELECT id FROM pl_user_settings WHERE user_id = $1 FOR UPDATE`, true, nil},
+		{"both wait for a first row that is rolled back", `INSERT INTO pl_user_settings (id, user_id, show_holidays_yn, show_anniversaries_yn, show_period_yn)
+			VALUES ($1, $1, 'Y', 'Y', 'Y')`, false, errRollback},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			c := client{t: t, url: srv.URL}
+			u := newUser()
+			if tc.hasRow {
+				c.call(u, "PUT", path, map[string]any{}, 200)
+			}
+			statuses := make(chan int, len(pair))
+			err := platform.InTx(ctx, pool, func(tx platform.DB) error {
+				if _, err := tx.Exec(ctx, tc.lock, u.ID); err != nil {
+					return err
+				}
+				for _, q := range pair {
+					go func() { statuses <- c.send(u, q) }()
+				}
+				waitFor(t, func() bool {
+					var waiting int
+					_ = pool.QueryRow(ctx, `SELECT count(*) FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock'`).Scan(&waiting)
+					return waiting == len(pair)
+				}, "both saves wait for the row")
+				return tc.end
+			})
+			if !errors.Is(err, tc.end) {
+				t.Fatal(err)
+			}
+			for range pair {
+				if status := <-statuses; status != 200 {
+					t.Errorf("save = %d, want 200", status)
+				}
+			}
+			if got, want := read(t, u), with(defaults, changed); !maps.Equal(got, want) || rows(t, u) != 1 {
+				t.Errorf("after both %v, want %v in one row", got, want)
+			}
+		})
+	}
+
+	t.Run("all together, many times", func(t *testing.T) {
+		c := client{t: t, url: srv.URL}
+		kept := newUser()
+		for round := range 25 {
+			yn, length := "N", 20+round
+			if round%2 == 1 {
+				yn = "Y"
+			}
+			requests := []request{patch(fmt.Sprintf(`{"showPeriodYn":%q}`, yn)), patch(fmt.Sprintf(`{"defaultCycleLength":%d}`, length)),
+				patch(fmt.Sprintf(`{"notificationTime":"10:%02d"}`, round))}
+			want := with(defaults, map[string]any{"showPeriodYn": yn, "defaultCycleLength": float64(length), "notificationTime": fmt.Sprintf("10:%02d:00", round)})
+			/* The same user again and again, and one saving for the first time. */
+			for _, u := range []authheader.User{kept, newUser()} {
+				for i, status := range c.overlap(u, requests, 0) {
+					if status != 200 {
+						t.Errorf("round %d: %s = %d", round, requests[i].body, status)
+					}
+				}
+				if got := read(t, u); !maps.Equal(got, want) || rows(t, u) != 1 {
+					t.Errorf("round %d: %v, want %v in one row", round, got, want)
+				}
+			}
+		}
+	})
 }
 
 // TestIntegrationGifticons covers the gifticon box: only members reach it, the orders and the

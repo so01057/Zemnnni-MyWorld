@@ -6,6 +6,7 @@ package setting
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"log/slog"
 	"net/http"
@@ -74,17 +75,13 @@ func Defaults() Response {
 	return Response{ShowHolidaysYn: "Y", ShowAnniversariesYn: "Y", ShowPeriodYn: "Y", NotificationTime: reminder.DefaultTime}
 }
 
-// Find reads the user's row; nil when there is none.
-func Find(ctx context.Context, db platform.DB, userID string) (*Setting, error) {
+/* The columns scan reads, in its order. */
+const columns = `id, user_id, show_holidays_yn, show_anniversaries_yn, show_period_yn, default_cycle_length, history_cycle_count, notification_time`
+
+func scan(row pgx.Row) (*Setting, error) {
 	var s Setting
 	var t pgtype.Time
-	err := db.QueryRow(ctx, `SELECT id, user_id, show_holidays_yn, show_anniversaries_yn, show_period_yn, default_cycle_length,
-		history_cycle_count, notification_time FROM pl_user_settings WHERE user_id = $1`, userID).
-		Scan(&s.ID, &s.UserID, &s.ShowHolidaysYn, &s.ShowAnniversariesYn, &s.ShowPeriodYn, &s.DefaultCycleLength, &s.HistoryCycleCount, &t)
-	if errors.Is(err, pgx.ErrNoRows) {
-		return nil, nil
-	}
-	if err != nil {
+	if err := row.Scan(&s.ID, &s.UserID, &s.ShowHolidaysYn, &s.ShowAnniversariesYn, &s.ShowPeriodYn, &s.DefaultCycleLength, &s.HistoryCycleCount, &t); err != nil {
 		return nil, err
 	}
 	if t.Valid {
@@ -92,6 +89,15 @@ func Find(ctx context.Context, db platform.DB, userID string) (*Setting, error) 
 		s.NotificationTime = &c
 	}
 	return &s, nil
+}
+
+// Find reads the user's row; nil when there is none.
+func Find(ctx context.Context, db platform.DB, userID string) (*Setting, error) {
+	s, err := scan(db.QueryRow(ctx, `SELECT `+columns+` FROM pl_user_settings WHERE user_id = $1`, userID))
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, nil
+	}
+	return s, err
 }
 
 // Service reads and saves settings.
@@ -128,27 +134,49 @@ func yn(v *string) string {
 	return "Y"
 }
 
+/* checkCycle refuses a cycle length or history count outside its range; nil is always allowed. */
+func checkCycle(length, count *int) error {
+	if length != nil && (*length < MinCycleLength || *length > MaxCycleLength) {
+		return planerr.New(planerr.CycleLengthOutOfRange, MinCycleLength, MaxCycleLength)
+	}
+	if count != nil && (*count < MinHistoryCount || *count > MaxHistoryCount) {
+		return planerr.New(planerr.HistoryCycleCountOutOfRange, MinHistoryCount, MaxHistoryCount)
+	}
+	return nil
+}
+
+/* parseTime reads a reminder time; nil and a blank text are nil, the 09:00 default. */
+func parseTime(v *string) (*jtime.Clock, error) {
+	if v == nil || strings.TrimSpace(*v) == "" {
+		return nil, nil
+	}
+	c, err := jtime.ParseClock(*v)
+	if err != nil {
+		return nil, response.ErrInvalidRequest
+	}
+	return &c, nil
+}
+
+func timeColumn(c *jtime.Clock) pgtype.Time {
+	if c == nil {
+		return pgtype.Time{}
+	}
+	return pgtype.Time{Microseconds: int64(time.Duration(*c) / time.Microsecond), Valid: true}
+}
+
 // Update saves the settings, creating the row on first save.
 func (s *Service) Update(ctx context.Context, in UpdateRequest, userID string) (Response, error) {
-	if c := in.DefaultCycleLength; c != nil && (*c < MinCycleLength || *c > MaxCycleLength) {
-		return Response{}, planerr.New(planerr.CycleLengthOutOfRange, MinCycleLength, MaxCycleLength)
-	}
-	if c := in.HistoryCycleCount; c != nil && (*c < MinHistoryCount || *c > MaxHistoryCount) {
-		return Response{}, planerr.New(planerr.HistoryCycleCountOutOfRange, MinHistoryCount, MaxHistoryCount)
+	if err := checkCycle(in.DefaultCycleLength, in.HistoryCycleCount); err != nil {
+		return Response{}, err
 	}
 	x := Setting{UserID: userID, ShowHolidaysYn: yn(in.ShowHolidaysYn), ShowAnniversariesYn: yn(in.ShowAnniversariesYn),
 		ShowPeriodYn: yn(in.ShowPeriodYn), DefaultCycleLength: in.DefaultCycleLength, HistoryCycleCount: in.HistoryCycleCount}
-	var t pgtype.Time
-	if in.NotificationTime != nil && strings.TrimSpace(*in.NotificationTime) != "" {
-		c, err := jtime.ParseClock(*in.NotificationTime)
-		if err != nil {
-			return Response{}, response.ErrInvalidRequest
-		}
-		x.NotificationTime = &c
-		t = pgtype.Time{Microseconds: int64(time.Duration(c) / time.Microsecond), Valid: true}
+	var err error
+	if x.NotificationTime, err = parseTime(in.NotificationTime); err != nil {
+		return Response{}, err
 	}
 	now := platform.Now()
-	_, err := s.pool.Exec(ctx, `INSERT INTO pl_user_settings (id, user_id, show_holidays_yn, show_anniversaries_yn, show_period_yn,
+	_, err = s.pool.Exec(ctx, `INSERT INTO pl_user_settings (id, user_id, show_holidays_yn, show_anniversaries_yn, show_period_yn,
 		default_cycle_length, history_cycle_count, notification_time, creator, create_dt, modifier, modify_dt)
 		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $2, $9, $2, $9)
 		ON CONFLICT (user_id) DO UPDATE SET show_holidays_yn = EXCLUDED.show_holidays_yn, show_anniversaries_yn = EXCLUDED.show_anniversaries_yn,
@@ -156,12 +184,87 @@ func (s *Service) Update(ctx context.Context, in UpdateRequest, userID string) (
 			history_cycle_count = EXCLUDED.history_cycle_count, notification_time = EXCLUDED.notification_time,
 			modifier = EXCLUDED.modifier, modify_dt = EXCLUDED.modify_dt`,
 		platform.NewID(), userID, x.ShowHolidaysYn, x.ShowAnniversariesYn, x.ShowPeriodYn, x.DefaultCycleLength, x.HistoryCycleCount,
-		t, now)
+		timeColumn(x.NotificationTime), now)
 	if err != nil {
 		return Response{}, err
 	}
 	slog.InfoContext(ctx, "[UserSettingService] 개인화 설정 저장 완료", "user", userID)
 	return toResponse(x), nil
+}
+
+// Field is one value of a PatchRequest. Sent is false when the body did not carry the field;
+// a null that was sent is Sent with a nil Value.
+type Field[T any] struct {
+	Sent  bool
+	Value *T
+}
+
+// UnmarshalJSON runs only for a field the body carries, null included.
+func (f *Field[T]) UnmarshalJSON(b []byte) error {
+	f.Sent, f.Value = true, nil
+	return json.Unmarshal(b, &f.Value)
+}
+
+// PatchRequest changes only the fields the body carries. A null means the same as in
+// UpdateRequest, but the ...Yn fields take "Y" or "N" and nothing else.
+type PatchRequest struct {
+	ShowHolidaysYn      Field[string] `json:"showHolidaysYn"`
+	ShowAnniversariesYn Field[string] `json:"showAnniversariesYn"`
+	ShowPeriodYn        Field[string] `json:"showPeriodYn"`
+	DefaultCycleLength  Field[int]    `json:"defaultCycleLength"`
+	HistoryCycleCount   Field[int]    `json:"historyCycleCount"`
+	NotificationTime    Field[string] `json:"notificationTime"`
+}
+
+func (in PatchRequest) empty() bool {
+	return !in.ShowHolidaysYn.Sent && !in.ShowAnniversariesYn.Sent && !in.ShowPeriodYn.Sent &&
+		!in.DefaultCycleLength.Sent && !in.HistoryCycleCount.Sent && !in.NotificationTime.Sent
+}
+
+/* check validates every sent field, so one bad value saves nothing. It returns the parsed time. */
+func (in PatchRequest) check() (*jtime.Clock, error) {
+	for _, f := range []Field[string]{in.ShowHolidaysYn, in.ShowAnniversariesYn, in.ShowPeriodYn} {
+		if f.Sent && (f.Value == nil || *f.Value != "Y" && *f.Value != "N") {
+			return nil, response.ErrInvalidRequest
+		}
+	}
+	if err := checkCycle(in.DefaultCycleLength.Value, in.HistoryCycleCount.Value); err != nil {
+		return nil, err
+	}
+	return parseTime(in.NotificationTime.Value)
+}
+
+// Patch saves the sent fields and returns the whole settings as stored. It is one statement: a
+// field that was not sent keeps what the row holds at that moment, so overlapping requests for
+// different fields both stay. Reading first and writing the merge back would lose one of them.
+func (s *Service) Patch(ctx context.Context, in PatchRequest, userID string) (Response, error) {
+	clock, err := in.check()
+	if err != nil {
+		return Response{}, err
+	}
+	if in.empty() {
+		return s.Get(ctx, userID)
+	}
+	/* A ...Yn value is never null when sent, so null stands for "not sent". The others need a flag. */
+	x, err := scan(s.pool.QueryRow(ctx, `INSERT INTO pl_user_settings AS cur (id, user_id, show_holidays_yn, show_anniversaries_yn, show_period_yn,
+		default_cycle_length, history_cycle_count, notification_time, creator, create_dt, modifier, modify_dt)
+		VALUES ($1, $2, COALESCE($3::varchar, 'Y'), COALESCE($4::varchar, 'Y'), COALESCE($5::varchar, 'Y'), $6, $7, $8, $2, $9, $2, $9)
+		ON CONFLICT (user_id) DO UPDATE SET show_holidays_yn = COALESCE($3::varchar, cur.show_holidays_yn),
+			show_anniversaries_yn = COALESCE($4::varchar, cur.show_anniversaries_yn),
+			show_period_yn = COALESCE($5::varchar, cur.show_period_yn),
+			default_cycle_length = CASE WHEN $10::boolean THEN EXCLUDED.default_cycle_length ELSE cur.default_cycle_length END,
+			history_cycle_count = CASE WHEN $11::boolean THEN EXCLUDED.history_cycle_count ELSE cur.history_cycle_count END,
+			notification_time = CASE WHEN $12::boolean THEN EXCLUDED.notification_time ELSE cur.notification_time END,
+			modifier = EXCLUDED.modifier, modify_dt = EXCLUDED.modify_dt
+		RETURNING `+columns,
+		platform.NewID(), userID, in.ShowHolidaysYn.Value, in.ShowAnniversariesYn.Value, in.ShowPeriodYn.Value,
+		in.DefaultCycleLength.Value, in.HistoryCycleCount.Value, timeColumn(clock), platform.Now(),
+		in.DefaultCycleLength.Sent, in.HistoryCycleCount.Sent, in.NotificationTime.Sent))
+	if err != nil {
+		return Response{}, err
+	}
+	slog.InfoContext(ctx, "[UserSettingService] 개인화 설정 일부 저장 완료", "user", userID)
+	return toResponse(*x), nil
 }
 
 // Handler serves /api/v1/plan/settings.
@@ -180,6 +283,13 @@ func (h *Handler) Routes(r chi.Router) {
 			var in UpdateRequest
 			if web.Decode(w, r, &in) {
 				out, err := h.svc.Update(r.Context(), in, web.UserID(r))
+				web.Reply(w, r, out, err)
+			}
+		})
+		r.Patch("/", func(w http.ResponseWriter, r *http.Request) {
+			var in PatchRequest
+			if web.Decode(w, r, &in) {
+				out, err := h.svc.Patch(r.Context(), in, web.UserID(r))
 				web.Reply(w, r, out, err)
 			}
 		})
