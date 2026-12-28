@@ -127,6 +127,42 @@ func (m *memStore) Update(_ context.Context, x Row) (bool, error) {
 	return false, nil
 }
 
+// Patch writes the fields sent in one step, as the statement of the repository does.
+func (m *memStore) Patch(_ context.Context, c Change) (*Row, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	for i, r := range m.rows {
+		if r.ID != c.ID || r.UserID != c.UserID || r.UseYn != "Y" || r.StockCode != c.ExpectedStockCode {
+			continue
+		}
+		if c.Sent.AccountLabel {
+			r.AccountLabel = c.AccountLabel
+		}
+		if c.Sent.StockCode {
+			r.StockCode = c.StockCode
+		}
+		if c.Sent.Quantity {
+			r.Quantity = c.Quantity
+		}
+		if c.Sent.AvgPrice {
+			r.AvgPrice = c.AvgPrice
+		}
+		if c.Sent.Memo {
+			r.Memo = c.Memo
+		}
+		if c.Sent.DividendPerShare && !(c.DividendOnlyIfEmpty && r.DividendPerShare != nil) {
+			r.DividendPerShare = c.DividendPerShare
+		}
+		if m.clash(r) {
+			return nil, errDuplicate
+		}
+		r.ModifyDt, r.Modifier = c.ModifyDt, c.Modifier
+		m.rows[i] = r
+		return &r, nil
+	}
+	return nil, nil
+}
+
 // Retire keeps the keep most recently deleted rows of the user, as the repository does.
 func (m *memStore) Retire(_ context.Context, userID, id string, now time.Time, keep int) (bool, error) {
 	m.mu.Lock()
@@ -951,7 +987,7 @@ func TestRoutesNeedAUserAndAnswerFieldErrors(t *testing.T) {
 		return resp.StatusCode, string(raw)
 	}
 	const base = "/api/v1/invest/manual-holdings"
-	for _, c := range []struct{ method, path string }{{"GET", base}, {"POST", base}, {"PUT", base + "/x"}, {"DELETE", base + "/x"}} {
+	for _, c := range []struct{ method, path string }{{"GET", base}, {"POST", base}, {"PUT", base + "/x"}, {"PATCH", base + "/x"}, {"DELETE", base + "/x"}} {
 		if status, body := call("", c.method, c.path, `{}`); status != 401 || !strings.Contains(body, `"code":"COMMON401"`) {
 			t.Errorf("%s %s without a user = %d %s", c.method, c.path, status, body)
 		}

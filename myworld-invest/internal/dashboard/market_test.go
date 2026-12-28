@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"io"
 	"net/http"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -246,28 +247,28 @@ func TestStreamSlowsDownWhileBothMarketsAreClosed(t *testing.T) {
 		}
 		return out
 	}
+	const far = 10 * time.Hour
 	for name, c := range map[string]struct {
 		kr, us, interval string
-		opensIn          time.Duration
-		brokerDown       bool
-		want             []time.Duration
+		/* opensIn is when KR opens and usIn when US does; zero is not known */
+		opensIn, usIn time.Duration
+		brokerDown    bool
+		want          []time.Duration
 	}{
-		"both closed":             {kr: market.Closed, us: market.Closed, interval: "5", want: seconds(0, 60, 120)},
-		"a longer interval stays": {kr: market.Closed, us: market.Closed, interval: "100", want: seconds(0, 100)},
-		"one opens soon":          {kr: market.Closed, us: market.Closed, interval: "50", opensIn: 55 * time.Second, want: seconds(0, 55, 105)},
+		"both closed":             {kr: market.Closed, us: market.Closed, interval: "5", opensIn: far, usIn: far, want: seconds(0, 60, 120)},
+		"a longer interval stays": {kr: market.Closed, us: market.Closed, interval: "100", opensIn: far, usIn: far, want: seconds(0, 100)},
+		"one opens soon":          {kr: market.Closed, us: market.Closed, interval: "50", opensIn: 55 * time.Second, usIn: far, want: seconds(0, 55, 105)},
+		"no hours yet":            {kr: market.Closed, us: market.Closed, interval: "50", want: seconds(0, 50, 100)},
+		"no hours of US yet":      {kr: market.Closed, us: market.Closed, interval: "50", opensIn: far, want: seconds(0, 50, 100)},
 		"KR open":                 {kr: market.Open, us: market.Closed, interval: "50", want: seconds(0, 50, 100)},
 		"US open":                 {kr: market.Closed, us: market.Open, interval: "50", want: seconds(0, 50, 100)},
-		"an error is retried":     {kr: market.Closed, us: market.Closed, interval: "50", brokerDown: true, want: seconds(0, 50, 100)},
+		"an error is retried":     {kr: market.Closed, us: market.Closed, interval: "50", opensIn: far, usIn: far, brokerDown: true, want: seconds(0, 50, 100)},
 	} {
 		t.Run(name, func(t *testing.T) {
 			synctest.Test(t, func(t *testing.T) {
 				cal := &fakeCalendar{}
-				var opens *time.Time
-				if c.opensIn > 0 {
-					at := time.Now().Add(c.opensIn)
-					opens = &at
-				}
-				cal.set(c.kr, c.us, opens)
+				cal.set(c.kr, c.us, after(c.opensIn))
+				cal.states.US.NextOpen = after(c.usIn)
 				toss := &fakeClient{code: "TOSS", bal: broker.Balance{TotalEvaluationAmount: n("1000")}}
 				if c.brokerDown {
 					toss.err = io.ErrUnexpectedEOF
@@ -275,7 +276,7 @@ func TestStreamSlowsDownWhileBothMarketsAreClosed(t *testing.T) {
 				svc := NewService(fakeKeys{key("k1", "TOSS", "", false)}, broker.NewClients(toss)).WithMarket(cal, nil, nil)
 				w := &written{client: client{header: http.Header{}}, start: time.Now()}
 				stop := streamInto(NewHandler(svc, nil, nil), w, c.interval)
-				if c.opensIn > 0 {
+				if c.opensIn > 0 && c.opensIn < far {
 					time.Sleep(c.opensIn)
 					cal.set(market.Open, c.us, nil)
 					time.Sleep(121*time.Second - c.opensIn)
@@ -295,6 +296,64 @@ func TestStreamSlowsDownWhileBothMarketsAreClosed(t *testing.T) {
 				}
 			})
 		})
+	}
+}
+
+/* after is the time d from now, nil for none. */
+func after(d time.Duration) *time.Time {
+	if d == 0 {
+		return nil
+	}
+	at := time.Now().Add(d)
+	return &at
+}
+
+/* A stream that opened before the trading hours came slows down once they are here. */
+func TestStreamSlowsDownWhenTheTradingHoursCome(t *testing.T) {
+	captureLog(t)
+	synctest.Test(t, func(t *testing.T) {
+		cal := &fakeCalendar{}
+		cal.set(market.Closed, market.Closed, nil)
+		toss := &fakeClient{code: "TOSS", bal: broker.Balance{TotalEvaluationAmount: n("1000")}}
+		svc := NewService(fakeKeys{key("k1", "TOSS", "", false)}, broker.NewClients(toss)).WithMarket(cal, nil, nil)
+		w := &written{client: client{header: http.Header{}}, start: time.Now()}
+		stop := streamInto(NewHandler(svc, nil, nil), w, "10")
+		time.Sleep(15 * time.Second)
+		cal.mu.Lock()
+		cal.states.KR.NextOpen, cal.states.US.NextOpen = after(10*time.Hour), after(10*time.Hour)
+		cal.mu.Unlock()
+		time.Sleep(70 * time.Second)
+		synctest.Wait()
+		got := roundTimes(w)
+		stop()
+		want := []time.Duration{0, 10 * time.Second, 20 * time.Second, 80 * time.Second}
+		if !slices.Equal(got, want) {
+			t.Fatalf("rounds at %v, want %v", got, want)
+		}
+	})
+}
+
+/* Trading hours that never come do not make a stream ask the broker more than an open market does. */
+func TestStreamWithoutTradingHoursAsksNoMoreThanWhileOpen(t *testing.T) {
+	captureLog(t)
+	calls := func(state string) (balances int32, calendar int) {
+		synctest.Test(t, func(t *testing.T) {
+			cal := &fakeCalendar{}
+			cal.set(state, state, nil)
+			toss := &fakeClient{code: "TOSS", bal: broker.Balance{TotalEvaluationAmount: n("1000")}}
+			svc := NewService(fakeKeys{key("k1", "TOSS", "", false)}, broker.NewClients(toss)).WithMarket(cal, nil, nil)
+			stop := streamInto(NewHandler(svc, nil, nil), &written{client: client{header: http.Header{}}, start: time.Now()}, "5")
+			time.Sleep(10*time.Minute + time.Second)
+			synctest.Wait()
+			stop()
+			balances, calendar = toss.balanceCalls, len(cal.asked)
+		})
+		return balances, calendar
+	}
+	unknown, unknownAsked := calls(market.Closed)
+	open, openAsked := calls(market.Open)
+	if unknown != open || unknownAsked != openAsked || unknown > int32(10*time.Minute/CollectEvery)+1 {
+		t.Fatalf("without hours %d balances and %d calendar asks, while open %d and %d", unknown, unknownAsked, open, openAsked)
 	}
 }
 
