@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { cleanPlace, placeQuery, placeResults, placeView, samePlace, searchOutcome, NO_QUERY_TEXT, ADDRESS_OFF_TEXT, NAME_OFF_TEXT, NO_ADDRESS_TEXT, NO_NAME_TEXT, TRY_ADDRESS_TEXT,
+import { cleanPlace, placeQuery, placeResults, placeView, samePlace, searchOutcome, noQueryText, dropsSpot, isLostPlace, settledManual, ADDRESS_OFF_TEXT, NAME_OFF_TEXT, NO_ADDRESS_TEXT, NO_NAME_TEXT, TRY_ADDRESS_TEXT,
   queryLabel, searchHint, addressBase, addressPlace, addressResults, findPlaces, isAddressPlace, isEditablePlace, looksLikeAddress, manualFromAddress, placeMapHref, placeToSave, usesManualText, SEARCH_FAILED_TEXT, SEARCH_UNAVAILABLE_TEXT,
   editManualPlace, emptyManualPlace, isManualPlace, joinLines, manualFromPlace, manualPlaceErrors, manualPlaceName, manualPlaceValue, parseShareText,
   manualNotice, nameEnterAction, hasManualText, manualLink, manualAfterPlaceChange, isUnsplitShare, placeSaveNotice, followStoreName, undoManualPlace } from './place.js';
@@ -144,7 +144,8 @@ test('카드 값: 도로명 주소 먼저, 링크는 http·https만, 태그는 �
 });
 
 test('찾기 뒤 알림 글과 포커스: 결과가 없으면 검색 칸, 실패는 남은 버튼, 검색 길이 사라지면 다음 칸으로', () => {
-  assert.deepEqual(searchOutcome({ kind: 'noQuery' }), { status: NO_QUERY_TEXT, warning: NO_QUERY_TEXT, focus: 'query' });
+  const blank = '가게 이름이나 주소를 적어 주세요(100자까지).';
+  assert.deepEqual(searchOutcome({ kind: 'noQuery', off: {} }), { status: blank, warning: blank, focus: 'query' });
   assert.deepEqual(searchOutcome({ kind: 'failed' }), { status: SEARCH_FAILED_TEXT, warning: SEARCH_FAILED_TEXT, focus: 'find' });
   assert.equal(searchOutcome({ kind: 'failed' }, true).focus, 'change');
   assert.deepEqual(searchOutcome({ kind: 'empty', text: TRY_ADDRESS_TEXT }), { status: TRY_ADDRESS_TEXT, warning: '', focus: 'query' });
@@ -491,4 +492,29 @@ test('지도 링크: link가 없으면 주소로 찾는 네이버 지도, 있으
   assert.equal(placeMapHref({ name: 'a' }), null);
   assert.equal(placeMapHref(null), null);
   assert.equal(picked.link, '');
+});
+
+test('빈 검색어 경고는 검색 칸 이름에 맞춘다', () => {
+  assert.deepEqual([{}, { address: true }, { name: true }].map(noQueryText), ['가게 이름이나 주소를 적어 주세요(100자까지).', '가게 이름을 적어 주세요(100자까지).', '주소를 적어 주세요(100자까지).']);
+});
+
+test('좌표 빠짐: 주소로 찾은 것을 다른 주소로 고친 동안만. 원래대로 적거나 층을 적거나 비우면, 처음부터 적은 것이면 아니다', () => {
+  const found = manualFromPlace(addressPlace(FOUND, '지어낸 국수'), '');
+  const at = (address) => dropsSpot(editManualPlace(found, { address }, ''));
+  assert.deepEqual(['지어낸로 9', `${FOUND.roadAddress} 2F`, FOUND.roadAddress, '  '].map(at), [true, false, false, false]);
+  assert.equal(dropsSpot(editManualPlace(emptyManualPlace(), { address: '지어낸로 9' }, '')), false);
+});
+
+test('좌표 빠짐: 넣은 뒤에도 남고, 좌표 없이 다시 고쳐도 남는다. 저장하지 않아 새로 읽으면 없다', () => {
+  const before = addressPlace(FOUND, '지어낸 국수');
+  const manual = editManualPlace(manualFromPlace(before, ''), { address: '지어낸로 9' }, '');
+  const after = manualPlaceValue(manual, '');
+  const settled = settledManual(manual, before, after);
+  assert.equal(isLostPlace(after, settled), true);
+  assert.deepEqual([isLostPlace(before, settled), isLostPlace(null, settled), isLostPlace(after, emptyManualPlace()), isLostPlace({ ...after, name: '다른 가게' }, settled)], [false, false, false, false]);
+  const again = editManualPlace({ ...manualFromPlace(after, ''), lost: settled.lost }, { address: '지어낸로 10' }, '');
+  const next = manualPlaceValue(again, '');
+  assert.equal(isLostPlace(next, settledManual(again, after, next)), true);
+  const typed = editManualPlace(emptyManualPlace(), { address: '지어낸로 9' }, '');
+  assert.deepEqual(settledManual(typed, null, manualPlaceValue(typed, '지어낸 국수')), emptyManualPlace());
 });

@@ -6,7 +6,7 @@
  *        맛집 리뷰가 보여 주지 않는 두 번째 곳부터는 맛집 리뷰로 저장된 뒤에만 버리고, 그 전에는 몇 곳이 사라지는지 알린다(review.js placesNote).
  *        아무것도 넣지 않은 칸은 보내지 않는다. vlog에는 가게 이름이 없어 직접 넣기의 이름이 따라갈 것도 없다.
  */
-import { cleanPlace, emptyManualPlace, manualPlaceErrors, manualPlaceName, hasManualText, placeToSave, placeView, samePlace, usesManualText } from './place.js';
+import { cleanPlace, emptyManualPlace, manualPlaceErrors, manualPlaceName, hasManualText, placeToSave, placeView, samePlace, settledManual, usesManualText } from './place.js';
 
 export const POST_REVIEW = 'REVIEW';
 export const POST_VLOG = 'VLOG';
@@ -57,9 +57,12 @@ export function placesErrors(slots) {
 
 /* 저장한 뒤의 칸: 저장된 장소가 카드로 보이고, 저장에 쓰지 않은 글은 남는다. 빈 칸은 뺀다. 카드가 된 칸은 key를 바꿔 새로 그린다(편 채로 남지 않게) */
 export function slotsAfterSave(slots) {
-  return slots.filter((slot) => !isEmptySlot(slot)).map((slot) => (slotUsesText(slot)
-    ? newSlot({ place: slotToSave(slot), mode: slot.mode })
-    : { ...slot, place: slotToSave(slot), manualPlace: { ...slot.manualPlace, undo: null } }));
+  return slots.filter((slot) => !isEmptySlot(slot)).map((slot) => {
+    const place = slotToSave(slot);
+    return slotUsesText(slot)
+      ? newSlot({ place, mode: slot.mode, manualPlace: settledManual(slot.manualPlace, slot.place, place) })
+      : { ...slot, place, manualPlace: { ...slot.manualPlace, undo: null } };
+  });
 }
 
 export function moveSlot(slots, index, delta) {

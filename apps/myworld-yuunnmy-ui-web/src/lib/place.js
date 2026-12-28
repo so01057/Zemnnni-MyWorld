@@ -127,7 +127,11 @@ export function placeMapHref(place) {
   return view.address ? `https://map.naver.com/p/search/${encodeURIComponent(view.address)}` : null;
 }
 
-export const NO_QUERY_TEXT = '가게 이름이나 주소를 적어 주세요(100자까지).';
+/* 빈 검색어 경고는 검색 칸 이름(queryLabel)에 맞춘다 */
+export function noQueryText(off = {}) {
+  const label = queryLabel(off);
+  return `${label}${label === '가게 이름' ? '을' : '를'} 적어 주세요(100자까지).`;
+}
 
 /*
  * 찾기가 끝난 뒤 알림 칸에 읽힐 글(status), 보이는 경고(warning), 포커스를 둘 곳(focus).
@@ -135,8 +139,8 @@ export const NO_QUERY_TEXT = '가게 이름이나 주소를 적어 주세요(100
  *   focus: 'query' | 'result' | 'change' | 'find' | 'clear' | 'address'
  * 결과가 없으면 바로 고쳐 찾도록 검색 칸으로, 실패면 남은 찾기·바꾸기 버튼으로, 503으로 검색 길이 사라지면 지우기(장소 있음) 또는 직접 넣기의 주소 칸으로 돌린다.
  */
-export function searchOutcome({ kind, way, results = [], text = '' }, hasPlace = false) {
-  if (kind === 'noQuery') return { status: NO_QUERY_TEXT, warning: NO_QUERY_TEXT, focus: 'query' };
+export function searchOutcome({ kind, way, results = [], text = '', off }, hasPlace = false) {
+  if (kind === 'noQuery') return { status: noQueryText(off), warning: noQueryText(off), focus: 'query' };
   if (kind === 'unavailable') return { status: SEARCH_UNAVAILABLE_TEXT, warning: '', focus: hasPlace ? 'clear' : 'address' };
   if (kind === 'failed') return { status: SEARCH_FAILED_TEXT, warning: SEARCH_FAILED_TEXT, focus: hasPlace ? 'change' : 'find' };
   if (kind === 'empty') return { status: text, warning: '', focus: 'query' };
@@ -272,6 +276,25 @@ function sameSpot(address, from) {
   return now === spaced(from) || (Boolean(base) && now.startsWith(base) && isAddressDetail(now.slice(base.length)));
 }
 const foundKept = ({ found, address }) => Boolean(found) && [found.roadAddress, found.address].filter(Boolean).some((from) => sameSpot(address, from));
+
+export const SPOT_DROPPING_TEXT = '주소가 바뀌어 지도 위치가 빠져요. 지도에 넣으려면 주소로 다시 찾아 주세요.';
+export const SPOT_LOST_TEXT = '지도 위치가 빠졌어요. 지도에 넣으려면 주소로 다시 찾아 주세요.';
+
+/* 주소로 찾은 장소의 주소를 고쳐, 이대로 넣으면 좌표가 비는가. 주소를 비운 동안은 "주소를 적어 주세요"가 먼저라 아니다 */
+export const dropsSpot = (manual) => Boolean(manual.found) && Boolean(spaced(manual.address)) && !foundKept(manual);
+
+/*
+ * 좌표가 빠진 채 들어간 장소인가. 저장하지 않고 칸(manual.lost)에만 두어 새로고침하면 "직접 넣음"만 남는다.
+ * 서버에서 다시 받은 값과도 맞도록 좌표가 빈 같은 이름과 주소로 본다
+ */
+export const isLostPlace = (place, { lost }) => Boolean(lost) && isManualPlace(place)
+  && spaced(place.name) === spaced(lost.name) && spaced(place.roadAddress) === spaced(lost.roadAddress);
+
+/* 칸의 글을 장소(after)로 넣은 뒤의 빈 칸. 좌표가 이번에 빠졌거나, 빠져 있던 장소(before)를 좌표 없이 다시 고쳤으면 그 사실을 남긴다 */
+export function settledManual(manual, before, after) {
+  const lost = dropsSpot(manual) || (isLostPlace(before, manual) && isManualPlace(after));
+  return lost ? { ...emptyManualPlace(), lost: after } : emptyManualPlace();
+}
 
 /* 링크는 이름과 주소가 담을 때 그대로인 동안만. 아니면 빈 글자이고, 원래대로 적으면 다시 붙는다 */
 export const manualLink = (manual, storeName) => (addressKept(manual) && nameKept(manual, storeName) ? manual.link : '');
