@@ -277,6 +277,18 @@ class AdminChangePostgresTest {
         assertThat(isRemainingAdmin(last)).isTrue();
     }
 
+    @ParameterizedTest
+    @EnumSource(value = Removal.class, names = {"DEMOTE", "WITHDRAW"})
+    @DisplayName("켜진 관리자가 없어도 이미 꺼진 관리자는 바꿀 수 있다")
+    void disabledAdminCanBeChangedWithoutEnabledAdmin(final Removal removal) {
+        String disabled = newUser("ADMIN", YnUtils.N, "ACTIVE");
+
+        run(removal, disabled);
+
+        assertThat(userRoleRepository.findAllByUserId(disabled))
+                .noneMatch(row -> row.getRoleId().equals(roleRepository.findByRoleName("ROLE_ADMIN").orElseThrow().getId()));
+    }
+
     static Stream<Arguments> removalPairs() {
         return Arrays.stream(Removal.values())
                 .flatMap(first -> Arrays.stream(Removal.values()).map(second -> Arguments.of(first, second)));
@@ -291,7 +303,7 @@ class AdminChangePostgresTest {
     /* 첫째 일을 끝내고 커밋하기 전에 둘째 일을 시작하고, 둘째가 잠금을 기다리는 것을 본 뒤에 커밋한다 */
     @ParameterizedTest(name = "{0} 다음 {1}")
     @MethodSource("removalPairs")
-    @DisplayName("관리자 둘을 겹쳐 바꾸면 뒤의 것이 기다렸다가 거절되어 한 명이 남는다")
+    @DisplayName("관리자 둘을 바꿔도 마지막 관리자는 남는다")
     void overlappingChangesLeaveOneAdmin(final Removal first, final Removal second) {
         String one = newAdmin();
         String other = newAdmin();
@@ -327,7 +339,7 @@ class AdminChangePostgresTest {
     }
 
     @Test
-    @DisplayName("관리자 넷을 서로 다른 일로 한꺼번에 바꾸면 하나만 거절되고 교착 없이 끝난다")
+    @DisplayName("관리자를 모두 바꿔도 마지막 관리자는 남는다")
     void allAtOnceLeavesOneAdmin() throws Exception {
         Removal[] removals = Removal.values();
         ExecutorService pool = Executors.newFixedThreadPool(removals.length);

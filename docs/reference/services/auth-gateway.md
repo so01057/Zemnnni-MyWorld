@@ -89,7 +89,7 @@
   - 보이는 글자가 하나도 없는 값(공백류, 한글 채움 문자 U+3164·U+115F·U+1160·U+FFA0, U+00AD, U+034F, U+180E, U+2061~U+2064, U+206A~U+206F, 태그 문자, 0폭 문자, 변형 선택자만으로 된 값)은 빈 값과 같은 400 `AUTH016`이다.
   - 채움 문자, U+00AD, U+180E, U+2061~U+2064, U+206A~U+206F, 태그 문자(U+E0000~U+E007F)는 섞여 있어도 400 `AUTH047`이다. 변형 선택자와 U+034F는 섞여 있으면 받는다. 태그 문자로 만드는 지역 깃발 이모지는 받지 않는다.
   - 저장 전에 NFC로 맞추고, 길이도 맞춘 값으로 센다.
-- 사용자 행 잠금의 대기 제한(`UserRowLock`): 사용자 행을 잠그는 모든 일(위 "refresh 토큰 갱신과 끊긴 토큰"의 목록)이 사용자 행(`auth_users`) 잠금을 기다리는 시간은 5초까지다. 같은 행을 여럿이 기다려도, 한 요청이 잠금을 둘 얻어도(아래 "관리자 계정을 바꾸는 규칙") 기다린 시간의 합이 5초까지다. 넘기면 503 `AUTH048`과 `Retry-After: 5`로 답하고 그 요청의 트랜잭션은 되돌려진다(토큰은 그대로, 쿠키도 바꾸지 않는다. 탈퇴는 아무것도 지우지 않는다. 잇기 확인의 대기 정보도 남는다). PostgreSQL에서는 잠그는 문장 앞에 `SET LOCAL`로 `lock_timeout`과 `statement_timeout`을 함께 `'5000ms'`(로그아웃은 `'4000ms'`)로 두고, 뒤에 둘 다 `DEFAULT`로 돌려 잠그는 동안에만 제한을 둔다. `statement_timeout`은 기다린 시간의 합을 막는다. 잠금을 하나 더 얻을 때는 `UserRowLock.withRemainingWaitLimit`으로 남은 시간만 기다린다. 다른 문장의 잠금 대기는 전과 같다.
+- 사용자 행 잠금의 대기 제한(`UserRowLock`): 사용자 행을 잠그는 모든 일(위 "refresh 토큰 갱신과 끊긴 토큰"의 목록)이 사용자 행(`auth_users`) 잠금을 기다리는 시간은 5초까지다. 한 요청이 기다린 시간의 합으로 잰다. 넘기면 503 `AUTH048`과 `Retry-After: 5`로 답하고 그 요청의 트랜잭션은 되돌려진다(토큰은 그대로, 쿠키도 바꾸지 않는다. 탈퇴는 아무것도 지우지 않는다. 잇기 확인의 대기 정보도 남는다). PostgreSQL에서는 잠그는 문장 앞에 `SET LOCAL`로 `lock_timeout`과 `statement_timeout`을 함께 `'5000ms'`(로그아웃은 `'4000ms'`)로 두고, 뒤에 둘 다 `DEFAULT`로 돌려 잠그는 동안에만 제한을 둔다. `statement_timeout`은 기다린 시간의 합을 막는다. 잠금을 하나 더 얻을 때는 `UserRowLock.withRemainingWaitLimit`으로 남은 시간만 기다린다. 다른 문장의 잠금 대기는 전과 같다.
 - 로그아웃(`AuthService.logout`): 잠금을 얻지 못하면 바로 끝내지 않고 다시 시도한다. 시도는 3번까지, 한 번에 4초까지 기다리고 사이에 0.5초 쉰다(합쳐 13초). 시도 횟수는 요청 하나로 합쳐서 센다. 시도마다 새 트랜잭션이고, 쉬는 동안에는 잠금도 커넥션도 쥐지 않는다. 요청 하나가 한때에 쥐는 커넥션은 하나다. 끝까지 얻지 못하면 503 `AUTH048`과 `Retry-After: 5`다.
 - 로그아웃의 순서: refresh 토큰을 끊는 트랜잭션 안에서, 끊은 것을 DB에 보낸 뒤 커밋 전에 Redis에 로그아웃 시각을 적는다. 잠금을 얻지 못했으면 로그아웃 시각을 적지 않고, 로그아웃 시각을 적지 못했으면 끊은 것이 되돌려진다. 어느 쪽이든 실패한 트랜잭션은 토큰과 로그아웃 시각을 그대로 두고, 실패한 로그아웃은 쿠키를 지우지 않는다. 다시 보내면 마저 끝난다. 남는 경우는 로그아웃 시각만 남는 쪽뿐이다: 로그아웃 시각을 적은 뒤 DB 커밋이 실패했거나, 아래 제한 시간을 넘겨 그만둔 쓰기가 이미 Redis에 보내져 뒤늦게 적힌 경우다(응답은 5xx이고 다시 로그아웃하면 된다).
 - 로그아웃 시각 쓰기의 제한(`LogoutTimeRecorder.WRITE_LIMIT_MS`): 로그아웃과 탈퇴는 트랜잭션(커넥션, 행 잠금)을 쥔 채 이 쓰기를 하므로 2초까지만 기다린다. 로그아웃은 넘기면 500 `COMMON500`으로 끝나고 끊은 것이 되돌려지며 다시 시도하지 않는다. 탈퇴는 넘기거나 실패해도 경고 로그를 남기고 끝까지 한다(이미 나간 access token은 만료로 끝난다). auth의 Redis 설정(`application*.yml`)은 그대로다. auth가 Redis를 부르는 나머지 한 곳(탈퇴 이벤트 보내기 `UserWithdrawalPublisher`)은 트랜잭션 밖이라 제한을 두지 않았다. 트랜잭션 안에서 로그아웃 시각을 적을 때는 `StringRedisTemplate`을 직접 부르지 말고 `LogoutTimeRecorder`를 쓴다. 쓰기는 따로 둔 스레드(10개까지)에서 하고 제한을 넘기면 그 스레드를 중단시킨다.
@@ -102,11 +102,11 @@
 
 - 관리자 API(`PATCH /api/v1/users/{id}/role`, `PATCH /api/v1/users/{id}/toggle-status`, `DELETE /api/v1/users/{id}`)로 자기 계정의 역할을 바꾸거나, 사용 여부를 바꾸거나, 탈퇴시킬 수 없다. 409 `AUTH051`. 이미 가진 ADMIN을 다시 고르는 것은 200이다.
 - 마지막 남은 관리자는 역할을 낮추거나, 끄거나, 탈퇴할 수 없다. 본인 탈퇴도 같다. 409 `AUTH052`이고 아무것도 바뀌지 않는다. 남은 관리자는 ADMIN 역할이 있고, `use_yn = 'Y'`이고, 탈퇴하지 않은 계정만 센다(`LastAdminGuard`). 계정을 켜는 것과 ADMIN으로 올리는 것은 막지 않는다.
-- 잠그는 순서: 대상의 사용자 행, 그다음 `auth_roles`의 ADMIN 행(`FOR NO KEY UPDATE`). 세 곳이 같다. 대상이 켜져 있는 관리자일 때만 ADMIN 행을 잠근다. 관리자 수를 줄이는 코드를 더할 때도 바꾸기 전에 `LastAdminGuard.requireAnotherAdmin`을 부른다. 두 잠금을 기다리는 시간은 합쳐 5초까지이고 넘기면 503 `AUTH048`이다.
+- 이미 꺼진 관리자는 켜진 관리자가 없어도 바꿀 수 있다. 관리자 수를 줄이는 코드를 더할 때는 바꾸기 전에 `LastAdminGuard.requireAnotherAdmin`을 부른다. 기다리는 시간은 합쳐 5초까지이고 넘기면 503 `AUTH048`이다.
 - 역할과 사용 여부를 바꾸면 바로 적용된다. 역할을 ADMIN에서 USER로 낮추거나 계정을 끄면 바꾼 것을 DB에 보낸 뒤 커밋 전에 로그아웃 시각을 적는다. 적지 못하면 바꾼 것도 되돌리고 500 `COMMON500`이다. 역할이 그대로이거나 올렸을 때, 계정을 켰을 때는 적지 않는다.
 - 역할을 낮춰도 refresh 토큰은 끊지 않는다. 그 사용자의 화면은 401을 받고 갱신해 새 역할의 토큰으로 이어서 쓴다.
 - 토큰의 발급 시각은 초 단위이고 로그아웃 시각은 밀리초라서, 같은 초에 새로 받은 토큰은 gateway에서 로그아웃 시각 전의 것으로 보인다. 그래서 역할을 낮추거나 계정을 끌 때는 시각을 적은 뒤 다음 초가 될 때까지 기다렸다가 커밋한다(`LogoutTimeRecorder.recordAndWaitForNextSecond`). 갱신은 사용자 행 잠금에서 기다리므로 그 뒤의 초에 토큰을 받는다. 이 두 요청은 1초쯤 걸릴 수 있다. gateway의 비교 규칙은 그대로다.
-- 테스트: `UserServiceAdminChangeTest`, `UserWithdrawalServiceTest`, 실제 PostgreSQL은 `AdminChangePostgresTest`(겹친 요청, 바로 적용, 잠금 대기 제한).
+- 테스트: `UserServiceAdminChangeTest`, `LastAdminGuardTest`, `UserWithdrawalServiceTest`, 실제 PostgreSQL은 `AdminChangePostgresTest`.
 
 ## 본인 확인은 기본으로 꺼져 있음 (T-89)
 
