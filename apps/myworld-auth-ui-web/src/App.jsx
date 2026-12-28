@@ -99,7 +99,7 @@ export default function App() {
   };
 
   /* 떠난 화면의 요청이 뒤늦게 성공해도 원래 앱으로 가게, 요청을 보낼 때 그린 값(redirectUri)이 아니라 지금 주소창을 읽는다.
-     주소창이 먼저다. 저장해 둔 것이 함께 있으면 그것은 앞서 끝내지 않은 다른 로그인의 것이다 */
+     주소창의 허용된 값이 먼저다. 저장해 둔 것이 함께 있으면 그것은 앞서 끝내지 않은 다른 로그인의 것이다 */
   const returnTarget = () => safeRedirect(redirectInUrl()) || safeRedirect(readOauthRedirect()) || ADMIN_URL;
 
   /* 돌려보낼 주소에 토큰을 붙이지 않는다. 주소의 토큰은 화면 서버 접근 로그, 브라우저 기록, 첫 JS·CSS 요청의
@@ -112,12 +112,13 @@ export default function App() {
   };
 
   /* 저장해 둔 돌아갈 주소는 소셜 로그인이 이어지는 동안에만 둔다. 로그인 화면으로 돌아오면(그만둠, 실패, 소셜 화면에서
-     새로 고침) 지우고, 이어서 다른 방법으로 로그인해도 원래 앱으로 가게 이 탭의 주소로 옮긴다. 주소에 이미 있거나
-     허용하지 않은 주소면 옮기지 않는다 */
+     새로 고침) 지우고, 이어서 다른 방법으로 로그인해도 원래 앱으로 가게 이 탭의 주소로 옮긴다. 주소에 허용된 값이
+     없으면 저장해 둔 값으로 바꿔 넣는다(같은 이름이 여럿이면 하나만 남는다). 주소에 허용된 값이 있거나 저장해 둔
+     값이 허용하지 않은 주소면 옮기지 않는다 */
   const dropOauthRedirect = () => {
     const kept = readOauthRedirect();
     clearOauthRedirect();
-    if (redirectInUrl() || !safeRedirect(kept)) return;
+    if (safeRedirect(redirectInUrl()) || !safeRedirect(kept)) return;
     const params = new URLSearchParams(window.location.search);
     params.set('redirect_uri', kept);
     window.history.replaceState({}, '', `${window.location.pathname}?${params}`);

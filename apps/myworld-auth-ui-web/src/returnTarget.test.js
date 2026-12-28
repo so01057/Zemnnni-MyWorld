@@ -265,3 +265,71 @@ test('끝내지 않은 소셜 로그인의 주소가 남은 탭에 다른 앱이
   await tab.login();
   assert.deepEqual(tab.went, [OTHER_APP]);
 });
+
+/* 주소창의 redirect_uri와 저장해 둔 주소의 짝마다 갈 곳. 주소창에 두 번 있으면 첫 번째 값을 본다 */
+const IN_URL = [
+  ['허용', [OTHER_APP], OTHER_APP],
+  ['허용 안 됨', [OUTSIDE], null],
+  ['없음', [], null],
+  ['두 번: 허용, 허용 안 됨', [OTHER_APP, OUTSIDE], OTHER_APP],
+  ['두 번: 허용 안 됨, 허용', [OUTSIDE, OTHER_APP], null],
+  ['두 번: 허용 안 됨, 허용 안 됨', [OUTSIDE, OUTSIDE], null],
+];
+const STORED = [['허용', APP, APP], ['허용 안 됨', OUTSIDE, null], ['없음', null, null]];
+
+const PAIRS = IN_URL.flatMap(([urlName, uris, fromUrl]) => STORED.map(([storedName, stored, fromStored]) => ({
+  name: `주소창 ${urlName} / 저장 ${storedName}`, uris, stored, target: fromUrl ?? fromStored ?? ADMIN, replaced: fromUrl ? null : fromStored,
+})));
+
+/* 짝 하나로 화면을 연다. extra: redirect_uri 앞에 붙일 다른 쿼리 */
+function openPair({ uris, stored }, { extra = [], silent = false } = {}) {
+  const params = new URLSearchParams([...extra, ...uris.map((uri) => ['redirect_uri', uri])]);
+  return openTab({ search: params.size ? `?${params}` : '', stored: stored ? kept(stored) : new Map(), silent });
+}
+
+const SOCIAL_RETURN = [['oauth_pending', 'made-up-pending']];
+const linkPending = { data: { status: 'link', provider: 'GOOGLE', email: 'ma***@example.com' } };
+
+test('짝마다: 이미 로그인돼 있으면 정해진 곳으로 간다', async () => {
+  for (const pair of PAIRS) {
+    assert.deepEqual((await openPair(pair, { silent: true })).went, [pair.target], pair.name);
+  }
+});
+
+test('짝마다: 로그인 화면에서 아이디로 로그인해도, 새로 고친 뒤에도 정해진 곳으로 간다', async () => {
+  for (const pair of PAIRS) {
+    const tab = await openPair(pair);
+    assert.equal(tab.stored.size, 0, pair.name);
+    const left = new URLSearchParams(tab.location.search).getAll('redirect_uri');
+    assert.deepEqual(left, pair.replaced ? [pair.replaced] : pair.uris, pair.name);
+    const reloaded = await tab.reload();
+    await tab.login();
+    assert.deepEqual(tab.went, [pair.target], pair.name);
+    await reloaded.login();
+    assert.deepEqual(reloaded.went, [pair.target], `${pair.name}: 새로 고침`);
+  }
+});
+
+test('짝마다: 소셜에서 돌아와 새로 고친 뒤 로그인해도 정해진 곳으로 간다', async () => {
+  for (const pair of PAIRS) {
+    const tab = await openPair(pair, { extra: SOCIAL_RETURN });
+    await tab.reply(PENDING, linkPending);
+    const reloaded = await tab.reload();
+    await reloaded.login();
+    assert.deepEqual(reloaded.went, [pair.target], pair.name);
+  }
+});
+
+test('짝마다: 소셜 확인을 그대로 끝내거나, 요청 중에 돌아간 뒤 늦게 성공해도 정해진 곳으로 간다', async () => {
+  const link = SCREENS[1];
+  for (const pair of PAIRS) {
+    for (const leave of [false, true]) {
+      const tab = await openPair(pair, { extra: SOCIAL_RETURN });
+      await tab.reply(PENDING, linkPending);
+      await link.go(tab);
+      if (leave) await tab.click(link.leave);
+      await tab.reply(link.path);
+      assert.deepEqual(tab.went, [pair.target], `${pair.name}${leave ? ': 늦은 성공' : ''}`);
+    }
+  }
+});
