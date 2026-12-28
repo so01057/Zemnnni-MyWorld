@@ -175,6 +175,8 @@ body {
 /* ── HBar (포트폴리오 비중 바) ── */
 .hbar-wrap { flex: 1 0 auto; min-width: 24px; height: 5px; background: var(--color-bg-alt); border-radius: 3px; overflow: hidden; }
 .hbar-fill { height: 100%; border-radius: 3px; transition: width 0.4s ease; }
+/* 실시간 시세로 초당 여러 번 바뀌는 동안에는 막대도 움직이지 않고 바로 바뀐다 */
+.dash-live .hbar-fill { transition: none; }
 @media (prefers-reduced-motion: reduce) { .hbar-fill { transition: none; } .chart-refresh { animation: none; } }
 
 /* ── 배지 ── */

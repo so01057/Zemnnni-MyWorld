@@ -9,7 +9,8 @@ import { AppHeader, LoginRequired, OnboardingGuide, IconUploader, TableWrap, The
 import { DASHBOARD_STREAM_PATH, createInvestApi } from './api/investApi.js';
 import { openDashboardStream } from './dashboard/dashboardStream.js';
 import { STREAM_STATUS, nextStreamAnnouncement, streamIdleTimeoutMs } from './dashboard/streamStatus.js';
-import { REASON_DECRYPT_FAILED, errorNoticeLayout, failedBrokersOf, parseStreamError } from './dashboard/streamEvents.js';
+import { REASON_DECRYPT_FAILED, errorNoticeLayout, failedBrokersOf, parseQuote, parseStreamError } from './dashboard/streamEvents.js';
+import { createQuoteBoard } from './dashboard/quoteBoard.js';
 import { DIVIDEND_KEY, INTERVAL_KEY, STEALTH_KEY, loadInterval, loadStealth, saveUserValue } from './userPrefs.js';
 import { useDividends } from './useDividends.js';
 import {
@@ -1498,6 +1499,8 @@ export default function App() {
     const [prefsOwner, setPrefsOwner] = useState(dividendKey);
     const [refreshInterval, setRefreshInterval] = useState(() => loadInterval(intervalKey));
     const [dashboard, setDashboard]       = useState(null);
+    /* 서버의 대시보드와 실시간 시세는 모두 여기로 들어가고, 합친 것이 dashboard가 된다 */
+    const [quoteBoard]                    = useState(() => createQuoteBoard(setDashboard));
     /* 첫 데이터를 받기 전에 스트림과 REST 조회가 모두 실패하면 true. 스피너 대신 오류와 다시 시도를 보인다 */
     const [dashboardFailed, setDashboardFailed] = useState(false);
     /* 스트림이 보낸 event:error {code, message}. 다음 event:dashboard가 오면 지운다 */
@@ -1543,6 +1546,8 @@ export default function App() {
     }
     /* SSE 차트 점멸 방지용 — 이전 포지션 구성 핑거프린트 저장 */
     const prevFingerprintRef = useRef('');
+    /* 스트림의 마지막 회차가 말한 realtime(서버의 시세 연결이 붙어 있는가) */
+    const realtimeRef = useRef(false);
 
     /* 커스텀 아이콘이 반영되도록 manifest link를 사용자별 동적 엔드포인트로 교체.
        blob: URL은 Android WebAPK 백그라운드 갱신이 원래 manifest URL을 재조회하는 방식이라 반드시 실 네트워크 URL이어야 함 */
@@ -1635,7 +1640,9 @@ export default function App() {
         if (!accessToken) return;
         setLoading(true);
         try {
-            setDashboard(await investApi.getDashboard());
+            const data = await investApi.getDashboard();
+            /* 한 번 조회의 realtime은 늘 false다. 시세 연결의 표시는 스트림이 말한 대로 둔다 */
+            quoteBoard.receiveDashboard({ ...data, realtime: realtimeRef.current });
             setStreamError(null);
             setLastUpdated(new Date());
             setChartKey(k => k + 1);
@@ -1663,21 +1670,27 @@ export default function App() {
             try {
                 const data = JSON.parse(raw);
 
-                /* 포지션 구성(종목코드+비중)이 변했을 때만 차트 재애니메이션 */
+                /* 포지션 구성(종목코드+비중)이 변했을 때만 차트 재애니메이션. 실시간이면 비중이 늘 조금씩 바뀌므로 종목만 본다 */
                 const fp = (data.positions ?? [])
-                    .map(p => `${p.stockCode}:${parseFloat(p.weight ?? 0).toFixed(2)}`)
+                    .map(p => data.realtime === true ? p.stockCode : `${p.stockCode}:${parseFloat(p.weight ?? 0).toFixed(2)}`)
                     .sort().join('|');
                 const chartChanged = fp !== prevFingerprintRef.current;
                 prevFingerprintRef.current = fp;
 
                 received = true;
-                setDashboard(data);
+                realtimeRef.current = data.realtime === true;
+                quoteBoard.receiveDashboard(data);
                 setLastUpdated(new Date());
                 if (chartChanged) setChartKey(k => k + 1);
                 setDashboardFailed(false);
                 setStreamError(null);
                 setLoading(false);
             } catch { /* JSON 파싱 오류 무시 */ }
+        };
+
+        const handleQuote = (raw) => {
+            const quote = parseQuote(raw);
+            if (quote) quoteBoard.receiveQuote(quote);
         };
 
         /* 서버가 보낸 event:error는 스트림이 살아 있으니 스피너를 멈추고 서버 문구를 보이며,
@@ -1699,7 +1712,7 @@ export default function App() {
                 .then((data) => {
                     if (controller.signal.aborted) return;
                     received = true;
-                    setDashboard(data);
+                    quoteBoard.receiveDashboard(data);
                     setLastUpdated(new Date());
                     setChartKey(k => k + 1);
                 })
@@ -1716,6 +1729,7 @@ export default function App() {
             idleTimeoutMs: streamIdleTimeoutMs(refreshInterval),
             onEvent: ({ event, data }) => {
                 if (event === 'dashboard') handleDashboard(data);
+                else if (event === 'quote') handleQuote(data);
                 else if (event === 'error') handleServerError(data);
             },
             onDisconnect: handleConnectionLost,
@@ -1727,7 +1741,7 @@ export default function App() {
         fetchKeys();
 
         /* 끊으면 openDashboardStream이 그 자리에서 표시를 끊김으로 바꾼다 */
-        return () => controller.abort();
+        return () => { controller.abort(); quoteBoard.pause(); };
     }, [isLoggedIn, refreshInterval, streamAttempt]);
 
     useEffect(() => {
@@ -1786,6 +1800,8 @@ export default function App() {
     /* 키가 없어도 직접 입력이 있으면 대시보드를 보인다. 둘 다 없을 때만 안내 화면이다 */
     const screen     = dashboardScreen(d);
     const showDash   = screen === 'dashboard';
+    /* 숫자가 실시간 시세로 바뀌는 중인가. 그동안은 세어 올리기와 막대의 움직임을 끈다 */
+    const live       = d?.realtime === true || d?.quoted === true;
     const hasTossKey = keys?.some(k => k.brokerCode === 'TOSS');
     const errorNotice = errorNoticeLayout(streamError, failedBrokersOf(d), showDash);
     const openKeys   = () => { setShowManual(false); setShowModal(true); };
@@ -1846,7 +1862,7 @@ export default function App() {
                 )}
             >
                 {sseStatus === STREAM_STATUS.CONNECTED && (
-                    <span className="sse-live"><span className="sse-dot" />LIVE</span>
+                    <span className="sse-live"><span className="sse-dot" />LIVE{d?.realtime === true && <span>실시간</span>}</span>
                 )}
                 {sseStatus === STREAM_STATUS.RECONNECTING && (
                     <span className="sse-error">재연결 중...</span>
@@ -1865,7 +1881,7 @@ export default function App() {
                                 onWithdrawn={() => { setShowWithdrawal(false); expireSession(); }} />
             )}
 
-            <main className="dash-main" ref={mainRef} tabIndex={-1}>
+            <main className={live ? 'dash-main dash-live' : 'dash-main'} ref={mainRef} tabIndex={-1}>
                 <p className="stream-status-live" role="status">{streamAnnouncement}</p>
                 {sseStatus === STREAM_STATUS.DISCONNECTED && (
                     <div className="stream-off-notice">
@@ -1922,7 +1938,7 @@ export default function App() {
                                 </div>
                             </div>
                         )}
-                        <DashboardSummary dashboard={d} keys={keys} onManageKeys={openKeys} />
+                        <DashboardSummary dashboard={d} live={live} keys={keys} onManageKeys={openKeys} />
 
                         {/* 필터 바 */}
                         <div data-tour="filter-bar">
