@@ -60,6 +60,11 @@ subprojects {
         /* JwtUtils 는 JWT_SECRET 없이는 뜨지 않는다. 테스트 전용 값이다. */
         environment 'JWT_SECRET', 'test-only-jwt-secret-not-for-production-0123456789'
         finalizedBy 'jacocoTestReport'
+        /* verify는 -q로 돈다. 실패한 시험의 이름과 까닭은 그때도 찍는다 */
+        testLogging.quiet {
+            events 'failed'
+            exceptionFormat 'full'
+        }
     }
 
     /* 테스트 커버리지(JaCoCo). 리포트는 테스트 뒤 자동 생성(build/reports/jacoco).
