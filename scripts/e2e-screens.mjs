@@ -1228,6 +1228,26 @@ const LATE_SETTINGS = (showPeriodYn) => {
     },
   ];
 };
+/* 설정 답이 앨범을 열 때까지 모두 실패하고 그 뒤로는 온다. 저장은 지어낸 답으로 받는다 */
+const SETTINGS_RECOVER = () => {
+  const opened = new WeakSet();
+  return [
+    { match: /\/plan\/settings$/, method: 'PUT', data: {} },
+    {
+      match: /\/plan\/settings$/, method: 'GET',
+      respond: (route) => (opened.has(pageOf(route))
+        ? route.fulfill({
+          status: 200, contentType: 'application/json',
+          body: JSON.stringify({ success: true, data: { showHolidaysYn: 'Y', showAnniversariesYn: 'Y', showPeriodYn: 'Y', defaultCycleLength: null, historyCycleCount: null, notificationTime: '09:00:00' } }),
+        })
+        : route.fulfill({ status: 500, contentType: 'application/problem+json', body: JSON.stringify({ status: 500, code: 'COMMON500' }) })),
+    },
+    { match: /\/plan\/calendars\/[^/]+\/photos$/, method: 'GET', respond: (route) => { opened.add(pageOf(route)); return route.fallback(); } },
+  ];
+};
+const PLAN_OPTIONS = '[aria-label="캘린더 옵션"]';
+const SETTINGS_UNREAD = '설정을 불러오지 못했어요. 새로고침해 주세요.';
+const SAVE_FAILED_TOAST = '.mw-toast[role="alert"]:has-text("설정을 저장하지 못했어요. 잠시 뒤 다시 시도해 주세요.")';
 /* 월간과 주간에서 아직 없는 것을 본 뒤, 앨범을 열어 설정 답을 놓아 주고 주간으로 돌아온다 */
 const PINK_WAITS = [{ focus: NO_PINK }, OPEN_WEEK, { focus: NO_PINK }, { css: '.plan-view-tab:has-text("앨범")' }, { css: '.plan-view-tab:has-text("일정 캘린더")' }];
 const PERIODS_ASKED = [/\/plan\/period\/predictions\?/, /\/plan\/period\/shared\?/];
@@ -1558,7 +1578,27 @@ const APPS = {
       {
         name: 'period-failed', seed: true, noText: ['지어낸 상대', 'Pink 기간', 'Pink 예정'], expectRequest: PERIODS_ASKED,
         fulfill: [...FAKE_PERIODS, { match: /\/plan\/settings$/, method: 'GET', status: 500, problem: { code: 'COMMON500' } }],
-        actions: [{ focus: NO_PINK }, OPEN_WEEK, { focus: NO_PINK }, { css: '[aria-label="캘린더 옵션"]' }, { focus: '.toggle-row:has-text("Pink 주기 표시"):has(input:disabled)' }],
+        actions: [{ focus: NO_PINK }, OPEN_WEEK, { focus: NO_PINK }, { css: '[aria-label="캘린더 옵션"]' }, { focus: '.toggle-row:has-text("Pink 주기 표시"):has(input:disabled)' }, { focus: `.plan-options-panel:has-text("${SETTINGS_UNREAD}")` }],
+      },
+      /* 못 읽었다는 줄이 보인 뒤 다른 설정을 저장하며 값을 알게 되면, 줄이 사라지고 스위치와 Pink가 돌아온다 */
+      {
+        name: 'settings-recovered', seed: true, noText: [SETTINGS_UNREAD, '설정을 저장하지 못했어요'], fulfill: [...FAKE_PERIODS, ...SETTINGS_RECOVER()],
+        actions: [
+          OPEN_WEEK, { css: PLAN_OPTIONS }, { focus: `.plan-options-panel:has-text("${SETTINGS_UNREAD}")` }, { css: PLAN_OPTIONS },
+          { css: '.plan-view-tab:has-text("앨범")' }, { css: '.plan-view-tab:has-text("일정 캘린더")' }, { focus: NO_PINK },
+          { css: PLAN_OPTIONS }, { click: '공휴일 표시' }, { focus: '.toggle-row:has-text("Pink 주기 표시"):has(input:enabled:checked)' },
+          { focus: '.toggle-row:has-text("공휴일 표시"):has(input:not(:checked))' }, { focus: PINK_SHOWN },
+        ],
+      },
+      /* 저장하지 못하면 알리고 스위치가 돌아온다. 패널을 연 채 안내를 닫을 수 있다 */
+      {
+        name: 'settings-save-failed', seed: true, expectText: '설정을 저장하지 못했어요. 잠시 뒤 다시 시도해 주세요.', expectRequest: [/\/plan\/settings$/],
+        fulfill: [{ match: /\/plan\/settings$/, method: 'PUT', status: 500, problem: { code: 'COMMON500' } }],
+        actions: [
+          { css: PLAN_OPTIONS }, { click: '공휴일 표시' }, { focus: SAVE_FAILED_TOAST }, { focus: '.toggle-row:has-text("공휴일 표시"):has(input:checked)' },
+          { css: '.mw-toast-close' }, { focus: 'body:not(:has(.mw-toast)) [aria-label="캘린더 옵션"]' },
+          { css: PLAN_OPTIONS }, { click: '기념일 표시' }, { focus: SAVE_FAILED_TOAST }, { focus: '.toggle-row:has-text("기념일 표시"):has(input:checked)' },
+        ],
       },
       { name: 'week-narrow', seed: true, only: 'mobile', width: 320, fulfill: FAKE_PERIODS, actions: [OPEN_WEEK] },
       /* 글자를 키운 좁은 폰에서도 달(주간은 달과 첫날)이 보인다. 150%는 해까지 들어가고 200%는 달만 남는다. 누르기는 그 글자가 화면에 보일 때만 된다 */
