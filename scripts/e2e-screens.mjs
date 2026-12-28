@@ -1590,7 +1590,7 @@ const APPS = {
           { focus: '.toggle-row:has-text("공휴일 표시"):has(input:not(:checked))' }, { focus: PINK_SHOWN },
         ],
       },
-      /* 저장하지 못하면 알리고 스위치가 돌아온다. 패널을 연 채 안내를 닫을 수 있다 */
+      /* 저장하지 못하면 알리고 스위치가 돌아온다. 패널을 연 채 안내를 닫을 수 있다. 전체 페이지로 찍으면 넓은 화면의 toast가 흐리게 찍혀 보이는 화면만 찍는다 */
       {
         name: 'settings-save-failed', seed: true, expectText: '설정을 저장하지 못했어요. 잠시 뒤 다시 시도해 주세요.', expectRequest: [/\/plan\/settings$/],
         fulfill: [{ match: /\/plan\/settings$/, method: 'PUT', status: 500, problem: { code: 'COMMON500' } }],
@@ -1598,6 +1598,7 @@ const APPS = {
           { css: PLAN_OPTIONS }, { click: '공휴일 표시' }, { focus: SAVE_FAILED_TOAST }, { focus: '.toggle-row:has-text("공휴일 표시"):has(input:checked)' },
           { css: '.mw-toast-close' }, { focus: 'body:not(:has(.mw-toast)) [aria-label="캘린더 옵션"]' },
           { css: PLAN_OPTIONS }, { click: '기념일 표시' }, { focus: SAVE_FAILED_TOAST }, { focus: '.toggle-row:has-text("기념일 표시"):has(input:checked)' },
+          { scroll: 0 },
         ],
       },
       { name: 'week-narrow', seed: true, only: 'mobile', width: 320, fulfill: FAKE_PERIODS, actions: [OPEN_WEEK] },

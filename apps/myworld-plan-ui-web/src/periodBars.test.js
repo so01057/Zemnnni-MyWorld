@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { computeSharedPeriodBars, groupOwnPeriodRanges, periodRangeLabel, periodSpoken, shownPeriods, weekPeriods } from './periodBars.js';
 import { readFileSync } from 'node:fs';
+import { UNKNOWN_SETTINGS } from './planSettings.js';
 import { dayKeyOf, weekDays } from './weekLayout.js';
 
 const week = weekDays(new Date(2026, 11, 23)); /* 12월 20일(일) ~ 26일(토) */
@@ -67,7 +68,8 @@ test('"Pink 주기 표시"가 켜진 것을 알기 전에는 내 것도 상대 �
 /* 답이 늦거나 실패한 화면은 e2e-screens.mjs의 period-late-on, period-late-off, period-failed 장면이 본다 */
 test('설정 답을 받기 전의 처음 값은 모름(null)이고, 월간과 주간이 같은 값을 받는다', () => {
   const app = readFileSync(new URL('./App.jsx', import.meta.url), 'utf8');
-  assert.match(app, /\[showPeriod, setShowPeriod\] = useState\(null\)/);
+  assert.equal(UNKNOWN_SETTINGS.showPeriod, null);
+  assert.match(readFileSync(new URL('./usePlanSettings.js', import.meta.url), 'utf8'), /useState\(\{ \.\.\.UNKNOWN_SETTINGS,/);
   assert.equal(app.match(/periodByDay=\{periodByDay\} sharedPeriodByDay=\{sharedPeriodByDay\}/g)?.length, 2);
   assert.equal(app.match(/shownPeriods\(showPeriod, /g)?.length, 2);
 });
