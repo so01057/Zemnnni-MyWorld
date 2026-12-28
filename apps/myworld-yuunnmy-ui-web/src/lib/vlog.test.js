@@ -541,16 +541,25 @@ test('칸의 글로 바로 저장해 좌표가 빠져도 저장 뒤의 칸에 �
 test('사진 안내는 찍은 시각이 모두 있음, 섞임, 모두 없음으로 갈린다(T-128f)', () => {
   const at = { takenAt: '2026-05-17T18:00:00' };
   const none = { takenAt: null };
-  const byTime = '초안에는 찍은 시간 순서로 들어가요.';
+  const byTime = '초안에는 찍은 시각 순서로 들어가요.';
   assert.equal(photoTimeHint([at, at]), byTime);
-  assert.equal(photoTimeHint([at, none, none]), `${byTime} 찍은 시각이 없는 사진 2장은 이야기에 맞는 자리에 놓아요. 언제 찍었는지 포인트에 적으면 더 잘 맞아요.`);
-  assert.equal(photoTimeHint([none]), '찍은 시각이 없어 올린 순서대로 들어가요. 순서를 바꿀 수 있어요.');
+  const mixed = `${byTime} 찍은 시각이 없는 사진은 이야기에 맞는 자리에 놓아요. 언제 찍었는지 "그날 있었던 일"에 적으면 더 잘 맞아요.`;
+  const onlyUpload = '찍은 시각이 없어 올린 순서대로 들어가요.';
+  assert.equal(photoTimeHint([at, none, none]), mixed);
+  assert.equal(photoTimeHint([none, none]), `${onlyUpload} 순서를 바꿀 수 있어요.`);
+  assert.equal(photoTimeHint([none]), onlyUpload);
+  /* 주인이 초안에서 뺀 사진은 빼고 가른다. 'IN'은 그대로 센다 */
+  const out = (p) => ({ ...p, use: 'OUT' });
+  assert.equal(photoTimeHint([out(at), none, none]), `${onlyUpload} 순서를 바꿀 수 있어요.`);
+  assert.equal(photoTimeHint([at, out(none)]), byTime);
+  assert.equal(photoTimeHint([out(at), { ...none, use: 'IN' }]), onlyUpload);
+  assert.equal(photoTimeHint([out(none)]), byTime);
   assert.equal(photoTimeHint([]), byTime);
   assert.equal(photoTimeHint(undefined), byTime);
 });
 
 test('takenAt 칸이 없는 옛 답이면 안내는 예전 그대로이고 시각이 없다고 보지 않는다', () => {
-  assert.equal(photoTimeHint([{}, {}]), '초안에는 찍은 시간 순서로 들어가요. 여기서 바꾼 순서는 찍은 시간이 없는 사진에만 쓰여요.');
+  assert.equal(photoTimeHint([{}, {}]), '초안에는 찍은 시각 순서로 들어가요. 여기서 바꾼 순서는 찍은 시각이 없는 사진에만 쓰여요.');
   assert.equal(hasNoTime({}), false);
   assert.equal(hasNoTime({ takenAt: null }), true);
   assert.equal(hasNoTime({ takenAt: '2026-05-17T18:00:00' }), false);
