@@ -102,7 +102,8 @@ func (g *txGate) tidy(userID string, u *txUser, now time.Time) {
 // the same request sent again meanwhile waits for it. All the waiting of one request together,
 // whatever the requests before it did, ends after txWaitMax with ErrTxBusy, or with ctx's error
 // when ctx ends first; a request that ended takes no place. Once read is called nothing here cuts
-// it off. A failed read is not kept.
+// it off. A failed read is not kept, nor is a list that goes without an account (FailedBrokers):
+// asking again reads again, and requests that waited for it do so one after another.
 func (g *txGate) do(ctx context.Context, userID string, k txKey, read func() (TxList, error)) (TxList, error) {
 	wait := g.wait
 	if wait == 0 {
@@ -164,7 +165,9 @@ func (g *txGate) do(ctx context.Context, userID string, k txKey, read func() (Tx
 	if err != nil {
 		return TxList{}, err
 	}
-	g.keep(u, k, epoch, list)
+	if len(list.FailedBrokers) == 0 {
+		g.keep(u, k, epoch, list)
+	}
 	return list, nil
 }
 
