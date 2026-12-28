@@ -6,7 +6,7 @@
  */
 import React, { useState, useEffect, useCallback, useId, useLayoutEffect, useMemo, useRef } from 'react';
 import { flushSync } from 'react-dom';
-import { AppHeader, AuthorizedImage, DatePicker, FOCUSABLE, LoginRequired, OnboardingGuide, ProgressBar, SegmentedControl, ThemeColorPicker, ThemeModeControl, closeUnlessBusy, getSafeLocalStorage, useAccentColor, useThemePreference, useAuthSession, WithdrawalDialog, darkenHex, decodeJwtPayload, pad2, redirectToLogin, resolveAccentColor } from '@myworld/ui-common';
+import { AppHeader, AuthorizedImage, DatePicker, FOCUSABLE, LoginRequired, OnboardingGuide, ProgressBar, SegmentedControl, ThemeColorPicker, ThemeModeControl, closeUnlessBusy, getSafeLocalStorage, useAccentColor, useThemePreference, useAuthSession, WithdrawalDialog, darkenHex, decodeJwtPayload, pad2, redirectToLogin, resolveAccentColor, showToast } from '@myworld/ui-common';
 import { createSingleFlight, loadKakaoSdk, shareInviteViaKakao } from './kakaoSdk.js';
 import { compareDayEvents, eventTimeLabel, formatEventTime, isBarEvent, useCompactLayout } from './eventDisplay.js';
 import { displayName, mergeDayCovers, monthGridRange, replaceDayCover } from './dayPhotos.js';
@@ -1910,7 +1910,7 @@ export default function App() {
   /* 표시 토글/생리 주기 수동값/알림 시각은 개인화 설정으로 DB(pl_user_settings)에 저장 - 기기 바뀌어도 유지됨.
      로드 전까지는 켠 상태를 기본값으로 사용(백엔드 Defaults()와 동일)하되, Pink는 꺼 둔 사람에게 잠깐도 보이면 안 되므로
      저장된 값을 알기 전에는 모름(null)으로 두고 그리지 않는다. 답이 실패하면 계속 모름이다 */
-  const { settings, changeSetting, saveSettings } = usePlanSettings(api, accessToken);
+  const { settings, changeSetting, saveSettings } = usePlanSettings({ api, accessToken, url: `${GATEWAY_URL}${PLAN_PATH}/settings`, onSaveFailed: showToast });
   const { showHolidays, showAnniversaries, showPeriod, defaultCycleLength, historyCycleCount, notificationTime } = settings;
   const myUserId = useMemo(() => decodeJwtPayload(accessToken)?.sub ?? '', [accessToken]);
 
