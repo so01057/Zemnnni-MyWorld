@@ -540,7 +540,7 @@ a { color: var(--mw-color-primary-text); }
 /* 사진 칸은 어느 폭에서나 좁아 라벨을 위로 올린다. select가 한 줄 전체를 써 말줄임이 덜 생긴다 */
 .photo-grid .photo-menu { flex-direction: column; align-items: stretch; gap: 2px; }
 .photo-grid .photo-menu-select { flex: none; padding-inline: 8px; }
-.photo-menu-readonly { margin: 0; font-size: 0.8rem; color: var(--mw-color-text-secondary); overflow-wrap: anywhere; }
+.photo-menu-readonly, .photo-no-time { margin: 0; font-size: 0.8rem; color: var(--mw-color-text-secondary); overflow-wrap: anywhere; }
 /* 길게 눌러 끌기: 끄는 사진은 흐리게, 놓을 자리는 테두리 */
 .photo-grid.is-dragging .photo-tile { touch-action: none; }
 .photo-tile.dragging { opacity: 0.45; }
