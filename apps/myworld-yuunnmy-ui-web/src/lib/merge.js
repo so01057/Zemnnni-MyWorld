@@ -55,6 +55,10 @@ const sentForm = (form) => (isVlog(form) ? form : { ...form, places: form.places
  */
 export const lostSave = (form, body, error) => ({ form: sentForm(form), fields: sentFields(body), body, landed: !(error?.status >= 400 && error.status < 500) });
 const lostIn = (lost, field) => lost.filter((it) => it.fields.includes(field));
+const landedIn = (lost) => lost.filter((it) => it.landed);
+
+/* 보낸 본문이 저장됐다고 본 리뷰. 협찬은 두 칸이 한 묶음이다: 서버는 한 방식을 저장하면 다른 방식의 칸을 비운다 */
+const withBody = (review, body) => ({ ...review, ...(sentFields(body).includes('sponsor') ? { sponsorTemplateId: null, sponsorCode: null } : {}), ...body });
 
 /* 저장된 리뷰를 화면에 보이는 폼으로. 고친·보관된 컨셉은 화면이 스스로 지금 컨셉으로 바꾸므로 사람이 고친 것으로 보지 않게 여기서도 바꾼다 */
 export function savedForm(review, concepts) {
@@ -130,15 +134,14 @@ export function mergeAnswer({ review, form, clash = [], lost = [] }, now, { sent
 export function unsavedFields(review, form, concepts, lost = []) {
   const saved = savedForm(review, concepts);
   const [was, shown] = saved.postType === form.postType ? [sentForm(saved), sentForm(form)] : [saved, form];
-  const landed = lost.filter((it) => it.landed);
-  const differs = (field) => !FIELDS[field].same(was, shown) || lostIn(landed, field).some((it) => !FIELDS[field].same(it.form, sentForm(form)));
+  const differs = (field) => !FIELDS[field].same(was, shown) || lostIn(landedIn(lost), field).some((it) => !FIELDS[field].same(it.form, sentForm(form)));
   return FIELD_NAMES.filter((field) => FIELDS[field].sentIn(form) && differs(field) && !(field === 'conceptId' && !form.conceptId));
 }
 
 /* PATCH 본문. 답을 받지 못한 저장이 들어가 있을 수 있으므로, 그 뒤 처음 값으로 되돌린 칸도 보낸다. 보낼 것이 없으면 null */
 export function bodyToSend(review, form, lost = []) {
   const body = { ...patchBody(review, form) };
-  for (const it of lost) if (it.landed) Object.assign(body, patchBody({ ...review, ...it.body }, form));
+  for (const it of landedIn(lost)) Object.assign(body, patchBody(withBody(review, it.body), form));
   return Object.keys(body).length ? body : null;
 }
 

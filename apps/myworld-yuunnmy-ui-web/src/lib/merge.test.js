@@ -17,10 +17,16 @@ const concepts = [{ id: 'c1', name: '털털한' }, { id: 'c2', name: '단정한'
 const typed = (name, address) => newSlot({ mode: 'manual', manualPlace: { ...emptyManualPlace(), name, address } });
 const inVlog = (field) => !['category', 'location'].includes(field);
 
-/* 서버의 PATCH. 협찬 코드는 서버가 걸러 돌려주므로 모양이 달라진다 */
+/* 협찬 사이트를 고르면 서버는 그 사이트의 코드를 넣어 돌려준다 */
+const siteSaved = (id) => ({ sponsorTemplateId: id, sponsorCode: `<a href="https://example.com/${id}">가</a>` });
+const pickSite = (id) => (f) => ({ ...f, sponsorMode: 'template', sponsorTemplateId: id });
+
+/* 서버의 PATCH. 협찬 코드는 서버가 걸러 돌려주므로 모양이 달라지고, 한 방식을 저장하면 다른 방식의 칸은 비워진다 */
 const patched = (saved, body) => {
   const next = { ...saved, ...body };
+  if ('sponsorCode' in body) next.sponsorTemplateId = null;
   if (body.sponsorCode) next.sponsorCode = body.sponsorCode.replace(/ onclick="[^"]*"/, '');
+  if (body.sponsorTemplateId) Object.assign(next, siteSaved(body.sponsorTemplateId));
   return next.postType === POST_VLOG ? { ...next, place: null } : { ...next, places: null };
 };
 
@@ -242,10 +248,6 @@ test('formFromReview로 연 화면은 저장할 것이 없다', () => {
   for (const saved of [review, vlog]) assert.deepEqual(unsavedFields(saved, formFromReview(saved), concepts), []);
 });
 
-/* 협찬 사이트를 고르면 서버는 그 사이트의 코드를 넣어 돌려준다 */
-const siteSaved = (id) => ({ sponsorTemplateId: id, sponsorCode: `<a href="https://example.com/${id}">가</a>` });
-const pickSite = (id) => (f) => ({ ...f, sponsorMode: 'template', sponsorTemplateId: id });
-
 test('협찬 사이트를 고른 것도 한 칸으로 맞춘다: 저장 답, 저장하는 동안 고침, 다른 곳의 변경, 불러오기', () => {
   const start = open(review);
   start.form = pickSite('site-a')(start.form);
@@ -346,5 +348,36 @@ test('글 종류를 바꾼 저장이 들어가지 않았고 장소는 고치지 
     const lost = [lostSave(sent, patchBody(one, sent), error)];
     const got = mergeAnswer({ review: one, form: sent, lost }, { ...one, places: [book, cafe, park] }, { concepts });
     assert.deepEqual([got.placesLoaded, got.form.places.length, got.form.postType, got.clash], [true, 3, POST_REVIEW, []]);
+  }
+});
+
+/* 협찬의 네 가지: 저장된 값(saved)과 화면에서 고르기(pick) */
+const pasted = '<a href="https://example.com/pasted">나</a>';
+const SPONSORS = {
+  '사이트 A': { saved: siteSaved('site-a'), pick: pickSite('site-a') },
+  '사이트 B': { saved: siteSaved('site-b'), pick: pickSite('site-b') },
+  '붙여 넣기': { saved: { sponsorTemplateId: null, sponsorCode: pasted }, pick: (f) => ({ ...f, sponsorMode: 'paste', sponsorCode: pasted }) },
+  없음: { saved: { sponsorTemplateId: null, sponsorCode: null }, pick: (f) => ({ ...f, sponsorMode: 'none' }) },
+};
+const sponsorOf = ({ sponsorTemplateId, sponsorCode }) => ({ sponsorTemplateId, sponsorCode });
+
+test('협찬을 바꾼 저장의 답을 잃고 처음 협찬으로 되돌리면, 저장됐든 아니든 다음 저장으로 처음 협찬이 남는다(맛집 리뷰와 vlog)', () => {
+  const turns = [['사이트 A', '붙여 넣기'], ['사이트 A', '없음'], ['사이트 A', '사이트 B'], ['없음', '사이트 A'], ['붙여 넣기', '사이트 A'], ['없음', '붙여 넣기'], ['붙여 넣기', '없음']];
+  for (const base of [review, vlog]) for (const [from, to] of turns) {
+    const name = `${base.postType}: ${from} → ${to} → ${from}`;
+    const saved = { ...base, ...SPONSORS[from].saved };
+    const sent = SPONSORS[to].pick(savedForm(saved, concepts));
+    const { landed, lost } = lose(saved, sent);
+    assert.deepEqual(sponsorOf(landed), SPONSORS[to].saved, name);
+    const back = SPONSORS[from].pick(sent);
+    assert.deepEqual(unsavedFields(saved, back, concepts, lost), ['sponsor'], name);
+    const body = bodyToSend(saved, back, lost);
+    assert.deepEqual(sentFields(body ?? {}), ['sponsor'], name);
+    for (const server of [landed, saved]) {
+      const now = patched(server, body);
+      assert.deepEqual(sponsorOf(now), SPONSORS[from].saved, name);
+      const { form } = mergeAnswer({ review: saved, form: back, lost }, now, { sent: { form: back, fields: sentFields(body) }, concepts });
+      assert.deepEqual(unsavedFields(now, form, concepts), [], name);
+    }
   }
 });
