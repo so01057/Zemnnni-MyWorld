@@ -67,6 +67,10 @@ OUTLINE_JS = """
     }
     return out;
   };
+  // 지도 카드 안의 글을 요소마다 하나씩. 지도 이름이 어느 요소에 있든 찾는다.
+  const textsOf = (c) => [...c.querySelectorAll('*')]
+    .map((e) => clean([...e.childNodes].filter((n) => n.nodeType === 3).map((n) => n.textContent).join('')).trim())
+    .filter(Boolean);
   return [...document.querySelectorAll(cfg.component)].map((c) => {
     let type = 'other';
     for (const [name, cls] of Object.entries(cfg.types)) {
@@ -91,7 +95,7 @@ OUTLINE_JS = """
       }
     }
     return {type, paragraphs: ps.map((p) => clean(textOf(p))), images: c.querySelectorAll('img').length,
-            formats: [...formats].sort(), marks: ps.map(marksOf)};
+            formats: [...formats].sort(), marks: ps.map(marksOf), texts: type === 'place' ? textsOf(c) : []};
   });
 }
 """
@@ -407,6 +411,7 @@ PIN_ZOOM = 19
 PIN_SETTLE_MS = 600
 PIN_LIMIT_M = 20
 PIN_MAP_STEP = "지도 객체 찾기"
+PIN_CONFIRM_STEP = "확인"
 
 PLACE_OPEN_SETTLE_MS = 500
 PLACE_CLOSE_WAIT_MS = 2_000
@@ -454,6 +459,11 @@ class PinInsert:
 
     step: str | None = None
     error: str | None = None
+
+    @property
+    def confirmed(self) -> bool:
+        """확인을 눌렀을 수 있는지. 그러면 지도가 나중에라도 나타날 수 있다."""
+        return self.step in (None, PIN_CONFIRM_STEP)
 
     @property
     def map_missing(self) -> bool:
@@ -996,7 +1006,7 @@ class EditorPage:
             guard.click(frame.locator(cfg.pinAddButton).first, "핀 추가 버튼")
             confirm = frame.locator(cfg.placeConfirmButton).first
             wait(confirm.is_enabled, "추가한 뒤 확인 버튼이 켜지지 않음")
-            step = "확인"
+            step = PIN_CONFIRM_STEP
             guard.click(confirm, "장소 확인 버튼")
             return PinInsert()
         except (PlaywrightError, EditorError) as e:

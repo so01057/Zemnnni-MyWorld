@@ -571,6 +571,10 @@
         + '<input type="text" class="se-place-custom-name" placeholder="위치명을 입력하세요.">'
         + '<p class="se-place-custom-address">가짜시 가짜로 1</p></div>'
         + '<button type="button" class="se-place-add-button">추가</button></div>';
+      if (OPTIONS.pinNameMax) {
+        const box = host.querySelector('input');
+        box.addEventListener('input', () => { box.value = box.value.slice(0, OPTIONS.pinNameMax); });
+      }
       host.querySelector('button').onclick = () => {
         const name = host.querySelector('input').value;
         if (name && OPTIONS.pinAdd) choosePlace(d, {name, lng, lat});

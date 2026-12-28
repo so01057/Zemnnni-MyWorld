@@ -385,6 +385,7 @@ def test_pin_without_address_has_no_line_below(make_worker, server):
     ({"pinShiftM": 25}, "'핀 자리 확인'에서 멈춤: 핀이 20m 넘게 어긋남"),
     ({"pinLookup": False}, "'핀 자리 확인'에서 멈춤: 주소 조회를 보지 못함"),
     ({"pinAdd": False}, "'추가'에서 멈춤: 추가한 뒤 확인 버튼이 켜지지 않음"),
+    ({"pinNameMax": 5}, "'이름 넣기'에서 멈춤: 이름 칸의 값이 다름"),
 ])
 def test_pin_that_cannot_be_confirmed_goes_in_as_text(make_worker, server, options, step):
     server.editor_options = options
@@ -433,6 +434,45 @@ def test_late_pin_map_keeps_the_address_line_below_it(make_worker, server):
     assert body_lines(worker) == ["앞 글입니다.", PINNED["address"], "뒤 글입니다."]
     assert editor_types(worker) == ["se-text", "se-placesMap", "se-text"]
     assert rr.order_kept and rr.shown_reason() == PLACE_AS_PIN, report.render()
+
+
+def text_of(place: dict) -> list[str]:
+    return [place["name"], place["address"]]
+
+
+THIRD = {"name": "세상에 없는 셋째 가게", "address": "어딘가시 지어낸로 11"}
+
+
+@pytest.mark.parametrize("pastes", [1, 2, 3])
+@pytest.mark.parametrize("first", [LISTED, PINNED], ids=["listed", "pinned"])
+@pytest.mark.parametrize("rest", [[UNLISTED], [UNLISTED, THIRD]], ids=["two", "three"])
+def test_late_map_never_removes_text_of_the_next_place(make_worker, server, pastes, first, rest):
+    """앞 장소의 지도가 다음 장소를 넣는 도중에 나타나도 다음 장소의 이름과 주소는 남는다. 앞 장소의 글도 남으면 알린다."""
+    server.editor_options = {"placeDrawAfterPastes": pastes}
+    worker, report = run_review(make_worker, server, place_review(first, *rest), placeTimeoutMs=1000)
+    rr = report.reviews[0]
+    kept = text_of(first) if pastes > 1 else [first["address"]] if first is PINNED else []
+    assert body_lines(worker) == ["앞 글입니다.", *kept, *(t for p in rest for t in text_of(p)), "뒤 글입니다."], report.render()
+    assert [m[0] for m in maps(worker)] == [first["name"]]
+    assert rr.warnings == ([PLACE_TWICE] if pastes > 1 else []), report.render()
+
+
+def test_late_map_is_not_taken_for_the_map_of_the_next_listed_place(make_worker, server):
+    """둘 다 검색되고 둘 다 늦다. 둘째의 글을 넣을 때 나타난 것은 첫째 지도라 둘째의 글을 지우지 않는다."""
+    second = {"name": "지어낸 국숫집 2호점", "address": "어딘가시 지어낸로 2"}
+    server.editor_options = {"placeDrawAfterPastes": 2}
+    worker, report = run_review(make_worker, server, place_review(LISTED, second), placeTimeoutMs=1000)
+    assert body_lines(worker) == ["앞 글입니다.", *text_of(LISTED), *text_of(second), "뒤 글입니다."], report.render()
+    assert [m[0] for m in maps(worker)] == [LISTED["name"], second["name"]]
+    assert report.reviews[0].warnings == [PLACE_TWICE], report.render()
+
+
+def test_late_map_with_the_same_name_as_the_next_place_keeps_both_texts(make_worker, server):
+    """이름이 같은 두 장소 가운데 어느 것의 지도인지 모르면 글을 지우지 않고 알린다."""
+    server.editor_options = {"placeDrawAfterPastes": 2}
+    worker, report = run_review(make_worker, server, place_review(LISTED, LISTED), placeTimeoutMs=1000)
+    assert body_lines(worker) == ["앞 글입니다.", *text_of(LISTED), *text_of(LISTED), "뒤 글입니다."], report.render()
+    assert report.reviews[0].warnings == [PLACE_TWICE], report.render()
 
 
 def test_several_places_mix_listed_pinned_and_text(make_worker, server):

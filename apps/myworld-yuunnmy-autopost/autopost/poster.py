@@ -7,6 +7,7 @@
 from __future__ import annotations
 
 import time
+from dataclasses import dataclass
 from pathlib import Path
 from urllib.parse import urlsplit, urlunsplit
 from typing import Callable
@@ -46,6 +47,32 @@ def skip_after_group(k: str) -> str:
     return f"{B.GROUP_NAMES[k]}를 못 만들어 멈춤"
 
 
+@dataclass
+class MapWatch:
+    """장소 블록 하나가 넣은 지도가 본문에 나타났는지 본다. earlier는 앞 장소들이 넣은(나타나지 않았을 수도 있는) 지도 이름,
+    before는 이 블록을 넣기 전 본문, confirmed는 이 블록이 장소 창의 확인을 눌렀을 수 있는지."""
+
+    name: str
+    earlier: tuple[str, ...] = ()
+    before: Outline | None = None
+    confirmed: bool = False
+
+    def arrived(self, now: Outline) -> bool:
+        """새 지도가 이 블록의 것으로 확인되는지. 앞 장소의 지도가 모두 나와 있었으면 새 지도는 이 블록 것이다. 아직 안 나온 앞
+        지도가 있으면 이름으로 가리고, 이름까지 같은 앞 지도가 안 나왔으면 그만큼 더 나타나야 한다."""
+        if not self.confirmed or self.before is None or now.count("place") <= self.before.count("place"):
+            return False
+        if len(self.earlier) <= self.before.count("place"):
+            return True
+        had = self._same_name(self.before)
+        owed = max(0, sum(B.same_place_name(self.name, n) for n in self.earlier) - had)
+        return self._same_name(now) - had > owed
+
+    def _same_name(self, outline: Outline) -> int:
+        return sum(1 for c in outline.components
+                   if c.type == "place" and any(B.same_place_name(self.name, t) for t in c.texts))
+
+
 class Poster:
     def __init__(self, config: EditorConfig, secrets: Callable[[], tuple[str, ...]] = lambda: (),
                  on_block: Callable[[int, int], None] = lambda i, n: None, diagnose: bool = False):
@@ -53,6 +80,7 @@ class Poster:
         self.secrets = secrets
         self.on_block = on_block
         self.diagnose = diagnose
+        self._maps: list[str] = []
         self._window_stuck = False
         self._no_pin_map = False
 
@@ -66,6 +94,7 @@ class Poster:
 
     def post(self, editor: EditorPage, draft: Draft, photos: dict[str, Path], rr: ReviewReport) -> None:
         """결과는 rr에 바로 채운다. PublishRefused는 그때까지의 결과를 rr에 둔 채 다시 던진다."""
+        self._maps = []
         self._window_stuck = self._no_pin_map = False
         try:
             editor.type_title(draft.title)
@@ -403,15 +432,24 @@ class Poster:
         if not name:
             result.skipped = "가게 이름이 없는 장소 블록"
             return
+        watch = MapWatch(name, tuple(self._maps))
+        try:
+            self._insert_named_place(editor, block, address, watch, result)
+        finally:
+            if watch.confirmed:
+                self._maps.append(name)
+
+    def _insert_named_place(self, editor: EditorPage, block: dict, address: str, watch: MapWatch,
+                            result: BlockResult) -> None:
+        name = watch.name
         attempt = Attempt("PLACE_SEARCH", label("PLACE_SEARCH"))
         result.attempts.append(attempt)
         start = time.monotonic()
-        before: Outline | None = None
         listed = True
         try:
             attempt.caret_start = editor.caret().describe()
             self._note(editor, attempt, "넣기 전")
-            before = editor.outline()
+            watch.before = editor.outline()
             attempt.caret_move = editor.move_to_end_paragraph() + self._clear_formats(editor)
             attempt.caret_ready = editor.caret().describe()
             placed = editor.insert_place(name, address)
@@ -419,9 +457,10 @@ class Poster:
                 attempt.diagnosis += ["검색 단계 " + st.diagnosis() for st in placed.stages]
             self._note(editor, attempt, "넣은 직후")
             result.detail, listed = placed.reason, placed.listed
+            watch.confirmed = listed
             if placed.reason is None:
-                self._wait_for_place(editor, before)
-                judge(attempt, block, "place", before, editor.outline(), 1)
+                self._wait_for_place(editor, watch)
+                judge_place(attempt, block, watch, editor.outline())
                 attempt.caret_after = editor.caret().describe()
                 if not attempt.inserted:
                     result.detail = "장소를 골랐지만 본문에 지도가 생기지 않음"
@@ -431,7 +470,8 @@ class Poster:
         except (PlaywrightError, EditorError) as e:
             attempt.error = self._clean(e)
             result.detail = "장소 검색을 끝내지 못함"
-            attempt.inserted = before is not None and self._place_arrived(editor, before)
+            watch.confirmed = True
+            attempt.inserted = self._place_arrived(editor, watch)
         finally:
             attempt.millis = int((time.monotonic() - start) * 1000)
         result.inserted = attempt.inserted
@@ -441,13 +481,13 @@ class Poster:
                 attempt.error = attempt.error or "장소 창을 닫지 못함"
             point = None if listed or not closed else B.place_point(block)
             left_ms = self.config.placeMaxMs - (time.monotonic() - start) * 1000
-            pinned = point is not None and self._insert_pin(editor, block, name, point, before, left_ms, result)
+            pinned = point is not None and self._insert_pin(editor, block, point, watch, left_ms, result)
             if result.inserted:
                 self._finish_pin(editor, address, result)
             else:
-                self._insert_place_text(editor, name, address, before, pinned, result)
+                self._insert_place_text(editor, address, watch, pinned, result)
 
-    def _insert_pin(self, editor: EditorPage, block: dict, name: str, point: tuple[float, float], before: Outline,
+    def _insert_pin(self, editor: EditorPage, block: dict, point: tuple[float, float], watch: MapWatch,
                     left_ms: float, result: BlockResult) -> bool:
         """지도에 핀을 놓아 본다. 들어갔으면 result.inserted가 True다. 돌려주는 값은 핀을 시도했는지. 한 장소에서 지도
         객체를 찾지 못했으면 그 글의 나머지 장소는 시도하지 않는다."""
@@ -458,21 +498,23 @@ class Poster:
         start = time.monotonic()
         try:
             editor.refocus_end()
-            pin = editor.insert_pin(name, point, min(left_ms, self.config.pinTimeoutMs))
+            pin = editor.insert_pin(watch.name, point, min(left_ms, self.config.pinTimeoutMs))
+            watch.confirmed = pin.confirmed
             self._no_pin_map = pin.map_missing
             if pin.step is None:
-                self._wait_for_place(editor, before)
+                self._wait_for_place(editor, watch)
             else:
                 attempt.error = f"'{pin.step}'에서 멈춤: {clean(pin.error, self.secrets())}"
             self._close_place_window(editor)
-            judge(attempt, block, "place", before, editor.outline(), 1)
+            judge_place(attempt, block, watch, editor.outline())
             attempt.caret_after = editor.caret().describe()
         except PublishRefused as e:
             attempt.error = str(e)
             raise
         except (PlaywrightError, EditorError) as e:
             attempt.error = attempt.error or self._clean(e)
-            attempt.inserted = self._place_arrived(editor, before)
+            watch.confirmed = True
+            attempt.inserted = self._place_arrived(editor, watch)
         finally:
             attempt.millis = int((time.monotonic() - start) * 1000)
         result.inserted = attempt.inserted
@@ -501,42 +543,43 @@ class Poster:
             self._window_stuck = True
         return not self._window_stuck
 
-    def _wait_for_place(self, editor: EditorPage, before: Outline) -> None:
+    def _wait_for_place(self, editor: EditorPage, watch: MapWatch) -> None:
         deadline = time.monotonic() + self.config.placeTimeoutMs / 1000
-        while editor.outline().count("place") <= before.count("place") and time.monotonic() < deadline:
+        while not watch.arrived(editor.outline()) and time.monotonic() < deadline:
             editor.page.wait_for_timeout(300)
         editor.settle()
 
     @staticmethod
-    def _place_arrived(editor: EditorPage, before: Outline) -> bool:
-        """오류가 났어도 지도가 이미 들어갔는지. 들어갔으면 글로 또 넣지 않는다."""
+    def _place_arrived(editor: EditorPage, watch: MapWatch) -> bool:
+        """오류가 났어도 이 장소의 지도가 이미 들어갔는지. 들어갔으면 글로 또 넣지 않는다."""
         try:
             editor.settle()
-            return editor.outline().count("place") > before.count("place")
+            return watch.arrived(editor.outline())
         except PlaywrightError:
             return False
 
-    def _insert_place_text(self, editor: EditorPage, name: str, address: str, before: Outline | None,
-                           pinned: bool, result: BlockResult) -> None:
-        """이름과 주소를 글로 넣는다. 그 사이 지도가 늦게 나타났으면 방금 넣은 글만 지운다. 핀으로 넣은 지도(pinned)면 주소
+    def _insert_place_text(self, editor: EditorPage, address: str, watch: MapWatch, pinned: bool,
+                           result: BlockResult) -> None:
+        """이름과 주소를 글로 넣는다. 그 사이 이 장소의 지도가 늦게 나타났으면 방금 넣은 글만 지운다. 앞 장소의 지도이거나 어느
+        것인지 모르면 글을 남긴다(post가 끝에 지도 수를 세어 알린다). 핀으로 넣은 지도(pinned)면 주소
         줄은 지도 아래에 다시 넣는다."""
         try:
             editor.refocus_end()
         except (PlaywrightError, EditorError) as e:
             result.attempts[-1].error = result.attempts[-1].error or self._clean(e)
-        if before is not None and self._place_arrived(editor, before):
+        if self._place_arrived(editor, watch):
             result.inserted = True
             if pinned:
                 self._finish_pin(editor, address, result)
             return
         result.placed_as = ["text"]
-        result.inserted = self._insert_with_methods(editor, B.place_text_block(name, address), "text", [], result)
+        result.inserted = self._insert_with_methods(editor, B.place_text_block(watch.name, address), "text", [], result)
         if not result.inserted:
             return
         result.notice = PLACE_AS_TEXT if address else PLACE_AS_NAME
-        if before is None or not self._place_arrived(editor, before):
+        if not self._place_arrived(editor, watch):
             return
-        if self._remove_place_text(editor, name, address, before):
+        if self._remove_place_text(editor, address, watch):
             result.placed_as = result.notice = None
             result.detail = "지도가 늦게 나타나 대신 넣은 글을 지움"
             if pinned:
@@ -545,15 +588,15 @@ class Poster:
             result.notice, result.warning = None, PLACE_TWICE
 
     @staticmethod
-    def _remove_place_text(editor: EditorPage, name: str, address: str, before: Outline) -> bool:
+    def _remove_place_text(editor: EditorPage, address: str, watch: MapWatch) -> bool:
         """방금 글로 넣은 이름과 주소를 지우고, 본문 글이 장소를 넣기 전과 같고 지도가 남아 있는지 본다."""
         try:
-            if not editor.remove_lines(B.lines(B.place_text_block(name, address))):
+            if not editor.remove_lines(B.lines(B.place_text_block(watch.name, address))):
                 return False
             after = editor.outline()
         except (PlaywrightError, EditorError):
             return False
-        return after.lines() == before.lines() and after.count("place") > before.count("place")
+        return after.lines() == watch.before.lines() and watch.arrived(after)
 
     def _insert_sponsor_code(self, editor: EditorPage, block: dict, result: BlockResult) -> None:
         """협찬 코드(거른 HTML)를 클립보드 text/html로 올려 끝 문단에서 Ctrl+V. 이미지·링크가 산 채로 들어갔는지 본다."""
@@ -678,6 +721,13 @@ def judge(attempt: Attempt, block: dict, k: str, before: Outline, after: Outline
         if over:
             attempt.success = False
             attempt.error = OVERFLOW_ERROR + over
+
+
+def judge_place(attempt: Attempt, block: dict, watch: MapWatch, after: Outline) -> None:
+    """장소 판정. 늘어난 지도가 이 장소의 것으로 확인되지 않으면(앞 장소의 늦은 지도) 넣지 못한 것으로 본다."""
+    judge(attempt, block, "place", watch.before, after, 1)
+    if attempt.inserted and not watch.arrived(after):
+        attempt.inserted = attempt.success = attempt.checks["종류"] = attempt.checks["위치"] = False
 
 
 def judge_group(attempt: Attempt, k: str, before: Outline, after: Outline, count: int) -> None:
