@@ -1507,6 +1507,8 @@ const BIG_TEXT = (percent) => ({
   },
 });
 const EVENT_TITLE = '[role="dialog"] input.form-input';
+/* 캘린더 설정의 별명 칸은 마지막 글 칸이다 */
+const NICKNAME = '[role="dialog"] .form-row:has-text("내 별명") input';
 const OPEN_NEW_EVENT = { css: '[data-tour="new-event"]' };
 const SENT_SKIPPED = '그만두어 보내지 않을 장을 보냈습니다(e2e).';
 const sentSkipped = (route) => route.fulfill({ status: 409, contentType: 'application/problem+json', body: JSON.stringify({ status: 409, code: 'FAKE409', detail: SENT_SKIPPED }) });
@@ -1804,6 +1806,24 @@ const APPS = {
           OPEN_NEW_EVENT, { fill: [EVENT_TITLE, '지어낸 버릴 일정'] }, { back: true }, { click: '버리기' }, { focus: NO_DIALOG }, ...LEFT_TO_WEEK,
         ],
       },
+      /* 저장이 5xx면 저장됐는지 모른다고 하고, 닫을 때 묻는 글도 그렇게 바뀐다 */
+      {
+        name: 'new-event-unsure', seed: true, expectText: '저장됐는지 확인하지 못했어요. 닫으면 적은 내용은 이 화면에서 사라져요.',
+        fulfill: [{ match: /\/plan\/events$/, method: 'POST', status: 502, problem: { code: 'COMMON502' } }], expectRequest: [/\/plan\/events\?/],
+        actions: [
+          OPEN_NEW_EVENT, { fill: [EVENT_TITLE, '지어낸 모르는 일정'] }, { click: '저장' },
+          { focus: '[role="dialog"]:has([role="alert"]:has-text("저장됐는지 알 수 없어요. 달력에서 확인해 주세요.")) .btn-primary:enabled' }, { back: true }, { focused: '계속 쓰기' },
+        ],
+      },
+      /* 별명을 적고 뒤로 가기나 Escape로 닫아도 저장돼, 다시 열면 남아 있다 */
+      {
+        name: 'nickname-back', seed: true, only: 'mobile',
+        actions: ['back', 'press'].flatMap((how) => [
+          { css: PLAN_OPTIONS }, { css: '.calendar-item [title="캘린더 설정"]' }, { fill: [NICKNAME, `지어낸 별명 ${how}`] },
+          how === 'back' ? { back: true } : { press: 'Escape' }, { focus: NO_DIALOG }, { wait: 500 },
+          { css: PLAN_OPTIONS }, { css: '.calendar-item [title="캘린더 설정"]' }, { wait: 500 }, { valueIs: [NICKNAME, `지어낸 별명 ${how}`] }, { press: 'Escape' }, { focus: NO_DIALOG },
+        ]),
+      },
       /* 휴대폰은 날짜를 눌러 그날 창을 열어야 일정이 보인다. 시드 일정이 오늘이라 처음 고른 칸(오늘)을 누른다 */
       { name: 'day-sheet', seed: true, only: 'mobile', actions: [{ css: '.calendar-cell.selected' }, { wait: 400 }, { atBottom: '.day-sheet' }] },
       { name: 'event-detail', seed: true, actions: [{ css: '.calendar-cell.selected', mobile: true }, { click: '주간 회의' }, { wait: 400 }] },
@@ -1873,6 +1893,15 @@ const APPS = {
           { select: ['[role="dialog"] select', 'Pink 종료'] }, { focusedOn: '[role="dialog"]:has(input[type="number"]:enabled) select' }, { selected: ['[role="dialog"] select', 'Pink 종료'] },
           { scroll: 0 },
         ],
+      },
+      /* 저장은 됐는데 다시 읽기가 실패하면 저장했다고 하고 창을 닫을 수 있다 */
+      {
+        name: 'period-record-late', expectText: '저장했어요. 달력에는 잠시 뒤에 보일 수 있어요.', noText: ['알 수 없어요'],
+        fulfill: [
+          { match: /\/plan\/period\/markers$/, method: 'POST', data: null },
+          { match: /\/plan\/period\/predictions$/, method: 'GET', status: 500, problem: { code: 'COMMON500' } },
+        ],
+        actions: [{ click: 'Pink 캘린더' }, { click: '+ 기록 추가' }, { click: '기록 추가' }, { focus: '[role="dialog"] .btn-primary:enabled' }, { focus: '.myworld-dialog-close[aria-disabled="false"]' }],
       },
       /* 못 읽었다는 줄이 보인 뒤 다른 설정을 저장하며 값을 알게 되면, 줄이 사라지고 스위치와 Pink가 돌아온다 */
       {
