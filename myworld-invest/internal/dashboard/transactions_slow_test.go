@@ -110,9 +110,9 @@ func TestASilentReadFurtherDownLosesNoLine(t *testing.T) {
 	for at := 4; at <= len(all.asked); at++ {
 		synctest.Test(t, func(t *testing.T) {
 			svc, toss := flakyService("a", "b", "c")
-			hit := false
+			hit, reads := false, 0
 			toss.slow = func(string, string) time.Duration {
-				if len(toss.asked) == at {
+				if reads++; reads == at {
 					hit = true
 					return silent
 				}
