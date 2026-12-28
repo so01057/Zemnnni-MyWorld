@@ -16,6 +16,7 @@ import {
   avgPriceLabel, avgPriceText, groupByLabel, holdingFormOf, labelsOf, quantityText, saveFailure,
   searchStatusText, stockOfSearchItem, validateHolding,
 } from './manualHolding.js';
+import { SEARCH_QUERY_MAX } from '../api/investApi.js';
 import { focusAfterRemoval, usePendingFocus } from '../common/focusAfter.js';
 import '../dialogs.css';
 
@@ -142,6 +143,7 @@ function StockPicker({ investApi, stock, error, onPick }) {
               className="dlg-input"
               autoComplete="off"
               placeholder="종목 검색"
+              maxLength={SEARCH_QUERY_MAX}
               data-stock-search=""
               value={query}
               onChange={(e) => search(e.target.value)}

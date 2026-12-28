@@ -6,7 +6,7 @@
  */
 import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { AppHeader, LoginRequired, OnboardingGuide, IconUploader, TableWrap, ThemeColorPicker, ThemeModeControl, decodeJwtPayload, errorMessage, redirectToLogin, userStorageKey, useAccentColor, useAuthSession, useThemePreference, WithdrawalDialog, darkenHex, resolveAccentColor } from '@myworld/ui-common';
-import { DASHBOARD_STREAM_PATH, createInvestApi } from './api/investApi.js';
+import { DASHBOARD_STREAM_PATH, SEARCH_QUERY_MAX, createInvestApi } from './api/investApi.js';
 import { openDashboardStream } from './dashboard/dashboardStream.js';
 import PhoneStreamNotice from './dashboard/PhoneStreamNotice.jsx';
 import { LATE_TEXT, STREAM_STATUS, nextStreamAnnouncement, streamIdleTimeoutMs, streamLateAfterMs } from './dashboard/streamStatus.js';
@@ -569,6 +569,7 @@ function StockSearchModal({ investApi, onClose, onNavigate }) {
                             type="text"
                             className="stock-search-input"
                             placeholder="종목명 또는 코드 (삼성전자 · NVDA · 005930)"
+                            maxLength={SEARCH_QUERY_MAX}
                             value={query}
                             onChange={e => handleQueryChange(e.target.value)}
                             onFocus={() => suggestions.length > 0 && setShowSug(true)}
