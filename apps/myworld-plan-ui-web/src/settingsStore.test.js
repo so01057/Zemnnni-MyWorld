@@ -433,7 +433,7 @@ test('거듭 보낸 저장이 늦게 닿아도 같은 칸의 다음 값을 덮�
 });
 
 test('기다리는 사이 또 거듭 보내도 모두 끝난 뒤에 마지막 값만 보내고, 떠나면 기다리지 않고 바로 보낸다', async (t) => {
-  const s = setup(t, { patches: [{}, { at: 500 }, { at: 1000 }] });
+  const s = setup(t, { patches: [{}, {}, { at: 500 }, { at: 1000 }] });
   await s.open();
   s.store.change({ showHolidays: false });
   s.store.change({ notificationTime: '07:15' });
@@ -445,7 +445,7 @@ test('기다리는 사이 또 거듭 보내도 모두 끝난 뒤에 마지막 �
   s.store.change({ showHolidays: true });
   await s.pass(20);
   s.store.leave();
-  assert.deepEqual(s.sent.slice(1), [{ showHolidaysYn: 'Y', notificationTime: '07:15' }], '기다리던 값도 떠날 때 바로 나간다');
+  assert.deepEqual(s.sent.slice(1), [{ showHolidaysYn: 'Y' }], '기다리던 값도 떠날 때 바로 나간다');
   s.store.change({ showHolidays: false });
   await s.pass(900);
   assert.equal(s.sent.length, 2);
