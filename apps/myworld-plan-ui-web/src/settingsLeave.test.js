@@ -71,15 +71,16 @@ test('바꾼 칸을 저마다 keepalive로 보내고, pagehide에서 남은 것�
   ], 'pagehide가 끝나기 전에 나가야 한다');
 });
 
-test('토큰이 바뀌면 다시 읽고 새 토큰을 쓰며, 앞서 걸어 둔 것은 걷혀 떠날 때와 돌아올 때 한 번씩만 보낸다', async (t) => {
+test('토큰이 바뀌면 확인되지 않은 바꿈을 새 토큰으로 바로 보내고 다시 읽으며, 앞서 걸어 둔 것은 걷혀 떠날 때와 돌아올 때 한 번씩만 보낸다', async (t) => {
   const page = await open(t, { save: unanswered });
   await page.change({ showPeriod: false });
   page.token = tokenOf('me', 'two');
   await page.view.settle();
   assert.deepEqual(page.loads, ['one', 'two']);
+  assert.deepEqual(page.saves.slice(1), [['two', { showPeriodYn: 'N' }, true]]);
   assert.equal(page.view.result.settings.showPeriod, false, '아직 확인되지 않은 바꿈은 그대로 보인다');
   await page.fire('pagehide');
-  assert.deepEqual(page.saves, [['one', { showPeriodYn: 'N' }, true], ['two', { showPeriodYn: 'N' }, true]]);
+  assert.deepEqual(page.saves.slice(2), [['two', { showPeriodYn: 'N' }, true]]);
   await page.fire('pageshow', { persisted: true });
   assert.deepEqual(page.loads, ['one', 'two', 'two']);
 });
@@ -92,14 +93,31 @@ test('뒤로 가기로 그대로 돌아온 때만 다시 읽는다', async (t) =
   assert.equal(page.loads.length, 2);
 });
 
-test('만료된 토큰으로 바꾸면 새 토큰으로 keepalive를 켠 채 한 번만 다시 보내고, 그 뒤 떠나도 새 토큰으로 보낸다', async (t) => {
+test('만료된 토큰으로 바꾸면 옛 토큰으로는 한 번만 보내고, 새 토큰으로 keepalive를 켠 채 다시 보낸다', async (t) => {
   const page = await open(t, { save: (options) => (nameOf(options) === 'one' ? reply(401, {}) : unanswered(options)) });
   page.renew = async () => { page.token = tokenOf('me', 'two'); return page.token; };
   await page.change({ showHolidays: false });
-  assert.deepEqual(page.saves, [['one', { showHolidaysYn: 'N' }, true], ['two', { showHolidaysYn: 'N' }, true]]);
+  await page.view.settle();
+  const [one, two] = ['one', 'two'].map((name) => [name, { showHolidaysYn: 'N' }, true]);
+  assert.deepEqual(page.saves, [one, two, two], '클라이언트의 재시도와, 토큰이 바뀌어 보낸 것');
   await page.fire('pagehide');
-  assert.deepEqual(page.saves.slice(2), [['two', { showHolidaysYn: 'N' }, true]]);
+  assert.deepEqual(page.saves.slice(3), [two]);
   assert.deepEqual([page.view.result.settings.showHolidays, page.notices.length], [false, 0]);
+});
+
+test('둘째 저장의 401이 새 토큰을 받은 뒤에 와도, 새 토큰을 받은 때 이미 두 칸을 모두 보냈다', async (t) => {
+  const late = [];
+  const page = await open(t, {
+    save: (options) => {
+      if (nameOf(options) !== 'one') return unanswered(options);
+      return options.body.includes('showPeriodYn') ? new Promise((resolve) => { late.push(() => resolve(reply(401, {}))); }) : reply(401, {});
+    },
+  });
+  page.renew = async () => { page.token = tokenOf('me', 'two'); return page.token; };
+  await page.change({ showHolidays: false }, { showPeriod: false });
+  await page.view.settle();
+  assert.equal(late.length, 1);
+  assert.deepEqual(page.saves.at(-1), ['two', { showHolidaysYn: 'N', showPeriodYn: 'N' }, true]);
 });
 
 test('저장을 기다리는 동안 로그아웃해도 다른 칸의 저장은 이미 나갔고 끊지 않는다. 그 뒤에는 읽지도 보내지도 않는다', async (t) => {

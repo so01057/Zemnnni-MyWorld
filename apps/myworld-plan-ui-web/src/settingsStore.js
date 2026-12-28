@@ -118,7 +118,7 @@ export function createSettingsStore({ read, send, onChange, onSaveFailed }) {
     /* 저장이 끝나야 화면이 바뀐다. 실패는 부른 쪽(저장 단추가 있는 창)이 받아 보인다 */
     save: (edit) => store(edit, false),
 
-    /* 화면을 떠날 때 부른다. 아직 확인되지 않은 칸의 마지막 값을 한 번에 보낸다. 이미 저장된 값을 거듭 보내도 해가 없다 */
+    /* 화면을 떠날 때와 새 토큰을 받았을 때 부른다. 아직 확인되지 않은 칸의 마지막 값을 한 번에 보낸다. 이미 저장된 값을 거듭 보내도 해가 없다 */
     leave() {
       if (jobs.length > 0) send(Object.assign({}, ...jobs.map((job) => job.edit))).catch(() => {});
     },

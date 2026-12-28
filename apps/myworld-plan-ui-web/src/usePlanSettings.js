@@ -33,6 +33,8 @@ export function usePlanSettings({ api, accessToken, userId, onSaveFailed }) {
 
   useEffect(() => {
     if (!accessToken) return undefined;
+    /* 새 토큰을 받았는데 확인되지 않은 바꿈이 있으면 바로 보낸다. 늦게 401을 받은 저장은 토큰을 한 번 더 받으러 가므로, 그사이 떠나면 사라질 수 있다 */
+    store.leave();
     store.load();
     const unwatch = watchLeave(store);
     return () => {
