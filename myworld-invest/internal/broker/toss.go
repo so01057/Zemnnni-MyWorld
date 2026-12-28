@@ -767,7 +767,8 @@ func (c *TossClient) balance(ctx context.Context, id pairID, token string, accou
 	if err != nil {
 		return Balance{}, c.fail(ctx, stepBalance, err)
 	}
-	resp, err := c.call(ctx, id, groupAsset, get, c.base+jv.PathTemplate(path), nil,
+	/* when it was sent and not when it was answered: a trade that comes while Toss answers is newer than the answer */
+	resp, sentAt, err := c.callAt(ctx, id, groupAsset, get, c.base+jv.PathTemplate(path), nil,
 		headers(tossJSON, bearer(token), []string{"X-Tossinvest-Account", seq})...)
 	if err != nil {
 		e := c.fail(ctx, stepBalance, err)
@@ -784,7 +785,7 @@ func (c *TossClient) balance(ctx context.Context, id pairID, token string, accou
 	if err != nil {
 		return Balance{}, c.fail(ctx, stepBalance, err)
 	}
-	b.AccountFallback = fallback
+	b.AccountFallback, b.ReadAt = fallback, sentAt
 	return b, nil
 }
 

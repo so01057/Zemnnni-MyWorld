@@ -70,6 +70,9 @@ type Quote struct {
 	ChangeRate   *jv.Decimal `json:"changeRate"`
 	Currency     string      `json:"currency"`
 	Time         string      `json:"time"`
+	// ReceivedAt is when the frame with this trade was read off the connection (UTC, in
+	// milliseconds), however long the quote then waits for its turn on a stream. The hub sets it.
+	ReceivedAt int64 `json:"receivedAt"`
 }
 
 // Credential is the broker key a feed connects with.

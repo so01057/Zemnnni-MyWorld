@@ -10,6 +10,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/so01057/Zemnnni-MyWorld/myworld-invest/internal/broker"
@@ -180,8 +181,9 @@ func TestDashboardAndStockPagesShowTheSameTossPrice(t *testing.T) {
 	same("with a key again", "alice", fromToss)
 
 	/* a trade on the realtime connection is newer than what was asked */
-	noteQuote(prices)("alice", quote.Quote{StockCode: "000001", CurrentPrice: number("1234"), Currency: "KRW"})
-	noteQuote(prices)("bob", quote.Quote{StockCode: "000001", CurrentPrice: number("1234"), Currency: "KRW"})
+	received := time.Now().Add(time.Millisecond).UnixMilli()
+	noteQuote(prices)("alice", quote.Quote{StockCode: "000001", CurrentPrice: number("1234"), Currency: "KRW", ReceivedAt: received})
+	noteQuote(prices)("bob", quote.Quote{StockCode: "000001", CurrentPrice: number("1234"), Currency: "KRW", ReceivedAt: received})
 	same("after a trade", "alice", map[string]string{"000001": "1234", "000002": "2222", "TESTB": "10.5"})
 	same("after a trade", "bob", fromOld)
 
@@ -211,6 +213,42 @@ func TestDashboardAndStockPagesShowTheSameTossPrice(t *testing.T) {
 	if got := o.calls("/api/v1/prices"); len(got) > 2 {
 		t.Errorf("Toss was asked %d times while limited", len(got))
 	}
+}
+
+type onePrice struct{}
+
+func (onePrice) Prices(context.Context, string, string, []string) (map[string]broker.MarketPrice, []string, error) {
+	return map[string]broker.MarketPrice{"000001": {Price: number("1000"), Currency: "KRW"}}, nil, nil
+}
+
+/*
+Two trades come 100 ms apart and the first is handled late: its price must not look newer than the
+
+	second, or the screen would drop the second as old.
+*/
+func TestTradeHandledLateKeepsTheTimeItWasReceived(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		keys := &keysOf{keys: map[string][]broker.Key{"alice": {{ID: "k1", BrokerCode: broker.Toss, AppKey: "test-app-key", AppSecret: "test-app-secret"}}}}
+		prices, ctx := market.NewPrices(keys, onePrice{}), context.Background()
+		want := map[string]string{"000001": "KRW"}
+		prices.Read(ctx, "alice", want)
+		time.Sleep(time.Second)
+		trade := func(price string, at int64) {
+			noteQuote(prices)("alice", quote.Quote{StockCode: "000001", CurrentPrice: number(price), Currency: "KRW", ReceivedAt: at})
+		}
+		first := time.Now().UnixMilli()
+		second := first + 100
+		time.Sleep(2 * time.Second)
+
+		trade("1001", first)
+		if got := prices.Read(ctx, "alice", want)["000001"]; got.Price.String() != "1001" || got.At.UnixMilli() != first || got.At.UnixMilli() > second {
+			t.Fatalf("after the first: %s at %d, received at %d and the next at %d", got.Price, got.At.UnixMilli(), first, second)
+		}
+		trade("1002", second)
+		if got := prices.Read(ctx, "alice", want)["000001"]; got.Price.String() != "1002" || got.At.UnixMilli() != second {
+			t.Fatalf("after the second: %s at %d, want %d", got.Price, got.At.UnixMilli(), second)
+		}
+	})
 }
 
 func TestServerKeepsStreamsButNotIdleConnections(t *testing.T) {

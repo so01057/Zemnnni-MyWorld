@@ -146,10 +146,11 @@ func Build(pool *pgxpool.Pool, cfg platform.Config, cipher *crypto.Cipher, paths
 }
 
 // noteQuote puts the realtime prices of a user's Toss connection with the ones asked with their
-// key.
+// key, at the time each was received: at the time it is handled, a trade that waited in line would
+// look newer than one received after it.
 func noteQuote(prices *market.Prices) func(userID string, q quote.Quote) {
 	return func(userID string, q quote.Quote) {
-		prices.Note(userID, time.Now(), map[string]broker.MarketPrice{q.StockCode: {Price: q.CurrentPrice, Currency: q.Currency}})
+		prices.Note(userID, time.UnixMilli(q.ReceivedAt), map[string]broker.MarketPrice{q.StockCode: {Price: q.CurrentPrice, Currency: q.Currency}})
 	}
 }
 
