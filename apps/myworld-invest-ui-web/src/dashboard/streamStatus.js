@@ -88,6 +88,8 @@ export const LATE_MIN_MS = 60000;
 /* 두 시장이 모두 닫혀 있으면 서버는 회차를 이보다 자주 보내지 않는다(internal/dashboard의 closedEvery) */
 const CLOSED_INTERVAL_S = 60;
 const MARKET_CLOSED = 'CLOSED';
+const MARKET_OPEN = 'OPEN';
+const MARKET_OF = Object.freeze({ KRW: 'KR', USD: 'US' });
 
 /**
  * @설명 : 대시보드가 얼마 동안 안 오면 늦은 것인가(ms). 갱신 주기의 3배, 적어도 60초다. marketState는 마지막 대시보드의 것이다.
@@ -97,6 +99,11 @@ export function streamLateAfterMs(intervalSeconds, marketState) {
     const closed = marketState?.KR?.state === MARKET_CLOSED && marketState?.US?.state === MARKET_CLOSED;
     const seconds = Math.max(serverInterval(intervalSeconds), closed ? CLOSED_INTERVAL_S : 0);
     return Math.max(LATE_MIN_MS, seconds * 1000 * IDLE_INTERVAL_MULTIPLIER);
+}
+
+/* 가진 종목이 있는 시장 가운데 하나라도 열려 있는가. marketState가 없거나 모르는 값이면 열린 것으로 보지 않는다 */
+export function heldMarketOpen(dashboard) {
+    return (dashboard?.positions ?? []).some((p) => dashboard.marketState?.[MARKET_OF[p.currency]]?.state === MARKET_OPEN);
 }
 
 export const IDLE_VERDICT = Object.freeze({ OK: 'ok', REARM: 'rearm', CUT: 'cut' });

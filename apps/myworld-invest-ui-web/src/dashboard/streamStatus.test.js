@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
     IDLE_MIN_MS, IDLE_TICK_MS, IDLE_VERDICT, LATE_MIN_MS, STREAM_ANNOUNCEMENT, STREAM_SIGNAL, STREAM_STATUS,
-    idleVerdict, nextStreamAnnouncement, nextStreamStatus, streamIdleTimeoutMs, streamLateAfterMs,
+    heldMarketOpen, idleVerdict, nextStreamAnnouncement, nextStreamStatus, streamIdleTimeoutMs, streamLateAfterMs,
 } from './streamStatus.js';
 
 const { CONNECTED, LATE, RECONNECTING, DISCONNECTED } = STREAM_STATUS;
@@ -97,6 +97,17 @@ test('대시보드는 갱신 주기의 3배, 적어도 60초 동안 안 와야 �
     assert.equal(streamLateAfterMs(5, market('OPEN', 'CLOSED')), 60000);
     assert.equal(streamLateAfterMs(5, market('CLOSED', 'CLOSED')), 180000);
     assert.equal(streamLateAfterMs(300, market('CLOSED', 'CLOSED')), 900000);
+});
+
+test('가진 종목이 있는 시장이 하나라도 열려 있어야 열린 것이다. 모르는 값과 없는 값은 닫힌 것으로 본다', () => {
+    const held = (currencies, KR, US) => ({ positions: currencies.map((currency) => ({ currency })), marketState: { KR: { state: KR }, US: { state: US } } });
+    assert.equal(heldMarketOpen(held(['KRW'], 'OPEN', 'CLOSED')), true);
+    assert.equal(heldMarketOpen(held(['KRW'], 'CLOSED', 'OPEN')), false);
+    assert.equal(heldMarketOpen(held(['KRW', 'USD'], 'CLOSED', 'OPEN')), true);
+    assert.equal(heldMarketOpen(held([], 'OPEN', 'OPEN')), false);
+    assert.equal(heldMarketOpen(held(['KRW', 'JPY'], '지어낸 값', 'OPEN')), false);
+    for (const marketState of [undefined, null, {}]) assert.equal(heldMarketOpen({ positions: [{ currency: 'KRW' }], marketState }), false);
+    assert.equal(heldMarketOpen(null), false);
 });
 
 const base = { timeoutMs: 30000, tickMs: IDLE_TICK_MS };

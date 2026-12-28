@@ -5,7 +5,7 @@ import {
   ACCOUNT_FALLBACK_NOTICE, MANUAL_FX_NOTICE, STALE_NOTICE,
   comparePositions, dashboardNotices, dashboardScreen, failedBrokerActions, filteredSummary, hasAccountFallback,
   hasValue, isManual, krwText, manualGroupsOf, moneyText, numberText, percentText, signedMoneyText, staleTimeText, tone,
-  PENDING_LABEL, accountText, colorPnl, nextSort, positionKey, profitKrwOf, sharesText, showsBrokerAssets, sortPositions,
+  PENDING_LABEL, accountText, colorPnl, inRank, nextSort, positionKey, profitKrwOf, rankOf, sharesText, showsBrokerAssets, sortPositions,
   DEFAULT_SORT, sortOptions, positionWeightText, sortValue, transactionDisplay, weightText,
 } from './positionDisplay.js';
 import { BROKER_COLORS, BROKER_COLOR_FALLBACK, brokerColor, brokerLabel } from './brokers.js';
@@ -244,4 +244,14 @@ test('가이드는 토스만 말하고 "토스증권 기반" 한 줄과 직접 �
   assert.ok(INVEST_TOUR_STEPS.some((s) => s.selector === '[data-tour="manual-holdings"]'));
   /* 증권사 고르기 칸은 없어졌다 */
   assert.ok(!BROKER_KEY_TOUR_STEPS.some((s) => s.selector.includes('key-broker')));
+});
+
+test('적어 둔 순서(rankOf)로 늘어놓으면 값이 바뀌어도 자리가 그대로고, 거른 목록에서도 앞뒤가 같다', () => {
+  const held = (stockCode, evaluationAmountKrw) => ({ keyId: 'K1', currency: 'KRW', stockCode, evaluationAmountKrw });
+  const rank = rankOf(sortPositions([held('A', 1), held('B', 3), held('C', 2)], { key: 'evaluationAmountKrw', dir: -1 }));
+  const codes = (list) => inRank(list, rank).map((p) => p.stockCode).join('');
+  assert.equal(codes([held('A', 9), held('B', 1), held('C', 5)]), 'BCA');
+  assert.equal(codes([held('A', 9), held('C', 5)]), 'CA');
+  /* 순서를 정한 뒤 생긴 종목은 맨 뒤다 */
+  assert.equal(codes([held('NEW', 99), held('A', 9), held('B', 1)]), 'BANEW');
 });

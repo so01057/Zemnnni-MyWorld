@@ -1,7 +1,7 @@
 /* 시세로 다시 계산한 대시보드. 종목·계좌·금액은 모두 지어낸 것이고, 합계는 서버의 식대로 손으로 맞춘 값이다 */
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { applyQuotes, quoteKey } from './quotes.js';
+import { applyPrices, quoteKey, readOf } from './quotes.js';
 import { parseQuote } from './streamEvents.js';
 
 const row = (keyId, stockCode, currency, quantity, avgPrice, currentPrice, evaluationAmountKrw) => ({
@@ -21,6 +21,7 @@ const BASE = {
   brokerAssets: [{ keyId: 'K1', evaluationAmount: 300000, weight: 85.71 }, { keyId: 'M', evaluationAmount: 50000, weight: 14.29 }],
 };
 const prices = (...quotes) => new Map(quotes.map(([currency, stockCode, price]) => [quoteKey({ currency, stockCode }), price]));
+const applyQuotes = (dashboard, byKey) => applyPrices(dashboard, (p) => byKey.get(quoteKey(p)));
 const at = (dashboard, keyId, stockCode) => dashboard.positions.find((p) => p.keyId === keyId && p.stockCode === stockCode);
 const pick = (object, ...keys) => keys.map((key) => object[key]);
 
@@ -74,9 +75,29 @@ test('시세가 없던 종목에 처음 값이 오면 매입금액까지 합계�
   assert.equal(out.brokerAssets[1].evaluationAmount, 56000);
 });
 
-test('평가금액이 뒤집히면 서버처럼 큰 순서로 다시 늘어놓는다(도넛이 앞에서부터 고른다)', () => {
+test('평가금액이 뒤집혀도 줄의 순서는 그대로다(순서는 quoteBoard가 정한다)', () => {
   const out = applyQuotes(BASE, prices(['KRW', 'A', 50000]));
-  assert.deepEqual(out.positions.map((p) => `${p.keyId}${p.stockCode}`), ['K1A', 'M' + 'A', 'K1F']);
+  assert.deepEqual(out.positions.map((p) => `${p.keyId}${p.stockCode}`), ['K1F', 'K1A', 'MA']);
+});
+
+test('증권사의 매입금액이 수량×평균단가와 달라도 줄의 손익이 총 손익과 똑같이 움직인다', () => {
+  /* 10주를 9,000원에 샀고 수수료 500원이 붙어 매입금액이 90,500원이다. 서버의 손익은 100,000 - 90,500 = 9,500원, 10.5% */
+  const fee = { ...BASE.positions[1], profitAmount: 9500, profitRate: 10.5 };
+  const base = { ...BASE, totalPurchase: 300500, totalProfit: 49500, positions: [BASE.positions[0], fee, BASE.positions[2]] };
+  const still = applyQuotes(base, prices(['KRW', 'A', 10000]));
+  assert.deepEqual(pick(at(still, 'K1', 'A'), 'profitAmount', 'profitRate'), [9500, 10.5]);
+  assert.equal(still.totalProfit, 49500);
+  const out = applyQuotes(base, prices(['KRW', 'A', 12000]));
+  assert.deepEqual(pick(at(out, 'K1', 'A'), 'evaluationAmount', 'profitAmount', 'profitRate'), [120000, 29500, 32.6]);
+  /* 이 줄이 20,000원, 다른 계좌의 같은 종목이 10,000원 올랐다 */
+  assert.equal(out.totalProfit, 79500);
+});
+
+test('readOf: 현재가와 시각이 모두 있을 때만 읽은 값이다', () => {
+  assert.deepEqual(readOf({ currentPrice: '100', priceReadAt: 5 }), { price: 100, at: 5 });
+  for (const bad of [{ currentPrice: null, priceReadAt: 5 }, { currentPrice: 0, priceReadAt: 5 }, { currentPrice: 100, priceReadAt: null }, { currentPrice: 100 }]) {
+    assert.equal(readOf(bad), null, JSON.stringify(bad));
+  }
 });
 
 test('통화가 다르거나 가지지 않은 종목의 시세는 버리고, 받은 대시보드를 바꾸지 않는다', () => {
@@ -93,9 +114,11 @@ test('소수 주식의 계산에 부동소수 찌꺼기가 남지 않는다', ()
   assert.deepEqual(pick(same, 'evaluationAmount', 'profitAmount', 'profitRate'), [300, 0, 0]);
 });
 
-test('parseQuote: 현재가·코드·통화만 읽고, 쓸 수 없는 것은 null이다', () => {
+test('parseQuote: 현재가·코드·통화와 받은 시각만 읽고, 쓸 수 없는 것은 null이다', () => {
   const raw = (extra) => JSON.stringify({ stockCode: 'A', currentPrice: 10, change: null, changeRate: null, currency: 'KRW', time: '', ...extra });
-  assert.deepEqual(parseQuote(raw()), { stockCode: 'A', currentPrice: 10, currency: 'KRW' });
+  assert.deepEqual(parseQuote(raw({ receivedAt: 1767573042123 })), { stockCode: 'A', currentPrice: 10, currency: 'KRW', receivedAt: 1767573042123 });
+  /* 시각을 주지 않는 옛 서버 */
+  for (const receivedAt of [undefined, null, 'x']) assert.equal(parseQuote(raw({ receivedAt })).receivedAt, null);
   for (const bad of ['', '{', 'null', '3', raw({ stockCode: '' }), raw({ currency: undefined }), raw({ currentPrice: 0 }), raw({ currentPrice: -1 }), raw({ currentPrice: null }), raw({ currentPrice: '10' })]) {
     assert.equal(parseQuote(bad), null, bad);
   }

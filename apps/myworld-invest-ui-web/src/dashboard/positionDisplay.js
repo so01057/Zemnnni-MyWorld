@@ -128,6 +128,15 @@ export function sortPositions(positions, { key, dir }) {
     .map(({ p }) => p);
 }
 
+/* 늘어놓은 순서를 적어 둔다(positionKey → 차례). 값이 바뀌어도 자리는 그대로 두려고 쓴다 */
+export const rankOf = (sorted) => new Map(sorted.map((p, i) => [positionKey(p), i]));
+
+/* 적어 둔 순서로 늘어놓는다. 적히지 않은 종목은 뒤에 온다 */
+export function inRank(positions, rank) {
+  const place = (p) => rank.get(positionKey(p)) ?? rank.size;
+  return [...positions].sort((a, b) => place(a) - place(b));
+}
+
 export const DEFAULT_SORT = { key: 'evaluationAmountKrw', dir: -1 };
 
 const sortOption = (key, dir, label) => ({ value: `${key}:${dir}`, label, sort: { key, dir } });

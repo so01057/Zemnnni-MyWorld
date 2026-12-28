@@ -12,14 +12,15 @@ export function parseStreamError(event) {
     }
 }
 
-/* event:quote의 data를 읽는다. 쓰는 것은 종목 코드, 현재가, 통화뿐이다(전일 대비는 늘 null로 온다).
+/* event:quote의 data를 읽는다. 쓰는 것은 종목 코드, 현재가, 통화, 서버가 받은 시각(receivedAt, 없으면 null)뿐이다(전일 대비는 늘 null로 온다).
    읽을 수 없거나 현재가가 0보다 크지 않거나 통화가 없으면 null이고, 부른 쪽은 버린다 */
 export function parseQuote(raw) {
     let quote;
     try { quote = JSON.parse(raw); } catch { return null; }
-    const { stockCode, currentPrice, currency } = quote ?? {};
+    const { stockCode, currentPrice, currency, receivedAt } = quote ?? {};
     if (typeof stockCode !== 'string' || stockCode === '' || typeof currency !== 'string' || currency === '') return null;
-    return Number.isFinite(currentPrice) && currentPrice > 0 ? { stockCode, currentPrice, currency } : null;
+    if (!Number.isFinite(currentPrice) || currentPrice <= 0) return null;
+    return { stockCode, currentPrice, currency, receivedAt: Number.isFinite(receivedAt) ? receivedAt : null };
 }
 
 /* 대시보드에서 빠진 계좌 목록. 서버는 항상 배열을 주지만, 예전 응답에도 안전하게 빈 배열로 둔다 */

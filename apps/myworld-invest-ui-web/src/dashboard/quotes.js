@@ -6,6 +6,7 @@
  *        식과 반올림은 서버(myworld-invest internal/dashboard의 merge·sumManual)와 같다: 비율은 소수 둘째 자리,
  *        원화 환산은 원 단위 반올림. 매입금액은 시세로 바뀌지 않으므로 합계는 서버 값에 평가금액이 바뀐 만큼만 더한다.
  *        그래서 합계에서 빠진 종목(환율 없음)이나 서버만 아는 차이는 그대로 남는다.
+ *        어느 현재가가 새것인지는 quoteBoard.js가 정한다.
  */
 import { hasValue } from './positionDisplay.js';
 
@@ -26,6 +27,23 @@ const num = (value) => (hasValue(value) ? Number(value) : 0);
 /* 받지 못한 값(null)에는 더하지 않는다 */
 const plus = (value, delta) => (hasValue(value) ? clean(Number(value) + delta) : value);
 
+/* 이 줄의 현재가를 서버가 언제 읽었는가 { price, at }. 현재가가 없거나 0이거나 시각을 모르면 null이다 */
+export function readOf(position) {
+  if (!(num(position.currentPrice) > 0) || !Number.isFinite(position.priceReadAt)) return null;
+  return { price: Number(position.currentPrice), at: position.priceReadAt };
+}
+
+/*
+ * 합계가 쓰는 매입금액. 증권사가 준 매입금액은 수수료 등으로 수량 × 평균단가와 다를 수 있어 평가금액에서 손익을 뺀다.
+ * 시세가 없던 줄은 뺄 것이 없으므로 수량 × 평균단가다.
+ */
+function purchaseOf(position, quantity) {
+  if (hasValue(position.evaluationAmount) && hasValue(position.profitAmount)) {
+    return clean(Number(position.evaluationAmount) - Number(position.profitAmount));
+  }
+  return hasValue(position.avgPrice) ? clean(quantity * Number(position.avgPrice)) : null;
+}
+
 /*
  * 한 줄을 새 현재가로 다시 계산한다. { position, evalKrw, purchaseKrw, evalUsd }이고 뒤의 셋은 합계에 더할 몫이다.
  * 원화로 바꾸지 못해 합계에서 빠져 있던 해외 종목은 원화 칸을 그대로 두고, 합계에도 넣지 않는다.
@@ -35,7 +53,7 @@ function reprice(position, price, rate) {
   const quantity = num(position.quantity);
   const evaluation = clean(quantity * price);
   const next = { ...position, currentPrice: price, evaluationAmount: evaluation };
-  const purchase = hasValue(position.avgPrice) ? clean(quantity * Number(position.avgPrice)) : null;
+  const purchase = purchaseOf(position, quantity);
   if (purchase !== null) {
     next.profitAmount = clean(evaluation - purchase);
     next.profitRate = purchase === 0 ? position.profitRate : percentOf(next.profitAmount, purchase);
@@ -73,22 +91,21 @@ const DOMESTIC = ['domesticEvaluationKrw', 'domesticPurchaseKrw', 'domesticProfi
 const FOREIGN = ['foreignEvaluationKrw', 'foreignPurchaseKrw', 'foreignProfitKrw', 'foreignProfitRate'];
 
 /*
- * prices(Map: quoteKey → 현재가)를 대시보드에 얹은 새 대시보드. 받은 것은 바꾸지 않는다.
- * 같은 종목이면 계좌가 달라도 모두 바뀐다. 얹을 것이 없으면 받은 것을 그대로 돌려준다.
- * 얹은 것에는 quoted: true가 붙는다(서버 응답에는 없는 칸이다). 전일 대비는 시세에 없어 서버 값 그대로다.
+ * 줄마다 priceOf(position)이 준 현재가를 얹은 새 대시보드. undefined를 준 줄은 서버 값 그대로 둔다. 받은 것은 바꾸지 않고,
+ * 얹을 것이 없으면 받은 것을 그대로 돌려준다. 줄의 순서도 그대로다. 전일 대비는 시세에 없어 서버 값 그대로다.
  */
-export function applyQuotes(dashboard, prices) {
+export function applyPrices(dashboard, priceOf) {
   const held = Array.isArray(dashboard?.positions) ? dashboard.positions : [];
-  const priceOf = (position) => prices.get(quoteKey(position));
-  if (!held.some((p) => priceOf(p) !== undefined)) return dashboard;
+  const prices = held.map(priceOf);
+  if (prices.every((price) => price === undefined)) return dashboard;
 
   const rate = num(dashboard.usdKrwRate);
   const domestic = { evalKrw: 0, purchaseKrw: 0 };
   const foreign = { evalKrw: 0, purchaseKrw: 0 };
   let evalUsd = 0;
   const byAccount = new Map();
-  const repriced = held.map((p) => {
-    const price = priceOf(p);
+  const repriced = held.map((p, i) => {
+    const price = prices[i];
     if (price === undefined) return p;
     const change = reprice(p, price, rate);
     const market = p.currency === USD ? foreign : domestic;
@@ -108,14 +125,10 @@ export function applyQuotes(dashboard, prices) {
     ...moved(dashboard, DOMESTIC, domestic.evalKrw, domestic.purchaseKrw),
     ...moved(dashboard, FOREIGN, foreign.evalKrw, foreign.purchaseKrw),
     foreignEvaluationUsd: plus(dashboard.foreignEvaluationUsd, evalUsd),
-    /* 서버처럼 원화 평가금액이 큰 순서. 도넛이 앞에서부터 다섯을 고른다 */
-    positions: repriced
-      .map((p) => ({ ...p, weight: weigh(p.evaluationAmountKrw) }))
-      .sort((a, b) => num(b.evaluationAmountKrw) - num(a.evaluationAmountKrw)),
+    positions: repriced.map((p) => ({ ...p, weight: weigh(p.evaluationAmountKrw) })),
     brokerAssets: (dashboard.brokerAssets ?? []).map((asset) => {
       const evaluationAmount = plus(asset.evaluationAmount, byAccount.get(asset.keyId) ?? 0);
       return { ...asset, evaluationAmount, weight: weigh(evaluationAmount) };
     }),
-    quoted: true,
   };
 }

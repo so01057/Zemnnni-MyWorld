@@ -17,7 +17,7 @@ import { useDividends } from './useDividends.js';
 import {
     DEFAULT_SORT, colorPnl, dashboardScreen, failedBrokerActions, filteredSummary, hasValue, krwText, manualGroupsOf,
     moneyText, numberText, percentText, sharesText, signedMoneyText, tone,
-    PENDING_LABEL, positionKey, positionWeightText, transactionDisplay,
+    PENDING_LABEL, positionKey, positionWeightText, rankOf, sortPositions, transactionDisplay,
 } from './dashboard/positionDisplay.js';
 import { BROKER_LABELS, brokerColor } from './dashboard/brokers.js';
 import BrokerBadge from './dashboard/BrokerBadge.jsx';
@@ -1723,7 +1723,10 @@ export default function App() {
             signal: controller.signal,
             getAccessToken: () => accessTokenRef.current,
             refreshAccessToken: refreshSession,
-            onStatus: setSseStatus,
+            onStatus: (status) => {
+                setSseStatus(status);
+                if (status === STREAM_STATUS.RECONNECTING) quoteBoard.reconnecting();
+            },
             idleTimeoutMs: streamIdleTimeoutMs(refreshInterval),
             lateAfterMs: () => streamLateAfterMs(refreshInterval, marketState),
             onEvent: ({ event, data }) => {
@@ -1760,6 +1763,9 @@ export default function App() {
         setRefreshInterval(val);
         saveUserValue(intervalKey, String(val));
     };
+
+    /* 종목의 자리는 새 수집을 받을 때(round)와 사람이 정렬을 바꿀 때만 다시 정한다. 시세로는 값만 바뀐다 */
+    const holdingsRank = useMemo(() => rankOf(sortPositions(dashboard?.positions ?? [], holdingsSort)), [dashboard?.round, holdingsSort]);
 
     const filteredPositions = useMemo(() => {
         let result = dashboard?.positions ?? [];
@@ -1866,7 +1872,7 @@ export default function App() {
                 )}
             >
                 {sseStatus === STREAM_STATUS.CONNECTED && (
-                    <span className="sse-live"><span className="sse-dot" />LIVE{d?.realtime === true && <span>실시간</span>}</span>
+                    <span className="sse-live"><span className="sse-dot" />{d?.quotesLive ? 'LIVE · 시세 실시간' : 'LIVE'}</span>
                 )}
                 {sseStatus === STREAM_STATUS.LATE && (
                     <span className="sse-late">{LATE_TEXT}</span>
@@ -1978,6 +1984,7 @@ export default function App() {
                             {activeTab === 'positions' && (
                                 <Holdings
                                     positions={filteredPositions}
+                                    rank={holdingsRank}
                                     sort={holdingsSort}
                                     onSort={setHoldingsSort}
                                     onOpen={(p) => openDetail({ stockCode: p.stockCode, position: p })}

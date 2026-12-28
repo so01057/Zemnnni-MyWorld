@@ -12,6 +12,7 @@ import { tmpdir } from 'node:os';
 import { join, dirname } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { build } from 'esbuild';
+import { rankOf, sortPositions } from '../dashboard/positionDisplay.js';
 
 const here = dirname(fileURLToPath(import.meta.url));
 /* 앱과 공통 UI가 저마다 다른 react를 찾지 않게 한 벌로 묶는다(vite의 dedupe와 같다) */
@@ -154,7 +155,7 @@ test('정렬: 고르기는 넓은 표에도 있고, 고르기와 열 머리가 �
   const show = (phone) => {
     globalThis.matchMedia = () => ({ matches: phone });
     try {
-      const html = render(h(Holdings, { positions, sort, onSort, onOpen() {} }));
+      const html = render(h(Holdings, { positions, rank: rankOf(sortPositions(positions, sort)), sort, onSort, onOpen() {} }));
       return {
         names: [...html.matchAll(/class="holding-open"[^>]*>([^<]+)</g)].map((m) => m[1]).join(' '),
         chosen: html.match(/<option[^>]* selected=""[^>]*>([^<]+)</)?.[1],
