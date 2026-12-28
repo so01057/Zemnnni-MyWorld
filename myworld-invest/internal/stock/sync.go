@@ -34,7 +34,7 @@ func NewSyncer(repo *Repository, kindURL, nasdaqURL string) *Syncer {
 }
 
 // maxQuery is how many characters a search may have, without the blanks around it.
-const maxQuery = 50
+const maxQuery = 150
 
 var errQueryTooLong = &response.Error{Status: http.StatusBadRequest, Code: "COMMON400",
 	Detail: fmt.Sprintf("검색어는 %d자까지 적을 수 있어요.", maxQuery)}

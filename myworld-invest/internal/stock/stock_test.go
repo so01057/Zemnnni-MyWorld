@@ -490,10 +490,10 @@ func TestSearchAddsTheStoredFormAfterWhatWasTyped(t *testing.T) {
 	}
 }
 
-func TestSearchTakesFiftyCharacters(t *testing.T) {
+func TestSearchTakesUpTo150Characters(t *testing.T) {
 	/* a Korean letter is three bytes: characters are counted */
-	fifty := strings.Repeat("가", 50)
-	for _, q := range []string{fifty, "  " + fifty + " ", "a"} {
+	korean, latin := strings.Repeat("가", 150), strings.Repeat("a", 150)
+	for _, q := range []string{korean, latin, "  " + korean + " ", "a"} {
 		if got, err := searchText(q); err != nil || got != strings.TrimSpace(q) {
 			t.Errorf("%q: %q, %v", q, got, err)
 		}
@@ -506,8 +506,9 @@ func TestSearchTakesFiftyCharacters(t *testing.T) {
 		q, body string
 		status  int
 	}{
-		{fifty + "가", "검색어는 50자까지 적을 수 있어요.", http.StatusBadRequest},
-		{strings.Repeat(" ", 60), `[]`, http.StatusOK},
+		{korean + "가", "검색어는 150자까지 적을 수 있어요.", http.StatusBadRequest},
+		{latin + "a", "검색어는 150자까지 적을 수 있어요.", http.StatusBadRequest},
+		{strings.Repeat(" ", 160), `[]`, http.StatusOK},
 	} {
 		req := httptest.NewRequest(http.MethodGet, "/api/v1/invest/stocks/search?q="+url.QueryEscape(c.q), nil)
 		req.Header.Set(authheader.HeaderUserID, "01TESTUSER0000000000000000")
