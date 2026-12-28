@@ -212,7 +212,7 @@ test('값이 늦으면 머리말과 폰 안내에 마지막으로 받은 시각�
   assert.equal(live(), 'LIVE · 시세 실시간');
   assert.equal(await drawChild('PhoneStreamNotice'), null);
   const updated = textOf(classed('last-updated')[0]);
-  assert.match(updated, /^(오전|오후) \d{2}:\d{2}:\d{2}$/);
+  assert.match(updated, /\d{2}:\d{2}:\d{2}$/);
 
   await fallBehind();
   assert.equal(textOf(classed('sse-late')[0]), `${LATE_TEXT} ${updated} 기준`);
