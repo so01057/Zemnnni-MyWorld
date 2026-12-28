@@ -39,7 +39,7 @@ func TestFailLogsRedactedPathAndKeepsTheBody(t *testing.T) {
 	if err := json.Unmarshal(buf.Bytes(), &rec); err != nil {
 		t.Fatalf("log line: %v: %s", err, buf.String())
 	}
-	if rec["path"] != "/pending/{redacted}/boom" || rec["msg"] != "[response] unhandled error" || rec["error"] != "boom" {
+	if rec["route"] != "GET /pending/{redacted}/boom" || rec["msg"] != "[response] unhandled error" || rec["error"] != "boom" {
 		t.Errorf("log = %v", rec)
 	}
 	if s := buf.String(); strings.Contains(s, fakeValue) || strings.Contains(s, "page=3") {
@@ -60,7 +60,7 @@ func TestFailKeepsShortPathsAndDoesNotLogKnownErrors(t *testing.T) {
 	r := httptest.NewRequest(http.MethodGet, "/api/v1/items/42", nil)
 
 	Fail(httptest.NewRecorder(), r, errors.New("boom"))
-	if !strings.Contains(buf.String(), `"path":"/api/v1/items/42"`) {
+	if !strings.Contains(buf.String(), `"route":"GET /api/v1/items/*"`) {
 		t.Errorf("log = %s", buf.String())
 	}
 
