@@ -1376,8 +1376,52 @@ const SETTINGS_RECOVER = () => {
     { match: /\/plan\/calendars\/[^/]+\/photos$/, method: 'GET', respond: (route) => { opened.add(pageOf(route)); return route.fallback(); } },
   ];
 };
+/*
+ * 저장된 설정을 창마다 지어내 기억한다. 화면은 이 값을 읽고 저장한다.
+ *   lost   첫 저장은 저장하고 답만 끊는다
+ *   leaves 첫 저장은 답하지 않고, 앨범을 열면 같은 사용자로 화면을 새로 연다. 떠날 때 보낸 저장이 닿아야 새 화면에 바꾼 값이 있다
+ */
+const SETTINGS_KEPT = ({ lost = false, leaves = false }) => {
+  const tabs = new WeakMap();
+  const tabOf = (route) => {
+    const page = pageOf(route);
+    if (!tabs.has(page)) {
+      tabs.set(page, { saves: 0, left: false, data: { showHolidaysYn: 'Y', showAnniversariesYn: 'Y', showPeriodYn: 'Y', defaultCycleLength: null, historyCycleCount: null, notificationTime: '09:00' } });
+    }
+    return tabs.get(page);
+  };
+  const answer = (route, data) => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ success: true, data }) });
+  return [
+    { match: /\/plan\/settings$/, method: 'GET', respond: (route) => answer(route, tabOf(route).data) },
+    {
+      match: /\/plan\/settings$/, method: 'PUT',
+      respond: (route) => {
+        const tab = tabOf(route);
+        tab.saves += 1;
+        if (leaves && tab.saves === 1) return undefined;
+        tab.data = route.request().postDataJSON();
+        return lost && tab.saves === 1 ? route.abort('connectionreset') : answer(route, tab.data);
+      },
+    },
+    {
+      match: /\/plan\/calendars\/[^/]+\/photos$/, method: 'GET',
+      respond: (route) => {
+        const tab = tabOf(route);
+        if (!leaves || tab.left) return route.fallback();
+        tab.left = true;
+        const page = pageOf(route);
+        const token = (route.request().headers().authorization ?? '').replace(/^Bearer /, '');
+        page.goto(`${new URL(page.url()).origin}/?accessToken=${encodeURIComponent(token)}`).catch(() => {});
+        return undefined;
+      },
+    },
+  ];
+};
 const PLAN_OPTIONS = '[aria-label="캘린더 옵션"]';
 const SETTINGS_UNREAD = '설정을 불러오지 못했어요. 새로고침해 주세요.';
+/* 못 읽은 까닭 글이 "Pink 주기 표시" 스위치의 설명으로 이어져 있다 */
+const PINK_DESCRIBED = `xpath=//label[contains(., "Pink 주기 표시")][.//input/@aria-describedby = //p[contains(., "${SETTINGS_UNREAD}")]/@id]`;
+const SWITCHED_OFF = (label) => ({ focus: `.toggle-row:has-text("${label}"):has(input:enabled:not(:checked))` });
 const SAVE_FAILED_TOAST = '.mw-toast[role="alert"]:has-text("설정을 저장하지 못했어요. 잠시 뒤 다시 시도해 주세요.")';
 /* 월간과 주간에서 아직 없는 것을 본 뒤, 앨범을 열어 설정 답을 놓아 주고 주간으로 돌아온다 */
 const PINK_WAITS = [{ focus: NO_PINK }, OPEN_WEEK, { focus: NO_PINK }, { css: '.plan-view-tab:has-text("앨범")' }, { css: '.plan-view-tab:has-text("일정 캘린더")' }];
@@ -1709,7 +1753,7 @@ const APPS = {
       {
         name: 'period-failed', seed: true, noText: ['지어낸 상대', 'Pink 기간', 'Pink 예정'], expectRequest: PERIODS_ASKED,
         fulfill: [...FAKE_PERIODS, { match: /\/plan\/settings$/, method: 'GET', status: 500, problem: { code: 'COMMON500' } }],
-        actions: [{ focus: NO_PINK }, OPEN_WEEK, { focus: NO_PINK }, { css: '[aria-label="캘린더 옵션"]' }, { focus: '.toggle-row:has-text("Pink 주기 표시"):has(input:disabled)' }, { focus: `.plan-options-panel:has-text("${SETTINGS_UNREAD}")` }],
+        actions: [{ focus: NO_PINK }, OPEN_WEEK, { focus: NO_PINK }, { css: '[aria-label="캘린더 옵션"]' }, { focus: '.toggle-row:has-text("Pink 주기 표시"):has(input:disabled)' }, { focus: `.plan-options-panel:has-text("${SETTINGS_UNREAD}")` }, { focus: PINK_DESCRIBED }],
       },
       /* 못 읽었다는 줄이 보인 뒤 다른 설정을 저장하며 값을 알게 되면, 줄이 사라지고 스위치와 Pink가 돌아온다 */
       {
@@ -1721,7 +1765,7 @@ const APPS = {
           { focus: '.toggle-row:has-text("공휴일 표시"):has(input:not(:checked))' }, { focus: PINK_SHOWN },
         ],
       },
-      /* 저장하지 못하면 알리고 스위치가 돌아온다. 패널을 연 채 안내를 닫을 수 있다. 전체 페이지로 찍으면 넓은 화면의 toast가 흐리게 찍혀 보이는 화면만 찍는다 */
+      /* 저장하지 못하면 알리고 스위치가 돌아온다. 패널을 연 채 안내를 닫을 수 있다. 전체 페이지로 찍으면 화면 크기가 바뀌며 toast가 나타나는 움직임이 다시 돌아 흐리게 찍히므로 보이는 화면만 찍는다 */
       {
         name: 'settings-save-failed', seed: true, expectText: '설정을 저장하지 못했어요. 잠시 뒤 다시 시도해 주세요.', expectRequest: [/\/plan\/settings$/],
         fulfill: [{ match: /\/plan\/settings$/, method: 'PUT', status: 500, problem: { code: 'COMMON500' } }],
@@ -1730,6 +1774,22 @@ const APPS = {
           { css: '.mw-toast-close' }, { focus: 'body:not(:has(.mw-toast)) [aria-label="캘린더 옵션"]' },
           { css: PLAN_OPTIONS }, { click: '기념일 표시' }, { focus: SAVE_FAILED_TOAST }, { focus: '.toggle-row:has-text("기념일 표시"):has(input:checked)' },
           { scroll: 0 },
+        ],
+      },
+      /* 서버는 저장했는데 답만 잃으면 다시 읽어 바꾼 값이 남고, 이어서 다른 설정을 저장해도 지켜진다 */
+      {
+        name: 'settings-answer-lost', seed: true, only: 'mobile', noText: ['설정을 저장하지 못했어요'], fulfill: SETTINGS_KEPT({ lost: true }),
+        actions: [
+          { css: PLAN_OPTIONS }, { click: 'Pink 주기 표시' }, { wait: 500 }, SWITCHED_OFF('Pink 주기 표시'),
+          { click: '공휴일 표시' }, { wait: 500 }, SWITCHED_OFF('공휴일 표시'), SWITCHED_OFF('Pink 주기 표시'),
+        ],
+      },
+      /* 앞 저장의 답을 받기 전에 화면을 떠나도, 기다리던 바꿈까지 저장돼 새로 연 화면에 있다 */
+      {
+        name: 'settings-left', seed: true, only: 'mobile', noText: ['설정을 저장하지 못했어요'], fulfill: SETTINGS_KEPT({ leaves: true }),
+        actions: [
+          { css: PLAN_OPTIONS }, { click: '공휴일 표시' }, { click: 'Pink 주기 표시' }, { css: PLAN_OPTIONS }, { css: '.plan-view-tab:has-text("앨범")' }, { wait: 4000 },
+          { css: PLAN_OPTIONS }, SWITCHED_OFF('공휴일 표시'), SWITCHED_OFF('Pink 주기 표시'),
         ],
       },
       { name: 'week-narrow', seed: true, only: 'mobile', width: 320, fulfill: FAKE_PERIODS, actions: [OPEN_WEEK] },
