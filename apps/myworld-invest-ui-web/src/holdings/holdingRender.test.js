@@ -7,12 +7,15 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { join, dirname } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { build } from 'esbuild';
 
 const here = dirname(fileURLToPath(import.meta.url));
+/* 앱과 공통 UI가 저마다 다른 react를 찾지 않게 한 벌로 묶는다(vite의 dedupe와 같다) */
+const reactDir = dirname(createRequire(import.meta.url).resolve('react/package.json'));
 const src = join(here, '..');
 
 let loaded;
@@ -28,12 +31,16 @@ async function bundle() {
         import BrokerBadge from '../dashboard/BrokerBadge.jsx';
         import DashboardNotices from '../dashboard/DashboardNotices.jsx';
         import StartGuide from '../dashboard/StartGuide.jsx';
-        export { createElement, renderToStaticMarkup, HoldingList, BrokerBadge, DashboardNotices, StartGuide };
+        import Holdings, { CardSort, PositionCards, PositionsTable } from '../dashboard/Holdings.jsx';
+        import PortfolioCharts from '../dashboard/PortfolioCharts.jsx';
+        import DashboardSummary from '../dashboard/DashboardSummary.jsx';
+        export { createElement, renderToStaticMarkup, HoldingList, BrokerBadge, DashboardNotices, StartGuide, Holdings, CardSort, PositionCards, PositionsTable, PortfolioCharts, DashboardSummary };
       `,
       resolveDir: here,
       loader: 'jsx',
     },
     bundle: true, write: false, format: 'esm', platform: 'browser', jsx: 'automatic', logLevel: 'silent',
+    alias: { react: reactDir },
     loader: { '.js': 'jsx', '.css': 'empty', '.svg': 'empty', '.png': 'empty' },
     define: { 'import.meta.env': '{}', 'process.env.NODE_ENV': '"production"' },
   });
@@ -77,7 +84,7 @@ test('빈 목록에는 다른 증권사 종목을 적어 두라는 안내가 보
 
 test('목록의 고치기·지우기 버튼은 어느 종목의 것인지 이름이 붙는다', async () => {
   const { createElement: h, renderToStaticMarkup: render, HoldingList } = await loadComponents();
-  const rows = [{ id: 'ROW1', accountLabel: '키움 일반', stockCode: '000001', stockName: '지어낸전자', market: 'KOSPI', currency: 'KRW', quantity: 10, avgPrice: 71500, memo: null }];
+  const rows = [{ id: 'ROW1', accountLabel: '키움 일반', stockCode: '000001', stockName: '지어낸전자', market: 'KOSPI', currency: 'KRW', quantity: 10, avgPrice: 1, avgPriceText: '71500', memo: null }];
   const html = render(h(HoldingList, { rows, onEdit() {}, onDelete() {} }));
   assert.match(html, /aria-label="지어낸전자 고치기"/);
   assert.match(html, /aria-label="지어낸전자 지우기"/);
@@ -109,6 +116,80 @@ test('안내 화면에는 토스 키 등록과 직접 입력 두 길, 그리고 
   assert.match(html, /invest는 토스증권 Open API 기반입니다\. 다른 증권사 종목은 직접 입력으로 함께 볼 수 있습니다\./);
   assert.match(html, /<button[^>]*>토스 API 키 등록하기<\/button>/);
   assert.match(html, /<button[^>]*>보유 종목 직접 입력하기<\/button>/);
+});
+
+const POSITIONS = [
+  { keyId: 'K1', accountNickname: '토스 일반', brokerCode: 'TOSS', stockCode: '000001', stockName: '지어낸전자', currency: 'KRW',
+    quantity: 0.25, avgPrice: 71500, currentPrice: 70000, evaluationAmount: 17500, evaluationAmountKrw: 17500, profitAmount: -375, profitRate: -2.1, weight: 100 },
+  { keyId: 'MANUAL:키움 일반', accountNickname: '키움 일반', brokerCode: 'MANUAL', stockCode: 'FAKE', stockName: SCRIPT, currency: 'USD',
+    quantity: 3, avgPrice: 12.5, currentPrice: null, evaluationAmount: null, evaluationAmountKrw: null, profitAmount: null, profitRate: null, weight: 0 },
+];
+
+test('보유 종목: 표와 카드 모두 이름이 버튼이고 계좌는 이름 아래 글자이며, 값이 없으면 "-"다', async () => {
+  const { createElement: h, renderToStaticMarkup: render, PositionCards, PositionsTable } = await loadComponents();
+  const table = render(h(PositionsTable, { positions: POSITIONS, sort: { key: 'evaluationAmountKrw', dir: -1 }, onSort() {}, onOpen() {} }));
+  const heads = [...table.matchAll(/<th scope="col"[^>]*>(.*?)<\/th>/g)].map((m) => m[1].replace(/<[^>]+>|[↑↓]/g, ''));
+  assert.deepEqual(heads, ['종목', '수량', '평균단가', '현재가', '평가금액', '평가손익', '비중']);
+  assert.match(table, /role="region" aria-label="보유 종목 표" tabindex="0"/);
+  assert.equal(table.match(/aria-sort="descending"/g)?.length, 1);
+  for (const html of [table, render(h(PositionCards, { positions: POSITIONS, onOpen() {} }))]) {
+    assert.match(html, /<button type="button" class="holding-open" data-position-key="K1\|KRW\|000001">지어낸전자<\/button>/);
+    assert.match(html, /토스증권 · 토스 일반/);
+    assert.match(html, /직접 입력 · 키움 일반/);
+    assert.match(html, />0\.25</);
+    assert.match(html, /-375원/);
+    assert.match(html, /-2\.10%/);
+    assert.match(html, /≈ -/);
+    assert.doesNotMatch(html, /<script/i);
+    assert.doesNotMatch(html, />0원</);
+  }
+});
+
+test('정렬: 카드에서 고른 순서가 표로 넓혔다가 돌아와도 그대로이고, 표에서 고른 것도 고르기에 이름으로 보인다', async () => {
+  const { createElement: h, renderToStaticMarkup: render, Holdings, CardSort } = await loadComponents();
+  const positions = [['나무', 10, 5], ['가지', 30, -5], ['다리', 20, 9]].map(([stockName, evaluationAmountKrw, profitRate]) => (
+    { ...POSITIONS[0], stockCode: stockName, stockName, evaluationAmountKrw, profitAmount: profitRate, profitRate }));
+  let sort = { key: 'evaluationAmountKrw', dir: -1 };
+  const onSort = (next) => { sort = next; };
+  const show = (phone) => {
+    globalThis.matchMedia = () => ({ matches: phone });
+    try {
+      const html = render(h(Holdings, { positions, sort, onSort, onOpen() {} }));
+      return {
+        names: [...html.matchAll(/class="holding-open"[^>]*>([^<]+)</g)].map((m) => m[1]).join(' '),
+        chosen: html.match(/<option[^>]* selected=""[^>]*>([^<]+)</)?.[1],
+        marked: /aria-sort/.test(html),
+      };
+    } finally { delete globalThis.matchMedia; }
+  };
+  assert.deepEqual(show(true), { names: '가지 다리 나무', chosen: '평가금액 큰 순', marked: false });
+  CardSort({ id: 's', sort, onSort }).props.children[1].props.onChange({ target: { value: 'profitRate:-1' } });
+  assert.deepEqual(show(true), { names: '다리 나무 가지', chosen: '수익률 높은 순', marked: false });
+  assert.deepEqual(show(false), { names: '다리 나무 가지', chosen: undefined, marked: false });
+  assert.deepEqual(show(true), { names: '다리 나무 가지', chosen: '수익률 높은 순', marked: false });
+  sort = { key: 'profitKrw', dir: 1 };
+  assert.deepEqual(show(false), { names: '가지 나무 다리', chosen: undefined, marked: true });
+  assert.deepEqual(show(true), { names: '가지 나무 다리', chosen: '평가손익 작은 순', marked: false });
+});
+
+test('자산 구성: 도넛은 화면 읽기용 표와 함께 하나, 증권사별 자산은 계좌가 둘 이상일 때만', async () => {
+  const { createElement: h, renderToStaticMarkup: render, PortfolioCharts } = await loadComponents();
+  const assets = [{ keyId: 'K1', brokerCode: 'TOSS', accountNickname: '토스 일반', evaluationAmount: 17500, weight: 100 }];
+  const one = render(h(PortfolioCharts, { positions: POSITIONS, brokerAssets: assets, chartKey: 0 }));
+  assert.equal(one.match(/<svg/g)?.length, 1);
+  assert.match(one, /<caption>종목별 비중<\/caption>.*<th scope="row">지어낸전자<\/th><td>100\.0%<\/td>/);
+  assert.doesNotMatch(one, /증권사별 자산/);
+  const two = render(h(PortfolioCharts, { positions: POSITIONS, brokerAssets: [...assets, { ...assets[0], keyId: 'K2' }], chartKey: 0 }));
+  assert.match(two, /<h2 class="card-title">증권사별 자산<\/h2>/);
+});
+
+test('요약: 손익에는 색과 함께 부호가 있고, 환율이 없으면 해외와 환율이 "-"이며 안내가 곁에 있다', async () => {
+  const { createElement: h, renderToStaticMarkup: render, DashboardSummary } = await loadComponents();
+  const text = (dashboard) => render(h(DashboardSummary, { dashboard, keys: [] })).replace(/<[^>]+>/g, '');
+  const dashboard = { totalEvaluation: 1000, totalProfit: -20, totalProfitRate: -1.96, domesticEvaluationKrw: 1000, foreignEvaluationKrw: 0, foreignEvaluationUsd: 0, usdKrwRate: 0 };
+  assert.match(text(dashboard), /총 자산1,000원평가손익-20원 \(-1\.96%\)/);
+  assert.match(text({ ...dashboard, manualFxMissing: true }), /해외 -환율 -!환율을 받지 못해 해외 종목은 합계에서 빠졌어요/);
+  assert.match(text({}), /총 자산-평가손익- \(-\)/);
 });
 
 function sources(dir) {

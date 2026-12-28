@@ -36,7 +36,7 @@ export function moneyText(value, currency) {
   return currency === 'USD' ? `$${usd(n)}` : `${krw(n)}원`;
 }
 
-/* 원화 금액. 값이 없으면 "-" (환율이 없어 원화로 바꾸지 못한 해외 직접 입력 종목) */
+/* 원화 금액. 값이 없으면 "-" (환율이 없어 원화로 바꾸지 못한 해외 종목. 직접 입력이든 토스 보유분이든 같다) */
 export function krwText(value) {
   return hasValue(value) ? `${krw(Number(value))}원` : NO_VALUE;
 }
@@ -55,6 +55,12 @@ export function percentText(value) {
   return `${n >= 0 ? '+' : ''}${n.toFixed(2)}%`;
 }
 
+/* 비중. 값이 없으면 "-" */
+export const weightText = (value) => (hasValue(value) ? `${Number(value).toFixed(1)}%` : NO_VALUE);
+
+/* 종목의 비중. 서버는 원화로 바꾸지 못해 합계에서 뺀 종목에 0을 준다. 0%가 아니라 모르는 값이라 "-"로 보인다 */
+export const positionWeightText = (position) => (hasValue(position?.evaluationAmountKrw) ? weightText(position.weight) : NO_VALUE);
+
 /* 단위 없는 숫자(워크 모드의 표). 값이 없으면 "-" */
 export function numberText(value) {
   return hasValue(value) ? krw(Number(value)) : NO_VALUE;
@@ -62,6 +68,26 @@ export function numberText(value) {
 
 /* 손익 색을 정할 값. 없으면 0(보통 색) */
 export const tone = (value) => (hasValue(value) ? Number(value) : 0);
+
+/* 손익 글자색. 색만으로 뜻을 전하지 않게 늘 부호가 붙은 글과 함께 쓴다 */
+export function colorPnl(value) {
+  const n = tone(value);
+  if (n > 0) return 'var(--color-up)';
+  return n < 0 ? 'var(--color-down)' : 'var(--color-text-2)';
+}
+
+/* 보유 수량. 소수 주식이 0으로 보이지 않게 8자리까지 적는다 */
+export function sharesText(quantity) {
+  return hasValue(quantity) ? Number(quantity).toLocaleString('ko-KR', { maximumFractionDigits: 8 }) : NO_VALUE;
+}
+
+/* 종목 이름 아래의 계좌 글. 직접 입력 줄은 증권사 이름 자리에 "직접 입력"이 온다 */
+export function accountText(nickname, brokerName) {
+  return [brokerName, nickname].filter(Boolean).join(' · ');
+}
+
+/* 같은 종목이 여러 계좌에 있을 수 있다 */
+export const positionKey = (p) => `${p.keyId ?? ''}|${p.currency ?? ''}|${p.stockCode}`;
 
 /* 표 정렬. 값이 없는 줄은 오름·내림 어느 쪽이든 맨 아래에 둔다 */
 export function comparePositions(a, b, key, dir) {
@@ -74,6 +100,67 @@ export function comparePositions(a, b, key, dir) {
 }
 
 /*
+ * 평가손익은 종목 통화로 와서 원과 달러를 그대로 견줄 수 없다. 평가금액의 원화 환산 비율로 원화 손익을 구한다.
+ * 원화로 바꿀 수 없으면 null이고, 정렬에서는 값이 없는 줄이 된다.
+ */
+export function profitKrwOf(p) {
+  if (!hasValue(p?.profitAmount)) return null;
+  if (p.currency !== 'USD') return Number(p.profitAmount);
+  if (!hasValue(p.evaluationAmountKrw) || !(Number(p.evaluationAmount) > 0)) return null;
+  return Number(p.profitAmount) * (Number(p.evaluationAmountKrw) / Number(p.evaluationAmount));
+}
+
+export const nameOf = (p) => p.stockName || p.stockCode;
+
+const compareNames = (a, b) => nameOf(a).localeCompare(nameOf(b), 'ko');
+
+/*
+ * 표와 카드에 보일 순서. sort는 { key, dir }(dir -1은 큰 값부터)이고 받은 배열은 바꾸지 않는다.
+ * 견주는 값이 없는 줄은 맨 아래에 이름 순으로 둔다. 이름 순(key가 name)은 이름만 견주므로 시세가 없어도 제자리다.
+ */
+export function sortPositions(positions, { key, dir }) {
+  if (key === 'name') return [...positions].sort((a, b) => compareNames(a, b) * dir);
+  const valueOf = (p) => ({ [key]: key === 'profitKrw' ? profitKrwOf(p) : p[key] });
+  return positions
+    .map((p) => ({ p, value: valueOf(p) }))
+    .sort((a, b) => comparePositions(a.value, b.value, key, dir)
+      || (hasValue(a.value[key]) ? 0 : compareNames(a.p, b.p)))
+    .map(({ p }) => p);
+}
+
+export const DEFAULT_SORT = { key: 'evaluationAmountKrw', dir: -1 };
+
+const sortOption = (key, dir, label) => ({ value: `${key}:${dir}`, label, sort: { key, dir } });
+
+/* 카드의 정렬 고르기에 늘 있는 넷 */
+const CARD_SORTS = [
+  sortOption('evaluationAmountKrw', -1, '평가금액 큰 순'),
+  sortOption('profitKrw', -1, '평가손익 큰 순'),
+  sortOption('profitRate', -1, '수익률 높은 순'),
+  sortOption('name', 1, '이름 순'),
+];
+
+/* 표의 열 머리로만 고를 수 있는 것. 고른 채 폰 폭이 되면 그 이름으로 보인다 */
+const TABLE_ONLY_SORTS = [
+  sortOption('evaluationAmountKrw', 1, '평가금액 작은 순'),
+  sortOption('profitKrw', 1, '평가손익 작은 순'),
+  sortOption('quantity', -1, '수량 많은 순'),
+  sortOption('quantity', 1, '수량 적은 순'),
+  sortOption('avgPrice', -1, '평균단가 높은 순'),
+  sortOption('avgPrice', 1, '평균단가 낮은 순'),
+  sortOption('currentPrice', -1, '현재가 높은 순'),
+  sortOption('currentPrice', 1, '현재가 낮은 순'),
+];
+
+export const sortValue = ({ key, dir }) => `${key}:${dir}`;
+
+/* 카드의 정렬 고르기에 보일 것: 늘 있는 넷과, 지금 정렬이 그 밖이면 그것까지 */
+export const cardSortOptions = (sort) => [...CARD_SORTS, ...TABLE_ONLY_SORTS.filter((o) => o.value === sortValue(sort))];
+
+/* 열 머리를 눌렀을 때: 같은 열이면 방향을 뒤집고, 다른 열이면 큰 값부터 */
+export const nextSort = (sort, key) => ({ key, dir: sort.key === key ? -sort.dir : -1 });
+
+/*
  * 대시보드 자리에 무엇을 보일까.
  *   'guide'     — 키도 직접 입력도 없다. 토스 키 등록과 직접 입력 두 길을 안내한다
  *   'dashboard' — 키가 있거나(hasKeys) 직접 입력이 있다(hasManual)
@@ -82,9 +169,6 @@ export function dashboardScreen(dashboard) {
   if (!dashboard) return 'none';
   return dashboard.hasKeys === true || dashboard.hasManual === true ? 'dashboard' : 'guide';
 }
-
-/* 주문은 증권사 키로만 낸다. 직접 입력 줄에는 주문 버튼을 두지 않는다 */
-export const canOrder = (position) => Boolean(position) && !isManual(position);
 
 const two = (n) => String(n).padStart(2, '0');
 
@@ -129,6 +213,9 @@ export function failedBrokerActions(failed, decryptFailedReason = 'DECRYPT_FAILE
   return [];
 }
 
+/* "증권사별 자산"은 계좌·묶음이 둘 이상일 때만 뜻이 있다(하나면 총 자산과 같은 숫자다) */
+export const showsBrokerAssets = (brokerAssets) => Array.isArray(brokerAssets) && brokerAssets.length >= 2;
+
 /* 계좌 필터에 넣을 직접 입력 묶음(brokerAssets의 MANUAL 줄) */
 export function manualGroupsOf(dashboard) {
   const assets = Array.isArray(dashboard?.brokerAssets) ? dashboard.brokerAssets : [];
@@ -166,23 +253,5 @@ export function transactionDisplay(t) {
     price: moneyText(t?.price, t?.currency),
     amount: moneyText(t?.amount, t?.currency),
     pending: t?.settled === false,
-  };
-}
-
-/*
- * 맨 위 "해외 주식 (달러)"·"해외 주식 손익" 카드에 넣을 값. 환율이 없어 해외 직접 입력 종목이 합계에서 빠졌으면
- * (manualFxMissing) 서버 합계가 0으로 와도 값이 없는 것이다: 금액은 null(카드가 "-"로 그린다),
- * 보조 줄과 수익률은 "-", 손익 색은 두지 않는다(tone 0).
- */
-export function foreignCards(dashboard) {
-  if (dashboard?.manualFxMissing === true) {
-    return {
-      evaluation: { amount: null, sub: NO_VALUE },
-      profit: { amount: null, sub: NO_VALUE, tone: 0 },
-    };
-  }
-  return {
-    evaluation: { amount: dashboard?.foreignEvaluationUsd, sub: `≈ ${krwText(dashboard?.foreignEvaluationKrw)}` },
-    profit: { amount: dashboard?.foreignProfitKrw, sub: percentText(dashboard?.foreignProfitRate), tone: tone(dashboard?.foreignProfitKrw) },
   };
 }

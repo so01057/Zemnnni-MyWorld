@@ -141,6 +141,29 @@ test('목록의 수량과 평균단가 글', () => {
   assert.equal(avgPriceText(null, 'USD'), '-');
 });
 
+test('목록의 평균단가는 서버의 글자열 그대로다: 숫자로 바꾸면 잃는 끝자리도 남는다', () => {
+  assert.equal(avgPriceText('123456789012.12345678', 'USD'), '$123,456,789,012.12345678');
+  assert.equal(avgPriceText('987654321098.87654321', 'KRW'), '987,654,321,098.87654321원');
+  assert.equal(avgPriceText('12.5', 'USD'), '$12.50');
+  assert.equal(avgPriceText('12', 'USD'), '$12.00');
+  assert.equal(avgPriceText('숫자 아님', 'KRW'), '-');
+});
+
+test('고쳐 보낼 때 저장된 주당 배당금을 글자열 그대로 함께 보낸다(PUT은 줄 전체를 바꾼다)', () => {
+  const row = {
+    accountLabel: '키움 일반', stockCode: 'FAKE', stockName: 'Made Up Inc', currency: 'USD', memo: null,
+    quantityText: '3', avgPriceText: '12.5', dividendPerShare: 1.23456789, dividendPerShareText: '1.23456789',
+  };
+  const edited = validateHolding({ ...holdingFormOf(row), memo: '메모만 고침' }).body;
+  assert.equal(edited.dividendPerShare, '1.23456789');
+  assert.equal(validateHolding(holdingFormOf({ ...row, dividendPerShare: 0, dividendPerShareText: '0' })).body.dividendPerShare, '0');
+  /* 글자열 칸이 없는 옛 응답은 숫자로, 값이 없으면 싣지 않는다 */
+  assert.equal(validateHolding(holdingFormOf({ ...row, dividendPerShareText: undefined })).body.dividendPerShare, '1.23456789');
+  assert.equal('dividendPerShare' in validateHolding(holdingFormOf({ ...row, dividendPerShare: null, dividendPerShareText: null })).body, false);
+  /* 종목을 바꾸면 앞 종목의 배당금을 보내지 않는다 */
+  assert.equal('dividendPerShare' in validateHolding({ ...holdingFormOf(row), stock: KR }).body, false);
+});
+
 test('같은 묶음끼리 모으고 묶음 이름순으로 보인다', () => {
   const rows = [
     { id: 'A', accountLabel: '키움 일반' }, { id: 'B', accountLabel: '가나다' }, { id: 'C', accountLabel: '키움 일반' },

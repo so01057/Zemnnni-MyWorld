@@ -193,6 +193,17 @@ test('옮기는 사이 사용자가 바뀌면 앞 사람의 값은 그 사람 �
   assert.deepEqual(box.read(A), THREE);
 });
 
+test('앞 사람의 키 목록이 아직 남아 있는 동안에는 다음 사람의 자리로 옛 값을 옮기지 않는다', async () => {
+  const box = browser({ [DIVIDEND_KEY]: { '000001_key-a': entry('100') } });
+  const tab = await box.open(B, ownKeysOf(A));
+  assert.deepEqual(tab.rows(), {});
+  assert.equal(box.read(B), null);
+  assert.deepEqual(box.read(DIVIDEND_KEY), { '000001_key-a': entry('100') });
+  /* 내 키 목록이 오면 그때 가린다 */
+  await tab.act(() => { tab.props.ownKeys = ownKeysOf(B, ['key-b']); });
+  assert.equal(box.read(B), null);
+});
+
 test('화면 연결: App은 이 훅의 값과 고치기를 배당 계산기에 넘기고, 계산기는 고친 칸만 알린다', () => {
   const read = (path) => readFileSync(new URL(path, import.meta.url), 'utf8');
   const app = read('./App.jsx');

@@ -7,8 +7,9 @@
 import { BROKER_MANUAL, MANUAL_LABEL } from './positionDisplay.js';
 
 export const BROKER_LABELS = { TOSS: '토스증권', KIS: '한국투자증권', KIWOOM: '키움증권', EBEST: '이베스트', [BROKER_MANUAL]: MANUAL_LABEL };
-export const BROKER_COLORS = { TOSS: '#3172E0', KIS: '#E03131', KIWOOM: '#2F9E44', EBEST: '#E67700', [BROKER_MANUAL]: 'var(--color-text-3)' };
-export const BROKER_COLOR_FALLBACK = '#868E96';
+/* 배지의 흰 글자가 4.5:1 이상이 되는 색만 쓴다(WCAG 1.4.3) */
+export const BROKER_COLORS = { TOSS: '#3172E0', KIS: '#E03131', KIWOOM: '#1A7F37', EBEST: '#A85400', [BROKER_MANUAL]: 'var(--color-text-3)' };
+export const BROKER_COLOR_FALLBACK = '#59636E';
 
 export const brokerLabel = (brokerCode) => BROKER_LABELS[brokerCode] ?? brokerCode ?? '';
 export const brokerColor = (brokerCode) => BROKER_COLORS[brokerCode] ?? BROKER_COLOR_FALLBACK;

@@ -9,9 +9,9 @@ import { INVEST_BASIS_NOTE } from '../holdings/manualHolding.js';
 
 export const INVEST_TOUR_STEPS = [
   {
-    selector: '[data-tour="kpi-row"]',
+    selector: '[data-tour="summary"]',
     title: '내 자산 한눈에 보기',
-    description: '총 자산, 평가손익, 수익률을 국내·해외 통합으로 한눈에 확인할 수 있어요.',
+    description: '국내와 해외를 합친 총 자산과 평가손익을 보고, 아래 줄에서 국내·해외 금액과 환율을 확인할 수 있어요.',
   },
   {
     selector: '[data-tour="broker-keys"]',
