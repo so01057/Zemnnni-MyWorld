@@ -1231,12 +1231,15 @@ const LATE_SETTINGS = (showPeriodYn) => {
 /* 월간과 주간에서 아직 없는 것을 본 뒤, 앨범을 열어 설정 답을 놓아 주고 주간으로 돌아온다 */
 const PINK_WAITS = [{ focus: NO_PINK }, OPEN_WEEK, { focus: NO_PINK }, { css: '.plan-view-tab:has-text("앨범")' }, { css: '.plan-view-tab:has-text("일정 캘린더")' }];
 const PERIODS_ASKED = [/\/plan\/period\/predictions\?/, /\/plan\/period\/shared\?/];
-/* 기기 글자를 크게 본 화면. 첫 문서의 뿌리 글자 크기만 키운다(앱의 글자 크기는 모두 rem이다) */
+/*
+ * 기기 글자를 크게 본 화면. 뿌리 글자 크기만 키운다(앱의 글자 크기는 모두 rem이다).
+ * 첫 문서를 지어내 답하면 브라우저가 로컬 API 요청을 막으므로, 앱의 첫 스크립트 끝에 한 줄을 더한다
+ */
 const BIG_TEXT = (percent) => ({
-  match: /^\/$/, method: 'GET',
+  match: /^\/src\/main\.jsx$/, method: 'GET',
   respond: async (route) => {
     const res = await route.fetch();
-    return route.fulfill({ response: res, body: (await res.text()).replace('<html', `<html style="font-size: ${percent}%"`) });
+    return route.fulfill({ response: res, body: `${await res.text()}\n;document.documentElement.style.fontSize = '${percent}%';\n` });
   },
 });
 const EVENT_TITLE = '[role="dialog"] input.form-input';
@@ -1558,9 +1561,10 @@ const APPS = {
         actions: [{ focus: NO_PINK }, OPEN_WEEK, { focus: NO_PINK }, { css: '[aria-label="캘린더 옵션"]' }, { focus: '.toggle-row:has-text("Pink 주기 표시"):has(input:disabled)' }],
       },
       { name: 'week-narrow', seed: true, only: 'mobile', width: 320, fulfill: FAKE_PERIODS, actions: [OPEN_WEEK] },
-      /* 글자를 키운 좁은 폰에서도 달(주간은 달과 첫날)이 보인다. 누르기는 그 글자가 화면에 보일 때만 된다 */
-      { name: 'month-big-text', seed: true, only: 'mobile', width: 320, fulfill: [BIG_TEXT(150)], actions: [{ css: '.plan-label-month' }] },
-      { name: 'week-big-text', seed: true, only: 'mobile', width: 320, fulfill: [BIG_TEXT(150), ...FAKE_PERIODS], actions: [OPEN_WEEK, { css: '.plan-label-day' }] },
+      /* 글자를 키운 좁은 폰에서도 달(주간은 달과 첫날)이 보인다. 150%는 해까지 들어가고 200%는 달만 남는다. 누르기는 그 글자가 화면에 보일 때만 된다 */
+      { name: 'month-big-text', seed: true, only: 'mobile', width: 320, fulfill: [BIG_TEXT(150)], actions: [{ css: '.plan-label-short' }, { focus: '.calendar-cell.selected' }] },
+      { name: 'month-biggest-text', seed: true, only: 'mobile', width: 320, fulfill: [BIG_TEXT(200)], actions: [{ css: '.plan-label-month' }, { focus: '.calendar-cell.selected' }] },
+      { name: 'week-big-text', seed: true, only: 'mobile', width: 320, expectText: '주간 회의', fulfill: [BIG_TEXT(150), ...FAKE_PERIODS], actions: [OPEN_WEEK, { css: '.plan-label-day' }] },
       { name: 'week-list', seed: true, only: 'mobile', expectText: '일정 없음', actions: [{ css: '.calendar-view-switch [role="radio"]:has-text("주간")' }] },
       { name: 'week-day-sheet', seed: true, only: 'mobile', expectText: '주간 회의', actions: [{ css: '.calendar-view-switch [role="radio"]:has-text("주간")' }, { css: '.week-list-day[aria-current="date"]' }, { atBottom: '.day-sheet' }] },
       { name: 'album-empty', expectText: '달력에서 날짜를 눌러 사진을 올릴 수 있어요', seed: true, actions: [{ click: '앨범' }] },
