@@ -13,7 +13,7 @@
 import { LIST_POLL_MS } from './draftStatus.js';
 import { errorText } from './messages.js';
 import { cleanMenus, menuErrors, menusFromReview, sameMenus } from './menus.js';
-import { cleanPlace, emptyManualPlace, followStoreName, manualPlaceErrors, placeToSave, placeView, samePlace, usesManualText, withoutUndo } from './place.js';
+import { cleanPlace, followStoreName, manualPlaceErrors, placeToSave, placeView, samePlace, settledManual, usesManualText, withoutUndo } from './place.js';
 import { cleanPoints, pointErrors, pointsFromReview, samePoints } from './points.js';
 import { sponsorCreateFields, sponsorErrors, sponsorFormFromReview, sponsorPatchFields } from './sponsors.js';
 import { DAY_WHAT, PLACE_WHAT, POST_REVIEW, droppedPlacesText, headSlot, isEmptySlot, isVlog, otherPlaceCount, placesErrors, placesToSave, samePlaces, slotField, slotToSave, slotsAfterSave, slotsFromPlaces } from './vlog.js';
@@ -86,7 +86,7 @@ export function formAfterSave(review, current) {
   const cleared = clearUndo(current);
   if (!cleared.places.length) return keepUnsent(next, cleared);
   const [head] = cleared.places;
-  const manualPlace = headUsesText(current) ? emptyManualPlace() : head.manualPlace;
+  const manualPlace = headUsesText(current) ? settledManual(head.manualPlace, head.place, headToSave(current)) : head.manualPlace;
   return keepUnsent(next, { ...cleared, places: [{ ...head, manualPlace }] });
 }
 

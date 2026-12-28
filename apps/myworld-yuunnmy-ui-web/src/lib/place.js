@@ -127,7 +127,11 @@ export function placeMapHref(place) {
   return view.address ? `https://map.naver.com/p/search/${encodeURIComponent(view.address)}` : null;
 }
 
-export const NO_QUERY_TEXT = '가게 이름이나 주소를 적어 주세요(100자까지).';
+/* 빈 검색어 경고는 검색 칸 이름(queryLabel)에 맞춘다 */
+export function noQueryText(off = {}) {
+  const label = queryLabel(off);
+  return `${label}${label === '가게 이름' ? '을' : '를'} 적어 주세요(100자까지).`;
+}
 
 /*
  * 찾기가 끝난 뒤 알림 칸에 읽힐 글(status), 보이는 경고(warning), 포커스를 둘 곳(focus).
@@ -135,8 +139,8 @@ export const NO_QUERY_TEXT = '가게 이름이나 주소를 적어 주세요(100
  *   focus: 'query' | 'result' | 'change' | 'find' | 'clear' | 'address'
  * 결과가 없으면 바로 고쳐 찾도록 검색 칸으로, 실패면 남은 찾기·바꾸기 버튼으로, 503으로 검색 길이 사라지면 지우기(장소 있음) 또는 직접 넣기의 주소 칸으로 돌린다.
  */
-export function searchOutcome({ kind, way, results = [], text = '' }, hasPlace = false) {
-  if (kind === 'noQuery') return { status: NO_QUERY_TEXT, warning: NO_QUERY_TEXT, focus: 'query' };
+export function searchOutcome({ kind, way, results = [], text = '', off }, hasPlace = false) {
+  if (kind === 'noQuery') return { status: noQueryText(off), warning: noQueryText(off), focus: 'query' };
   if (kind === 'unavailable') return { status: SEARCH_UNAVAILABLE_TEXT, warning: '', focus: hasPlace ? 'clear' : 'address' };
   if (kind === 'failed') return { status: SEARCH_FAILED_TEXT, warning: SEARCH_FAILED_TEXT, focus: hasPlace ? 'change' : 'find' };
   if (kind === 'empty') return { status: text, warning: '', focus: 'query' };
@@ -213,29 +217,30 @@ const nameKept = (manual, storeName) => !manual.linkName || nameKey(manual.linkN
 const spaced = (text) => String(text ?? '').trim().replace(/\s+/g, ' ');
 
 /*
- * 공유 글의 지도 링크를 둘지 볼 때 쓰는, 담은 주소가 끝난 자리. 빈칸을 두어도 "-1", "번길 5", "9길 5", 다른 길의 번호가 이어지면 다른 주소다.
+ * 공유 글의 지도 링크를 둘지 볼 때 쓰는, 담은 주소가 끝난 자리. 빈칸을 두어도 "-1", "번길 5", "9길 5", 괄호 밖의 다른 길 번호가 이어지면 다른 주소다("- 2층"은 층이다).
  * 링크는 이름까지 같을 때만 두고 카드에서 눌러 볼 수 있어, 좌표(isAddressDetail)보다 느슨하다
  */
-const AFTER_ADDRESS = /^(?=$|[\s,(])(?![\s,]*[-‐-―−]\s*\d)(?!\s*번길)(?!.*(?:로|길) ?\d+(?:-\d+)?(?=$|[\s,()]))/;
+const AFTER_ADDRESS = /^(?=$|[\s,(])(?![\s,]*[-‐-―−]\s*\d+(?!\d|\s*층))(?!\s*번길)(?!.*(?:로|길) ?\d+(?:-\d+)?(?=$|[\s,()]))/;
 
 /* 담은 주소로 시작하는 동안만(층·호를 이어 적은 때) 같은 주소로 본다 */
 function startsWithAddress(address, base) {
   const from = spaced(base);
   const now = spaced(address);
-  return Boolean(from) && now.startsWith(from) && AFTER_ADDRESS.test(now.slice(from.length));
+  /* 괄호 안의 다른 길 번호("110 (가상로 5)")는 같은 건물의 덧말이다 */
+  return Boolean(from) && now.startsWith(from) && AFTER_ADDRESS.test(now.slice(from.length).replace(/\([^()]*\)/g, ' '));
 }
 
 const addressKept = (manual) => startsWithAddress(manual.address, manual.linkFor);
 
 /*
  * 좌표를 둔 채 주소의 번호 뒤에 이어 적을 수 있는 말만 정해 둔다. 여기 없는 꼴은 모두 다른 주소로 본다(헷갈리면 좌표를 비운다).
- *   UNIT: 단위가 붙은 숫자(2층, 지하1층, B1층, 201호, 101동)와 가동·A동. 붙여 적어도 된다(101동202호)
- *   건물 이름: 숫자가 없는 두 글자 이상의 말. 한 글자(의, 산, 및)와 주소를 잇는 말(번지, 다시, 에서), 다른 동네나 길로 끝나는 말은 아니다
+ *   UNIT: 단위가 붙은 숫자(2층, 지하1층, B1층, 201호, 101동)와 가동·A동·상가동, 영문 층 표기(2F, B1, B1F. 대소문자 무관). 붙여 적어도 된다(101동202호)
+ *   건물 이름: 숫자가 없는 두 글자 이상의 말. 한 글자(의, 산, 및)와 주소를 잇는 말(번지, 다시, 에서), 옆·뒤편·부근·일대처럼 다른 자리를 가리키는 말, 다른 동네나 길로 끝나는 말은 아니다
  *   DONG_NAME: 괄호 안의 동 이름. 괄호 안에서만 이름에 숫자가 있을 수 있다(나래로1가, 새빛1동)
  */
-const UNIT = /^(?:(?:지하|지상|[A-Za-z])?제?\d+(?:층|호실?)|제?\d+동|[가나다라마바사아자차카타파하A-Za-z]동)+$/;
+const UNIT = /^(?:(?:지하|지상|[A-Za-z])?제?\d+(?:층|호실?)|제?\d+동|(?:[가나다라마바사아자차카타파하A-Za-z]|상가)동|[Bb][1-9][Ff]?|[1-9]\d?[Ff])+$/;
 const BUILDING_WORD = /^[가-힣A-Za-z][가-힣A-Za-z&·]+$/;
-const LINKING_WORD = /번지|번길|번째|필지|블록|블럭|다시|대시|에서|부터|까지|그리고|또는|혹은|근처|인근|건너편|맞은편|(?:시|군|구|읍|면|동|리|로|길)$/;
+const LINKING_WORD = /번지|번길|번째|필지|블록|블럭|다시|대시|에서|부터|까지|그리고|또는|혹은|근처|인근|건너편|맞은편|옆|뒤편|뒷편|부근|일대(?:에|$)|(?:시|군|구|읍|면|동|리|로|길)$/;
 const DONG_NAME = /^[가-힣]+(?:\d+가|\d*동|리)$/;
 
 const isDetailWord = (word) => UNIT.test(word) || (BUILDING_WORD.test(word) && !LINKING_WORD.test(word));
@@ -271,6 +276,25 @@ function sameSpot(address, from) {
   return now === spaced(from) || (Boolean(base) && now.startsWith(base) && isAddressDetail(now.slice(base.length)));
 }
 const foundKept = ({ found, address }) => Boolean(found) && [found.roadAddress, found.address].filter(Boolean).some((from) => sameSpot(address, from));
+
+export const SPOT_DROPPING_TEXT = '주소가 바뀌어 지도 위치가 빠져요. 지도에 넣으려면 주소로 다시 찾아 주세요.';
+export const SPOT_LOST_TEXT = '지도 위치가 빠졌어요. 지도에 넣으려면 주소로 다시 찾아 주세요.';
+
+/* 주소로 찾은 장소의 주소를 고쳐, 이대로 넣으면 좌표가 비는가. 주소를 비운 동안은 "주소를 적어 주세요"가 먼저라 아니다 */
+export const dropsSpot = (manual) => Boolean(manual.found) && Boolean(spaced(manual.address)) && !foundKept(manual);
+
+/*
+ * 좌표가 빠진 채 들어간 장소인가. 저장하지 않고 칸(manual.lost)에만 두어 새로고침하면 "직접 넣음"만 남는다.
+ * 서버에서 다시 받은 값과도 맞도록 좌표가 빈 같은 이름과 주소로 본다
+ */
+export const isLostPlace = (place, { lost }) => Boolean(lost) && isManualPlace(place)
+  && spaced(place.name) === spaced(lost.name) && spaced(place.roadAddress) === spaced(lost.roadAddress);
+
+/* 칸의 글을 장소(after)로 넣은 뒤의 빈 칸. 좌표가 이번에 빠졌거나, 빠져 있던 장소(before)를 좌표 없이 다시 고쳤으면 그 사실을 남긴다 */
+export function settledManual(manual, before, after) {
+  const lost = dropsSpot(manual) || (isLostPlace(before, manual) && isManualPlace(after));
+  return lost ? { ...emptyManualPlace(), lost: after } : emptyManualPlace();
+}
 
 /* 링크는 이름과 주소가 담을 때 그대로인 동안만. 아니면 빈 글자이고, 원래대로 적으면 다시 붙는다 */
 export const manualLink = (manual, storeName) => (addressKept(manual) && nameKept(manual, storeName) ? manual.link : '');

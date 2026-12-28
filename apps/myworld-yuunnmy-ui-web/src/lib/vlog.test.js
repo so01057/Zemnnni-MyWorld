@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { editManualPlace, emptyManualPlace, manualLink, undoManualPlace } from './place.js';
+import { editManualPlace, emptyManualPlace, isLostPlace, manualFromPlace, manualLink, undoManualPlace } from './place.js';
 import { POST_REVIEW, POST_VLOG, isEmptySlot, moveSlot, newSlot, placesErrors, placesToSave, postTypeLabel, slotField, slotsAfterSave, switchPostType as turn, afterHeadRemoved, editHead, hasUnpickedQuery, headSlot, otherPlaceCount } from './vlog.js';
 import { errorText } from './messages.js';
 import { checkTurn, createBody, firstErrorField, formAfterSave, formFromReview, formWhenSame, isTouched, keepUnsent, keptPlaceText, lockedNotice, patchBody, placesNote, settleErrors, settleUndo, validateForm } from './review.js';
@@ -524,4 +524,16 @@ test('화면 0~3곳과 저장된 0~3곳의 모든 짝: 다시 읽은 저장은 �
     if (!back && shown.length > 1) assert.match(note, new RegExp(`${shown.length - 1}곳은 맛집 리뷰로 저장하면 사라져요`), name);
   }
   assert.deepEqual([pairs, blind], [128, 32]);
+});
+
+test('칸의 글로 바로 저장해 좌표가 빠져도 저장 뒤의 칸에 남는다(맛집, vlog)', () => {
+  const before = { name: '가상 국수집', category: '', address: '지어낸동 1', roadAddress: '지어낸로 1', mapx: '127.0000001', mapy: '37.5000001', link: '' };
+  const manualPlace = editManualPlace(manualFromPlace(before, ''), { address: '지어낸로 9' }, '');
+  for (const review of [{ storeName: '가상 국수집', place: before }, { postType: 'VLOG', places: [before] }]) {
+    const form = formFromReview(review);
+    const editing = { ...form, places: [{ ...form.places[0], manualPlace, mode: 'manual' }] };
+    const sent = patchBody(review, editing);
+    const after = formAfterSave({ ...review, ...sent }, editing);
+    assert.equal(isLostPlace(after.places[0].place, after.places[0].manualPlace), true, review.postType ?? 'REVIEW');
+  }
 });
