@@ -19,6 +19,7 @@ test('한 주는 일요일부터 토요일까지이고 달·해를 넘는다', (
   assert.equal(weekTitle(weekDays(new Date(2026, 10, 30))), '2026년 11월 29일 ~ 12월 5일');
   assert.equal(weekTitle(cross), '2026년 12월 27일 ~ 2027년 1월 2일');
   assert.equal(weekTitleShort(cross), '12.27~1.2');
+  assert.equal(weekTitleShort(week), '12.20~26');
 });
 
 test('이전·다음은 주간이면 7일, 월간이면 한 달이고 이번 달로 돌아오면 오늘이다', () => {

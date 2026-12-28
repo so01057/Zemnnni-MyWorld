@@ -2323,8 +2323,11 @@ export default function App() {
                 <button type="button" className="icon-btn" aria-label={isWeek ? '이전 주' : '이전 달'} onClick={() => step(calendarView, -1)}><ChevronIcon direction="left" /></button>
                 {isWeek && compact ? (
                   <span className="plan-month-label"><span aria-hidden="true">{weekTitleShort(week)}</span><span className="plan-sr-only">{weekTitle(week)}</span></span>
+                ) : isWeek ? (
+                  <span className="plan-month-label">{weekTitle(week)}</span>
                 ) : (
-                  <span className="plan-month-label">{isWeek ? weekTitle(week) : `${year}년 ${month + 1}월`}</span>
+                  /* 휴대폰에서 자리가 모자라면 짧은 글로 바꿔 보인다(index.css의 @container) */
+                  <span className="plan-month-label"><span className="plan-month-full">{year}년 {month + 1}월</span><span className="plan-month-short" aria-hidden="true">{year}.{month + 1}</span></span>
                 )}
                 <button type="button" className="icon-btn" aria-label={isWeek ? '다음 주' : '다음 달'} onClick={() => step(calendarView, 1)}><ChevronIcon direction="right" /></button>
                 <button type="button" className="btn-ghost" onClick={() => setCursor(new Date())}>오늘</button>

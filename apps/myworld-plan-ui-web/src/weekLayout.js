@@ -34,10 +34,10 @@ export function weekTitle(days) {
   return `${start} ~ ${b.getDate()}일`;
 }
 
-/* 휴대폰 이동 줄에 들어가는 짧은 기간 글자 */
+/* 휴대폰 이동 줄에 들어가는 짧은 기간 글자. 320px에서도 단추와 한 줄에 들어가게 같은 달이면 뒤쪽 달을 적지 않는다 */
 export function weekTitleShort(days) {
   const a = days[0], b = days[days.length - 1];
-  return `${a.getMonth() + 1}.${a.getDate()}~${b.getMonth() + 1}.${b.getDate()}`;
+  return `${a.getMonth() + 1}.${a.getDate()}~${a.getMonth() === b.getMonth() ? '' : `${b.getMonth() + 1}.`}${b.getDate()}`;
 }
 
 /*
