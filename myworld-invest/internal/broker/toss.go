@@ -788,21 +788,6 @@ func (c *TossClient) balance(ctx context.Context, id pairID, token string, accou
 	return b, nil
 }
 
-// PlaceOrder only checks the token and account: the real order call was left commented out in
-// Java, so a mock answer comes back. A failed check is a FAILED order with the screen text.
-func (c *TossClient) PlaceOrder(ctx context.Context, appKey, appSecret string, accountNo, stockCode, orderType, _ *string,
-	quantity int64, price *jv.Decimal) (OrderResult, error) {
-	token, err := c.token(ctx, appKey, appSecret)
-	if err != nil {
-		return failedOrder(UserMessage(err)), nil
-	}
-	if _, _, err := c.accountSeq(ctx, pairOf(appKey, appSecret), token, accountNo); err != nil {
-		return failedOrder(UserMessage(err)), nil
-	}
-	slog.InfoContext(ctx, "[TossInvestClient] 주문 API 호출 (모의)", "orderType", orderSide(orderType))
-	return mockOrder(Toss), nil
-}
-
 // ParseTossBalance reads a HoldingsOverview answer. Exported for the parsing tests.
 func ParseTossBalance(raw map[string]any, rate jv.Decimal) (Balance, error) {
 	b, _, err := parseTossBalance(raw, rate)

@@ -343,13 +343,15 @@ race detector now and then.)
 func TestStreamsOfOneUserShareOneQuoteConnection(t *testing.T) {
 	captureLog(t)
 	type stream struct {
+		w      *client
 		cancel context.CancelFunc
 		done   <-chan struct{}
 	}
 	opener := func(t *testing.T, s *streams) func() stream {
 		return func() stream {
 			ctx, cancel := context.WithCancel(context.Background())
-			return stream{cancel: cancel, done: s.open(ctx, newClient(t))}
+			w := newClient(t)
+			return stream{w: w, cancel: cancel, done: s.open(ctx, w)}
 		}
 	}
 	closeAll := func(t *testing.T, list ...stream) {
@@ -372,6 +374,10 @@ func TestStreamsOfOneUserShareOneQuoteConnection(t *testing.T) {
 		s, feed := countedStreams(t, time.Millisecond)
 		open := opener(t, s)
 		tabs := []stream{open(), open(), open()}
+		/* a stream writes its comment line, then joins the connection, and only then its first round */
+		for _, x := range tabs {
+			soon(t, "every stream to have joined", func() bool { return x.w.writes.Load() >= 2 })
+		}
 		soon(t, "the quote connection", up(feed, 1))
 		closeAll(t, tabs[0], tabs[1])
 		time.Sleep(30 * time.Millisecond)

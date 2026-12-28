@@ -2,7 +2,6 @@ package broker
 
 import (
 	"context"
-	"encoding/json"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
@@ -131,7 +130,7 @@ func TestTossPairWithoutATokenAsksToss(t *testing.T) {
 	if got := s.issues(); len(got) != 2 || got[1] != "wrong" {
 		t.Fatalf("token requests = %v, want the second pair to ask for its own", got)
 	}
-	// A refused pair is not sent to Toss again for tossRefusalPause, so each later call here
+	// A refused pair is not sent to Toss again for tossRefusalPause, so the later call here
 	// starts after that pause has ended.
 	now := time.Now()
 	c.refused.now = func() time.Time { return now }
@@ -139,70 +138,8 @@ func TestTossPairWithoutATokenAsksToss(t *testing.T) {
 	if got := c.FetchCandles(ctx, "ak", "wrong", "005930", "1d", 10, false, "KR"); len(got) != 0 {
 		t.Fatalf("candles = %+v", got)
 	}
-	now = now.Add(tossRefusalPause)
-	if res, err := c.PlaceOrder(ctx, "ak", "wrong", &acct, nil, nil, nil, 1, nil); err != nil || res.Status != "FAILED" {
-		t.Fatalf("order = %+v, %v", res, err)
-	}
-	if got := s.issues(); len(got) != 4 {
+	if got := s.issues(); len(got) != 3 {
 		t.Fatalf("token requests = %v, every call of the second pair asks for its own", got)
-	}
-}
-
-func TestKISAndKiwoomTokensAreCachedPerKeyPair(t *testing.T) {
-	type fetch func(secret string) (Balance, error)
-	cases := map[string]struct {
-		tokenPath, secretField, tokenJSON, ok string
-		client                                func(url string) fetch
-	}{
-		KIS: {"/oauth2/tokenP", "appsecret", `{"access_token":"%s","expires_in":86400}`,
-			`{"rt_cd":"0","output1":[{"pdno":"%s"}],"output2":[]}`,
-			func(url string) fetch {
-				c, acct := NewKISClient(url), "1234567801"
-				return func(secret string) (Balance, error) {
-					return c.FetchBalance(context.Background(), "ak", secret, &acct)
-				}
-			}},
-		Kiwoom: {"/oauth2/token", "secretkey", `{"token":"%s","expires_dt":"20991231235959"}`,
-			`{"acnt_evlt_remn_indv_tot":[{"stk_cd":"A%s"}]}`,
-			func(url string) fetch {
-				c := NewKiwoomClient(url)
-				return func(secret string) (Balance, error) {
-					return c.FetchBalance(context.Background(), "ak", secret, nil)
-				}
-			}},
-	}
-	for name, tc := range cases {
-		t.Run(name, func(t *testing.T) {
-			s := &pairServer{}
-			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-				if r.URL.Path == tc.tokenPath {
-					body := map[string]string{}
-					_ = json.NewDecoder(r.Body).Decode(&body)
-					_, _ = fmt.Fprintf(w, tc.tokenJSON, s.issue(body[tc.secretField]))
-					return
-				}
-				owner := s.secretOf(r)
-				if owner == "" {
-					w.WriteHeader(http.StatusUnauthorized)
-					return
-				}
-				_, _ = fmt.Fprintf(w, tc.ok, owner)
-			}))
-			defer srv.Close()
-			get := tc.client(srv.URL)
-			for _, secret := range []string{"s1", "s2", "s1"} {
-				b, err := get(secret)
-				if err != nil {
-					t.Fatal(err)
-				}
-				if heldSymbol(t, b) != secret {
-					t.Fatalf("pair %s got the token of %s", secret, heldSymbol(t, b))
-				}
-			}
-			if got := s.issues(); len(got) != 2 || got[0] != "s1" || got[1] != "s2" {
-				t.Fatalf("token requests = %v, want one per pair", got)
-			}
-		})
 	}
 }
 

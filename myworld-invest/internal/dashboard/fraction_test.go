@@ -113,7 +113,7 @@ func TestTransactionQuantityIsTheExactOne(t *testing.T) {
 	quarter.Quantity, quarter.QuantityExact = 0, n("0.25")
 	deposit := broker.Transaction{TradeDate: "2026-12-02", Type: broker.TxDeposit, Flow: broker.FlowIn, Amount: n("1000")}
 	k := broker.Key{ID: "ka", BrokerCode: broker.Toss}
-	raw, _ := json.Marshal([]Transaction{txItem(k, quarter), txItem(k, deposit), txItem(broker.Key{ID: "kb", BrokerCode: broker.KIS}, tx("2026-12-03", "000001"))})
+	raw, _ := json.Marshal([]Transaction{txItem(k, quarter), txItem(k, deposit), txItem(broker.Key{ID: "kb", BrokerCode: "KIS"}, tx("2026-12-03", "000001"))})
 	for _, want := range []string{`"quantity":0.25,`, `"quantityExact":0.25,`, `"quantity":0,`, `"quantityExact":null,`, `"quantity":1,`, `"quantityExact":1,`} {
 		if !strings.Contains(string(raw), want) {
 			t.Errorf("%s missing in %s", want, raw)

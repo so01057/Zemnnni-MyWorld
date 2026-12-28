@@ -3,11 +3,8 @@ package broker
 import (
 	"context"
 	"crypto/sha256"
-	"encoding/json"
 	"errors"
-	"log/slog"
 	"net/http"
-	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -74,12 +71,6 @@ func callMap(ctx context.Context, method, url string, body []byte, headers ...st
 	return object(v)
 }
 
-// jsonBody marshals a request body Java sent with Map.of.
-func jsonBody(m map[string]string) []byte {
-	b, _ := json.Marshal(m)
-	return b
-}
-
 const (
 	get  = http.MethodGet
 	post = http.MethodPost
@@ -89,14 +80,6 @@ const (
 func sub16(s string, from, to int) string {
 	u := utf16.Encode([]rune(s))
 	return string(utf16.Decode(u[from:to]))
-}
-
-// splitAccount is KIS's "8 digits + 2 digit product code" split.
-func splitAccount(accountNo string) (string, string) {
-	if jv.UTF16Len(accountNo) >= 10 {
-		return sub16(accountNo, 0, 8), sub16(accountNo, 8, 10)
-	}
-	return accountNo, "01"
 }
 
 // pairID names one registered pair of app key and secret: sha256(appKey NUL appSecret). Caches
@@ -110,15 +93,13 @@ func pairOf(appKey, appSecret string) pairID {
 // tokenCache keeps one token per registered pair of app key and secret: a token is given only to
 // a request that carries the pair it was issued for. One issue runs per pair at a time, and
 // concurrent requests with an empty cache share it. A token the broker rejects is dropped
-// with invalidate, and forget drops a pair that was changed or deleted. minReissue is the
-// shortest gap between two issues for one pair (KIS allows one a minute); a token asked for
-// sooner is errReissueTooSoon.
+// with invalidate, and forget drops a pair that was changed or deleted. Neither map grows with
+// every pair ever used: storing a token drops the ones that expired, and an issue leaves issuing
+// when it ends.
 type tokenCache struct {
-	mu         sync.Mutex
-	m          map[pairID]cachedToken
-	issuing    map[pairID]*tokenIssue
-	issuedAt   map[pairID]time.Time
-	minReissue time.Duration
+	mu      sync.Mutex
+	m       map[pairID]cachedToken
+	issuing map[pairID]*tokenIssue
 }
 
 // tokenIssue is one issue under way and the requests waiting for it. token and err are set
@@ -136,9 +117,6 @@ type cachedToken struct {
 	expiresAt time.Time
 }
 
-// errReissueTooSoon is a new token asked for before minReissue passed since the last one.
-var errReissueTooSoon = errors.New("토큰 재발급 최소 간격 전")
-
 func (c *tokenCache) get(id pairID) (string, bool) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
@@ -152,6 +130,17 @@ func (c *tokenCache) get(id pairID) (string, bool) {
 func (c *tokenCache) put(id pairID, value string, expiresAt time.Time) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
+	c.store(id, value, expiresAt)
+}
+
+// store keeps the pair's token and drops every expired one. The caller holds c.mu.
+func (c *tokenCache) store(id pairID, value string, expiresAt time.Time) {
+	now := time.Now()
+	for k, t := range c.m {
+		if !now.Before(t.expiresAt) {
+			delete(c.m, k)
+		}
+	}
 	if c.m == nil {
 		c.m = map[pairID]cachedToken{}
 	}
@@ -168,7 +157,7 @@ func (c *tokenCache) invalidate(id pairID, token string) {
 	}
 }
 
-// forget drops the pair's token. The time of its last issue stays, so minReissue still holds.
+// forget drops the pair's token.
 func (c *tokenCache) forget(id pairID) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
@@ -195,10 +184,6 @@ func (c *tokenCache) obtain(ctx context.Context, id pairID, issue func(ctx conte
 	}
 	f := c.issuing[id]
 	if f == nil {
-		if last := c.issuedAt[id]; c.minReissue > 0 && !last.IsZero() && time.Since(last) < c.minReissue {
-			c.mu.Unlock()
-			return "", errReissueTooSoon
-		}
 		ictx, cancel := context.WithCancel(context.WithoutCancel(ctx))
 		f = &tokenIssue{done: make(chan struct{}), cancel: cancel}
 		if c.issuing == nil {
@@ -237,14 +222,7 @@ func (c *tokenCache) run(ctx context.Context, id pairID, f *tokenIssue, issue fu
 	if c.issuing[id] == f {
 		delete(c.issuing, id)
 		if err == nil {
-			if c.issuedAt == nil {
-				c.issuedAt = map[pairID]time.Time{}
-			}
-			if c.m == nil {
-				c.m = map[pairID]cachedToken{}
-			}
-			c.issuedAt[id] = time.Now()
-			c.m[id] = cachedToken{value: t, expiresAt: expiresAt}
+			c.store(id, t, expiresAt)
 		}
 	}
 	close(f.done)
@@ -263,52 +241,4 @@ func waited(broker string, err error) error {
 func rejected(err error) bool {
 	var api *APIError
 	return errors.As(err, &api) && api.Kind == FailAuth && api.Step != stepIssue
-}
-
-// withToken runs call with the cached token. When the broker rejects that token (someone else
-// got a new one with the same pair, which voids the old one at Toss), the token is dropped and
-// call runs once more with a fresh one. A second rejection is returned as it is.
-func withToken[T any](ctx context.Context, cache *tokenCache, id pairID, logPrefix string,
-	token func() (string, error), call func(token string) (T, error)) (T, error) {
-	t, err := token()
-	if err != nil {
-		var zero T
-		return zero, err
-	}
-	out, err := call(t)
-	if !rejected(err) {
-		return out, err
-	}
-	slog.WarnContext(ctx, logPrefix+" 토큰 거부, 다시 발급해 한 번 재시도")
-	cache.invalidate(id, t)
-	if t, err = token(); err != nil {
-		var zero T
-		return zero, err
-	}
-	return call(t)
-}
-
-// mockOrder is the answer every client gave while the real order call stayed commented out.
-func mockOrder(broker string) OrderResult {
-	return OrderResult{OrderID: str("MOCK-" + broker + "-" + millis()), Status: "MOCK", Message: "모의 주문 처리됨 (실제 거래 비활성)"}
-}
-
-func failedOrder(msg string) OrderResult { return OrderResult{Status: "FAILED", Message: msg} }
-
-func millis() string { return strconv.FormatInt(time.Now().UnixMilli(), 10) }
-
-// orderSide is the order type as a caller sent it, cut to "BUY", "SELL" or "other": the caller
-// can write anything there.
-func orderSide(p *string) string {
-	if p != nil && (*p == "BUY" || *p == "SELL") {
-		return *p
-	}
-	return "other"
-}
-
-func strOr(p *string) string {
-	if p == nil {
-		return "null"
-	}
-	return *p
 }

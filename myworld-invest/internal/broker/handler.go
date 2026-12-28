@@ -21,7 +21,6 @@ func (h *Handler) Routes(r chi.Router) {
 		r.Use(authheader.RequireUser)
 		r.Get("/", h.mine)
 		r.Post("/", h.register)
-		r.Get("/supported-brokers", h.supported)
 		r.Get("/{id}/accounts", h.accounts)
 		r.Put("/{id}", h.update)
 		r.Patch("/{id}/nickname", h.rename)
@@ -96,8 +95,4 @@ func (h *Handler) delete(w http.ResponseWriter, r *http.Request) {
 func (h *Handler) accounts(w http.ResponseWriter, r *http.Request) {
 	out, err := h.svc.Accounts(r.Context(), userID(r), chi.URLParam(r, "id"))
 	httpx.Reply(w, r, out, err)
-}
-
-func (h *Handler) supported(w http.ResponseWriter, r *http.Request) {
-	httpx.Reply(w, r, h.svc.Supported(), nil)
 }

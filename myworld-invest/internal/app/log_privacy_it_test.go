@@ -214,7 +214,7 @@ func TestIntegrationLogsNameNoStockOrAccount(t *testing.T) {
 	fake := httptest.NewServer(outside)
 	defer fake.Close()
 	mailHost, mailPort := logMailServer(t)
-	cfg := platform.Config{URLs: platform.URLs{Toss: fake.URL, KIS: fake.URL, Kiwoom: fake.URL, Yahoo: fake.URL, Naver: fake.URL,
+	cfg := platform.Config{URLs: platform.URLs{Toss: fake.URL, Yahoo: fake.URL, Naver: fake.URL,
 		KIND: fake.URL, Nasdaq: fake.URL, KakaoAuth: fake.URL, KakaoAPI: fake.URL},
 		Mail: platform.Mail{Host: mailHost, Port: mailPort, From: "noreply@example.com"}}
 	services := Build(pool, cfg, cipher, paths)
@@ -308,15 +308,11 @@ func TestIntegrationLogsNameNoStockOrAccount(t *testing.T) {
 	}
 	connectKakao(first, "01ITLOGKAKAOFIRST000000000", token)
 	services.Scheduler.Tick(ctx, briefTime)
-	order := map[string]any{"brokerKeyId": key, "stockCode": logKR, "orderType": "BUY", "quantity": logQuantity, "price": logPrice}
-	call(first, "POST", "/orders", order, 200)
 
 	/* refusals */
 	call(first, "POST", "/manual-holdings", holding, 409)
 	call(first, "POST", "/manual-holdings", map[string]any{"accountLabel": logBundle, "stockCode": logUnknown, "quantity": 1, "avgPrice": 1}, 400)
 	call(first, "DELETE", "/manual-holdings/"+row, nil, 200)
-	order["brokerKeyId"] = "nope"
-	call(first, "POST", "/orders", order, 404)
 	/* the database refuses the NUL: an error nobody planned for, on an address with the stock in it */
 	call(first, "GET", "/stocks/"+logKR+"%00/chart", nil, 500)
 	call(first, "GET", "/stocks/"+logUS+"%00/detail", nil, 500)
@@ -357,7 +353,7 @@ func TestIntegrationLogsNameNoStockOrAccount(t *testing.T) {
 		"[DividendService] 배당 모으기 완료", "[DividendService] 배당 모으기 실패",
 		"[ManualHoldingService] 직접 입력 종목 추가", "[NotificationSettingService] 알림별 종목 저장",
 		"[EmailNotificationService] 이메일 발송 완료", "[EmailNotificationService] 이메일 발송 실패",
-		"[OrderService] 주문 요청", "[InvestController] 처리하지 못한 오류",
+		"[InvestController] 처리하지 못한 오류",
 		"[TransactionController] 거래내역 조회", `"step":"거래내역 조회"`, `"route":"/api/v1/invest/stocks/search"`,
 		"[MorningBriefScheduler] 브리핑 발송 시작", "[MorningBriefScheduler] 대상 조회 실패",
 		"[KakaoNotificationService] 카카오톡 발송 완료", "[MorningBriefScheduler] 카카오 발송 실패", `"error":"decrypt"`,

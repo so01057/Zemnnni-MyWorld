@@ -18,7 +18,7 @@ func TestRealtimeQuotesAreOnAndPointAtTossUnlessTold(t *testing.T) {
 	if cfg.QuoteRealtime || cfg.URLs.TossWS != "ws://localhost:9000/ws/v1" || cfg.URLs.Toss != "http://localhost:9001" {
 		t.Fatalf("overridden: realtime %v, ws %q, api %q", cfg.QuoteRealtime, cfg.URLs.TossWS, cfg.URLs.Toss)
 	}
-	if other := DefaultURLs(); cfg.URLs.KIS != other.KIS || cfg.URLs.Kiwoom != other.Kiwoom {
+	if other := DefaultURLs(); cfg.URLs.Yahoo != other.Yahoo || cfg.URLs.Naver != other.Naver {
 		t.Fatal("only the Toss addresses may be overridden")
 	}
 }

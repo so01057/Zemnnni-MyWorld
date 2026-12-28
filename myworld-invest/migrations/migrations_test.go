@@ -19,7 +19,7 @@ func TestVersionsAreContiguous(t *testing.T) {
 			t.Fatalf("%s: want version %d", name, i+1)
 		}
 	}
-	if len(names) != 10 || LastFlyway != 5 {
+	if len(names) != 11 || LastFlyway != 5 {
 		t.Fatalf("%d files, LastFlyway %d: goose-only changes start after the Flyway versions", len(names), LastFlyway)
 	}
 }
@@ -197,5 +197,27 @@ func TestDividendListedColumns(t *testing.T) {
 	}
 	if regexp.MustCompile(`(?i)\b(DROP|DELETE|UPDATE|TRUNCATE|CREATE)\b`).MatchString(up) || regexp.MustCompile(`(?i)\b(DELETE|UPDATE|TRUNCATE|TABLE IF)\b`).MatchString(down) {
 		t.Error("00010 must only add and drop its columns")
+	}
+}
+
+// 00011 deletes the API paths of the brokers that are no longer called and nothing else; the keys
+// users registered for them stay. Its Down puts back what the old code seeded.
+func TestUnusedBrokerPathsAreDropped(t *testing.T) {
+	raw, err := fs.ReadFile(FS, "00011_drop_unused_broker_paths.sql")
+	if err != nil {
+		t.Fatal(err)
+	}
+	up, down, ok := strings.Cut(strings.ReplaceAll(string(raw), "\r\n", "\n"), "-- +goose Down")
+	if !ok || !strings.HasPrefix(up, "-- +goose Up") {
+		t.Fatal("00011 needs an Up and a Down")
+	}
+	if got := strings.TrimSpace(stripComment(strings.TrimPrefix(up, "-- +goose Up"))); got !=
+		"DELETE FROM inv_broker_api_config WHERE broker_code IN ('KIS', 'KIWOOM');" {
+		t.Fatalf("up = %q", got)
+	}
+	down = strings.TrimSpace(stripComment(down))
+	if !strings.HasPrefix(down, "INSERT INTO inv_broker_api_config (") || !strings.HasSuffix(down, "ON CONFLICT DO NOTHING;") ||
+		strings.Count(down, "'01KISAPICONFIG") != 3 || strings.Count(down, ";") != 1 {
+		t.Fatalf("down = %q", down)
 	}
 }

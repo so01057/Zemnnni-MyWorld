@@ -58,9 +58,9 @@ func TestOldKeyOfAnotherBrokerIsListedAndTossStillCounts(t *testing.T) {
 	logs := captureLogs(t)
 	toss := &fakeClient{code: broker.Toss, bal: broker.Balance{TotalEvaluationAmount: n("1000"), TotalPurchaseAmount: n("800"),
 		TotalProfitAmount: n("200"), Positions: []broker.Position{{StockCode: "000001", EvaluationAmount: n("1000")}}}}
-	kiwoom := &fakeClient{code: broker.Kiwoom, bal: broker.Balance{TotalEvaluationAmount: n("777")}}
+	kiwoom := &fakeClient{code: "KIWOOM", bal: broker.Balance{TotalEvaluationAmount: n("777")}}
 	clients := &countingClients{Clients: broker.NewClients(toss, kiwoom)}
-	svc := NewService(keyService(t, clients.Clients, true, oldKey("old", broker.Kiwoom, "옛 키움")), clients)
+	svc := NewService(keyService(t, clients.Clients, true, oldKey("old", "KIWOOM", "옛 키움")), clients)
 
 	for range 3 {
 		res, err := svc.Build(context.Background(), "u1")
@@ -71,7 +71,7 @@ func TestOldKeyOfAnotherBrokerIsListedAndTossStillCounts(t *testing.T) {
 		if !res.HasKeys || res.AllFailed() || len(res.BrokerAssets) != 1 || res.BrokerAssets[0].KeyID != "toss" || len(res.Positions) != 1 {
 			t.Fatalf("dashboard = %+v", res)
 		}
-		want := FailedBroker{KeyID: "old", AccountNickname: "옛 키움", BrokerCode: broker.Kiwoom, Reason: "UNSUPPORTED_BROKER",
+		want := FailedBroker{KeyID: "old", AccountNickname: "옛 키움", BrokerCode: "KIWOOM", Reason: "UNSUPPORTED_BROKER",
 			Message: unsupportedText}
 		if len(res.FailedBrokers) != 1 || res.FailedBrokers[0] != want {
 			t.Fatalf("failedBrokers = %+v", res.FailedBrokers)
@@ -93,9 +93,9 @@ func TestOldKeyOfAnotherBrokerIsListedAndTossStillCounts(t *testing.T) {
 
 func TestUserWithOldKeysOnlyGetsAnEmptyDashboardNotAFailure(t *testing.T) {
 	logs := captureLogs(t)
-	kis := &fakeClient{code: broker.KIS, bal: broker.Balance{TotalEvaluationAmount: n("777")}}
+	kis := &fakeClient{code: "KIS", bal: broker.Balance{TotalEvaluationAmount: n("777")}}
 	clients := &countingClients{Clients: broker.NewClients(kis)}
-	keys := keyService(t, clients.Clients, false, oldKey("k1", broker.KIS, "옛 KIS"), oldKey("k2", broker.Kiwoom, ""))
+	keys := keyService(t, clients.Clients, false, oldKey("k1", "KIS", "옛 KIS"), oldKey("k2", "KIWOOM", ""))
 	svc := NewService(keys, clients)
 
 	res, err := svc.Build(context.Background(), "u1")
@@ -114,7 +114,7 @@ func TestUserWithOldKeysOnlyGetsAnEmptyDashboardNotAFailure(t *testing.T) {
 			t.Fatalf("failedBrokers = %+v", res.FailedBrokers)
 		}
 	}
-	if res.FailedBrokers[1].AccountNickname != broker.Kiwoom {
+	if res.FailedBrokers[1].AccountNickname != "KIWOOM" {
 		t.Fatalf("a blank nickname shows the broker code: %+v", res.FailedBrokers[1])
 	}
 
@@ -131,7 +131,7 @@ func TestUserWithOldKeysOnlyGetsAnEmptyDashboardNotAFailure(t *testing.T) {
 func TestOldKeyDoesNotHideThatEveryTossKeyFailed(t *testing.T) {
 	toss := &fakeClient{code: broker.Toss, err: &broker.APIError{Broker: broker.Toss, Step: "토큰 발급", Kind: broker.FailAuth, Detail: "HTTP 401"}}
 	clients := broker.NewClients(toss)
-	res, err := NewService(keyService(t, clients, true, oldKey("old", broker.KIS, "옛 KIS")), clients).Build(context.Background(), "u1")
+	res, err := NewService(keyService(t, clients, true, oldKey("old", "KIS", "옛 KIS")), clients).Build(context.Background(), "u1")
 	if err != nil {
 		t.Fatal(err)
 	}
