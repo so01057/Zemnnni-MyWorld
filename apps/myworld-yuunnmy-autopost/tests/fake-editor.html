@@ -18,6 +18,9 @@
   .se-placesMap { background: #eef; }
   .se-place-add-button { visibility: hidden; }
   .se-place-map-search-result-item:hover .se-place-add-button { visibility: visible; }
+  .se-place-custom-info .se-place-add-button { visibility: visible; }
+  #naver-map { position: relative; width: 420px; height: 220px; background: #dfd; }
+  .se-place-custom-info { position: absolute; top: 4px; left: 4px; background: #fff; }
   .se-toast { position: fixed; bottom: 10px; right: 10px; background: #333; color: #fff; padding: 6px; }
   .se-is-selected { outline: 3px solid #2a7; }
   .se-image-loading { width: 160px; height: 120px; background: #eee; }
@@ -80,6 +83,13 @@
   // 1.2초에 진짜 결과로 바꾸고, once면 첫 검색은 무관한 목록만 그리고 다시 검색해야 진짜 결과를 준다.
   // placeReuse: 실제 장소 창(2026-12-22 확인)처럼 창을 열 때 추천 목록을 보이고, 검색하면 새 항목을 만들지 않고
   // 그 항목의 글자만 바꾼다(남는 항목은 지운다).
+  // placeDrawAfterPastes: 0보다 크면 확인을 눌러도 지도를 바로 그리지 않고, 그 뒤 붙여넣기가 그만큼 온 다음 그린다(늦은 지도).
+  // placeStuck이면 장소 창의 닫기 버튼과 Escape가 듣지 않는다.
+  // 지도에 직접 표시(2026-12-28 실제 네이버 확인): 켜면 지도가 기본 자리로 돌아가고 검색 칸이 잠긴다. 지도 객체는 지도 요소의
+  // React 안쪽(state.map)에만 있다. 지도를 누르면 그 좌표로 주소를 조회(GET addresses)한 뒤 이름 칸이 나오고, 추가를 눌러야
+  // 확인이 켜진다. pinMap이 false면 지도 객체가 없고, pinShiftM은 핀이 북쪽으로 어긋나는 거리(m), pinLookup이 false면 조회를
+  // 보내지 않고, pinAdd가 false면 추가를 눌러도 아무 일이 없다. pinNameMax가 0보다 크면 이름 칸이 그 글자 수까지만 받는다.
+  // deleteBroken이면 Delete가 아무것도 지우지 않는다.
   // 대표사진(2026-12-23 실제 네이버 확인): 사진 단위(.se-module-image)마다 "대표" 버튼(.se-set-rep-image-button, 켜지면
   // se-is-selected)이 있고 하나만 켜진다. 첫 사진이 저절로 대표가 된다. 슬라이드는 보이는 두 장에만 버튼을 그리고, 다음 버튼
   // (.se-imageGroup-navigation-button-next)을 눌러야 뒤 사진 버튼을 그린다. coverBroken이면 대표 버튼을 눌러도 켜지지 않는다.
@@ -88,6 +98,9 @@
   const OPTIONS = Object.assign({naverLike: false, uploadDelayMs: 200, endArea: true, caretOverlay: false,
                                  pastedImages: 'keep', stickyMarks: true, linkTrailingSlash: false,
                                  imageLayout: 'ask', groupDrop: 0, groupLimit: 0, placeStale: '', placeReuse: false,
+                                 placeDrawAfterPastes: 0, placeStuck: false,
+                                 pinNameMax: 0, deleteBroken: false,
+                                 pinMap: true, pinShiftM: 0, pinLookup: true, pinAdd: true,
                                  coverBroken: false, hashtags: 'all'},
                                 /*FAKE_OPTIONS*/{});
   const content = document.querySelector('.se-content');
@@ -465,6 +478,7 @@
     }
     flush();
     keepMarksFrom(lastPasted);
+    drawLateMaps();
   });
 
   function pasted(p) { p.setAttribute('data-pasted', '1'); return p; }
@@ -514,30 +528,113 @@
     '지어낸 지번 식당': ['지어낸 지번 식당']
   };
   let chosenPlace = null;
+  let lateMaps = [];
+
+  function drawMap(place) {
+    const c = comp('se-placesMap');
+    c.contentEditable = 'false';
+    c.appendChild(para(escapeHtml(place.name)));
+    if (place.lng) { c.dataset.lng = place.lng; c.dataset.lat = place.lat; }
+    appendBlock(c);
+  }
+
+  function choosePlace(d, place) {
+    chosenPlace = place;
+    d.querySelector('.se-popup-button-confirm').disabled = false;
+  }
+
+  class LatLng {
+    constructor(lat, lng) { this._lat = lat; this._lng = lng; }
+    lat() { return this._lat; }
+    lng() { return this._lng; }
+  }
+  window.naver = {maps: {LatLng}};
+
+  function setUpPinMap(d) {
+    const HOME = new LatLng(37.4890627, 126.92676);
+    const host = d.querySelector('#naver-map');
+    const toggle = d.querySelector('#place-custom-drop-pin');
+    let center = HOME;
+    const map = {getCenter: () => center, setCenter: (c) => { center = c; }, setZoom: () => {}};
+    if (OPTIONS.pinMap) {
+      host.__reactFiber$fake = {stateNode: host, return: {stateNode: {state: {map}}, return: null}};
+    }
+    toggle.addEventListener('change', () => {
+      center = HOME;
+      d.querySelector('.se-place-search-input').disabled = toggle.checked;
+    });
+    host.addEventListener('click', async (e) => {
+      if (!toggle.checked || e.target.closest('.se-place-custom-info')) return;
+      const box = host.getBoundingClientRect();
+      const lng = center.lng() + (e.clientX - box.left - box.width / 2) * 2e-6;
+      const lat = center.lat() - (e.clientY - box.top - box.height / 2) * 2e-6 + OPTIONS.pinShiftM / 111195;
+      if (OPTIONS.pinLookup) await fetch('/map/naver/addresses?language=ko&latitude=' + lat + '&longitude=' + lng);
+      host.innerHTML = '<div class="se-place-custom-info"><div class="se-place-custom-value">'
+        + '<input type="text" class="se-place-custom-name" placeholder="위치명을 입력하세요.">'
+        + '<p class="se-place-custom-address">가짜시 가짜로 1</p></div>'
+        + '<button type="button" class="se-place-add-button">추가</button></div>';
+      if (OPTIONS.pinNameMax) {
+        const box = host.querySelector('input');
+        box.addEventListener('input', () => { box.value = box.value.slice(0, OPTIONS.pinNameMax); });
+      }
+      host.querySelector('button').onclick = () => {
+        const name = host.querySelector('input').value;
+        if (name && OPTIONS.pinAdd) choosePlace(d, {name, lng, lat});
+      };
+    });
+  }
+
+  // 실제 네이버(2026-12-28 확인)처럼 마우스나 키로 고르지 않은 선택(스크립트가 만든 Range)은 Delete로 지우지 않는다.
+  let picked = '';
+  const remember = () => { picked = getSelection().toString(); };
+  // 세 번 누르면 문단이 아니라 보이는 한 줄만 고른다.
+  document.addEventListener('click', (e) => {
+    if (e.detail >= 3 && caretParagraph()) {
+      const s = getSelection();
+      s.collapseToStart();
+      s.modify('move', 'backward', 'lineboundary');
+      s.modify('extend', 'forward', 'lineboundary');
+    }
+    remember();
+  });
+  content.addEventListener('keydown', (e) => {
+    if (e.key === 'Delete' && (OPTIONS.deleteBroken || getSelection().toString() !== picked)) e.preventDefault();
+  }, true);
+  // 그런 선택에 글자를 치면 고른 글을 바꾸지 않고 본문 맨 앞에 넣는다(2026-12-28 확인).
+  content.addEventListener('beforeinput', (e) => {
+    const now = getSelection().toString();
+    if (e.inputType !== 'insertText' || !now || now === picked) return;
+    e.preventDefault();
+    content.querySelector('.se-component:not(.se-documentTitle) .se-text-paragraph').prepend(e.data);
+  }, true);
+
+  function drawLateMaps() {
+    lateMaps.forEach((m) => { m.pastes -= 1; });
+    lateMaps.filter((m) => m.pastes === 0).forEach((m) => drawMap(m.place));
+    lateMaps = lateMaps.filter((m) => m.pastes > 0);
+  }
 
   function openPlace() {
     const d = document.createElement('div');
     d.className = 'se-place-popup se-popup-placesMap';
     d.innerHTML = '<div class="se-place-search-keyword"><input class="se-place-search-input" placeholder="장소 검색">'
       + '<button type="button" class="se-place-search-button">검색</button></div>'
-      + '<div class="se-place-map-search-result"></div>'
+      + '<div class="se-place-map-search-result"></div><div id="naver-map"></div>'
+      + '<input type="checkbox" id="place-custom-drop-pin"><label for="place-custom-drop-pin">지도에 직접 표시</label>'
       + '<button type="button" class="se-popup-button-cancel">닫기</button>'
-      + '<button type="button" class="se-popup-button-confirm">확인</button>';
+      + '<button type="button" class="se-popup-button-confirm" disabled>확인</button>';
     document.body.appendChild(d);
     const input = d.querySelector('input');
     input.addEventListener('keydown', (e) => { if (e.key === 'Enter') searchPlace(d, input.value); });
     d.querySelector('.se-place-search-button').onclick = () => searchPlace(d, input.value);
-    d.querySelector('.se-popup-button-cancel').onclick = () => { chosenPlace = null; d.remove(); };
+    d.querySelector('.se-popup-button-cancel').onclick = () => { if (OPTIONS.placeStuck) return; chosenPlace = null; d.remove(); };
     d.querySelector('.se-popup-button-confirm').onclick = () => {
-      if (chosenPlace) {
-        const c = comp('se-placesMap');
-        c.contentEditable = 'false';
-        c.appendChild(para(escapeHtml(chosenPlace.name)));
-        appendBlock(c);
-      }
+      if (chosenPlace && OPTIONS.placeDrawAfterPastes) lateMaps.push({place: chosenPlace, pastes: OPTIONS.placeDrawAfterPastes});
+      else if (chosenPlace) drawMap(chosenPlace);
       chosenPlace = null;
       d.remove();
     };
+    setUpPinMap(d);
     input.focus();
     if (OPTIONS.placeReuse) showPlaces(d, STALE, 0);
   }
@@ -567,7 +664,7 @@
         found.forEach((p, i) => {
           old[i].querySelector('strong').textContent = p.name;
           old[i].querySelector('span').textContent = p.address;
-          old[i].querySelector('button').onclick = () => { chosenPlace = p; };
+          old[i].querySelector('button').onclick = () => choosePlace(d, p);
         });
         old.slice(found.length).forEach((el) => el.remove());
         return;
@@ -587,7 +684,7 @@
           + '<span class="se-place-map-search-result-address"></span></a> <button type="button" class="se-place-add-button">추가</button>';
         li.querySelector('strong').textContent = p.name;
         li.querySelector('span').textContent = p.address;
-        li.querySelector('button').onclick = () => { chosenPlace = p; };
+        li.querySelector('button').onclick = () => choosePlace(d, p);
         ul.appendChild(li);
       }
       box.appendChild(ul);

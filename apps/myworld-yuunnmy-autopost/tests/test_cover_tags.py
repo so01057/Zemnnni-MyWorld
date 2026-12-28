@@ -10,8 +10,9 @@ from __future__ import annotations
 import pytest
 
 from autopost import blocks as B
+from autopost.editor import EditorPage
 from autopost.flow import Job
-from autopost.poster import COVER_FAILED
+from autopost.poster import COVER_FAILED, TAGS_TEXT_CHANGED
 from autopost.report import ReviewReport, RunReport
 from autopost.testdraft import sample_draft
 from autopost.version import VERSION
@@ -176,3 +177,21 @@ def test_tags_unchecked_when_editor_cannot_tell(make_worker, server):  # noqa: F
     rr = worker.run([Job("R1")]).reviews[0]
     assert rr.result == "SAVED"
     assert "해시태그" not in rr.blocks[-1].attempts[-1].checks
+
+
+@needs_chrome
+@pytest.mark.parametrize("broken", ["delete", "caret"])
+def test_tags_are_not_typed_again_when_the_paragraph_is_not_confirmed_empty(make_worker, server, monkeypatch, broken):  # noqa: F811
+    """지워지지 않거나, 지운 뒤 캐럿이 그 문단에 있는지 모르면 다시 치지 않고 처음 넣은 태그를 그대로 두고 알린다."""
+    server.editor_options = {"hashtags": "typedOnly", "deleteBroken": broken == "delete"}
+    if broken == "caret":
+        monkeypatch.setattr(EditorPage, "_caret_in_empty", lambda self, index: False)
+    server.add(with_cover(sample_review("R1"), None, ["지어낸국수", "가상구맛집"]))
+    worker = make_worker()
+    login_myworld(worker, server)
+    report = worker.run([Job("R1")])
+    rr = report.reviews[0]
+    assert rr.result == "SAVED" and not rr.blocks[-1].attempts[-1].inserted, report.render()
+    assert [line for line in editor_lines(worker) if "#" in line] == ["#지어낸국수 #가상구맛집"]
+    assert editor_lines(worker)[-1] == "#지어낸국수 #가상구맛집"
+    assert rr.warnings and TAGS_TEXT_CHANGED not in rr.warnings, report.render()

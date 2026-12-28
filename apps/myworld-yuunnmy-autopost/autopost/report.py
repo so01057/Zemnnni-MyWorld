@@ -64,6 +64,7 @@ class Attempt:
 @dataclass
 class BlockResult:
     """detail은 보고서에만 남기는 설명(장소를 지도로 못 넣은 까닭), notice는 화면 결과 줄에도 보이는 알림이다.
+    warning은 사람이 네이버에서 고쳐야 하는 일(노란 줄)이다.
     placed_as는 블록 종류와 다른 컴포넌트로 넣었을 때의 종류(지도 대신 글이면 ["text"])."""
 
     index: int
@@ -76,6 +77,7 @@ class BlockResult:
     stopped: str | None = None
     detail: str | None = None
     notice: str | None = None
+    warning: str | None = None
     placed_as: list[str] | None = None
 
     @property

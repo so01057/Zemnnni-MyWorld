@@ -22,6 +22,7 @@ REVIEW = "/api/v1/yuunnmy/review"
 SILENT = "/api/v1/auth/silent"
 LATEST_RELEASE = f"{REVIEW}/desktop-releases/latest"
 REST_S = 30.0
+REST_MAX_S = 300.0
 
 
 def api_url_for(base_url: str) -> str:
@@ -122,14 +123,15 @@ class UrlTransport:
 
 
 def retry_after_s(value: str | None) -> float:
-    """429의 Retry-After(초). 없거나 초가 아니면 REST_S."""
+    """429의 Retry-After(초). 없거나 초가 아니면 REST_S이고, 길어도 REST_MAX_S까지만 따른다."""
     text = (value or "").strip()
-    return float(text) if text.isascii() and text.isdigit() else REST_S
+    return min(float(text), REST_MAX_S) if text.isascii() and text.isdigit() else REST_S
 
 
 class LoginPacer:
     """로그인을 기다리는 동안 silent를 부를 때를 정한다. 처음 SLOW_AFTER_S 동안 FAST_S마다, 그 뒤 SLOW_S마다 부르고,
-    429를 받으면 서버가 말한 만큼 쉰다. 쉬는 동안에는 사람이 앱으로 돌아와도(hurry) 부르지 않는다."""
+    429를 받으면 서버가 말한 만큼 쉰다. 사람이 앱으로 돌아오면(hurry) 앞 확인에서 FAST_S가 지난 때로 당긴다. 쉬는 동안에는
+    당기지 않는다."""
 
     FAST_S, SLOW_S, SLOW_AFTER_S = 5.0, 15.0, 120.0
 
@@ -139,16 +141,16 @@ class LoginPacer:
 
     def reset(self) -> None:
         self._since: float | None = None
-        self._next = self._rest_until = float("-inf")
+        self._next = self._last = self._rest_until = float("-inf")
 
     def due(self) -> bool:
         return self.clock() >= self._next
 
     def hurry(self) -> None:
-        self._next = self._rest_until
+        self._next = min(self._next, max(self._rest_until, self._last + self.FAST_S))
 
     def failed(self, rest_s: float = 0) -> None:
-        now = self.clock()
+        now = self._last = self.clock()
         if self._since is None:
             self._since = now
         interval = self.FAST_S if now - self._since < self.SLOW_AFTER_S else self.SLOW_S
@@ -169,7 +171,7 @@ class MyWorldApi:
         return bool(self._token)
 
     def check_login(self, eager: bool = False) -> bool:
-        """로그인됐는지. 아직이면 부를 때가 됐을 때만 silent를 부른다. eager면 간격을 기다리지 않는다(429로 쉬는 때는 빼고)."""
+        """로그인됐는지. 아직이면 부를 때가 됐을 때만 silent를 부른다. eager면 앞 확인에서 5초만 지났으면 부른다(429로 쉬는 때는 빼고)."""
         if self.logged_in:
             return True
         if eager:
