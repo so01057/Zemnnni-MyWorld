@@ -381,3 +381,29 @@ test('협찬을 바꾼 저장의 답을 잃고 처음 협찬으로 되돌리면,
     }
   }
 });
+
+test('거절된 저장과 같은 값을 다른 곳에서 저장했으면 내 저장이 아니다: 더 고친 칸은 겹침이다(칸마다)', () => {
+  for (const [field, { mine, theirs }] of Object.entries(EDITS)) {
+    const sent = mine(savedForm(review, concepts));
+    const more = savedForm({ ...review, ...theirs }, concepts);
+    for (const status of [400, 409]) {
+      const { landed: elsewhere, lost } = lose(review, sent, { status });
+      const got = mergeAnswer({ review, form: more, lost }, elsewhere, { concepts });
+      assert.deepEqual(got.clash, [{ field, seen: false }], `${field}: ${status}`);
+      assert.equal(value(got.form, field), value(more, field), field);
+    }
+    const { landed, lost } = lose(review, sent, { status: 502 });
+    assert.deepEqual(mergeAnswer({ review, form: more, lost }, landed, { concepts }).clash, [], `${field}: 저장됐을 수 있는 5xx는 내 저장이다`);
+  }
+});
+
+test('거절된 저장 뒤 처음 값으로 되돌렸으면 고친 것이 아니라, 다른 곳에서 바뀐 값을 겹침 없이 받는다(칸마다)', () => {
+  const opened = savedForm(review, concepts);
+  for (const [field, { mine, theirs }] of Object.entries(EDITS)) {
+    const server = { ...review, ...theirs };
+    const { lost } = lose(review, mine(opened), { status: 400 });
+    const got = mergeAnswer({ review, form: opened, lost }, server, { concepts });
+    assert.deepEqual([got.clash, unsavedFields(server, got.form, concepts)], [[], []], field);
+    assert.equal(value(got.form, field), value(savedForm(server, concepts), field), field);
+  }
+});
