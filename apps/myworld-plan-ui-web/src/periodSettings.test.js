@@ -10,6 +10,7 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { build } from 'esbuild';
 import { elementsIn, mountHooks, textOf } from '../../myworld-ui-common/src/testing/mountHooks.js';
+import { FOCUSABLE, initialFocusIndex } from '../../myworld-ui-common/src/modalFocus.js';
 import { GIVE_UP_DELAY_MS, REREAD_DELAY_MS } from './settingsStore.js';
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -62,11 +63,11 @@ const DOWN = () => reply(503, {});
 const LOST = () => Promise.reject(new TypeError('지어낸 끊김'));
 const HANGS = ({ signal }) => new Promise((_, reject) => { signal?.addEventListener('abort', () => reject(signal.reason)); });
 
-/* 로그인한 화면. reads는 설정 읽기의 답(다 쓰면 마지막 것), save와 record는 설정 저장과 날짜 기록의 답이다. page.saves에는 저장 본문이 쌓인다 */
-async function openApp(t, { reads = [OK], save, record = () => reply(200, { data: null }) } = {}) {
+/* 로그인한 화면. reads는 설정 읽기의 답(다 쓰면 마지막 것), save, record, days는 설정 저장, 날짜 기록, 예정일의 답이다. page.saves에는 저장 본문이 쌓인다 */
+async function openApp(t, { reads = [OK], save, record = () => reply(200, { data: null }), days = () => reply(200, { data: [] }) } = {}) {
   t.mock.timers.enable({ apis: ['setTimeout'] });
   const { React, App, createApiClient } = await load();
-  const page = { saves: [], records: 0 };
+  const page = { saves: [], records: 0, asked: 0 };
   t.mock.method(globalThis, 'fetch', async (url, options = {}) => {
     const method = options.method ?? 'GET';
     if (url.endsWith('/plan/settings') && method === 'GET') return (reads.length > 1 ? reads.shift() : reads[0])(options);
@@ -77,6 +78,7 @@ async function openApp(t, { reads = [OK], save, record = () => reply(200, { data
       return save ? save(options) : reply(200, { data: { ...STORED, ...body } });
     }
     if (url.endsWith('/plan/period/markers') && method === 'POST') { page.records += 1; return record(options); }
+    if (url.includes('/plan/period/predictions')) { page.asked += 1; return days(options); }
     return reply(200, { data: [] });
   });
   const token = `h.${Buffer.from(JSON.stringify({ sub: 'me' })).toString('base64url')}.s`;
@@ -106,7 +108,10 @@ async function openApp(t, { reads = [OK], save, record = () => reply(200, { data
     page.press = (text) => press(page.dialog, text);
     page.field = (placeholder) => elementsIn(page.dialog.result).find((element) => element.props?.placeholder === placeholder)?.props;
     page.type = async (placeholder, value) => { page.field(placeholder).onChange({ target: { value } }); await page.settle(); };
-    page.cells = () => elementsIn(page.dialog.result).find((element) => element.type === 'fieldset');
+    page.cells = () => elementsIn(page.dialog.result).find((element) => element.props?.role === 'group');
+    /* 주기 칸과 단추. 저마다 스스로 꺼져야 한다 */
+    page.controls = () => elementsIn(page.cells()).filter((element) => ['button', 'input'].includes(element.type));
+    page.isOff = () => page.controls().map((element) => Boolean(element.props.disabled));
     page.text = () => elementsIn(page.dialog.result).filter((element) => element.type === 'p' || element.type?.name === 'AlbumWarning').map(textOf).join('\n');
     page.busy = () => page.dialog.result.props.busy;
   };
@@ -137,11 +142,11 @@ test('설정을 읽지 못한 채 창을 열면 주기 칸과 저장이 꺼지�
   const page = await openApp(t, { reads: [DOWN] });
   await page.openDialog();
   const inside = () => elementsIn(page.cells());
-  assert.equal(page.cells().props.disabled, true);
+  assert.deepEqual(page.isOff(), [true, true, true, true]);
   assert.match(page.text(), /설정을 불러오는 중이에요/);
   await page.pass(REREAD_DELAY_MS + 100);
-  assert.equal(page.cells().props.disabled, true);
-  assert.match(page.text(), /설정을 불러오지 못해 지금은 바꿀 수 없어요/);
+  assert.deepEqual(page.isOff(), [true, true, true, true]);
+  assert.match(page.text(), /설정을 불러오지 못해 지금은 바꿀 수 없어요\. 새로고침해 주세요\./);
   assert.doesNotMatch(page.text(), /불러오는 중/);
   assert.deepEqual(['평균으로 계산', '고정값 사용', '저장'].filter((text) => !inside().some((element) => element.type === 'button' && textOf(element) === text)), [], '끄는 묶음 안에 있다');
   assert.ok(inside().some((element) => element.props?.placeholder === HISTORY));
@@ -156,7 +161,7 @@ test('읽히면 저장된 값이 채워지고 켜진다', async (t) => {
   const page = await openApp(t, { reads: [DOWN, OK] });
   await page.openDialog();
   await page.pass(REREAD_DELAY_MS + 100);
-  assert.equal(page.cells().props.disabled, false);
+  assert.deepEqual(page.isOff(), [false, false, false, false, false]);
   assert.deepEqual([page.field(HISTORY).value, page.field(FIXED).value], ['4', '30']);
   assert.doesNotMatch(page.text(), /불러오/);
 });
@@ -165,12 +170,15 @@ test('저장은 창에 보인 값과 달라진 칸만 보내고, 달라진 것�
   const page = await openApp(t);
   await page.openDialog();
   await page.press('저장');
-  assert.deepEqual(page.saves, []);
+  assert.deepEqual([page.saves, page.asked], [[], 1]);
+  assert.match(page.text(), /바뀐 것이 없어요/);
+  assert.equal(page.busy(), false);
   await page.type(HISTORY, '6');
   await page.press('저장');
   await page.type(FIXED, '28');
   await page.press('저장');
   assert.deepEqual(page.saves, [{ historyCycleCount: 6 }, { defaultCycleLength: 28 }]);
+  assert.doesNotMatch(page.text(), /바뀐 것이 없어요/);
   await page.press('평균으로 계산');
   await page.type(HISTORY, '');
   await page.press('저장');
@@ -210,4 +218,35 @@ test('저장이 실패하고 다시 읽기에 답이 없어도 7초 안에 창�
   assert.equal(page.busy(), true);
   await page.pass(GIVE_UP_DELAY_MS + 1000);
   assert.equal(page.busy(), false);
+});
+
+/* Dialog가 첫 포커스를 고르는 규칙 그대로, 속성만으로 고른다. DOM에서는 장면 period-cells-off, period-cells-on이 본다 */
+test('주기 칸이 꺼진 채 창을 열면 첫 포커스는 켜져 있는 종류 칸이 받는다', async (t) => {
+  assert.match(FOCUSABLE, /input:not\(\[disabled\]\)/);
+  const page = await openApp(t, { reads: [HANGS] });
+  await page.openDialog();
+  const enabled = elementsIn(page.dialog.result).filter((element) => ['button', 'input', 'select'].includes(element.type) && !element.props.disabled);
+  assert.equal(enabled[initialFocusIndex(enabled.map((element) => ({ tagName: element.type.toUpperCase(), type: element.props.type })))].type, 'select');
+});
+
+test('저장은 됐는데 예정일을 받지 못하면, 저장을 다시 누를 때 설정은 보내지 않고 예정일만 다시 받는다', async (t) => {
+  let days = () => reply(200, { data: [] });
+  const page = await openApp(t, { days: () => days() });
+  await page.openDialog();
+  days = DOWN;
+  await page.type(HISTORY, '6');
+  await page.press('저장');
+  assert.deepEqual([page.saves.length, page.asked], [1, 2]);
+  assert.match(page.text(), /저장했어요\. 예정일은 아직/);
+  await page.press('저장');
+  assert.deepEqual([page.saves.length, page.asked], [1, 3]);
+  assert.match(page.text(), /저장했어요\. 예정일은 아직/);
+  await page.openDialog();
+  days = () => reply(200, { data: [] });
+  await page.press('저장');
+  assert.deepEqual([page.saves.length, page.asked], [1, 4], '창을 다시 열어도 기억한다');
+  assert.doesNotMatch(page.text(), /예정일은 아직|바뀐 것이/);
+  await page.press('저장');
+  assert.deepEqual([page.saves.length, page.asked], [1, 4]);
+  assert.match(page.text(), /바뀐 것이 없어요/);
 });

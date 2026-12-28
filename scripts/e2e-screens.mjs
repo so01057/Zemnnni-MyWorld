@@ -1830,12 +1830,29 @@ const APPS = {
         fulfill: [...FAKE_PERIODS, { match: /\/plan\/settings$/, method: 'GET', status: 500, problem: { code: 'COMMON500' } }],
         actions: [{ focus: NO_PINK }, OPEN_WEEK, { focus: NO_PINK }, { css: '[aria-label="캘린더 옵션"]' }, { focus: '.toggle-row:has-text("Pink 주기 표시"):has(input:disabled)' }, { focus: `.plan-options-panel:has-text("${SETTINGS_UNREAD}")` }, { focus: PINK_DESCRIBED }],
       },
-      /* 설정을 읽지 못하면 Pink 기록 창의 주기 칸과 저장은 꺼지고 까닭이 보이며, 날짜 기록은 켜져 있다 */
+      /* 설정을 읽지 못하면 Pink 기록 창의 주기 칸과 저장은 꺼지고 까닭이 보이며, 날짜 기록은 켜져 있다. 창을 열면 포커스가 켜져 있는 첫 칸(종류)에 있다 */
       {
-        name: 'period-cells-off', expectText: '설정을 불러오지 못해 지금은 바꿀 수 없어요', noText: ['설정을 불러오는 중이에요'],
+        name: 'period-cells-off', expectText: '설정을 불러오지 못해 지금은 바꿀 수 없어요. 새로고침해 주세요.', noText: ['설정을 불러오는 중이에요'],
         fulfill: [{ match: /\/plan\/settings$/, method: 'GET', status: 500, problem: { code: 'COMMON500' } }],
         actions: [
-          { click: 'Pink 캘린더' }, { click: '+ 기록 추가' }, { focus: '[role="dialog"]:has-text("설정을 불러오지 못해 지금은 바꿀 수 없어요"):has(fieldset:disabled input:disabled):has(fieldset button:disabled:has-text("저장")) .btn-primary:enabled:has-text("기록 추가")' },
+          { click: 'Pink 캘린더' }, { click: '+ 기록 추가' }, { focusedOn: '[role="dialog"] select' },
+          { focus: '[role="dialog"]:has-text("설정을 불러오지 못해 지금은 바꿀 수 없어요"):has(input[type="number"]:disabled):has([role="group"] button:disabled:has-text("저장")) .btn-primary:enabled:has-text("기록 추가")' },
+          { scroll: 0 },
+        ],
+      },
+      /* 읽기 전에 연 창은 "종류"를 바꿀 때까지 설정 답을 붙잡는다. 주기 칸이 켜져도 포커스와 고른 종류는 그대로다 */
+      {
+        name: 'period-cells-on', noText: ['설정을 불러오는 중이에요', '설정을 불러오지 못해'],
+        fulfill: [{
+          match: /\/plan\/settings$/, method: 'GET',
+          respond: async (route) => {
+            await pageOf(route).waitForFunction(() => document.querySelector('[role="dialog"] select')?.value === 'END');
+            return SETTINGS_KEPT({})[0].respond(route);
+          },
+        }],
+        actions: [
+          { click: 'Pink 캘린더' }, { click: '+ 기록 추가' }, { focusedOn: '[role="dialog"]:has-text("설정을 불러오는 중이에요"):has(input[type="number"]:disabled) select' },
+          { select: ['[role="dialog"] select', 'Pink 종료'] }, { focusedOn: '[role="dialog"]:has(input[type="number"]:enabled) select' }, { selected: ['[role="dialog"] select', 'Pink 종료'] },
           { scroll: 0 },
         ],
       },

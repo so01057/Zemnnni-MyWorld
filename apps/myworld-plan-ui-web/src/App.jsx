@@ -992,7 +992,7 @@ function AddCalendarModal({ initialTab, initialCode, onClose, onCreate, onJoin }
 /* ── 생리 기록 모달 - 시작/종료를 각각 독립된 마커로 기록(추가/수정) + 평균 주기 수동 설정 + 최근 기록 목록/삭제.
    기간(음영)은 저장되는 값이 아니라 시작·종료 마커 사이를 계산해서만 보여주는 파생값이라, 여기서 다루는 건
    항상 "마커 하나(날짜+종류)" 단위다 ── */
-function PeriodMarkerModal({ markers, settingsKnown, settingsUnread, defaultCycleLength, historyCycleCount, initialEditId, initialDate, onSaveCycleSettings, onClose, onSubmit, onUpdate, onDelete }) {
+function PeriodMarkerModal({ markers, settingsKnown, settingsUnread, periodDaysLate, defaultCycleLength, historyCycleCount, initialEditId, initialDate, onSaveCycleSettings, onClose, onSubmit, onUpdate, onDelete }) {
   const initialEditMarker = initialEditId ? markers.find((m) => m.id === initialEditId) : null;
   const [editingId, setEditingId] = useState(initialEditId ?? null);
   const [date, setDate] = useState(initialEditMarker?.date ?? initialDate ?? dateKey(new Date()));
@@ -1022,6 +1022,7 @@ function PeriodMarkerModal({ markers, settingsKnown, settingsUnread, defaultCycl
   const [historyInput, setHistoryInput] = useState(historyCycleCount != null ? String(historyCycleCount) : '');
   const [cycleSaving, setCycleSaving] = useState(false);
   const [cycleError, setCycleError] = useState('');
+  const [cycleNote, setCycleNote] = useState('');
   const cycleLabelId = useId();
   const cycleOffId = useId();
   useEffect(() => {
@@ -1035,6 +1036,7 @@ function PeriodMarkerModal({ markers, settingsKnown, settingsUnread, defaultCycl
 
   const saveCycleSettings = async () => {
     setCycleError('');
+    setCycleNote('');
 
     const historyTrimmed = historyInput.trim();
     const historyValue = historyTrimmed === '' ? null : parseInt(historyTrimmed, 10);
@@ -1053,12 +1055,15 @@ function PeriodMarkerModal({ markers, settingsKnown, settingsUnread, defaultCycl
       }
     }
 
-    /* 창에 보인 저장된 값과 달라진 칸만 보낸다 */
+    /* 창에 보인 저장된 값과 달라진 칸만 보낸다. 없어도 예정일을 아직 받지 못했으면 부른 쪽이 그것만 다시 받는다 */
     const changed = {
       ...(cycleValue !== defaultCycleLength && { defaultCycleLength: cycleValue }),
       ...(historyValue !== historyCycleCount && { historyCycleCount: historyValue }),
     };
-    if (Object.keys(changed).length === 0) return;
+    if (Object.keys(changed).length === 0 && !periodDaysLate) {
+      setCycleNote('바뀐 것이 없어요.');
+      return;
+    }
 
     setCycleSaving(true);
     try {
@@ -1095,17 +1100,18 @@ function PeriodMarkerModal({ markers, settingsKnown, settingsUnread, defaultCycl
           <label className="form-label" id={cycleLabelId}>다음 예정일 계산 방식</label>
           {/* 저장된 값을 모르는 채 저장하면 정해 둔 고정 주기가 지워질 수 있어, 읽을 때까지 끈다 */}
           {!settingsKnown && (settingsUnread
-            ? <AlbumWarning id={cycleOffId}>설정을 불러오지 못해 지금은 바꿀 수 없어요</AlbumWarning>
+            ? <AlbumWarning id={cycleOffId}>설정을 불러오지 못해 지금은 바꿀 수 없어요. 새로고침해 주세요.</AlbumWarning>
             : <p id={cycleOffId} role="status" style={{ fontSize: '0.82rem', color: 'var(--color-text-2)', margin: '4px 0 8px' }}>설정을 불러오는 중이에요</p>)}
-          <fieldset
-            disabled={!settingsKnown}
+          {/* fieldset으로 한꺼번에 끄면 Dialog가 꺼진 줄 모르고 첫 포커스를 그 칸에 주어 창 밖에 남는다. 칸마다 끈다 */}
+          <div
+            role="group"
             aria-labelledby={cycleLabelId}
             aria-describedby={settingsKnown ? undefined : cycleOffId}
-            style={{ border: 'none', margin: 0, padding: 0, minWidth: 0, opacity: settingsKnown ? 1 : 0.5 }}
+            style={{ opacity: settingsKnown ? 1 : 0.5 }}
           >
             <div className="modal-tabs" style={{ marginBottom: 12 }}>
-              <button type="button" className={`modal-tab${isAverage ? ' active' : ''}`} aria-current={isAverage ? 'true' : undefined} onClick={() => setCycleMode('AVERAGE')}>평균으로 계산</button>
-              <button type="button" className={`modal-tab${cycleMode === 'FIXED' ? ' active' : ''}`} aria-current={cycleMode === 'FIXED' ? 'true' : undefined} onClick={() => setCycleMode('FIXED')}>고정값 사용</button>
+              <button type="button" className={`modal-tab${isAverage ? ' active' : ''}`} aria-current={isAverage ? 'true' : undefined} disabled={!settingsKnown} onClick={() => setCycleMode('AVERAGE')}>평균으로 계산</button>
+              <button type="button" className={`modal-tab${cycleMode === 'FIXED' ? ' active' : ''}`} aria-current={cycleMode === 'FIXED' ? 'true' : undefined} disabled={!settingsKnown} onClick={() => setCycleMode('FIXED')}>고정값 사용</button>
             </div>
 
             <label className="form-label">최근 몇 주기 평균을 낼까요?</label>
@@ -1116,6 +1122,7 @@ function PeriodMarkerModal({ markers, settingsKnown, settingsUnread, defaultCycl
               max={24}
               placeholder="기본 6주기"
               value={historyInput}
+              disabled={!settingsKnown}
               onChange={(e) => setHistoryInput(e.target.value)}
             />
             <p style={{ fontSize: '0.76rem', color: 'var(--color-text-2)', margin: '6px 0 0' }}>
@@ -1132,6 +1139,7 @@ function PeriodMarkerModal({ markers, settingsKnown, settingsUnread, defaultCycl
                   max={60}
                   placeholder="예: 30"
                   value={cycleInput}
+                  disabled={!settingsKnown}
                   onChange={(e) => setCycleInput(e.target.value)}
                 />
                 <p style={{ fontSize: '0.76rem', color: 'var(--color-text-2)', margin: '6px 0 0' }}>
@@ -1140,11 +1148,12 @@ function PeriodMarkerModal({ markers, settingsKnown, settingsUnread, defaultCycl
               </div>
             )}
 
-            {cycleError && <p style={{ color: '#E03131', fontSize: '0.82rem', marginTop: 8 }}>{cycleError}</p>}
-            <button type="button" className="btn-secondary" onClick={saveCycleSettings} disabled={cycleSaving} style={{ marginTop: 10 }}>
+            {cycleError && <AlbumWarning>{cycleError}</AlbumWarning>}
+            <p role="status" style={{ fontSize: '0.82rem', color: 'var(--color-text-2)', margin: cycleNote ? '8px 0 0' : 0 }}>{cycleNote}</p>
+            <button type="button" className="btn-secondary" onClick={saveCycleSettings} disabled={!settingsKnown || cycleSaving} style={{ marginTop: 10 }}>
               {cycleSaving ? '저장 중...' : '저장'}
             </button>
-          </fieldset>
+          </div>
         </div>
 
         <hr style={{ border: 'none', borderTop: '1px solid var(--color-border)', margin: '4px 0 16px' }} />
@@ -1163,7 +1172,7 @@ function PeriodMarkerModal({ markers, settingsKnown, settingsUnread, defaultCycl
           </div>
         </div>
 
-        {error && <p style={{ color: '#E03131', fontSize: '0.82rem' }}>{error}</p>}
+        {error && <AlbumWarning>{error}</AlbumWarning>}
 
         <div className="modal-actions">
           {editingId ? <button type="button" className="btn-ghost" onClick={cancelEdit}>수정 취소</button> : <button type="button" className="btn-secondary" aria-disabled={saving || cycleSaving} onClick={() => closeUnlessBusy(onClose, saving || cycleSaving)?.()}>닫기</button>}
@@ -1998,6 +2007,21 @@ export default function App() {
     setPeriodDays(data);
   }, [api, year, month]);
 
+  /* 계산 방식은 저장됐는데 예정일을 아직 새로 받지 못했다 */
+  const [periodDaysLate, setPeriodDaysLate] = useState(false);
+  const saveCycleSettings = async (changed) => {
+    if (Object.keys(changed).length > 0) {
+      await saveSettings(changed);
+      setPeriodDaysLate(true);
+    }
+    try {
+      await loadPeriodDays();
+    } catch {
+      throw new Error('저장했어요. 예정일은 아직 새로 계산하지 못했으니 저장을 다시 눌러 주세요.');
+    }
+    setPeriodDaysLate(false);
+  };
+
   const loadPeriodMarkers = useCallback(async () => {
     const data = await api('/period/markers');
     setPeriodMarkers(data);
@@ -2445,6 +2469,7 @@ export default function App() {
           markers={periodMarkers}
           settingsKnown={settings.known}
           settingsUnread={settings.unread}
+          periodDaysLate={periodDaysLate}
           defaultCycleLength={defaultCycleLength}
           historyCycleCount={historyCycleCount}
           initialEditId={periodEditId}
@@ -2465,10 +2490,7 @@ export default function App() {
             await loadPeriodMarkers();
             await loadPeriodDays();
           }}
-          onSaveCycleSettings={async (cycle) => {
-            await saveSettings(cycle);
-            await loadPeriodDays();
-          }}
+          onSaveCycleSettings={saveCycleSettings}
         />
       )}
 
