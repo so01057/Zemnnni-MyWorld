@@ -1379,7 +1379,8 @@ const SETTINGS_RECOVER = () => {
 /*
  * 저장된 설정을 창마다 지어내 기억한다. 화면은 이 값을 읽고 저장한다.
  *   lost   첫 저장은 저장하고 답만 끊는다
- *   leaves 첫 저장은 답하지 않고, 앨범을 열면 같은 사용자로 화면을 새로 연다. 떠날 때 보낸 저장이 닿아야 새 화면에 바꾼 값이 있다
+ *   leaves 첫 저장은 답하지 않고, 앨범을 열면 화면에 pagehide 를 보낸다. 떠날 때의 저장이 닿으면 같은 사용자로 화면을 새로 연다.
+ *          정말 떠나는 문서가 보낸 요청은 여기서 지어낸 답으로 받지 못해(CI 에서 확인), 화면을 둔 채 이벤트만 보낸다
  */
 const SETTINGS_KEPT = ({ lost = false, leaves = false }) => {
   const tabs = new WeakMap();
@@ -1400,7 +1401,13 @@ const SETTINGS_KEPT = ({ lost = false, leaves = false }) => {
         tab.saves += 1;
         if (leaves && tab.saves === 1) return undefined;
         tab.data = route.request().postDataJSON();
-        return lost && tab.saves === 1 ? route.abort('connectionreset') : answer(route, tab.data);
+        if (lost && tab.saves === 1) return route.abort('connectionreset');
+        if (!leaves || tab.saves !== 2) return answer(route, tab.data);
+        const page = pageOf(route);
+        const token = (route.request().headers().authorization ?? '').replace(/^Bearer /, '');
+        return answer(route, tab.data)
+          .then(() => page.goto(`${new URL(page.url()).origin}/?accessToken=${encodeURIComponent(token)}`))
+          .catch(() => {});
       },
     },
     {
@@ -1409,10 +1416,7 @@ const SETTINGS_KEPT = ({ lost = false, leaves = false }) => {
         const tab = tabOf(route);
         if (!leaves || tab.left) return route.fallback();
         tab.left = true;
-        const page = pageOf(route);
-        const token = (route.request().headers().authorization ?? '').replace(/^Bearer /, '');
-        page.goto(`${new URL(page.url()).origin}/?accessToken=${encodeURIComponent(token)}`).catch(() => {});
-        return undefined;
+        return pageOf(route).evaluate(() => { window.dispatchEvent(new Event('pagehide')); }).catch(() => {});
       },
     },
   ];
@@ -1784,7 +1788,7 @@ const APPS = {
           { click: '공휴일 표시' }, { wait: 500 }, SWITCHED_OFF('공휴일 표시'), SWITCHED_OFF('Pink 주기 표시'),
         ],
       },
-      /* 앞 저장의 답을 받기 전에 화면을 떠나도, 기다리던 바꿈까지 저장돼 새로 연 화면에 있다 */
+      /* 앞 저장의 답을 받기 전에 떠나는 신호(pagehide)가 오면, 기다리던 바꿈까지 저장돼 새로 연 화면에 있다 */
       {
         name: 'settings-left', seed: true, only: 'mobile', noText: ['설정을 저장하지 못했어요'], fulfill: SETTINGS_KEPT({ leaves: true }),
         actions: [
