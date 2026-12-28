@@ -18,6 +18,7 @@
  *        그날 있었던 일 → 컨셉 → 메뉴(접어 둠) → 추가 요청 → 협찬 코드(접어 둠) 순서다. 종류를 오가도 적은 것은 남고, 보내는 것은 고른 종류의 칸뿐이다.
  *        장소는 한 목록이고 맛집 리뷰는 첫 번째 곳을 보여 준다. 그 곳을 지우면 다음 곳이 올라오고 그렇다고 알린다. 저장하면 버려지는 곳이 있거나 종류를 바꿔 저장할 수 없으면 장소 칸 아래 한 줄로 알린다(T-128c). 화면의 오류는 그 칸을 바르게 채우면 바로 사라진다.
  *        저장 답이나 다시 읽은 답은 고친 칸을 지우지 않게 맞춘다(T-128g, lib/merge.js). 저장하는 동안 고친 칸이 남으면 한 번 더 저장하라고 알리고 초안은 시작하지 않는다.
+ *        사진을 기다리는 초안도 저장하지 않은 글이 있으면 시작하지 않고 그렇게 알린다(T-128i). 이 안내는 다시 저장을 시작하거나 남은 글을 되돌릴 때까지 보인다.
  *        다른 곳에서도 바뀐 칸과 겹치면 맨 위 카드에 한 줄로 알리고, 그 안내를 아직 보이지 않았으면 저장을 한 번 멈춘다.
  */
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
@@ -25,10 +26,10 @@ import { flushSync } from 'react-dom';
 import { ProgressBar, SegmentedControl } from '@myworld/ui-common';
 import { DRAFT_STATUS_LABELS, errorText, statusLabel } from '../lib/messages.js';
 import {
-  LIMITS, PLACES_LOADED_TEXT, SLOW_DRAFT_TEXT, checkTurn, clearUndo, createBody, extraRequestLength, createReviewLoader, draftPath, firstErrorField, formFromReview, formWhenSame, isLocked, isTouched, isTypeTaken, keptPlaceText, lockedNotice, parkedForms, patchBody, placesNote, resolveConceptId, reviewPath, settleErrors, settleUndo, validateForm,
+  LIMITS, PLACES_LOADED_TEXT, SLOW_DRAFT_TEXT, checkTurn, clearUndo, createBody, extraRequestLength, createReviewLoader, draftPath, firstErrorField, formFromReview, formWhenSame, isLocked, isTouched, isTypeTaken, keptPlaceText, lockedNotice, parkedForms, placesNote, resolveConceptId, reviewPath, settleErrors, settleUndo, validateForm,
 } from '../lib/review.js';
-import { FIELD_NAMES, clashText, loadClash, mergeAnswer, seeClash, sentFields, shownClash, unsavedFields } from '../lib/merge.js';
-import { createReadGate } from '../lib/readGate.js';
+import { FIELD_NAMES, bodyToSend, clashText, loadClash, lostSave, mergeAnswer, seeClash, sentFields, shownClash, unsavedFields } from '../lib/merge.js';
+import { createPhotoGate, createReadGate, withoutPhotos } from '../lib/readGate.js';
 import { summary } from '../lib/uploadQueue.js';
 import { keepFocusClear } from '../lib/scrollPadding.js';
 import { uploads } from '../lib/uploadStore.js';
@@ -390,13 +391,22 @@ const SAVE_MESSAGES = {
   same: '바뀐 것이 없어요.',
   left: '저장했어요. 저장하는 동안 고친 내용은 한 번 더 저장해 주세요.',
 };
+/* "초안 만들기"를 눌렀는데 남은 글 때문에 시작하지 않았다(T-128i) */
+const draftHeldText = (when) => `${when} 고친 내용이 있어 초안은 아직 만들지 않았어요. "초안 만들기"를 한 번 더 눌러 주세요.`;
+const HELD_WHILE_SAVING = draftHeldText('저장하는 동안');
+const HELD_WHILE_UPLOADING = draftHeldText('사진을 올리는 동안');
+/* 위 안내가 저장 오류에 가려 보이지 않았으면 다음 저장 안내에 붙인다 */
+const DRAFT_NOT_MADE = '초안은 아직 만들지 않았어요.';
+/* 사진을 기다리는 초안. 그사이 고친 글이 있으면 저장해야 시작한다 */
+const DRAFT_WAITS = '사진을 다 올리면 초안을 만들어요.';
+const DRAFT_WAITS_SAVE = '고친 내용을 저장하면 사진을 다 올린 뒤 초안을 만들어요.';
 const MENUS_CLEARED_TEXT = '목록에서 빠진 메뉴를 고른 사진은 "AI가 판단"으로 돌아갔어요.';
 
 export function ReviewPage({ reviews, accessToken, reviewId }) {
   const isNew = !reviewId;
   const queueId = reviewId ?? NEW_QUEUE;
   const [review, setReviewState] = useState(null);
-  /* PATCH·초안 시작 응답에는 사진 목록이 없으므로 있던 사진을 남긴다. 함수를 주면 지금 값에서 바뀐 칸만 만들어 넘긴다(늦게 온 응답이 옛 값을 덮지 않게) */
+  /* 사진 목록이 없는 답이면 있던 사진을 남긴다. 저장·초안 답의 사진 목록은 그사이 바꾼 사진보다 옛것일 수 있어 받기 전에 뺀다(withoutPhotos). 함수를 주면 지금 값에서 바뀐 칸만 만들어 넘긴다(늦게 온 응답이 옛 값을 덮지 않게) */
   const setReview = useCallback((change) => setReviewState((r) => {
     const next = typeof change === 'function' ? change(r) : change;
     return next ? { ...r, ...next, photos: next.photos ?? r?.photos } : next;
@@ -411,13 +421,16 @@ export function ReviewPage({ reviews, accessToken, reviewId }) {
   const [placesLoaded, setPlacesLoaded] = useState(false); /* 다른 곳에서 바뀐 장소를 불러왔다는 안내. 장소를 고치면 거둔다 */
   const placesEdited = useCallback(() => setPlacesLoaded(false), []);
   const [clash, setClash] = useState([]); /* 다른 곳에서도 바뀐 칸 [{ field, seen }](lib/merge.js) */
+  const [lostSaves, setLostSaves] = useState([]); /* 답을 받지 못한 저장에서 보낸 것(lib/merge.js lostSave) */
   const [folds, setFolds] = useState({ menus: false, sponsor: false }); /* vlog에서 편 카드 */
   const [errors, setErrors] = useState({});
   const [loadError, setLoadError] = useState(null);
   const [saveError, setSaveError] = useState(null);
   const [draftError, setDraftError] = useState(null);
   const [busy, setBusy] = useState(null); /* null | 'save' | 'draft' */
-  const [message, setMessage] = useState(parked?.message ?? '');
+  const [message, setMessage] = useState('');
+  const [leftText, setLeftText] = useState(parked?.message ?? ''); /* 저장되지 않은 글이 남았다는 안내. 진행 안내(message)보다 먼저 보인다 */
+  const hiddenHold = useRef(false); /* 초안을 거뒀는데 오류에 가려 그 안내가 보이지 않았다 */
   const [deletingReview, setDeletingReview] = useState(false);
   const [deletingDraft, setDeletingDraft] = useState(null); /* 지울지 묻는 초안 버전 */
   const [draftDeleted, setDraftDeleted] = useState(() => peekFlash()?.text ?? ''); /* 초안 화면에서 마지막 버전을 지우고 넘어왔으면 그 알림 */
@@ -439,7 +452,7 @@ export function ReviewPage({ reviews, accessToken, reviewId }) {
    * sent는 저장 답일 때 보낸 것, lost는 그 저장에서 검색어만 적은 칸이 빠졌는지, seen은 겹친 안내를 바로 보여 준다는 뜻이다
    */
   const live = useRef({});
-  live.current = { review: review ?? parked?.review ?? null, form, clash, placesLoaded, concepts: concepts.list };
+  live.current = { review: review ?? parked?.review ?? null, form, clash, lost: lostSaves, placesLoaded, concepts: concepts.list };
   const takeReview = useCallback((now, { sent = null, lost = false, seen = false } = {}) => {
     const before = live.current;
     const options = { sent, seen, concepts: before.concepts };
@@ -447,8 +460,9 @@ export function ReviewPage({ reviews, accessToken, reviewId }) {
     const newClash = got.clash.some((it) => it.field === 'places' && !before.clash.some((old) => old.field === 'places'));
     const loaded = got.placesLoaded || (before.placesLoaded && !sent && !newClash);
     const note = placesNote(now, got.form);
-    live.current = { ...before, review: now, form: got.form, clash: got.clash, placesLoaded: loaded };
+    live.current = { ...before, review: { ...now, photos: now.photos ?? before.review?.photos }, form: got.form, clash: got.clash, lost: [], placesLoaded: loaded };
     setReview(now);
+    setLostSaves([]);
     setForm((cur) => (cur === before.form ? got.form : mergeAnswer({ ...before, form: cur }, now, options).form));
     setClash(got.clash);
     setPlacesLoaded(loaded);
@@ -469,7 +483,10 @@ export function ReviewPage({ reviews, accessToken, reviewId }) {
   /* 저장과 엇갈린 읽기의 답은 버리고, 필요했으면 저장이 끝난 뒤 다시 읽는다 */
   const rereadRef = useRef(() => {});
   const [gate] = useState(() => createReadGate(() => rereadRef.current()));
-  const polled = useMemo(() => ({ get: (id) => gate.read(() => reviews.get(id), { needed: false }) }), [gate, reviews]);
+  /* 사진, 캡션, 사진 메뉴는 그것을 바꾼 요청의 답(changePhotos)과 다시 읽은 값으로만 바뀐다. 바꾸는 사이에 읽은 목록은 버리고 다시 읽는다 */
+  const [photoGate] = useState(() => createPhotoGate(() => rereadRef.current()));
+  const changePhotos = useCallback((change) => { photoGate.changed(); setReview(change); }, [photoGate, setReview]);
+  const polled = useMemo(() => ({ get: (id) => photoGate.read(() => gate.read(() => reviews.get(id), { needed: false })) }), [gate, photoGate, reviews]);
   const draftDeleting = useMemo(() => ({ ...reviews, deleteDraft: (...args) => gate.read(() => reviews.deleteDraft(...args)) }), [gate, reviews]);
   /* 키보드 포커스가 위 머리와 아래 고정 바에 가려지지 않게 한다(읽기 전용 화면에는 바가 없다) */
   const [actionBar, setActionBar] = useState(null);
@@ -488,9 +505,9 @@ export function ReviewPage({ reviews, accessToken, reviewId }) {
     () => createReviewLoader({
       reviews, reviewId, setReview, takeReview, setDrafts, setForm,
       isOpen: () => Boolean(live.current.review),
-      read: gate.read,
+      read: (get) => photoGate.read(() => gate.read(get)),
     }),
-    [reviews, reviewId, setReview, takeReview, gate],
+    [reviews, reviewId, setReview, takeReview, gate, photoGate],
   );
 
   const load = useCallback(async () => {
@@ -506,12 +523,16 @@ export function ReviewPage({ reviews, accessToken, reviewId }) {
   /* 사진을 바꾼 뒤에는 리뷰(사진 목록)만 다시 읽는다. 폼에 저장하지 않은 내용이 있을 수 있다. 실패하면 지금 목록을 둔다 */
   const reloadReview = useCallback(() => loader.reloadReview().catch(() => undefined), [loader]);
   rereadRef.current = reloadReview;
+  const reloadPhotos = useCallback(() => { photoGate.changed(); return reloadReview(); }, [photoGate, reloadReview]);
 
   useEffect(() => { load(); }, [load]);
 
   const readOnly = isLocked(review?.status);
   const drafting = review?.draftingYn === 'Y';
   const clashed = readOnly || !review ? [] : shownClash(clash, review, form, concepts.list);
+  const unsaved = !readOnly && Boolean(review) && unsavedFields(review, form, concepts.list, lostSaves).length > 0;
+  /* 남은 글을 저장했거나 되돌렸으면 안내를 거둔다. 그 뒤에 또 고쳐도 다시 보이지 않는다 */
+  useEffect(() => { if (review && !unsaved) setLeftText(''); }, [review, unsaved]);
 
   /* 초안이 있으면 글 종류가 굳는다. 다른 곳에서 초안이 생겼으면(409) 고르던 종류를 서버 것으로 되돌린다 */
   const typeFixed = !isNew && Boolean(readOnly || drafting || review?.latestDraftVersion || drafts?.length);
@@ -548,11 +569,11 @@ export function ReviewPage({ reviews, accessToken, reviewId }) {
     uploads.start(reviewId, {
       upload: (file) => reviews.uploadPhoto(reviewId, file),
       reorder: (photoIds) => reviews.reorderPhotos(reviewId, photoIds),
-      onUploaded: (photos) => (Array.isArray(photos) ? setReview({ photos }) : reloadReview()),
+      onUploaded: (photos) => (Array.isArray(photos) ? changePhotos({ photos }) : reloadPhotos()),
       describe: (e) => errorText(e, 'photo'),
     });
     return () => uploads.stop(reviewId);
-  }, [isNew, review?.reviewId, readOnly, reviewId, reviews, setReview, reloadReview]);
+  }, [isNew, review?.reviewId, readOnly, reviewId, reviews, changePhotos, reloadPhotos]);
 
   /* 생성이 끝나 버전이 늘면 목록을 다시 받는다 */
   const latest = review?.latestDraftVersion ?? 0;
@@ -594,7 +615,7 @@ export function ReviewPage({ reviews, accessToken, reviewId }) {
       const next = await gate.read(() => reviews.startDraft(reviewId));
       restart();
       setFinished(false);
-      if (next) takeReview(next);
+      if (next) takeReview(withoutPhotos(next));
       setMessage(DRAFTING_TEXT);
     } catch (e) {
       setDraftError(e);
@@ -603,17 +624,35 @@ export function ReviewPage({ reviews, accessToken, reviewId }) {
     }
   }, [reviews, reviewId, takeReview, gate]);
 
-  /* 사진이 다 올라가면 초안을 만든다(새 리뷰에서 넘어왔거나, 올리는 중에 "초안 만들기"를 눌렀을 때) */
+  /* "바꿀 수 없어요"는 맛집 리뷰로 골라져 있을 때만 맞는 말이다 */
+  const barError = vlog && saveError?.code === 'REVIEW047' ? null : saveError;
+
+  /* 예약한 초안을 거두고 남은 글이 있다고 알린다 */
+  const holdDraft = (text) => {
+    uploads.setAutoDraft(queueId, false);
+    setMessage('');
+    setLeftText(text);
+  };
+
+  /*
+   * 사진이 다 올라가면 초안을 만든다(새 리뷰에서 넘어왔거나, 올리는 중에 "초안 만들기"를 눌렀을 때). 저장하는 중이면 그 답을 기다린다.
+   * 저장하지 않은 글이 있으면 쓰다 만 글일 수 있어 대신 저장하지 않고 거둔다
+   */
   useEffect(() => {
-    if (isNew || !review || !upload.autoDraft || sum.active) return;
+    if (isNew || !review || !upload.autoDraft || sum.active || busy) return;
     uploads.setAutoDraft(reviewId, false);
     if (sum.failed > 0) {
       setMessage('');
       setDraftError({ local: true, message: `올리지 못한 사진이 ${sum.failed}장 있어 초안을 만들지 않았어요. 다시 시도하거나 뺀 뒤 "초안 만들기"를 눌러 주세요.` });
       return;
     }
+    if (unsaved) {
+      hiddenHold.current = Boolean(barError || draftError);
+      holdDraft(HELD_WHILE_UPLOADING);
+      return;
+    }
     startDraft();
-  }, [isNew, review?.reviewId, upload.autoDraft, sum.active, sum.failed]);
+  }, [isNew, review?.reviewId, upload.autoDraft, sum.active, sum.failed, busy]);
 
   /* 오류 중 화면에서 가장 위 칸으로 포커스. 그런 칸이 없으면 fallback이면 첫 입력 칸으로. 옮겼으면 true */
   const focusError = (found, { fallback = true } = {}) => {
@@ -651,7 +690,7 @@ export function ReviewPage({ reviews, accessToken, reviewId }) {
 
   /* 저장하기 전이나 거절된 뒤에 리뷰를 다시 읽고 바뀐 안내를 보이게 한다. 고친 칸은 그대로 둔다. takeReview가 돌려준 것을 돌려준다 */
   const rereadNow = async () => {
-    const fresh = await reviews.get(reviewId);
+    const fresh = await photoGate.read(() => reviews.get(reviewId));
     let now;
     flushSync(() => { now = takeReview(fresh, { seen: true }); });
     showNotes(now.clashed ? 'clash' : 'place-notes');
@@ -679,6 +718,15 @@ export function ReviewPage({ reviews, accessToken, reviewId }) {
     document.getElementById(fid(titles[got.fields[0]] ?? 'store-title'))?.focus();
   };
 
+  /* 저장한 뒤의 안내. 남은 글이 있으면 사진을 기다리던 초안도 거둔다 */
+  const tellSaved = ({ text, left }) => {
+    if (left) {
+      holdDraft(text);
+      return;
+    }
+    setMessage(text);
+  };
+
   /*
    * 저장: 새 리뷰는 만들고 고른 사진 줄을 그 리뷰로 넘긴다. 있는 리뷰는 바뀐 칸만 PATCH.
    * 저장했으면 { text(안내), left(저장하는 동안 고쳐 아직 저장되지 않은 칸이 있는가) }, 이번에는 저장하지 않았으면 null
@@ -686,10 +734,12 @@ export function ReviewPage({ reviews, accessToken, reviewId }) {
   const persist = async ({ thenDraft }) => {
     setSaveError(null);
     setDraftError(null);
+    /* 앞 안내를 비워야 같은 글이 다시 나와도 화면 낭독기가 읽는다 */
     setMessage('');
+    setLeftText('');
     if (!check()) return null;
     /* vlog는 저장하면 검색어만 적은 칸이 빠진다. 맛집 리뷰의 칸은 남는다 */
-    const lost = vlog && hasUnpickedQuery(form.places);
+    const dropped = vlog && hasUnpickedQuery(form.places);
     if (isNew) {
       if (thenDraft && sum.waiting === 0) {
         setDraftError({ local: true, message: '사진을 한 장 이상 골라 주세요. 초안은 사진을 보며 써요.' });
@@ -699,7 +749,7 @@ export function ReviewPage({ reviews, accessToken, reviewId }) {
       const { form: now, concepts: list } = live.current;
       const got = mergeAnswer({ review: null, form: now }, created, { sent: { form, fields: FIELD_NAMES }, concepts: list });
       const left = unsavedFields(created, got.form, list).length > 0;
-      parkedForms.set(created.reviewId, { review: created, form: got.form, lostQuery: lost && !hasUnpickedQuery(got.form.places), message: left ? SAVE_MESSAGES.left : '' });
+      parkedForms.set(created.reviewId, { review: created, form: got.form, lostQuery: dropped && !hasUnpickedQuery(got.form.places), message: !left ? '' : thenDraft ? HELD_WHILE_SAVING : SAVE_MESSAGES.left });
       uploads.move(NEW_QUEUE, created.reviewId);
       if (thenDraft && !left) uploads.setAutoDraft(created.reviewId, true);
       navigate(reviewPath(created.reviewId), { replace: true, force: true });
@@ -719,13 +769,13 @@ export function ReviewPage({ reviews, accessToken, reviewId }) {
     if (turn === 'fixed') setSaveError({ local: true, message: TYPE_TAKEN_TEXT });
     if (turn === 'changed') setSaveError({ local: true, held: now.clashed, message: now.clashed ? CLASH_HELD_TEXT : placesChangedText(now.noted) });
     if (turn !== 'send') return null;
-    const body = patchBody(review, form);
+    const body = bodyToSend(review, form, lostSaves);
     const kept = keptPlaceText(review, form);
     if (!body) {
       setMovedUp(false);
-      setLostQuery(lost);
+      setLostQuery(dropped);
       setPlacesLoaded(false);
-      setSay(lost ? { text: UNPICKED_QUERY_TEXT } : null);
+      setSay(dropped ? { text: UNPICKED_QUERY_TEXT } : null);
       setForm((cur) => formWhenSame(review, cur));
       return { text: [SAVE_MESSAGES.same, kept].filter(Boolean).join(' '), left: false };
     }
@@ -733,18 +783,24 @@ export function ReviewPage({ reviews, accessToken, reviewId }) {
     try {
       next = await gate.save(() => reviews.update(reviewId, body));
     } catch (err) {
+      setLostSaves((list) => [...list, lostSave(form, body, err)]);
       if (gate.takeMissed()) reloadReview();
       throw err;
     }
-    takeReview(next, { sent: { form, fields: sentFields(body) }, lost });
-    /* 메뉴에서 빠진 이름을 고른 사진은 서버가 지정을 푼다. PATCH 응답에는 사진이 없어 바로 맞춘 뒤 서버 목록을 다시 읽는다 */
-    const before = review.photos ?? [];
+    /* 저장 답의 사진 목록은 저장할 때의 것이라 쓰지 않는다. 저장하는 동안 바꾼 사진이 옛것으로 돌아간다 */
+    takeReview(withoutPhotos(next), { sent: { form, fields: sentFields(body) }, lost: dropped });
+    /*
+     * 저장이 사진 값을 바꾸는 때는 둘이고, 그때는 다시 읽는다. 메뉴에서 이름이 빠지면 그 이름을 고른 사진의 지정과 분석한 메뉴가 풀리고(먼저 화면에서 맞춘다),
+     * 글 종류를 바꾸면 사진 분석이 지워진다
+     */
+    const before = live.current.review.photos ?? [];
     const cleared = Boolean(body.menus) && clearedPhotoCount(before, photosAfterMenus(before, next.menus)) > 0;
     if (body.menus) setReview((r) => ({ photos: photosAfterMenus(r?.photos ?? [], next.menus) }));
-    if (gate.takeMissed() || body.menus) await reloadReview();
-    const { review: saved, form: shown, concepts: list } = live.current;
-    const left = unsavedFields(saved, shown, list).length > 0;
-    return { text: [left ? SAVE_MESSAGES.left : SAVE_MESSAGES.saved, cleared && MENUS_CLEARED_TEXT, kept].filter(Boolean).join(' '), left };
+    if (gate.takeMissed() || body.menus || body.postType) await reloadReview();
+    const { review: saved, form: shown, concepts: list, lost: unsure } = live.current;
+    const left = unsavedFields(saved, shown, list, unsure).length > 0;
+    const leftNow = thenDraft || uploads.get(queueId).autoDraft ? HELD_WHILE_SAVING : SAVE_MESSAGES.left;
+    return { text: [left ? leftNow : SAVE_MESSAGES.saved, cleared && MENUS_CLEARED_TEXT, kept].filter(Boolean).join(' '), left };
   };
 
   const onSaveFailed = async (err) => {
@@ -760,7 +816,10 @@ export function ReviewPage({ reviews, accessToken, reviewId }) {
     setBusy('save');
     try {
       const done = await persist({ thenDraft: false });
-      if (done) setMessage(done.text);
+      if (done) {
+        tellSaved({ ...done, text: hiddenHold.current ? `${done.text} ${DRAFT_NOT_MADE}` : done.text });
+        hiddenHold.current = false;
+      }
     } catch (err) {
       await onSaveFailed(err);
     } finally {
@@ -779,21 +838,24 @@ export function ReviewPage({ reviews, accessToken, reviewId }) {
       setBusy(null);
     }
     if (!done) return;
+    hiddenHold.current = false;
     /* 저장하는 동안 고친 것이 빠진 초안을 만들지 않는다 */
     if (done.left) {
-      setMessage(done.text);
+      tellSaved(done);
       return;
     }
-    if (sum.active) {
+    /* 저장하는 동안 사진을 더 골랐거나 다 올렸을 수 있어 지금 값을 본다 */
+    const photos = uploads.summary(queueId);
+    if (photos.active) {
       uploads.setAutoDraft(reviewId, true);
-      setMessage('사진을 다 올리면 초안을 만들어요.');
+      setMessage(DRAFT_WAITS);
       return;
     }
-    if (sum.failed > 0) {
-      setDraftError({ local: true, message: `올리지 못한 사진이 ${sum.failed}장 있어요. 다시 시도하거나 뺀 뒤 초안을 만들어 주세요.` });
+    if (photos.failed > 0) {
+      setDraftError({ local: true, message: `올리지 못한 사진이 ${photos.failed}장 있어요. 다시 시도하거나 뺀 뒤 초안을 만들어 주세요.` });
       return;
     }
-    if ((review.photos ?? []).length === 0) {
+    if ((live.current.review.photos ?? []).length === 0) {
       setDraftError({ local: true, message: '사진을 한 장 이상 올린 뒤 초안을 만들어 주세요.' });
       return;
     }
@@ -818,7 +880,7 @@ export function ReviewPage({ reviews, accessToken, reviewId }) {
   /* 초안을 지웠으면 응답(지운 뒤 리뷰)으로 상태를 맞추고 목록을 다시 읽는다 */
   const onDraftDeleted = (version, next) => {
     setDeletingDraft(null);
-    if (next) takeReview(next);
+    if (next) takeReview(withoutPhotos(next));
     const left = (drafts ?? []).filter((d) => d.version !== version);
     setDrafts(left);
     setDraftDeleted(draftDeletedText(version, left.length > 0));
@@ -842,9 +904,8 @@ export function ReviewPage({ reviews, accessToken, reviewId }) {
     return <section className="card card-loading"><ProgressBar label="리뷰 불러오는 중" /><p className="muted">불러오는 중…</p></section>;
   }
 
-  /* "바꿀 수 없어요"는 맛집 리뷰로 골라져 있을 때만 맞는 말이다 */
-  const barError = vlog && saveError?.code === 'REVIEW047' ? null : saveError;
   const waitingDraft = upload.autoDraft && sum.active;
+  const barText = waitingDraft && unsaved && !busy ? DRAFT_WAITS_SAVE : leftText || message;
   const deleteBlocked = isNew ? null : reviewDeleteBlock(review, { uploading: isUploading(upload, { withWaiting: true }) });
   const draftLabel = drafting ? '초안 만드는 중…' : busy === 'draft' ? '요청 중…' : waitingDraft ? `사진 올린 뒤 초안 (${upload.uploaded}/${upload.total})` : '초안 만들기';
 
@@ -877,7 +938,7 @@ export function ReviewPage({ reviews, accessToken, reviewId }) {
   );
   const photoCard = (
     <PhotoManager reviews={reviews} accessToken={accessToken} review={review} queueId={queueId} vlog={vlog}
-                  setReview={setReview} reload={reloadReview} readOnly={readOnly}
+                  setReview={changePhotos} reload={reloadPhotos} readOnly={readOnly}
                   menusDirty={!!review && !sameMenus(form.menus, menusFromReview(review.menus))} />
   );
   const draftCard = !isNew && (
@@ -985,13 +1046,12 @@ export function ReviewPage({ reviews, accessToken, reviewId }) {
       )}
       {!readOnly && (
         <div className="action-bar" ref={setActionBar} role="region" aria-label="저장과 초안 만들기">
-          {(barError || draftError || message) && (
-            <div className="action-bar-message">
-              {barError && <Notice>{barError.local ? barError.message : errorText(barError) === placesNote(review, form) ? SEE_PLACE_NOTE_TEXT : errorText(barError)}</Notice>}
-              {draftError && <Notice>{draftError.local ? draftError.message : errorText(draftError, 'draft')}</Notice>}
-              {message && !barError && !draftError && <p className="saved" role="status">{message}</p>}
-            </div>
-          )}
+          <div className="action-bar-message">
+            {barError && <Notice>{barError.local ? barError.message : errorText(barError) === placesNote(review, form) ? SEE_PLACE_NOTE_TEXT : errorText(barError)}</Notice>}
+            {draftError && <Notice>{draftError.local ? draftError.message : errorText(draftError, 'draft')}</Notice>}
+            {/* 알림 칸은 늘 있어야 글이 들어올 때 읽힌다 */}
+            <p className="saved" role="status">{barError || draftError ? '' : barText}</p>
+          </div>
           <div className="action-bar-buttons">
             <button type="button" className="btn btn-secondary" disabled={!!busy} onClick={save}>{busy === 'save' ? '저장 중…' : '저장'}</button>
             <button type="button" className="btn btn-primary action-main" disabled={!!busy || drafting || waitingDraft}

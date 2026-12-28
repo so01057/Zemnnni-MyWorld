@@ -447,7 +447,8 @@ a { color: var(--mw-color-primary-text); }
   border-top: 1px solid var(--mw-color-border);
 }
 .action-bar-message .notice { margin: 0 0 var(--space-sm); }
-.action-bar-message .saved { margin: 0 0 var(--space-xs); font-size: 0.9rem; }
+.action-bar-message .saved { margin: 0 0 var(--space-xs); font-size: 0.9rem; word-break: keep-all; overflow-wrap: anywhere; }
+.action-bar-message .saved:empty { margin: 0; }
 .action-bar-buttons { display: flex; gap: var(--space-sm); }
 .action-bar-buttons .action-main { flex: 1; min-width: 0; }
 

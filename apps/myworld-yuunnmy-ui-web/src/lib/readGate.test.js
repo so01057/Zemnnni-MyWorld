@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { createReadGate } from './readGate.js';
+import { createPhotoGate, createReadGate, withoutPhotos } from './readGate.js';
 import { createReviewLoader } from './review.js';
 import { createDraftPoller } from './draftPoller.js';
 
@@ -98,4 +98,23 @@ test('초안을 기다리는 읽기를 버리면 다시 읽기를 더하지 않�
   answers[1].answer({ draftingYn: 'N', latestDraftVersion: 1, storeName: '새 이름' });
   await settle();
   assert.deepEqual([calls, got.map((r) => r.storeName), ended], [2, ['새 이름'], ['done']]);
+});
+
+test('읽는 동안 사진이 바뀌었으면 사진 목록만 버리고 다시 읽는다', async () => {
+  let rereads = 0;
+  const gate = createPhotoGate(() => { rereads += 1; });
+  const same = { storeName: '새 이름', photos: ['가'] };
+  gate.changed();
+  assert.deepEqual([await gate.read(async () => same), rereads], [same, 0]);
+  const slow = later();
+  const reading = gate.read(() => slow.promise);
+  gate.changed();
+  slow.answer({ storeName: '새 이름', photos: ['옛'] });
+  assert.deepEqual([await reading, rereads], [{ storeName: '새 이름', photos: undefined }, 1]);
+  /* 저장과 엇갈려 이미 버린 답은 readGate가 다시 읽는다 */
+  const dropped = later();
+  const again = gate.read(() => dropped.promise);
+  gate.changed();
+  dropped.answer(null);
+  assert.deepEqual([await again, rereads, withoutPhotos(null)], [null, 1, null]);
 });
