@@ -391,7 +391,7 @@ test('좌표: 도로명이나 지번으로 시작하는 동안만 두고, 다른
 /* 번호 뒤에 이어 적어도 자리가 같은 말. 도로명과 지번에 똑같이 쓴다 */
 const DETAILS = ['', ' 2층', ', 2층', ' 지하 1층', ' 지하1층', ' 지하', ' B1층', ' 201호', ', 3층 301호', ' 3층, 301호', ' 3층301호', ' 101동 202호', ' 101동202호', ' 제2동 제101호', ' 가동 2호', ', 가동 301호', ' A동',
   ' (새빛동)', '(새빛동) 2층', ' (새빛동, 가상빌딩)', ' (나래로1가)', ' (새빛1동)', ' (가상리)', ' 가상빌딩', ', 가상빌딩', ' 가상 타워 별관', ' Fake Tower', ' 가상빌딩 2층', ' 가상빌딩 지하 1층 (새빛동)', ' 가상아파트 101동 202호 (새빛동, 가상단지)',
-  ' 2F', ' 2f', ', 12F', ' B1', ' b1', ' B1F', ' b1f', ' 지하1층', ' 2F 201호', ' 101동 B1', ' 상가동', ', 상가동 1층', ' 상가동1층', ' 상가동 101호'];
+  ' 2F', ' 2f', ', 12F', ' B1', ' b1', ' B1F', ' b1f', ' 지하1층', ' 2F 201호', ' B1 2F', ' 101동202호', ' 가람대앞빌딩', ' 101동 B1', ' 상가동', ', 상가동 1층', ' 상가동1층', ' 상가동 101호'];
 /* 다른 번호이거나 헷갈리는 말 */
 const NOT_DETAILS = [' 번지 2호', ' 번지의 2', ' 번지의 2호', ' 번지 -2', ' 번지 5', ' 번지', ' 의 2', ' 의 2호', ' 산 5', ' 산 5호', ' 새빛동 5', ' 새빛동 산 5', ' 새빛동 5호', ' 새빛동', ', 새빛동 31', ' / 2', ' ~ 1', ' －1', ' － 1', ' －１', ' １', ' ㅡ 1', ' ㅡ 1호', ' .1', ' .1호',
   ' 다시 1', ' 다시 1호', ' 에서 112', ' 에서 2호', ' 번길 2호', ' 삼번길 2호', ' 새빛길 2호', ', 가상대로 9', ' -1', ' - 1', ' –1', ', -1', ' 번길 5', '번길 5', ' 9길 5', ' 길 5', '-1', '1', ' 5', ', 5', ' 2층 5', ' 101동 301', ' 301, 302호', ' 1~2층', ' 101-2호', ' 가상빌딩 5', ' 가상2차', ' (5)', ' (새빛동 5)', ' (새빛동', ' 및 2호', ' 맞은편', ' ①',
@@ -407,6 +407,7 @@ test('좌표: 번호 뒤에 허용한 꼴만 이어지면 두고, 그 밖에는 
     for (const saved of ['', ', 2층', ' 가상빌딩 101동 202호 (새빛동)']) {
       const found = { ...FOUND, roadAddress: '', address: '', [field]: from + saved };
       const manual = manualFromPlace(addressPlace(found, '지어낸 국수'), '');
+  ' B112F', ' B12F', ' 1F2F', ' B1B2', ' 2F201호', ' 101동B1', ' 뒷편', ' 앞건물', ' 뒷건물', ' 앞집', ' 옆집', ' 뒷집', ' 건너', ' 반대편', ' 주변', ' 앞쪽', ' 뒤쪽', ' 옆쪽', ' (앞건물)',
       const at = (rest) => {
         const { address, mapx, mapy } = manualPlaceValue(editManualPlace(manual, { address: from + rest }, ''), '');
         return [address, mapx, mapy];
@@ -423,11 +424,11 @@ test('좌표: 번호 뒤가 허용하지 않는 꼴인 결과는 글이 같을 �
   assert.deepEqual([at('지어낸시  가상대로 110 가상2차'), at('지어낸시 가상대로 110 가상2차 2층'), at('지어낸시 가상대로 110')], [FOUND.mapx, '', '']);
 });
 
-test('지도 링크: 붙인 뒤 층 앞의 "-"나 괄호 안의 다른 길 번호를 적어도 두고, 좌표는 그대로 엄격하다', () => {
+test('지도 링크: 길 이름과 번호만 든 괄호와 " - " 뒤의 층·호·동은 같은 건물로 보고, 좌표는 그대로 엄격하다', () => {
   const shared = editManualPlace(emptyManualPlace(), parseShareText(SHARE.replace(' 2층', '')));
   const at = (more) => manualLink(editManualPlace(shared, { address: shared.address + more }));
-  for (const more of [' - 2층', ' -12층', ' (가상로 5)', ', 2층 (새빛로12길 7)']) assert.equal(at(more), 'https://naver.me/fake-share', more);
-  for (const more of [' -1', ' - 12', ' - 2호', ' 번길 5', ' (별관) 9길 5']) assert.equal(at(more), '', more);
+  for (const more of [' (가상로 5)', '(가상로 5)', ' (새빛로12길 7-2)', ' - 2층', ' - 2층 201호', ' - 101동 2F']) assert.equal(at(more), 'https://naver.me/fake-share', more);
+  for (const more of [' -1', ' - 12', ' - 2호 5', ' -12층', ' - 2층 112', ' (다른시 새빛로 9)', ' ((가상로 5))', ' (가상로 5), 2층', ', 2층 (새빛로12길 7)', ' 번길 5', ' (별관) 9길 5']) assert.equal(at(more), '', more);
   const manual = manualFromPlace(addressPlace(FOUND, '지어낸 국수'), '');
   for (const more of [' - 2층', ' (가상로 5)']) assert.equal(manualPlaceValue(editManualPlace(manual, { address: FOUND.roadAddress + more }, ''), '').mapx, '', more);
 });
