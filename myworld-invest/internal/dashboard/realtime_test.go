@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -196,10 +197,16 @@ func TestStreamSendsQuotesBetweenRoundsAndSaysRealtime(t *testing.T) {
 	if d := within(t, conn.declared, "the declaration"); len(d) != 3 {
 		t.Fatalf("declared %v", d)
 	}
+	sent := time.Now().UnixMilli()
 	conn.frames <- quote.Frame{Quotes: []quote.Quote{{Market: quote.KR, StockCode: "005930", CurrentPrice: jv.ToDecimal("72000"), Currency: "KRW", Time: "09:30:42"}}}
-	if e := within(t, events, "the quote"); e != "event:quote\ndata:"+
-		`{"stockCode":"005930","currentPrice":72000,"change":null,"changeRate":null,"currency":"KRW","time":"09:30:42"}` {
+	e := within(t, events, "the quote")
+	fields, at, _ := strings.Cut(e, `,"receivedAt":`)
+	if fields != "event:quote\ndata:"+
+		`{"stockCode":"005930","currentPrice":72000,"change":null,"changeRate":null,"currency":"KRW","time":"09:30:42"` {
 		t.Fatalf("quote event = %q", e)
+	}
+	if ms, err := strconv.ParseInt(strings.TrimSuffix(at, "}"), 10, 64); err != nil || ms < sent || ms > time.Now().UnixMilli() {
+		t.Fatalf("quote event = %q, sent at %d", e, sent)
 	}
 
 	/* the next round says realtime while the connection is up */

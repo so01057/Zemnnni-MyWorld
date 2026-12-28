@@ -76,10 +76,26 @@ func NewPrices(keys Keys, toss PriceSource) *Prices {
 	return &Prices{keys: keys, toss: toss, users: map[string]*book{}}
 }
 
-// Get gives the price of each stock of want (stock code → the currency it trades in) Toss has,
+// PriceRead is a price and when it was asked: just before the ask went out, or what Note was told.
+type PriceRead struct {
+	Price jv.Decimal
+	At    time.Time
+}
+
+// Get is Read without the times.
+func (p *Prices) Get(ctx context.Context, userID string, want map[string]string) map[string]jv.Decimal {
+	got := p.Read(ctx, userID, want)
+	out := make(map[string]jv.Decimal, len(got))
+	for code, r := range got {
+		out[code] = r.Price
+	}
+	return out
+}
+
+// Read gives the price of each stock of want (stock code → the currency it trades in) Toss has,
 // waiting PricesWait at most. A stock is left out when Toss gave no price, or one in another
 // currency; the caller asks its other source for it. A nil Prices has none.
-func (p *Prices) Get(ctx context.Context, userID string, want map[string]string) map[string]jv.Decimal {
+func (p *Prices) Read(ctx context.Context, userID string, want map[string]string) map[string]PriceRead {
 	if p == nil || len(want) == 0 {
 		return nil
 	}
@@ -101,10 +117,10 @@ func (p *Prices) Get(ctx context.Context, userID string, want map[string]string)
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	now := time.Now()
-	out := map[string]jv.Decimal{}
+	out := map[string]PriceRead{}
 	for code, currency := range want {
 		if r := b.rows[code]; r.price.Price.Sign() > 0 && r.price.Currency == currency && now.Sub(r.at) < pricesLast {
-			out[code] = r.price.Price
+			out[code] = PriceRead{Price: r.price.Price, At: r.at}
 		}
 	}
 	return out

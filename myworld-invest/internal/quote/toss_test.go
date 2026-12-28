@@ -216,6 +216,7 @@ func TestTossTradeBecomesAQuoteOnTheStream(t *testing.T) {
 	peer.send(t, `{"type":"message","topic":"orderbook:kr:005930","data":{"price":"1"}}`)
 	peer.send(t, `{"type":"message","topic":"trade:kr:005930","data":{"price":"","currency":"KRW"}}`)
 	peer.send(t, `not json`)
+	sent := time.Now().UnixMilli()
 	peer.send(t, krTrade)
 	peer.send(t, usTrade)
 
@@ -223,9 +224,16 @@ func TestTossTradeBecomesAQuoteOnTheStream(t *testing.T) {
 	for len(out) < 2 {
 		out = append(out, take(t, sub)...)
 	}
+	for i, q := range out {
+		/* the time of the frame, not the trade time Toss wrote in it */
+		if q.ReceivedAt < sent || q.ReceivedAt > time.Now().UnixMilli() {
+			t.Fatalf("received at %d, sent at %d", q.ReceivedAt, sent)
+		}
+		out[i].ReceivedAt = 1
+	}
 	raw, _ := json.Marshal(out)
-	want := `[{"stockCode":"005930","currentPrice":72000,"change":null,"changeRate":null,"currency":"KRW","time":"09:30:42"},` +
-		`{"stockCode":"AAPL","currentPrice":243.26,"change":null,"changeRate":null,"currency":"USD","time":"23:30:00"}]`
+	want := `[{"stockCode":"005930","currentPrice":72000,"change":null,"changeRate":null,"currency":"KRW","time":"09:30:42","receivedAt":1},` +
+		`{"stockCode":"AAPL","currentPrice":243.26,"change":null,"changeRate":null,"currency":"USD","time":"23:30:00","receivedAt":1}]`
 	if string(raw) != want {
 		t.Fatalf("quotes = %s", raw)
 	}
