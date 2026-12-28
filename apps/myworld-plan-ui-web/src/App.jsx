@@ -20,13 +20,13 @@ import { dropdownPlacement } from './dropdownPlacement.js';
 import { isDraftChanged } from './eventDraft.js';
 import { dayAnchor, eventReturnTarget, focusLost } from './eventFocus.js';
 import WeekView from './WeekView.jsx';
-import { computeSharedPeriodBars, groupOwnPeriodRanges, maxLanesByRow, periodRangeLabel } from './periodBars.js';
+import { computeSharedPeriodBars, groupOwnPeriodRanges, maxLanesByRow, periodRangeLabel, shownPeriods } from './periodBars.js';
 import { loadRange, stepCursor, weekDays, weekTitle, weekTitleShort } from './weekLayout.js';
 import { CALENDAR_VIEWS, searchWithout } from './calendarView.js';
 import { abandonBackEntry } from './useBackClose.js';
 import { useCalendarView } from './useCalendarView.js';
 import { useHeldEscape } from './useHeldEscape.js';
-import { settingsPayload } from './planSettings.js';
+import { knownSettings, readSettings, settingsPayload } from './planSettings.js';
 import { handleMenuEscape } from './menuEscape.js';
 import { createOutsidePress } from './outsidePress.js';
 import { PUSH_FAILED_MESSAGE, isPushOn, turnOnPush } from './pushSubscription.js';
@@ -166,12 +166,12 @@ function usePlanApi(api) {
 }
 
 /* ── iOS 스타일 토글 스위치 ── */
-function ToggleRow({ label, checked, onChange }) {
+function ToggleRow({ label, checked, disabled = false, onChange }) {
   return (
-    <label className="toggle-row">
+    <label className={`toggle-row${disabled ? ' disabled' : ''}`}>
       <span className="toggle-row-label">{label}</span>
       <span className="toggle-switch">
-        <input type="checkbox" checked={checked} onChange={onChange} />
+        <input type="checkbox" checked={checked} disabled={disabled} onChange={onChange} />
         <span className="toggle-switch-track"><span className="toggle-switch-thumb" /></span>
       </span>
     </label>
@@ -518,7 +518,8 @@ function PlanOptionsMenu({
           <p className="plan-options-section-label">표시 설정</p>
           <ToggleRow label="공휴일 표시" checked={showHolidays} onChange={onToggleShowHolidays} />
           <ToggleRow label="기념일 표시" checked={showAnniversaries} onChange={onToggleShowAnniversaries} />
-          <ToggleRow label="Pink 주기 표시" checked={showPeriod} onChange={onToggleShowPeriod} />
+          {/* 설정을 받기 전(null)에는 켜짐과 꺼짐을 모르므로 누를 수 없다 */}
+          <ToggleRow label="Pink 주기 표시" checked={showPeriod === true} disabled={showPeriod === null} onChange={onToggleShowPeriod} />
           <label className="notif-time-setting">
             내일 일정 알림 시각
             <input type="time" className="form-input" value={notificationTime} onChange={onChangeNotificationTime} />
@@ -1850,10 +1851,11 @@ export default function App() {
      설정 API가 없거나 실패하면 SYSTEM으로 동작한다 */
   const { mode: themeMode, resolved: resolvedTheme, setMode: setThemeMode } = useThemePreference({ accessToken, api: sessionApi });
   /* 표시 토글/생리 주기 수동값은 개인화 설정으로 DB(pl_user_settings)에 저장 - 기기 바뀌어도 유지됨.
-     로드 전까지는 전부 켠 상태를 기본값으로 사용(백엔드 defaults()와 동일) */
+     로드 전까지는 켠 상태를 기본값으로 사용(백엔드 defaults()와 동일)하되, Pink는 꺼 둔 사람에게 잠깐도 보이면 안 되므로
+     답을 받기 전에는 모름(null)으로 두고 그리지 않는다. 답이 실패하면 계속 모름이다 */
   const [showHolidays, setShowHolidays] = useState(true);
   const [showAnniversaries, setShowAnniversaries] = useState(true);
-  const [showPeriod, setShowPeriod] = useState(true);
+  const [showPeriod, setShowPeriod] = useState(null);
   const [defaultCycleLength, setDefaultCycleLength] = useState(null);
   const [historyCycleCount, setHistoryCycleCount] = useState(null);
   const [notificationTime, setNotificationTime] = useState('09:00');
@@ -1925,27 +1927,29 @@ export default function App() {
       .catch(() => {});
   }, [myUserId]);
 
+  const applySettings = useCallback((s) => {
+    setShowHolidays(s.showHolidays);
+    setShowAnniversaries(s.showAnniversaries);
+    setShowPeriod(s.showPeriod);
+    setDefaultCycleLength(s.defaultCycleLength);
+    setHistoryCycleCount(s.historyCycleCount);
+    setNotificationTime(s.notificationTime);
+  }, []);
+
   useEffect(() => {
     if (!accessToken) return;
-    api('/settings').then((s) => {
-      setShowHolidays(s.showHolidaysYn !== 'N');
-      setShowAnniversaries(s.showAnniversariesYn !== 'N');
-      setShowPeriod(s.showPeriodYn !== 'N');
-      setDefaultCycleLength(s.defaultCycleLength ?? null);
-      setHistoryCycleCount(s.historyCycleCount ?? null);
-      setNotificationTime(s.notificationTime ? s.notificationTime.slice(0, 5) : '09:00');
-    }).catch(() => {});
-  }, [accessToken, api]);
+    api('/settings').then((s) => applySettings(readSettings(s))).catch(() => {});
+  }, [accessToken, api, applySettings]);
 
   /* 표시 토글/생리 주기/알림 개인화 설정을 DB에 저장 - 바뀐 필드만 override로 넘기고 나머지는 현재 상태값 그대로 전송 */
   const saveSettings = useCallback(async (overrides) => {
-    return api('/settings', {
-      method: 'PUT',
-      body: JSON.stringify(settingsPayload(
-        { showHolidays, showAnniversaries, showPeriod, defaultCycleLength, historyCycleCount, notificationTime }, overrides,
-      )),
-    });
-  }, [api, showHolidays, showAnniversaries, showPeriod, defaultCycleLength, historyCycleCount, notificationTime]);
+    const current = { showHolidays, showAnniversaries, showPeriod, defaultCycleLength, historyCycleCount, notificationTime };
+    const now = await knownSettings(current, () => api('/settings'));
+    const payload = settingsPayload(now, overrides);
+    const saved = await api('/settings', { method: 'PUT', body: JSON.stringify(payload) });
+    if (now !== current) applySettings(readSettings(payload));
+    return saved;
+  }, [api, applySettings, showHolidays, showAnniversaries, showPeriod, defaultCycleLength, historyCycleCount, notificationTime]);
 
   const year = cursor.getFullYear();
   const month = cursor.getMonth();
@@ -2105,25 +2109,11 @@ export default function App() {
     return map;
   }, [holidays, showHolidays, showAnniversaries]);
 
-  const periodByDay = useMemo(() => {
-    const map = {};
-    if (!showPeriod) return map;
-    for (const p of periodDays) {
-      (map[p.date] ??= []).push(p);
-    }
-    return map;
-  }, [periodDays, showPeriod]);
+  const periodByDay = useMemo(() => shownPeriods(showPeriod, periodDays, (p) => p.date), [periodDays, showPeriod]);
 
   /* 1:1 코드로 연결된 상대의 생리 기간을 시작일 칸 하나에만 한 줄로 얹는다.
      캘린더와 무관하므로 visibleIds(솔로 뷰) 필터링은 더 이상 적용하지 않는다 */
-  const sharedPeriodByDay = useMemo(() => {
-    const map = {};
-    if (!showPeriod) return map;
-    for (const p of sharedPeriodDays) {
-      (map[p.startDate] ??= []).push(p);
-    }
-    return map;
-  }, [sharedPeriodDays, showPeriod]);
+  const sharedPeriodByDay = useMemo(() => shownPeriods(showPeriod, sharedPeriodDays, (p) => p.startDate), [sharedPeriodDays, showPeriod]);
 
   /* 생리 캘린더 탭 전용 - 일정 캘린더의 "생리 주기 표시" 토글과 무관하게 항상 보여줘야 하므로 showPeriod로 걸러내지 않음 */
   const periodByDayAll = useMemo(() => {

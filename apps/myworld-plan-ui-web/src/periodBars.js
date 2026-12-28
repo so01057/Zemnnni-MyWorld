@@ -91,6 +91,17 @@ export function computeSharedPeriodBars(days, entries, maxLanes = 2) {
   return bars;
 }
 
+/*
+ * 일정 캘린더에 그릴 Pink 값을 날짜별로 묶는다. 월간과 주간이 모두 이것만 받아 그린다.
+ * show는 "Pink 주기 표시" 설정이다. 켜진 것을 알 때(true)만 담고, 꺼졌거나 아직 모르면(null) 비워 둔다.
+ */
+export function shownPeriods(show, items, dayOf) {
+  const map = {};
+  if (show !== true) return map;
+  for (const p of items) (map[dayOf(p)] ??= []).push(p);
+  return map;
+}
+
 /* 막대가 차지하는 행별 최대 레인 수 - 날짜 칸의 예약 트랙 높이를 "실제로 막대가 있는 주"에만
    내주기 위해 사용 (막대가 없는 주까지 매번 빈 자리를 예약해 달력이 통째로 밀려 보이는 것 방지) */
 export function maxLanesByRow(bars) {

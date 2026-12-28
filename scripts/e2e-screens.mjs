@@ -1190,6 +1190,42 @@ const FAKE_PERIODS = [
     data: () => [{ userId: 'e2e-fake-partner', nickname: '지어낸 상대', startDate: kstDateTime(-7, 0).slice(0, 10), endDate: kstDateTime(0, 0).slice(0, 10), predicted: false }],
   },
 ];
+/* Pink가 어디에도 없다: 월간 칸과 막대, 주간 막대와 목록, 날짜 단추의 이름 */
+const NO_PINK = 'body:not(:has(.shared-period-bar)):not(:has(.period-day)):not(:has(.week-list-period)):not(:has([data-day][aria-label*="Pink"])) [aria-label="캘린더 옵션"]';
+const PINK_SHOWN = '.week-head-day[aria-label*="지어낸 상대 Pink 기간"], .week-list-day:has-text("지어낸 상대 Pink 기간")';
+/* 설정 답을 앨범을 열 때까지 붙잡아, Pink 기록이 먼저 온 화면을 만든다. 붙잡은 답은 화면(page)마다 따로 둔다 */
+const LATE_SETTINGS = (showPeriodYn) => {
+  const heldBy = new WeakMap();
+  const answer = (route) => route.fulfill({
+    status: 200, contentType: 'application/json',
+    body: JSON.stringify({ success: true, data: { showHolidaysYn: 'Y', showAnniversariesYn: 'Y', showPeriodYn, defaultCycleLength: null, historyCycleCount: null, notificationTime: '09:00:00' } }),
+  });
+  return [
+    {
+      match: /\/plan\/settings$/, method: 'GET',
+      respond: (route) => {
+        const page = route.request().frame().page();
+        const held = heldBy.get(page) ?? [];
+        heldBy.set(page, held);
+        if (held.open) return answer(route);
+        held.push(route);
+        return undefined;
+      },
+    },
+    {
+      match: /\/plan\/calendars\/[^/]+\/photos$/, method: 'GET',
+      respond: async (route) => {
+        const held = heldBy.get(route.request().frame().page()) ?? [];
+        held.open = true;
+        await Promise.all(held.splice(0).map(answer));
+        return route.fallback();
+      },
+    },
+  ];
+};
+/* 월간과 주간에서 아직 없는 것을 본 뒤, 앨범을 열어 설정 답을 놓아 주고 주간으로 돌아온다 */
+const PINK_WAITS = [{ focus: NO_PINK }, OPEN_WEEK, { focus: NO_PINK }, { css: '.plan-view-tab:has-text("앨범")' }, { css: '.plan-view-tab:has-text("일정 캘린더")' }];
+const PERIODS_ASKED = [/\/plan\/period\/predictions\?/, /\/plan\/period\/shared\?/];
 const EVENT_TITLE = '[role="dialog"] input.form-input';
 const OPEN_NEW_EVENT = { css: '[data-tour="new-event"]' };
 const SENT_SKIPPED = '그만두어 보내지 않을 장을 보냈습니다(e2e).';
@@ -1494,6 +1530,18 @@ const APPS = {
           OPEN_WEEK, { css: '[aria-label="캘린더 옵션"]' }, { click: 'Pink 주기 표시' }, { css: '.plan-view-tab:has-text("앨범")' },
           { focusedOn: 'body:not(:has(.plan-options-panel)) [aria-label="캘린더 옵션"]' },
         ],
+      },
+      /* "Pink 주기 표시" 답이 기록보다 늦으면 받을 때까지 그리지 않고, 켜져 있으면 받은 뒤 그린다 */
+      { name: 'period-late-on', seed: true, fulfill: [...FAKE_PERIODS, ...LATE_SETTINGS('Y')], expectRequest: PERIODS_ASKED, actions: [...PINK_WAITS, { focus: PINK_SHOWN }] },
+      {
+        name: 'period-late-off', seed: true, noText: ['지어낸 상대', 'Pink 기간', 'Pink 예정'], fulfill: [...FAKE_PERIODS, ...LATE_SETTINGS('N')], expectRequest: PERIODS_ASKED,
+        actions: [...PINK_WAITS, { wait: 500 }, { focus: NO_PINK }],
+      },
+      /* 답이 실패하면 월간에도 주간에도 그리지 않고, 켜짐과 꺼짐을 모르므로 스위치도 눌리지 않는다 */
+      {
+        name: 'period-failed', seed: true, noText: ['지어낸 상대', 'Pink 기간', 'Pink 예정'], expectRequest: PERIODS_ASKED,
+        fulfill: [...FAKE_PERIODS, { match: /\/plan\/settings$/, method: 'GET', status: 500, problem: { code: 'COMMON500' } }],
+        actions: [{ focus: NO_PINK }, OPEN_WEEK, { focus: NO_PINK }, { css: '[aria-label="캘린더 옵션"]' }, { focus: '.toggle-row:has-text("Pink 주기 표시"):has(input:disabled)' }],
       },
       { name: 'week-narrow', seed: true, only: 'mobile', width: 320, fulfill: FAKE_PERIODS, actions: [OPEN_WEEK] },
       { name: 'week-list', seed: true, only: 'mobile', expectText: '일정 없음', actions: [{ css: '.calendar-view-switch [role="radio"]:has-text("주간")' }] },

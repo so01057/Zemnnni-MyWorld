@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { computeSharedPeriodBars, groupOwnPeriodRanges, periodRangeLabel, periodSpoken, weekPeriods } from './periodBars.js';
+import { computeSharedPeriodBars, groupOwnPeriodRanges, periodRangeLabel, periodSpoken, shownPeriods, weekPeriods } from './periodBars.js';
+import { readFileSync } from 'node:fs';
 import { dayKeyOf, weekDays } from './weekLayout.js';
 
 const week = weekDays(new Date(2026, 11, 23)); /* 12월 20일(일) ~ 26일(토) */
@@ -51,4 +52,22 @@ test('월간은 주마다 끊고 첫 조각에만 이름을 달며, 겹쳐도 �
   const three = computeSharedPeriodBars(grid, ['가', '나', '다'].map((id) => shared(id, '2026-12-22', '2026-12-23')));
   assert.deepEqual(three.map((b) => b.lane), [0, 1, 1]);
   assert.equal(periodRangeLabel({ startDate: '2026-12-05', endDate: '2026-12-05' }), '12/5');
+});
+
+test('"Pink 주기 표시"가 켜진 것을 알기 전에는 내 것도 상대 것도 담지 않는다', () => {
+  const mine = own(21, 22), theirs = [shared('가', '2026-12-22', '2026-12-23', true)];
+  const weekOf = (show) => weekPeriods(
+    week, Object.values(shownPeriods(show, mine, (p) => p.date)).flat(), Object.values(shownPeriods(show, theirs, (p) => p.startDate)).flat(),
+  );
+  for (const show of [null, undefined, false]) assert.deepEqual(weekOf(show), { bars: [], lanes: 0, byDay: {} }, String(show));
+  assert.deepEqual(weekOf(true).byDay['2026-12-22'].map(periodSpoken), ['Pink 기간', '지어낸 가 Pink 예정']);
+  assert.deepEqual(Object.keys(shownPeriods(true, mine, (p) => p.date)), ['2026-12-21', '2026-12-22']);
+});
+
+/* 답이 늦거나 실패한 화면은 e2e-screens.mjs의 period-late-on, period-late-off, period-failed 장면이 본다 */
+test('설정 답을 받기 전의 처음 값은 모름(null)이고, 월간과 주간이 같은 값을 받는다', () => {
+  const app = readFileSync(new URL('./App.jsx', import.meta.url), 'utf8');
+  assert.match(app, /\[showPeriod, setShowPeriod\] = useState\(null\)/);
+  assert.equal(app.match(/periodByDay=\{periodByDay\} sharedPeriodByDay=\{sharedPeriodByDay\}/g)?.length, 2);
+  assert.equal(app.match(/shownPeriods\(showPeriod, /g)?.length, 2);
 });
