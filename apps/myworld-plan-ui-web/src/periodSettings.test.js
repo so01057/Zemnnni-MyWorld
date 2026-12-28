@@ -76,6 +76,27 @@ test('저장은 창에 보인 값과 달라진 칸만 보내고, 달라진 것�
   assert.deepEqual(page.saves.slice(2), [{ defaultCycleLength: null, historyCycleCount: null }]);
 });
 
+test('저장에 성공하면 알리고, "바뀐 것이 없어요."와 함께 칸이나 방식을 바꾸면 지운다. 범위를 벗어난 값은 까닭을 보인다', async (t) => {
+  const page = await openApp(t);
+  await page.openDialog();
+  for (const change of [() => page.type(HISTORY, '6'), () => page.type(FIXED, '28'), () => page.press('평균으로 계산'), () => page.press('고정값 사용')]) {
+    await page.press('저장');
+    assert.match(page.text(), /저장했어요\.|바뀐 것이 없어요\./);
+    await change();
+    assert.doesNotMatch(page.text(), /저장했어요|바뀐 것이/);
+  }
+  await page.type(FIXED, '27');
+  await page.press('저장');
+  assert.match(page.text(), /저장했어요\.$/m);
+  await page.type(HISTORY, '99');
+  await page.press('저장');
+  assert.match(page.text(), /2~24개 사이로 입력해 주세요\./);
+  await page.type(HISTORY, '6');
+  await page.type(FIXED, '99');
+  await page.press('저장');
+  assert.match(page.text(), /15~60일 사이로 입력해 주세요\./);
+});
+
 test('저장 실패는 창 안에 보인다. 서버의 글은 그대로, 연결이 끊긴 것은 공통 글로 보인다', async (t) => {
   let answer = () => reply(400, { detail: '지어낸 까닭' });
   const page = await openApp(t, { save: () => answer(), record: LOST });

@@ -1042,6 +1042,12 @@ function PeriodMarkerModal({ markers, settingsKnown, settingsUnread, periodDaysL
   }, [defaultCycleLength]);
   useEffect(() => { setHistoryInput(historyCycleCount != null ? String(historyCycleCount) : ''); }, [historyCycleCount]);
 
+  /* 칸이나 방식을 바꾸면 앞 저장의 안내는 맞지 않는다. 예정일을 다시 받으라는 안내는 그대로 맞아 둔다 */
+  const editCycle = (set) => (value) => {
+    set(value);
+    setCycleNote((now) => (now === CYCLE_DAYS_LATE ? now : ''));
+  };
+
   /* 저장된 값을 모르는 동안에는 어느 방식도 고른 것으로 보이지 않게 한다 */
   const isAverage = settingsKnown && cycleMode === 'AVERAGE';
 
@@ -1053,7 +1059,7 @@ function PeriodMarkerModal({ markers, settingsKnown, settingsUnread, periodDaysL
     const historyTrimmed = historyInput.trim();
     const historyValue = historyTrimmed === '' ? null : parseInt(historyTrimmed, 10);
     if (historyValue !== null && (Number.isNaN(historyValue) || historyValue < 2 || historyValue > 24)) {
-      setCycleError('평균 낼 주기 개수는 2~24개 사이로 입력해주세요.');
+      setCycleError('평균 낼 주기 개수는 2~24개 사이로 입력해 주세요.');
       return;
     }
 
@@ -1062,7 +1068,7 @@ function PeriodMarkerModal({ markers, settingsKnown, settingsUnread, periodDaysL
       const trimmed = cycleInput.trim();
       cycleValue = trimmed === '' ? null : parseInt(trimmed, 10);
       if (cycleValue === null || Number.isNaN(cycleValue) || cycleValue < 15 || cycleValue > 60) {
-        setCycleError('고정 주기 길이는 15~60일 사이로 입력해주세요.');
+        setCycleError('고정 주기 길이는 15~60일 사이로 입력해 주세요.');
         return;
       }
     }
@@ -1137,8 +1143,8 @@ function PeriodMarkerModal({ markers, settingsKnown, settingsUnread, periodDaysL
             aria-describedby={settingsKnown ? undefined : cycleOffId}
           >
             <div className="modal-tabs" style={{ marginBottom: 12 }}>
-              <button type="button" className={`modal-tab${isAverage ? ' active' : ''}`} aria-current={isAverage ? 'true' : undefined} disabled={!settingsKnown} onClick={() => setCycleMode('AVERAGE')}>평균으로 계산</button>
-              <button type="button" className={`modal-tab${cycleMode === 'FIXED' ? ' active' : ''}`} aria-current={cycleMode === 'FIXED' ? 'true' : undefined} disabled={!settingsKnown} onClick={() => setCycleMode('FIXED')}>고정값 사용</button>
+              <button type="button" className={`modal-tab${isAverage ? ' active' : ''}`} aria-current={isAverage ? 'true' : undefined} disabled={!settingsKnown} onClick={() => editCycle(setCycleMode)('AVERAGE')}>평균으로 계산</button>
+              <button type="button" className={`modal-tab${cycleMode === 'FIXED' ? ' active' : ''}`} aria-current={cycleMode === 'FIXED' ? 'true' : undefined} disabled={!settingsKnown} onClick={() => editCycle(setCycleMode)('FIXED')}>고정값 사용</button>
             </div>
 
             <label className="form-label">최근 몇 주기 평균을 낼까요?</label>
@@ -1151,7 +1157,7 @@ function PeriodMarkerModal({ markers, settingsKnown, settingsUnread, periodDaysL
               value={historyInput}
               disabled={!settingsKnown}
               style={{ opacity: settingsKnown ? 1 : 0.5 }}
-              onChange={(e) => setHistoryInput(e.target.value)}
+              onChange={(e) => editCycle(setHistoryInput)(e.target.value)}
             />
             <p style={{ fontSize: '0.76rem', color: 'var(--color-text-2)', margin: '6px 0 0' }}>
               비워두면 기본값(6주기)을 써요. 이 개수는 Pink 기간 길이 평균에도 함께 적용돼요.
@@ -1169,7 +1175,7 @@ function PeriodMarkerModal({ markers, settingsKnown, settingsUnread, periodDaysL
                   value={cycleInput}
                   disabled={!settingsKnown}
                   style={{ opacity: settingsKnown ? 1 : 0.5 }}
-                  onChange={(e) => setCycleInput(e.target.value)}
+                  onChange={(e) => editCycle(setCycleInput)(e.target.value)}
                 />
                 <p style={{ fontSize: '0.76rem', color: 'var(--color-text-2)', margin: '6px 0 0' }}>
                   평균 대신 항상 이 값으로 다음 예정일을 계산해요. 주기가 불규칙한 분께 추천해요.
