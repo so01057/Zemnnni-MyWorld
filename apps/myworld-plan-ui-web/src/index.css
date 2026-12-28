@@ -255,7 +255,7 @@ body {
 .plan-toolbar-left { display: flex; align-items: center; gap: 10px; }
 .plan-toolbar-right { display: flex; align-items: center; gap: 8px; }
 .plan-month-label { font-size: 1.3rem; font-weight: 700; min-width: 130px; }
-.plan-month-short { display: none; }
+.plan-label-short, .plan-label-month, .plan-label-day { display: none; }
 
 /* 캘린더 탭에서 화면에 남는 세로 공간을 달력이 전부 채우도록 - 새 일정 FAB의 기준점도 됨 */
 .calendar-wrap {
@@ -1404,15 +1404,28 @@ span.photo-viewer-img { display: flex; background: transparent; border: none; co
   .calendar-grid.compact .calendar-weekday { padding: 6px 0; }
 
   /* 캘린더 탭 월 이동 줄: 새 일정 버튼까지 한 줄에 두어 달력 높이를 지킨다. 단추는 줄이지 않고 달·기간 글자가 남는 자리에 맞춘다.
-     글자를 크게 보는 기기에서도 옆으로 밀리지 않게, "2026년 12월"이 안 들어가면 "2026.12"로 바꾸고 그래도 넘치면 말줄임한다 */
+     글자를 크게 보는 기기에서도 옆으로 밀리지 않게, 자리가 줄면 "2026년 12월" → "2026.12" → "12월"로, 주간은 "12.27~1.2" → "12.27"로 바꾼다.
+     짧은 글은 남는 자리(cqi)보다 커지지 않아 달이 말줄임으로 잘리지 않는다. 자리 폭의 em은 이 글자의 크기다 */
   .calendar-toolbar { flex-wrap: nowrap; gap: 6px; }
   .calendar-toolbar .plan-toolbar-left { flex: 1; min-width: 0; gap: 4px; }
   .calendar-toolbar .plan-toolbar-right { gap: 6px; flex-shrink: 0; }
   .calendar-toolbar .plan-toolbar-left > * { flex-shrink: 0; }
   .calendar-toolbar .plan-toolbar-left > .plan-month-label { flex: 0 1 5.9em; min-width: 0; container-type: inline-size; font-size: 1.1rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .plan-label-short { font-size: min(1em, 25cqi); }
+  .plan-label-month { font-size: min(1em, 41cqi); }
+  .plan-label-range { font-size: min(1em, 19.5cqi); }
+  .plan-label-day { font-size: min(1em, 33cqi); }
   @container (max-width: 5.8em) {
-    .plan-month-full { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
-    .plan-month-short { display: inline; }
+    .plan-label-full { display: none; }
+    .plan-label-short { display: inline; }
+  }
+  @container (max-width: 3.9em) {
+    .plan-label-range { display: none; }
+    .plan-label-day { display: inline; }
+  }
+  @container (max-width: 3.2em) {
+    .plan-label-short { display: none; }
+    .plan-label-month { display: inline; }
   }
   .calendar-toolbar .btn-ghost { min-width: 44px; min-height: 44px; padding: 6px 8px; white-space: nowrap; }
 

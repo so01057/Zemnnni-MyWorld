@@ -21,7 +21,7 @@ import { isDraftChanged } from './eventDraft.js';
 import { dayAnchor, eventReturnTarget, focusLost } from './eventFocus.js';
 import WeekView from './WeekView.jsx';
 import { computeSharedPeriodBars, groupOwnPeriodRanges, maxLanesByRow, periodRangeLabel, shownPeriods } from './periodBars.js';
-import { loadRange, stepCursor, weekDays, weekTitle, weekTitleShort } from './weekLayout.js';
+import { loadRange, monthForms, monthTitle, stepCursor, weekDays, weekForms, weekTitle } from './weekLayout.js';
 import { CALENDAR_VIEWS, searchWithout } from './calendarView.js';
 import { abandonBackEntry } from './useBackClose.js';
 import { useCalendarView } from './useCalendarView.js';
@@ -1841,6 +1841,20 @@ function EventModal({ mode, initial, calendars, myUserId, api, onClose, onSaved,
   );
 }
 
+/*
+ * 이동 줄의 달·기간 글자. forms(휴대폰)를 주면 자리에 맞는 하나만 보이고, 화면 읽기에는 늘 온전한 title이 한 번 읽힌다.
+ * title은 한 글자열로 받는다. JSX에서 값을 이어 쓰면 화면 읽기에 조각으로 나뉜다
+ */
+function MonthLabel({ title, forms }) {
+  if (!forms) return <span className="plan-month-label">{title}</span>;
+  return (
+    <span className="plan-month-label">
+      <span className="plan-sr-only">{title}</span>
+      {forms.map(([form, text]) => <span key={form} className={`plan-label-${form}`} aria-hidden="true">{text}</span>)}
+    </span>
+  );
+}
+
 /* ── 메인 앱 ── */
 export default function App() {
   /* 액세스 토큰은 메모리(state)에만 둔다. URL 파라미터 → SSO 자동 로그인(silent) 순으로 채우고,
@@ -2311,14 +2325,9 @@ export default function App() {
             <div className="plan-toolbar calendar-toolbar">
               <div className="plan-toolbar-left" data-tour="calendar-nav">
                 <button type="button" className="icon-btn" aria-label={isWeek ? '이전 주' : '이전 달'} onClick={() => step(calendarView, -1)}><ChevronIcon direction="left" /></button>
-                {isWeek && compact ? (
-                  <span className="plan-month-label"><span aria-hidden="true">{weekTitleShort(week)}</span><span className="plan-sr-only">{weekTitle(week)}</span></span>
-                ) : isWeek ? (
-                  <span className="plan-month-label">{weekTitle(week)}</span>
-                ) : (
-                  /* 휴대폰에서 자리가 모자라면 짧은 글로 바꿔 보인다(index.css의 @container) */
-                  <span className="plan-month-label"><span className="plan-month-full">{year}년 {month + 1}월</span><span className="plan-month-short" aria-hidden="true">{year}.{month + 1}</span></span>
-                )}
+                {isWeek
+                  ? <MonthLabel title={weekTitle(week)} forms={compact ? weekForms(week) : null} />
+                  : <MonthLabel title={monthTitle(year, month)} forms={compact ? monthForms(year, month) : null} />}
                 <button type="button" className="icon-btn" aria-label={isWeek ? '다음 주' : '다음 달'} onClick={() => step(calendarView, 1)}><ChevronIcon direction="right" /></button>
                 <button type="button" className="btn-ghost" onClick={() => setCursor(new Date())}>오늘</button>
               </div>
@@ -2412,7 +2421,7 @@ export default function App() {
             <div className="plan-toolbar">
               <div className="plan-toolbar-left">
                 <button type="button" className="icon-btn" aria-label="이전 달" onClick={() => step('month', -1)}><ChevronIcon direction="left" /></button>
-                <span className="plan-month-label">{year}년 {month + 1}월</span>
+                <MonthLabel title={monthTitle(year, month)} />
                 <button type="button" className="icon-btn" aria-label="다음 달" onClick={() => step('month', 1)}><ChevronIcon direction="right" /></button>
                 <button type="button" className="btn-ghost" onClick={() => setCursor(new Date())}>오늘</button>
               </div>

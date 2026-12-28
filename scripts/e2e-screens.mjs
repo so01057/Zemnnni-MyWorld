@@ -1226,6 +1226,14 @@ const LATE_SETTINGS = (showPeriodYn) => {
 /* 월간과 주간에서 아직 없는 것을 본 뒤, 앨범을 열어 설정 답을 놓아 주고 주간으로 돌아온다 */
 const PINK_WAITS = [{ focus: NO_PINK }, OPEN_WEEK, { focus: NO_PINK }, { css: '.plan-view-tab:has-text("앨범")' }, { css: '.plan-view-tab:has-text("일정 캘린더")' }];
 const PERIODS_ASKED = [/\/plan\/period\/predictions\?/, /\/plan\/period\/shared\?/];
+/* 기기 글자를 크게 본 화면. 첫 문서의 뿌리 글자 크기만 키운다(앱의 글자 크기는 모두 rem이다) */
+const BIG_TEXT = (percent) => ({
+  match: /^\/$/, method: 'GET',
+  respond: async (route) => {
+    const res = await route.fetch();
+    return route.fulfill({ response: res, body: (await res.text()).replace('<html', `<html style="font-size: ${percent}%"`) });
+  },
+});
 const EVENT_TITLE = '[role="dialog"] input.form-input';
 const OPEN_NEW_EVENT = { css: '[data-tour="new-event"]' };
 const SENT_SKIPPED = '그만두어 보내지 않을 장을 보냈습니다(e2e).';
@@ -1544,6 +1552,9 @@ const APPS = {
         actions: [{ focus: NO_PINK }, OPEN_WEEK, { focus: NO_PINK }, { css: '[aria-label="캘린더 옵션"]' }, { focus: '.toggle-row:has-text("Pink 주기 표시"):has(input:disabled)' }],
       },
       { name: 'week-narrow', seed: true, only: 'mobile', width: 320, fulfill: FAKE_PERIODS, actions: [OPEN_WEEK] },
+      /* 글자를 키운 좁은 폰에서도 달(주간은 달과 첫날)이 보인다. 누르기는 그 글자가 화면에 보일 때만 된다 */
+      { name: 'month-big-text', seed: true, only: 'mobile', width: 320, fulfill: [BIG_TEXT(150)], actions: [{ css: '.plan-label-month' }] },
+      { name: 'week-big-text', seed: true, only: 'mobile', width: 320, fulfill: [BIG_TEXT(150), ...FAKE_PERIODS], actions: [OPEN_WEEK, { css: '.plan-label-day' }] },
       { name: 'week-list', seed: true, only: 'mobile', expectText: '일정 없음', actions: [{ css: '.calendar-view-switch [role="radio"]:has-text("주간")' }] },
       { name: 'week-day-sheet', seed: true, only: 'mobile', expectText: '주간 회의', actions: [{ css: '.calendar-view-switch [role="radio"]:has-text("주간")' }, { css: '.week-list-day[aria-current="date"]' }, { atBottom: '.day-sheet' }] },
       { name: 'album-empty', expectText: '달력에서 날짜를 눌러 사진을 올릴 수 있어요', seed: true, actions: [{ click: '앨범' }] },

@@ -41,6 +41,14 @@ export function weekTitleShort(days) {
 }
 
 /*
+ * 휴대폰 이동 줄의 글자를 넓은 자리부터 좁은 자리 순서로 준다. 자리에 맞는 하나만 index.css의 @container가 보인다.
+ * 가장 좁으면 어느 달인지(주간은 달과 첫날)를 남긴다. 화면 읽기에는 이것 대신 title을 읽힌다.
+ */
+export const monthTitle = (year, month) => `${year}년 ${month + 1}월`;
+export const monthForms = (year, month) => [['full', monthTitle(year, month)], ['short', `${year}.${month + 1}`], ['month', `${month + 1}월`]];
+export const weekForms = (days) => [['range', weekTitleShort(days)], ['day', `${days[0].getMonth() + 1}.${days[0].getDate()}`]];
+
+/*
  * 이전(-1)·다음(+1)으로 넘긴 기준 날짜. 주간은 7일, 월간은 한 달씩이다.
  * 월간에서 이번 달로 돌아오면 오늘을 기준으로 두어, 주간으로 바꿨을 때 이번 주가 보인다. 다른 달은 1일이다.
  */
