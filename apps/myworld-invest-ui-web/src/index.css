@@ -306,6 +306,16 @@ body {
 }
 .stream-off-notice p { flex: 1 1 200px; min-width: 0; }
 .stream-off-action { flex-shrink: 0; min-width: 44px; min-height: 44px; padding: 0 16px; }
+/* 폰 폭의 연결 안내(PhoneStreamNotice). 머리말 표시가 숨는 폭에서만 보인다. 떠 있어서 나타나고 사라져도 보던 줄이 밀리지 않는다 */
+.stream-phone-notice { display: none; }
+@media (max-width: 640px) {
+  .stream-phone-notice {
+    display: block; position: fixed; z-index: 90; left: 50%; transform: translateX(-50%); bottom: calc(12px + env(safe-area-inset-bottom, 0px));
+    width: max-content; max-width: calc(100% - 24px); padding: 8px 16px; pointer-events: none;
+    background: var(--color-bg-surface); border: 1px solid var(--color-warning); border-radius: var(--radius-md); box-shadow: var(--shadow-card);
+    font-size: 0.82rem; font-weight: 600; color: var(--color-warning); text-align: center; word-break: keep-all;
+  }
+}
 /* 늘 있는 알림 칸. 화면에는 안 보이고 화면 읽기 프로그램만 읽는다 */
 .stream-status-live, .visually-hidden {
   position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0;
@@ -411,6 +421,7 @@ body {
 }
 .sse-live  { display: flex; align-items: center; gap: 5px; font-size: 0.72rem; font-weight: 700; color: var(--color-live); letter-spacing: 0.05em; }
 .sse-dot   { width: 7px; height: 7px; border-radius: 50%; background: var(--color-live); animation: livePulse 1.6s ease-in-out infinite; flex-shrink: 0; }
+.sse-late  { font-size: 0.72rem; font-weight: 600; color: var(--color-warning); white-space: nowrap; }
 .sse-error { font-size: 0.72rem; color: var(--color-text-3); }
 .sse-off   { font-size: 0.72rem; color: var(--color-text-3); white-space: nowrap; }
 
@@ -912,7 +923,7 @@ body {
   /* 헤더의 데스크톱 전용 버튼/⋯ 더보기 메뉴/브랜드 텍스트 숨김은 공통 header.css(myworld-ui-common)에서 처리 —
      여기는 invest 화면 전용 반응형 규칙만 남긴다 */
   /* 모바일에서 LIVE/시간 숨겨서 버튼 공간 확보 */
-  .sse-live, .sse-error, .sse-off, .last-updated { display: none !important; }
+  .sse-live, .sse-late, .sse-error, .sse-off, .last-updated { display: none !important; }
   /* 거래내역·배당 표는 가로로 넘긴다(TableWrap) */
   .data-table { min-width: 700px; }
   /* 대시보드 여백 축소 */

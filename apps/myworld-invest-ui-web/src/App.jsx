@@ -8,7 +8,8 @@ import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react'
 import { AppHeader, LoginRequired, OnboardingGuide, IconUploader, TableWrap, ThemeColorPicker, ThemeModeControl, decodeJwtPayload, errorMessage, redirectToLogin, userStorageKey, useAccentColor, useAuthSession, useThemePreference, WithdrawalDialog, darkenHex, resolveAccentColor } from '@myworld/ui-common';
 import { DASHBOARD_STREAM_PATH, createInvestApi } from './api/investApi.js';
 import { openDashboardStream } from './dashboard/dashboardStream.js';
-import { STREAM_STATUS, nextStreamAnnouncement, streamIdleTimeoutMs } from './dashboard/streamStatus.js';
+import PhoneStreamNotice from './dashboard/PhoneStreamNotice.jsx';
+import { LATE_TEXT, STREAM_STATUS, nextStreamAnnouncement, streamIdleTimeoutMs, streamLateAfterMs } from './dashboard/streamStatus.js';
 import { REASON_DECRYPT_FAILED, errorNoticeLayout, failedBrokersOf, parseQuote, parseStreamError } from './dashboard/streamEvents.js';
 import { createQuoteBoard } from './dashboard/quoteBoard.js';
 import { DIVIDEND_KEY, INTERVAL_KEY, STEALTH_KEY, loadInterval, loadStealth, saveUserValue } from './userPrefs.js';
@@ -1515,7 +1516,7 @@ export default function App() {
     const [logoIconUrl, setLogoIconUrl] = useState(null);
     const [activeTab, setActiveTab]       = useState('positions');
     const [lastUpdated, setLastUpdated]   = useState(null);
-    /* 실시간 연결 표시: 연결됨 | 재연결 중 | 끊김. openDashboardStream의 onStatus만 바꾼다 */
+    /* 실시간 연결 표시: 연결됨 | 값이 늦음 | 재연결 중 | 끊김. openDashboardStream의 onStatus만 바꾼다 */
     const [sseStatus, setSseStatus]       = useState(STREAM_STATUS.RECONNECTING);
     /* 화면 읽기 프로그램에 알릴 글. 상태가 바뀔 때만 바뀐다 */
     const [streamAnnouncement, setStreamAnnouncement] = useState('');
@@ -1655,6 +1656,7 @@ export default function App() {
        끊기면 openDashboardStream이 간격을 늘려 가며 다시 붙고, 그때의 최신 토큰을 쓴다.
        토큰이 갱신돼도 붙어 있는 연결은 그대로 둔다.
        열린 연결이 갱신 주기의 몇 배 동안 조용하면 스스로 끊고 다시 붙는다(streamIdleTimeoutMs).
+       연결은 살아 있는데 대시보드만 오래 안 오면 끊지 않고 표시만 바꾼다(streamLateAfterMs).
     ── */
     useEffect(() => {
         if (!isLoggedIn) return;
@@ -1664,6 +1666,7 @@ export default function App() {
         setStreamError(null);
         let received = false;
         let fallingBack = false;
+        let marketState = null;
         const controller = new AbortController();
 
         const handleDashboard = (raw) => {
@@ -1679,6 +1682,7 @@ export default function App() {
 
                 received = true;
                 realtimeRef.current = data.realtime === true;
+                marketState = data.marketState;
                 quoteBoard.receiveDashboard(data);
                 setLastUpdated(new Date());
                 if (chartChanged) setChartKey(k => k + 1);
@@ -1727,6 +1731,7 @@ export default function App() {
             refreshAccessToken: refreshSession,
             onStatus: setSseStatus,
             idleTimeoutMs: streamIdleTimeoutMs(refreshInterval),
+            lateAfterMs: () => streamLateAfterMs(refreshInterval, marketState),
             onEvent: ({ event, data }) => {
                 if (event === 'dashboard') handleDashboard(data);
                 else if (event === 'quote') handleQuote(data);
@@ -1864,6 +1869,9 @@ export default function App() {
                 {sseStatus === STREAM_STATUS.CONNECTED && (
                     <span className="sse-live"><span className="sse-dot" />LIVE{d?.realtime === true && <span>실시간</span>}</span>
                 )}
+                {sseStatus === STREAM_STATUS.LATE && (
+                    <span className="sse-late">{LATE_TEXT}</span>
+                )}
                 {sseStatus === STREAM_STATUS.RECONNECTING && (
                     <span className="sse-error">재연결 중...</span>
                 )}
@@ -1883,6 +1891,7 @@ export default function App() {
 
             <main className={live ? 'dash-main dash-live' : 'dash-main'} ref={mainRef} tabIndex={-1}>
                 <p className="stream-status-live" role="status">{streamAnnouncement}</p>
+                {d && <PhoneStreamNotice status={sseStatus} />}
                 {sseStatus === STREAM_STATUS.DISCONNECTED && (
                     <div className="stream-off-notice">
                         <p>실시간 연결이 끊겼어요. 지금 보이는 값은 마지막으로 받은 값이에요.</p>
