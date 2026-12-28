@@ -4,12 +4,16 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"fmt"
 	"io"
 	"log/slog"
+	"net/http"
 	"regexp"
 	"slices"
 	"strings"
+	"unicode/utf8"
 
+	"github.com/so01057/Zemnnni-MyWorld/go-common/response"
 	"golang.org/x/text/encoding/korean"
 	"golang.org/x/text/transform"
 
@@ -29,6 +33,21 @@ func NewSyncer(repo *Repository, kindURL, nasdaqURL string) *Syncer {
 	return &Syncer{repo: repo, kindURL: kindURL, nasdaqURL: nasdaqURL}
 }
 
+// maxQuery is how many characters a search may have, without the blanks around it.
+const maxQuery = 50
+
+var errQueryTooLong = &response.Error{Status: http.StatusBadRequest, Code: "COMMON400",
+	Detail: fmt.Sprintf("검색어는 %d자까지 적을 수 있어요.", maxQuery)}
+
+// searchText is the query without the blanks around it, or errQueryTooLong.
+func searchText(q string) (string, error) {
+	typed := jv.Trim(q)
+	if utf8.RuneCountInString(typed) > maxQuery {
+		return "", errQueryTooLong
+	}
+	return typed, nil
+}
+
 // Search returns [] for a blank query, else the matches of the trimmed query as it was typed. A
 // ticker with a one-letter share class typed another way (brk-b, brk/b) is looked for in the form
 // the master stores as well (see masterCode); what only that finds comes after the others.
@@ -36,7 +55,10 @@ func (s *Syncer) Search(ctx context.Context, q string) ([]SearchResult, error) {
 	if jv.IsBlank(q) {
 		return []SearchResult{}, nil
 	}
-	typed := jv.Trim(q)
+	typed, err := searchText(q)
+	if err != nil {
+		return nil, err
+	}
 	rows, err := s.repo.Search(ctx, typed)
 	if err != nil {
 		return nil, err
