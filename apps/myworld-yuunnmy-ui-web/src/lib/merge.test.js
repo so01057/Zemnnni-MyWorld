@@ -338,3 +338,13 @@ test('글 종류를 바꾼 저장의 답을 잃고 종류를 되돌렸으면, �
   assert.deepEqual([got.turned, got.form.postType, got.form.places.length, got.clash], [false, POST_VLOG, 2, []]);
   assert.deepEqual(patchBody(landed, got.form).places, [book, cafe]);
 });
+
+test('글 종류를 바꾼 저장이 들어가지 않았고 장소는 고치지 않았으면, 다른 곳에서 늘어난 장소를 겹침 없이 불러온다', () => {
+  const one = { ...vlog, places: [book] };
+  const sent = switchPostType(savedForm(one, concepts), POST_REVIEW);
+  for (const error of [{ status: 409 }, { status: 502 }, new TypeError('끊김')]) {
+    const lost = [lostSave(sent, patchBody(one, sent), error)];
+    const got = mergeAnswer({ review: one, form: sent, lost }, { ...one, places: [book, cafe, park] }, { concepts });
+    assert.deepEqual([got.placesLoaded, got.form.places.length, got.form.postType, got.clash], [true, 3, POST_REVIEW, []]);
+  }
+});

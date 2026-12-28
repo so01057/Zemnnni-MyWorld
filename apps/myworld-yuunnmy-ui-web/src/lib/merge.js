@@ -95,9 +95,11 @@ export function mergeAnswer({ review, form, clash = [], lost = [] }, now, { sent
   /* 다시 읽은 답이면 보냈던 값도 기준이다. 보낸 뒤 처음 값으로 되돌린 칸도 고친 것이고, 보냈던 값이 저장돼 있으면 다른 곳의 변경이 아니다 */
   const unsure = (field) => (sent ? [] : lostIn(lost, field));
   const mine = (field) => unsure(field).some((it) => same(field, it.form, next));
-  const edited = new Set(FIELD_NAMES.filter((field) => !same(field, base(field), form) || unsure(field).some((it) => !same(field, it.form, form))));
+  /* 보낸 뒤에 또 고쳤는가. 서버가 거절한 저장은 저장되지 않았으니 치지 않는다 */
+  const editedAfter = (field) => unsure(field).some((it) => it.landed && !same(field, it.form, form));
+  const edited = new Set(FIELD_NAMES.filter((field) => !same(field, base(field), form) || editedAfter(field)));
   const retyped = edited.has('postType');
-  if (retyped && (sent || unsure('postType').length)) edited.add('places');
+  if (retyped && (sent || editedAfter('postType'))) edited.add('places');
 
   const turned = !retyped && form.postType !== next.postType;
   const shown = turned ? switchPostType(form, next.postType) : form;
