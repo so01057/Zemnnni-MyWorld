@@ -45,6 +45,22 @@ type Input struct {
 	DividendPerShare *jv.Decimal
 }
 
+// Sent names the fields a PATCH brought, null ones too.
+type Sent struct {
+	AccountLabel, StockCode, Quantity, AvgPrice, Memo, DividendPerShare bool
+}
+
+// PatchInput is the body of PATCH: only the fields in Sent are written.
+type PatchInput struct {
+	Input
+	Sent Sent
+	// ExpectedStockCode is the stock the screen showed, required. A price or a dividend belongs to
+	// a stock, so a row that holds another one by now is left alone.
+	ExpectedStockCode *string
+	// DividendOnlyIfEmpty writes the dividend only when the row has none.
+	DividendOnlyIfEmpty bool
+}
+
 // Item is one holding as the API shows it. Currency is the one AvgPrice is in. Quantity is a
 // JSON number that keeps a fraction of a share: 3 shares are 3, a quarter is 0.25. A browser
 // reads a JSON number as a double and loses digits past about the sixteenth, so QuantityText
@@ -100,6 +116,7 @@ type Store interface {
 	Find(ctx context.Context, userID, id string) (*Row, error)
 	Insert(ctx context.Context, x Row, limit int) (bool, error)
 	Update(ctx context.Context, x Row) (bool, error)
+	Patch(ctx context.Context, c Change) (*Row, error)
 	Retire(ctx context.Context, userID, id string, now time.Time, keep int) (bool, error)
 }
 
@@ -233,15 +250,24 @@ func (s *Service) checked(ctx context.Context, in Input) (Row, error) {
 	if len(fields) > 0 {
 		return r, invalid(fields)
 	}
-	m, err := s.masters.Find(ctx, r.StockCode)
+	m, err := s.listed(ctx, r.StockCode)
 	if err != nil {
 		return r, err
 	}
-	if m == nil || m.UseYn != ids.Yes {
-		return r, invalid(map[string]string{"stockCode": "종목 목록에 없는 종목입니다."})
-	}
 	r.StockName, r.Market, r.Country = name(m), m.Market, m.Country
 	return r, nil
+}
+
+// listed is the stock in the master, or a 400 when it is not there or no longer in use.
+func (s *Service) listed(ctx context.Context, code string) (*stock.Master, error) {
+	m, err := s.masters.Find(ctx, code)
+	if err != nil {
+		return nil, err
+	}
+	if m == nil || m.UseYn != ids.Yes {
+		return nil, invalid(map[string]string{"stockCode": "종목 목록에 없는 종목입니다."})
+	}
+	return m, nil
 }
 
 func name(m *stock.Master) *string {
@@ -324,6 +350,78 @@ func (s *Service) Update(ctx context.Context, userID, id string, in Input) (Item
 	}
 	slog.InfoContext(ctx, "[ManualHoldingService] 직접 입력 종목 수정", "userId", userID, "id", id)
 	return toItem(r), nil
+}
+
+// change checks the fields a PATCH sent, as validate does, and says what to write. A new stock
+// needs its own quantity and average price, and drops the dividend of the one before.
+func change(in PatchInput) (Change, map[string]string) {
+	r, wrong := validate(in.Input)
+	c := Change{Row: r, Sent: in.Sent, DividendOnlyIfEmpty: in.DividendOnlyIfEmpty}
+	if in.ExpectedStockCode != nil {
+		c.ExpectedStockCode = jv.Trim(*in.ExpectedStockCode)
+	}
+	n := utf8.RuneCountInString(c.ExpectedStockCode)
+	expected := n >= 1 && n <= maxStockCode && !control(in.ExpectedStockCode, false)
+	moves := expected && c.Sent.StockCode && wrong["stockCode"] == "" && r.StockCode != c.ExpectedStockCode
+	fields := map[string]string{}
+	for name, asked := range map[string]bool{"accountLabel": c.Sent.AccountLabel, "stockCode": c.Sent.StockCode,
+		"quantity": c.Sent.Quantity || moves, "avgPrice": c.Sent.AvgPrice || moves, "memo": c.Sent.Memo, "dividendPerShare": c.Sent.DividendPerShare} {
+		if asked && wrong[name] != "" {
+			fields[name] = wrong[name]
+		}
+	}
+	if !expected {
+		fields["expectedStockCode"] = "보고 있던 종목을 함께 보내 주세요."
+	}
+	if moves {
+		/* the stored dividend is the other stock's: it goes, and what was sent is written */
+		c.Sent.DividendPerShare, c.DividendOnlyIfEmpty = true, false
+	}
+	return c, fields
+}
+
+// Patch writes the fields that were sent on the user's own row and leaves the others as they are
+// stored, also when another request changes them at the same time. It answers with the stored row.
+func (s *Service) Patch(ctx context.Context, userID, id string, in PatchInput) (Item, error) {
+	if jv.HasControl(id, false) {
+		return Item{}, invalid(map[string]string{"id": "주소의 id가 올바르지 않습니다."})
+	}
+	c, fields := change(in)
+	if len(fields) > 0 {
+		return Item{}, invalid(fields)
+	}
+	if c.Sent.StockCode {
+		if _, err := s.listed(ctx, c.StockCode); err != nil {
+			return Item{}, err
+		}
+	}
+	if c.Sent != (Sent{}) {
+		now := httpx.Now()
+		c.ID, c.UserID, c.ModifyDt, c.Modifier = id, userID, &now, &userID
+		r, err := s.store.Patch(ctx, c)
+		if errors.Is(err, errDuplicate) {
+			return Item{}, httpx.ErrManualHoldingDuplicate
+		}
+		if err != nil {
+			return Item{}, err
+		}
+		if r != nil {
+			slog.InfoContext(ctx, "[ManualHoldingService] 직접 입력 종목 일부 수정", "userId", userID, "id", id)
+			return toItem(*r), nil
+		}
+	}
+	/* nothing to write, or no row took it: gone, or it holds another stock */
+	r, err := s.store.Find(ctx, userID, id)
+	if err != nil {
+		return Item{}, err
+	}
+	if r == nil {
+		return Item{}, httpx.ErrManualHoldingNotFound
+	}
+	if c.Sent != (Sent{}) || r.StockCode != c.ExpectedStockCode {
+		return Item{}, httpx.ErrManualHoldingMoved
+	}
+	return toItem(*r), nil
 }
 
 // Delete takes the user's own row out of use (use_yn N). The store keeps the MaxRetired most

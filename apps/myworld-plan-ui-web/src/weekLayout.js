@@ -34,11 +34,19 @@ export function weekTitle(days) {
   return `${start} ~ ${b.getDate()}일`;
 }
 
-/* 휴대폰 이동 줄에 들어가는 짧은 기간 글자 */
+/* 휴대폰 이동 줄에 들어가는 짧은 기간 글자. 320px에서도 단추와 한 줄에 들어가게 같은 달이면 뒤쪽 달을 적지 않는다 */
 export function weekTitleShort(days) {
   const a = days[0], b = days[days.length - 1];
-  return `${a.getMonth() + 1}.${a.getDate()}~${b.getMonth() + 1}.${b.getDate()}`;
+  return `${a.getMonth() + 1}.${a.getDate()}~${a.getMonth() === b.getMonth() ? '' : `${b.getMonth() + 1}.`}${b.getDate()}`;
 }
+
+/*
+ * 휴대폰 이동 줄의 글자를 넓은 자리부터 좁은 자리 순서로 준다. 자리에 맞는 하나만 index.css의 @container가 보인다.
+ * 가장 좁으면 어느 달인지(주간은 달과 첫날)를 남긴다. 화면 읽기에는 이것 대신 title을 읽힌다.
+ */
+export const monthTitle = (year, month) => `${year}년 ${month + 1}월`;
+export const monthForms = (year, month) => [['full', monthTitle(year, month)], ['short', `${year}.${month + 1}`], ['month', `${month + 1}월`]];
+export const weekForms = (days) => [['range', weekTitleShort(days)], ['day', `${days[0].getMonth() + 1}.${days[0].getDate()}`]];
 
 /*
  * 이전(-1)·다음(+1)으로 넘긴 기준 날짜. 주간은 7일, 월간은 한 달씩이다.

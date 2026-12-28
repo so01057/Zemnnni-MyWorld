@@ -56,19 +56,16 @@ func (s *Service) marketState() *market.States {
 const closedEvery = 60 * time.Second
 
 // pace is how long a stream waits for its next round: every (what the screen asked for), or
-// closedEvery while both markets are closed, cut short at the time one opens.
+// closedEvery while both markets are closed, cut short at the time one opens. A closed market
+// without its next opening is a guess, made before the trading hours came: a stream does not slow
+// down on that, so the screen has the real state soon after they do. It asks the brokers no more
+// than while a market is open: once every CollectEvery.
 func (s *Service) pace(every time.Duration) time.Duration {
 	st := s.marketState()
-	if st == nil || !st.BothClosed() {
+	if st == nil || !st.BothClosed() || st.KR.NextOpen == nil || st.US.NextOpen == nil {
 		return every
 	}
-	wait := closedEvery
-	for _, next := range []*time.Time{st.KR.NextOpen, st.US.NextOpen} {
-		if next != nil {
-			wait = min(wait, time.Until(*next))
-		}
-	}
-	return max(every, wait)
+	return max(every, min(closedEvery, time.Until(*st.KR.NextOpen), time.Until(*st.US.NextOpen)))
 }
 
 // notePrices hands on the prices of the stocks in a Toss account, asked at at at the soonest. The

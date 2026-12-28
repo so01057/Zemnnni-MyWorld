@@ -62,6 +62,12 @@
   "placeAddButton": "button.se-place-add-button",
   "placeConfirmButton": "button.se-popup-button-confirm",
   "placeCancelButton": ".se-popup-placesMap button.se-popup-close-button, button.se-popup-button-cancel",
+  "pinToggle": "#place-custom-drop-pin",
+  "pinToggleLabel": "label[for=place-custom-drop-pin]",
+  "pinMap": "#naver-map",
+  "pinLookupPath": "/map/naver/addresses",
+  "pinName": ".se-place-custom-name",
+  "pinAddButton": ".se-place-custom-info .se-place-add-button",
   "saveButton": "button[class*=save_btn]",
   "saveCount": "button[class*=save_count_btn]",
   "saveConfirmPattern": "저장\\S{0,2}\\s*(되었|됐|완료)",
@@ -73,13 +79,15 @@
     "image": ["FILE_CHOOSER", "FILE_INPUT", "IMAGE_PASTE_EVENT"],
     "collage": ["FILE_CHOOSER", "FILE_INPUT"],
     "slide": ["FILE_CHOOSER", "FILE_INPUT"],
-    "place": ["PLACE_SEARCH"]
+    "place": ["PLACE_SEARCH", "PLACE_PIN"]
   },
   "actionTimeoutMs": 10000,
   "editorTimeoutMs": 60000,
   "loginTimeoutMs": 600000,
   "imageTimeoutMs": 30000,
   "placeTimeoutMs": 10000,
+  "pinTimeoutMs": 15000,
+  "placeMaxMs": 45000,
   "saveTimeoutMs": 15000,
   "settleMs": 700
 }

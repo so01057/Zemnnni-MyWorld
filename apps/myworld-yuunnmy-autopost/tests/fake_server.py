@@ -158,6 +158,8 @@ class FakeServer:
                 if path == "/naver/editor":
                     return self._html(EDITOR_HTML.read_text(encoding="utf-8").replace(
                         "/*FAKE_OPTIONS*/{}", json.dumps(server.editor_options)))
+                if path == "/map/naver/addresses":
+                    return self._send(200, b"[]", "application/json")
                 if path == "/saved":
                     server.saved += 1
                     return self._html("ok")
@@ -230,6 +232,7 @@ def fake_editor_config(base: str, **extra) -> dict:
         "loginTimeoutMs": 15000,
         "imageTimeoutMs": 5000,
         "placeTimeoutMs": 3000,
+        "pinTimeoutMs": 8000,
         "saveTimeoutMs": 5000,
         "settleMs": 150,
     }

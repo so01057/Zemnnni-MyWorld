@@ -7,6 +7,7 @@ import (
 	"github.com/so01057/Zemnnni-MyWorld/go-common/authheader"
 
 	"github.com/so01057/Zemnnni-MyWorld/myworld-invest/internal/httpx"
+	"github.com/so01057/Zemnnni-MyWorld/myworld-invest/internal/jv"
 )
 
 // Handler serves /api/v1/invest/manual-holdings. Every route needs a user and works on that
@@ -23,6 +24,7 @@ func (h *Handler) Routes(r chi.Router) {
 		r.Get("/", h.list)
 		r.Post("/", h.create)
 		r.Put("/{id}", h.update)
+		r.Patch("/{id}", h.patch)
 		r.Delete("/{id}", h.delete)
 	})
 }
@@ -32,11 +34,16 @@ func userID(r *http.Request) string { return authheader.From(r.Context()).ID }
 // input reads the body. A field of the wrong JSON type (an object for a name) is unreadable;
 // a wrong value is left to the service, which answers field by field.
 func input(w http.ResponseWriter, r *http.Request) (Input, error) {
-	var in Input
 	b, err := httpx.Body(w, r)
 	if err != nil {
-		return in, err
+		return Input{}, err
 	}
+	return fieldsOf(b)
+}
+
+func fieldsOf(b jv.Body) (Input, error) {
+	var in Input
+	var err error
 	for _, f := range []struct {
 		name string
 		dst  **string
@@ -53,6 +60,30 @@ func input(w http.ResponseWriter, r *http.Request) (Input, error) {
 	}
 	if in.DividendPerShare, err = b.Decimal("dividendPerShare"); err != nil {
 		return in, httpx.ErrUnreadable
+	}
+	return in, nil
+}
+
+// patchInput reads the body of a PATCH. A field that is there, null too, is sent; one that is not
+// there stays as it is stored.
+func patchInput(w http.ResponseWriter, r *http.Request) (PatchInput, error) {
+	var in PatchInput
+	b, err := httpx.Body(w, r)
+	if err != nil {
+		return in, err
+	}
+	if in.Input, err = fieldsOf(b); err != nil {
+		return in, err
+	}
+	if in.ExpectedStockCode, err = b.Str("expectedStockCode"); err != nil {
+		return in, httpx.ErrUnreadable
+	}
+	if in.DividendOnlyIfEmpty, err = b.Bool("dividendOnlyIfEmpty"); err != nil {
+		return in, httpx.ErrUnreadable
+	}
+	for name, sent := range map[string]*bool{"accountLabel": &in.Sent.AccountLabel, "stockCode": &in.Sent.StockCode,
+		"quantity": &in.Sent.Quantity, "avgPrice": &in.Sent.AvgPrice, "memo": &in.Sent.Memo, "dividendPerShare": &in.Sent.DividendPerShare} {
+		_, *sent = b[name]
 	}
 	return in, nil
 }
@@ -79,6 +110,16 @@ func (h *Handler) update(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	out, err := h.svc.Update(r.Context(), userID(r), httpx.PathVar(r, "id"), in)
+	httpx.Reply(w, r, out, err)
+}
+
+func (h *Handler) patch(w http.ResponseWriter, r *http.Request) {
+	in, err := patchInput(w, r)
+	if err != nil {
+		httpx.Reply(w, r, nil, err)
+		return
+	}
+	out, err := h.svc.Patch(r.Context(), userID(r), httpx.PathVar(r, "id"), in)
 	httpx.Reply(w, r, out, err)
 }
 

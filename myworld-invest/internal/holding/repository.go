@@ -48,9 +48,11 @@ type Repository struct {
 
 func NewRepository(pool *pgxpool.Pool) *Repository { return &Repository{pool: pool} }
 
-const selectRows = `SELECT h.id, h.user_id, h.account_label, h.stock_code, h.quantity::text, h.avg_price::text, h.memo, h.use_yn,
-		h.create_dt, h.creator, h.modify_dt, h.modifier, COALESCE(NULLIF(m.name_kr, ''), NULLIF(m.name_en, '')), m.market, m.country, h.dividend_per_share::text
-	FROM inv_manual_holding h LEFT JOIN inv_stock_master m ON m.stock_code = h.stock_code `
+// rowColumns are what scanRow reads, from the holding h and its stock m.
+const rowColumns = `h.id, h.user_id, h.account_label, h.stock_code, h.quantity::text, h.avg_price::text, h.memo, h.use_yn,
+		h.create_dt, h.creator, h.modify_dt, h.modifier, COALESCE(NULLIF(m.name_kr, ''), NULLIF(m.name_en, '')), m.market, m.country, h.dividend_per_share::text`
+
+const selectRows = `SELECT ` + rowColumns + ` FROM inv_manual_holding h LEFT JOIN inv_stock_master m ON m.stock_code = h.stock_code `
 
 func scanRow(row pgx.CollectableRow) (Row, error) {
 	var r Row
@@ -160,6 +162,57 @@ func (r *Repository) Update(ctx context.Context, x Row) (bool, error) {
 		return false, duplicate(err)
 	}
 	return tag.RowsAffected() == 1, nil
+}
+
+// Change is what a PATCH writes on the row Row.ID of Row.UserID: the fields of Row named in Sent.
+type Change struct {
+	Row
+	Sent Sent
+	// ExpectedStockCode is the stock the row must hold now.
+	ExpectedStockCode string
+	// DividendOnlyIfEmpty leaves a dividend that is there.
+	DividendOnlyIfEmpty bool
+}
+
+// Patch writes the change and gives the row as it is stored after it, nil when the user has no
+// such row in use or it holds another stock than expected. It is one statement: a row another
+// request is changing is waited for, and its conditions and the fields left out are read from what
+// that request stored. modify_dt stays when the only field sent is a dividend that was left alone.
+func (r *Repository) Patch(ctx context.Context, c Change) (*Row, error) {
+	others := c.Sent
+	others.DividendPerShare = false
+	rows, err := r.pool.Query(ctx, `WITH h AS (
+			UPDATE inv_manual_holding SET
+				account_label = CASE WHEN $4::boolean THEN $5::varchar ELSE account_label END,
+				stock_code = CASE WHEN $6::boolean THEN $7::varchar ELSE stock_code END,
+				quantity = CASE WHEN $8::boolean THEN $9::text::numeric ELSE quantity END,
+				avg_price = CASE WHEN $10::boolean THEN $11::text::numeric ELSE avg_price END,
+				memo = CASE WHEN $12::boolean THEN $13::varchar ELSE memo END,
+				dividend_per_share = CASE WHEN $14::boolean AND NOT ($15::boolean AND dividend_per_share IS NOT NULL)
+					THEN $16::text::numeric ELSE dividend_per_share END,
+				modify_dt = CASE WHEN $17::boolean OR NOT ($15::boolean AND dividend_per_share IS NOT NULL)
+					THEN $18::timestamp ELSE modify_dt END,
+				modifier = CASE WHEN $17::boolean OR NOT ($15::boolean AND dividend_per_share IS NOT NULL)
+					THEN $19::varchar ELSE modifier END
+			WHERE id = $1 AND user_id = $2 AND use_yn = 'Y' AND stock_code = $3
+			RETURNING *)
+		SELECT `+rowColumns+` FROM h LEFT JOIN inv_stock_master m ON m.stock_code = h.stock_code`,
+		c.ID, c.UserID, c.ExpectedStockCode,
+		c.Sent.AccountLabel, c.AccountLabel, c.Sent.StockCode, c.StockCode,
+		c.Sent.Quantity, c.Quantity.PlainString(), c.Sent.AvgPrice, c.AvgPrice.PlainString(), c.Sent.Memo, c.Memo,
+		c.Sent.DividendPerShare, c.DividendOnlyIfEmpty, plain(c.DividendPerShare),
+		others != Sent{}, c.ModifyDt, c.Modifier)
+	if err != nil {
+		return nil, duplicate(err)
+	}
+	x, err := pgx.CollectOneRow(rows, scanRow)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, duplicate(err)
+	}
+	return &x, nil
 }
 
 // Retire marks the user's own row in use as no longer in use (use_yn N); it reports whether

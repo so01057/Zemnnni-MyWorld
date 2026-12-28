@@ -36,6 +36,7 @@ var (
 var (
 	ErrManualHoldingNotFound  = &response.Error{Status: http.StatusNotFound, Code: "INV011", Detail: "직접 입력한 종목을 찾을 수 없습니다."}
 	ErrManualHoldingDuplicate = &response.Error{Status: http.StatusConflict, Code: "INV013", Detail: "같은 계좌 묶음에 이미 있는 종목입니다."}
+	ErrManualHoldingMoved     = &response.Error{Status: http.StatusConflict, Code: "INV028", Detail: "다른 곳에서 종목이 바뀌었어요. 목록을 다시 불러온 뒤 고쳐 주세요."}
 	ErrManualHoldingLimit     = &response.Error{Status: http.StatusBadRequest, Code: "INV014", Detail: "직접 입력은 200줄까지 할 수 있습니다."}
 )
 

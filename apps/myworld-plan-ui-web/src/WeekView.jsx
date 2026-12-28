@@ -9,6 +9,7 @@
  *   days          — 일요일부터 토요일까지의 Date 7개
  *   events        — 보이는 캘린더의 일정(색이 정해진 것). 여러 날 일정도 한 번씩만 들어 있다
  *   eventsByDay, holidaysByDay — "YYYY-MM-DD"별 일정(정렬됨)과 공휴일
+ *   periodByDay, sharedPeriodByDay — 월간과 같은 Pink 값(표시를 끄면 비어 있다). 막대와 날짜 버튼 이름에만 쓰고 누를 수 없다
  *   compact, loading
  *   onEventClick(ev, dayKey)       — 고치기 창
  *   onCreate(date, times?)         — 새 일정 창. times는 { startDt, endDt, allDayYn }
@@ -18,6 +19,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { ProgressBar } from '@myworld/ui-common';
 import { eventTimeLabel, formatEventTime } from './eventTime.js';
 import { dayHeading } from './daySheet.js';
+import { periodSpoken, weekPeriods } from './periodBars.js';
 import {
   BAR_LANES, HOUR_PX, allDayTimes, dayKeyOf, hiddenBarCounts, initialScrollMinutes, layoutBars, layoutDay, nowMinutes, slotTimes,
 } from './weekLayout.js';
@@ -40,6 +42,13 @@ function useNow() {
   return now;
 }
 
+function useWeekPeriods(days, periodByDay, sharedPeriodByDay) {
+  return useMemo(
+    () => weekPeriods(days, Object.values(periodByDay).flat(), Object.values(sharedPeriodByDay).flat()),
+    [days, periodByDay, sharedPeriodByDay],
+  );
+}
+
 /* 날짜 글자색은 월간 칸과 같은 규칙: 오늘, 공휴일, 일·토 순서로 먼저 맞는 것 하나 */
 function dateClass(date, isToday, holidays) {
   if (isToday) return ' today';
@@ -47,12 +56,13 @@ function dateClass(date, isToday, holidays) {
   return date.getDay() === 0 ? ' sun' : date.getDay() === 6 ? ' sat' : '';
 }
 
-function WeekTimetable({ days, events, holidaysByDay, loading, onEventClick, onCreate }) {
+function WeekTimetable({ days, events, holidaysByDay, periodByDay, sharedPeriodByDay, loading, onEventClick, onCreate }) {
   const now = useNow();
   const todayKey = dayKeyOf(now);
   const scrollRef = useRef(null);
   const [expanded, setExpanded] = useState(false);
   const { bars, lanes } = useMemo(() => layoutBars(days, events), [days, events]);
+  const periods = useWeekPeriods(days, periodByDay, sharedPeriodByDay);
   const hidden = useMemo(() => hiddenBarCounts(bars, days.length), [bars, days]);
   const blocksByDay = useMemo(() => days.map((d) => layoutDay(events, dayKeyOf(d))), [days, events]);
 
@@ -76,10 +86,7 @@ function WeekTimetable({ days, events, holidaysByDay, loading, onEventClick, onC
     if (!toggle.current) return;
     const head = headRef.current;
     const target = head.querySelector(`.week-more[data-col="${toggle.current.col}"]`) ?? head.querySelector('.week-more');
-    if (!target) return;
-    target.focus({ preventScroll: true });
-    /* 8줄이 넘으면 종일 칸 안에서 스크롤되므로 "접기"가 보이게 그 칸만 내린다 */
-    if (expanded) target.parentElement.scrollTop = target.parentElement.scrollHeight;
+    target?.focus({ preventScroll: true });
   }, [expanded]);
 
   /* 처음 열 때 한 번만 맞춘다. 주를 넘길 때는 보던 시간대를 그대로 둔다 */
@@ -117,7 +124,7 @@ function WeekTimetable({ days, events, holidaysByDay, loading, onEventClick, onC
                   className="week-head-day"
                   data-day={key}
                   aria-current={isToday ? 'date' : undefined}
-                  aria-label={describe(dayHeading(d), names, '새 일정 만들기')}
+                  aria-label={describe(dayHeading(d), names, ...(periods.byDay[key] ?? []).map(periodSpoken), '새 일정 만들기')}
                   title={names || undefined}
                   onClick={() => onCreate(d)}
                 >
@@ -128,6 +135,30 @@ function WeekTimetable({ days, events, holidaysByDay, loading, onEventClick, onC
               );
             })}
           </div>
+          {periods.lanes > 0 && (
+            /* 어느 날인지는 날짜 버튼의 이름으로 읽히므로 막대는 보이기만 한다 */
+            <div className="week-row week-period" aria-hidden="true">
+              <span className="week-axis">Pink</span>
+              <div className="week-period-bars">
+                {periods.bars.map((b) => {
+                  const label = `${b.name ? `${b.name} ` : ''}Pink ${b.range}${b.predicted ? ' 예정' : ''}`;
+                  return (
+                    <div
+                      key={b.key}
+                      className={`shared-period-bar${b.predicted ? ' predicted' : ''}${b.contLeft ? ' cont-left' : ''}${b.contRight ? ' cont-right' : ''}`}
+                      style={{ gridRow: b.lane + 1, gridColumn: `${b.colStart + 1} / ${b.colEnd + 2}` }}
+                      title={label}
+                    >
+                      {b.name && <span className="week-period-name">{b.name}</span>}
+                      <span>Pink</span>
+                      <span className="week-period-range">{b.range}</span>
+                      {b.predicted && <span>예정</span>}
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          )}
           <div className="week-row week-allday">
             <span className="week-axis">종일</span>
             <div className="week-allday-cells" style={{ gridTemplateRows: `repeat(${rows}, ${BAR_ROW_PX}px) minmax(12px, 1fr)` }}>
@@ -168,7 +199,7 @@ function WeekTimetable({ days, events, holidaysByDay, loading, onEventClick, onC
                 </button>
               ))}
               {foldable && expanded && (
-                <button type="button" className="week-more" style={{ gridRow: rows, gridColumn: '1 / -1' }} aria-expanded onClick={() => toggleBars(false)}>접기</button>
+                <button type="button" className="week-more" style={{ gridRow: `1 / ${rows + 1}`, gridColumn: '1 / -1' }} aria-expanded onClick={() => toggleBars(false)}>접기</button>
               )}
             </div>
           </div>
@@ -211,9 +242,10 @@ function WeekTimetable({ days, events, holidaysByDay, loading, onEventClick, onC
   );
 }
 
-function WeekList({ days, eventsByDay, holidaysByDay, loading, onEventClick, onOpenDay }) {
+function WeekList({ days, eventsByDay, holidaysByDay, periodByDay, sharedPeriodByDay, loading, onEventClick, onOpenDay }) {
   const now = useNow();
   const todayKey = dayKeyOf(now);
+  const periods = useWeekPeriods(days, periodByDay, sharedPeriodByDay);
   return (
     <div className="week-list" aria-busy={loading}>
       {loading && <ProgressBar label="일정 불러오는 중" />}
@@ -229,6 +261,13 @@ function WeekList({ days, eventsByDay, holidaysByDay, loading, onEventClick, onO
               <button type="button" className={`week-list-day${dateClass(d, isToday, holidays)}`} data-day={key} aria-current={isToday ? 'date' : undefined} onClick={() => onOpenDay(d)}>
                 <span>{year}{dayHeading(d)}</span>
                 {isToday && <span className="week-list-today">오늘</span>}
+                {(periods.byDay[key] ?? []).map((p, i) => (
+                  <span key={i} className={`week-list-period${p.predicted ? ' predicted' : ''}`}>
+                    <span className="plan-sr-only">{periodSpoken(p)}</span>
+                    {p.name && <span className="week-list-period-name" aria-hidden="true">{p.name}</span>}
+                    <span aria-hidden="true">Pink{p.predicted ? ' 예정' : ''}</span>
+                  </span>
+                ))}
                 {holidays.length > 0 && <span className="week-list-holiday">{holidays.map((h) => h.dateName).join(', ')}</span>}
               </button>
             </h2>

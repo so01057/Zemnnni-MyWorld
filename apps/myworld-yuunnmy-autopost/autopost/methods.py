@@ -11,6 +11,7 @@ LABELS = {
     "FILE_INPUT": "파일 입력에 바로 넣기",
     "IMAGE_PASTE_EVENT": "사진 파일 paste 이벤트",
     "PLACE_SEARCH": "장소 버튼 + 검색",
+    "PLACE_PIN": "장소 버튼 + 지도에 직접 표시",
 }
 
 ALLOWED = {
@@ -21,7 +22,7 @@ ALLOWED = {
     "image": {"FILE_CHOOSER", "FILE_INPUT", "IMAGE_PASTE_EVENT"},
     "collage": {"FILE_CHOOSER", "FILE_INPUT"},
     "slide": {"FILE_CHOOSER", "FILE_INPUT"},
-    "place": {"PLACE_SEARCH"},
+    "place": {"PLACE_SEARCH", "PLACE_PIN"},
 }
 
 
