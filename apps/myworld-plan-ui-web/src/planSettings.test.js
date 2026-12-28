@@ -3,12 +3,11 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { readSettings, settingsPayload } from './planSettings.js';
 
-const current = { showHolidays: true, showAnniversaries: false, showPeriod: true, defaultCycleLength: null, historyCycleCount: 6, notificationTime: '07:30' };
-
-test('저장 본문은 여섯 값을 모두 담고 dueDateNotificationYn은 보내지 않는다', () => {
-  assert.deepEqual(settingsPayload(current), {
-    showHolidaysYn: 'Y', showAnniversariesYn: 'N', showPeriodYn: 'Y', defaultCycleLength: null, historyCycleCount: 6, notificationTime: '07:30',
-  });
+test('저장 본문은 바꾼 칸만 담는다. 자동(null)도 담고, dueDateNotificationYn은 보내지 않는다', () => {
+  assert.deepEqual(settingsPayload({ showPeriod: false }), { showPeriodYn: 'N' });
+  assert.deepEqual(settingsPayload({ showHolidays: true, showAnniversaries: false }), { showHolidaysYn: 'Y', showAnniversariesYn: 'N' });
+  assert.deepEqual(settingsPayload({ defaultCycleLength: null, historyCycleCount: 6 }), { defaultCycleLength: null, historyCycleCount: 6 });
+  assert.deepEqual(settingsPayload({ notificationTime: '07:30' }), { notificationTime: '07:30' });
   assert.doesNotMatch(readFileSync(new URL('./App.jsx', import.meta.url), 'utf8'), /dueDateNotificationYn/i);
 });
 

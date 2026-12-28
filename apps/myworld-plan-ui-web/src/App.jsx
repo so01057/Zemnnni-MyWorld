@@ -1910,9 +1910,9 @@ export default function App() {
   /* 표시 토글/생리 주기 수동값/알림 시각은 개인화 설정으로 DB(pl_user_settings)에 저장 - 기기 바뀌어도 유지됨.
      로드 전까지는 켠 상태를 기본값으로 사용(백엔드 Defaults()와 동일)하되, Pink는 꺼 둔 사람에게 잠깐도 보이면 안 되므로
      저장된 값을 알기 전에는 모름(null)으로 두고 그리지 않는다. 답이 실패하면 계속 모름이다 */
-  const { settings, changeSetting, saveSettings } = usePlanSettings({ api, accessToken, url: `${GATEWAY_URL}${PLAN_PATH}/settings`, onSaveFailed: showToast });
-  const { showHolidays, showAnniversaries, showPeriod, defaultCycleLength, historyCycleCount, notificationTime } = settings;
   const myUserId = useMemo(() => decodeJwtPayload(accessToken)?.sub ?? '', [accessToken]);
+  const { settings, changeSetting, saveSettings } = usePlanSettings({ api, accessToken, userId: myUserId, url: `${GATEWAY_URL}${PLAN_PATH}/settings`, onSaveFailed: showToast });
+  const { showHolidays, showAnniversaries, showPeriod, defaultCycleLength, historyCycleCount, notificationTime } = settings;
 
   /* 웹앱 아이콘 - plan은 사용자별 업로드 없이 관리자가 설정한 전역 기본 아이콘만 쓰지만,
      manifest link는 여전히 사용자별 동적 엔드포인트를 가리켜야 한다(같은 백엔드 fallback 체인을 타므로
