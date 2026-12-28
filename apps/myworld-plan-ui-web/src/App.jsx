@@ -20,6 +20,7 @@ import { dropdownPlacement } from './dropdownPlacement.js';
 import { isDraftChanged } from './eventDraft.js';
 import { dayAnchor, eventReturnTarget, focusLost } from './eventFocus.js';
 import WeekView from './WeekView.jsx';
+import { computeSharedPeriodBars, groupOwnPeriodRanges, maxLanesByRow, periodRangeLabel } from './periodBars.js';
 import { loadRange, stepCursor, weekDays, weekTitle, weekTitleShort } from './weekLayout.js';
 import { CALENDAR_VIEWS, searchWithout } from './calendarView.js';
 import { abandonBackEntry } from './useBackClose.js';
@@ -116,8 +117,6 @@ function PhotoIcon() {
 /* ── 날짜 유틸 ── */
 const dateKey = (d) => `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`;
 const isSameDay = (a, b) => dateKey(a) === dateKey(b);
-/* "YYYY-MM-DD" → "M/D" - 공유 생리 칩에 기간을 한 줄로 압축해서 보여주기 위함 */
-const shortDate = (dateStr) => { const [, m, d] = dateStr.split('-'); return `${parseInt(m, 10)}/${parseInt(d, 10)}`; };
 
 /* datetime-local(<input>) 값 ↔ 서버 LocalDateTime 문자열 상호 변환 (초 단위 보정).
    서버에서 그대로 내려온 값(수정 모달 초기값 등)은 이미 초까지 포함돼 있을 수 있어 중복 부착을 막는다 */
@@ -524,102 +523,13 @@ function PlanOptionsMenu({
   );
 }
 
-/* ── 공유 생리 기간을 시작일~종료일에 걸친 막대 하나로 이어 붙이기 위한 좌표 계산.
-   달력 그리드가 항상 6주×7일 고정이라는 점을 이용해, 각 기간을 주(week) 경계에서 잘라
-   세그먼트로 나누고(주가 바뀌면 막대도 끊어서 다음 줄에 이어 그림), 같은 줄에서 겹치는
-   막대는 레인(최대 2단)을 나눠 배정한다. 위치는 CSS Grid의 grid-row/grid-column에
-   그대로 얹으므로 셀 높이가 콘텐츠에 따라 들쭉날쭉해도 항상 정확히 정렬된다.
-
-   주의: 막대가 명시적 grid-row/grid-column을 갖는 순간, CSS Grid는 그 칸들을 먼저
-   점유된 것으로 취급하고 나서야 나머지(day cell)를 자동 배치한다 - DOM 순서상 day cell이
-   먼저 나와도 예외 없음. day cell에 explicit grid 좌표를 안 주면 막대가 걸친 칸의 day cell이
-   자기 자리를 뺏기고 뒤로 밀려버린다(실제로 겪은 버그). 그래서 CalendarGrid/PeriodCalendarGrid
-   양쪽 다 각 .calendar-cell에도 반드시 동일한 방식의 gridRow/gridColumn을 명시해야 한다 ── */
-/* 본인 생리 기록도 공유받은 상대와 동일하게 시작일~종료일이 이어진 막대로 보이도록,
-   하루 단위로 내려오는 periodDays(PERIOD 타입) 중 연속된 날짜(predicted 여부도 같아야 함)를
-   하나의 구간으로 묶는다 - computeSharedPeriodBars가 기대하는 {startDate, endDate, predicted} 형태 */
-function groupOwnPeriodRanges(periodDays) {
-  const sorted = periodDays
-    .filter((p) => p.type === 'PERIOD')
-    .map((p) => ({ date: p.date, predicted: !!p.predicted }))
-    .sort((a, b) => a.date.localeCompare(b.date));
-
-  const ranges = [];
-  for (const d of sorted) {
-    const last = ranges[ranges.length - 1];
-    let expectedNext = null;
-    if (last) {
-      const [y, m, day] = last.endDate.split('-').map(Number);
-      expectedNext = dateKey(new Date(y, m - 1, day + 1));
-    }
-    if (last && last.predicted === d.predicted && expectedNext === d.date) {
-      last.endDate = d.date;
-    } else {
-      ranges.push({ startDate: d.date, endDate: d.date, predicted: d.predicted });
-    }
-  }
-  return ranges;
-}
-
-function computeSharedPeriodBars(days, entries) {
-  const gridStartKey = dateKey(days[0]);
-  const gridEndKey = dateKey(days[days.length - 1]);
-  const indexOf = new Map(days.map((d, i) => [dateKey(d), i]));
-
-  const segments = [];
-  for (const entry of entries) {
-    const start = entry.startDate < gridStartKey ? gridStartKey : entry.startDate;
-    const end = entry.endDate > gridEndKey ? gridEndKey : entry.endDate;
-    if (start > end) continue;
-    const startIdx = indexOf.get(start);
-    const endIdx = indexOf.get(end);
-    if (startIdx == null || endIdx == null) continue;
-
-    let cursor = startIdx;
-    while (cursor <= endIdx) {
-      const rowIndex = Math.floor(cursor / 7);
-      const rowLastIdx = rowIndex * 7 + 6;
-      const segEndIdx = Math.min(endIdx, rowLastIdx);
-      /* 기간이 주(週) 경계를 넘어가면 막대가 여러 세그먼트로 끊기는데, 세그먼트마다 "8/1~8/5"
-         같은 전체 구간 라벨을 반복해서 넣으면 마치 같은 기록이 여러 번 찍힌 것처럼 보인다 -
-         라벨은 실제 시작일이 포함된 첫 세그먼트에만 달고 나머지는 이어지는 막대만 표시 */
-      segments.push({ rowIndex, colStart: cursor % 7, colEnd: segEndIdx % 7, entry, isFirstSegment: cursor === startIdx });
-      cursor = segEndIdx + 1;
-    }
-  }
-
-  const byRow = {};
-  for (const seg of segments) (byRow[seg.rowIndex] ??= []).push(seg);
-
-  const bars = [];
-  for (const rowSegs of Object.values(byRow)) {
-    rowSegs.sort((a, b) => a.colStart - b.colStart);
-    const laneEnds = []; /* laneEnds[lane] = 그 레인에 마지막으로 놓인 막대의 colEnd */
-    for (const seg of rowSegs) {
-      let lane = laneEnds.findIndex((end) => end < seg.colStart);
-      if (lane === -1) lane = Math.min(laneEnds.length, 1); /* 최대 2레인 - 3개 이상 겹치면 드물게 살짝 겹쳐 보임 */
-      laneEnds[lane] = seg.colEnd;
-      bars.push({ ...seg, lane });
-    }
-  }
-  return bars;
-}
-
-/* 막대가 차지하는 행별 최대 레인 수 - 날짜 칸의 예약 트랙 높이를 "실제로 막대가 있는 주"에만
-   내주기 위해 사용 (막대가 없는 주까지 매번 빈 자리를 예약해 달력이 통째로 밀려 보이는 것 방지) */
-function maxLanesByRow(bars) {
-  const m = {};
-  for (const bar of bars) m[bar.rowIndex] = Math.max(m[bar.rowIndex] ?? 0, bar.lane + 1);
-  return m;
-}
-
 /* ── 공유 생리 기간 막대 - 시작일 칸부터 종료일 칸까지 이어진 한 줄로 표시. 생리 관련 표시는
    전부 빨간 계열로 통일(본인 기록의 period-label과 동일 톤). 1:1 코드로 연결된 상대 한 명당
    기록 하나라 별도 그룹핑 없이 nickname 하나만 그대로 씀 ── */
 function SharedPeriodBars({ bars }) {
   return bars.map((bar) => {
     const { entry, rowIndex, colStart, colEnd, lane, isFirstSegment } = bar;
-    const rangeLabel = entry.startDate === entry.endDate ? shortDate(entry.startDate) : `${shortDate(entry.startDate)}~${shortDate(entry.endDate)}`;
+    const rangeLabel = periodRangeLabel(entry);
     return (
       <div
         key={`${entry.userId}-${entry.startDate}-${rowIndex}`}
@@ -642,7 +552,7 @@ function SharedPeriodBars({ bars }) {
 function OwnPeriodBars({ bars }) {
   return bars.map((bar) => {
     const { entry, rowIndex, colStart, colEnd, lane, isFirstSegment } = bar;
-    const rangeLabel = entry.startDate === entry.endDate ? shortDate(entry.startDate) : `${shortDate(entry.startDate)}~${shortDate(entry.endDate)}`;
+    const rangeLabel = periodRangeLabel(entry);
     return (
       <div
         key={`own-${entry.startDate}-${rowIndex}`}
@@ -2458,7 +2368,7 @@ export default function App() {
                 {isWeek ? (
                   <WeekView
                     days={week} events={visibleEvents}
-                    eventsByDay={eventsByDay} holidaysByDay={holidaysByDay}
+                    eventsByDay={eventsByDay} holidaysByDay={holidaysByDay} periodByDay={periodByDay} sharedPeriodByDay={sharedPeriodByDay}
                     compact={compact} loading={loading || eventsLoading}
                     onEventClick={openEditEventFromGrid} onCreate={openCreateEvent} onOpenDay={openDaySheet}
                   />

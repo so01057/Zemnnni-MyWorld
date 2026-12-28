@@ -495,6 +495,15 @@ body {
 .week-head-day .calendar-weekday { padding: 6px 0 0; }
 .week-head-holiday { max-width: 100%; font-size: 0.68rem; color: var(--color-text-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
+/* Pink 기간: 누르는 것이 아닌 얇은 줄. 막대 모양은 월간의 .shared-period-bar를 쓴다. 예정 글자는 어두운 바탕에서도 읽히게 본문색이다 */
+.week-period { border-top: 1px solid var(--color-border); }
+.week-period > .week-axis { line-height: 21px; }
+.week-period-bars { grid-column: 2 / -1; display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); padding: 2px 0; }
+.week-period-bars .shared-period-bar { min-width: 0; height: 17px; margin: 0 2px; line-height: 15px; font-size: 0.68rem; }
+.week-period-bars .shared-period-bar.predicted { color: var(--color-text-1); }
+.week-period-bars .shared-period-bar.cont-left { margin-left: 0; border-left: none; border-top-left-radius: 0; border-bottom-left-radius: 0; }
+.week-period-bars .shared-period-bar.cont-right { margin-right: 0; border-right: none; border-top-right-radius: 0; border-bottom-right-radius: 0; }
+
 .week-allday { border-top: 1px solid var(--color-border); }
 .week-allday > .week-axis { padding-top: 6px; }
 .week-allday-cells {
@@ -557,8 +566,8 @@ body {
 .week-list-section { padding: 2px 12px 8px; }
 .week-list-heading { margin: 0; }
 .week-list-day {
-  display: flex; align-items: center; gap: 8px;
-  width: 100%; min-height: 44px; padding: 0;
+  display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px;
+  width: 100%; min-height: 44px; padding: 4px 0;
   border: none; background: transparent; color: var(--color-text-1);
   font: inherit; font-size: 0.92rem; font-weight: 700; text-align: left; cursor: pointer;
 }
@@ -567,6 +576,10 @@ body {
 .week-list-day.sat { color: var(--mw-color-saturday); }
 .week-list-today { flex-shrink: 0; padding: 1px 8px; border-radius: 999px; background: var(--color-today); color: #fff; font-size: 0.72rem; }
 .week-list-holiday { min-width: 0; font-size: 0.8rem; font-weight: 500; color: var(--color-text-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* 이름이 길면 이름만 줄여 "Pink 예정"은 늘 보인다 */
+.week-list-period { display: flex; flex-shrink: 0; gap: 4px; max-width: 100%; padding: 1px 7px; border: 1px solid #E03131; border-radius: 4px; background: #E03131; color: #fff; font-size: 0.72rem; white-space: nowrap; }
+.week-list-period.predicted { background: transparent; border-style: dashed; color: var(--color-text-1); }
+.week-list-period-name { max-width: 6em; overflow: hidden; text-overflow: ellipsis; }
 .week-list-empty { margin: 0 0 6px; font-size: 0.86rem; color: var(--color-text-2); }
 .week-list-events { list-style: none; margin: 0; padding: 0; }
 .week-list-event {
