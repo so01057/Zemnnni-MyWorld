@@ -1178,6 +1178,18 @@ const OPEN_DAY_PHOTOS = [{ css: '.calendar-cell.selected' }, { css: '.day-sheet-
 const WEEK_THEN_MONTH = [{ css: '.calendar-view-switch [role="radio"]:has-text("주간")' }, { css: '.calendar-view-switch [role="radio"]:has-text("월간")' }];
 const LEFT_TO_WEEK = [{ back: true }, { focus: '.calendar-view-switch [role="radio"][aria-checked="true"]:has-text("주간")' }];
 const NO_DIALOG = 'body:not(:has([role="dialog"])) [aria-label="캘린더 옵션"]';
+const OPEN_WEEK = { css: '.calendar-view-switch [role="radio"]:has-text("주간")' };
+/* 지어낸 Pink 기간. 내 기록(어제~오늘)에 예정(내일~모레)이 이어지고, 상대 기간은 앞 주에서 넘어와 오늘 겹친다 */
+const FAKE_PERIODS = [
+  {
+    match: /\/plan\/period\/predictions$/, method: 'GET',
+    data: () => [-1, 0, 1, 2].map((offset) => ({ date: kstDateTime(offset, 0).slice(0, 10), type: 'PERIOD', predicted: offset > 0, markerId: null, markerType: null })),
+  },
+  {
+    match: /\/plan\/period\/shared$/, method: 'GET',
+    data: () => [{ userId: 'e2e-fake-partner', nickname: '지어낸 상대', startDate: kstDateTime(-7, 0).slice(0, 10), endDate: kstDateTime(0, 0).slice(0, 10), predicted: false }],
+  },
+];
 const EVENT_TITLE = '[role="dialog"] input.form-input';
 const OPEN_NEW_EVENT = { css: '[data-tour="new-event"]' };
 const SENT_SKIPPED = '그만두어 보내지 않을 장을 보냈습니다(e2e).';
@@ -1469,6 +1481,21 @@ const APPS = {
           { focus: '.week-block[style*="top: 750px"]:has-text("지어낸 주간 일정"):has-text("오후 12시 30분 ~ 오후 1시 30분"), .week-list-event:has-text("지어낸 주간 일정")' },
         ],
       },
+      /* 오늘은 내 기록과 상대 기간이 겹친다. 날짜 단추의 이름으로 읽히는지도 함께 본다 */
+      {
+        name: 'week-period', seed: true, noText: ['undefined', 'NaN'], fulfill: FAKE_PERIODS,
+        actions: [OPEN_WEEK, { focus: '.week-head-day[aria-current="date"][aria-label*=", Pink 기간, 지어낸 상대 Pink 기간,"], .week-list-day[aria-current="date"]:has-text("지어낸 상대 Pink 기간")' }],
+      },
+      /* 표시를 끄면 사라진다. 저장은 지어낸 답으로 받아 다음 장면의 설정을 바꾸지 않는다. 패널을 연 채 누른 앨범 탭은 패널만 닫고 포커스가 톱니로 간다 */
+      {
+        name: 'week-period-off', seed: true, expectText: '주간 회의', noText: ['지어낸 상대', 'Pink 기간', 'Pink 예정'],
+        fulfill: [...FAKE_PERIODS, { match: /\/plan\/settings$/, method: 'PUT', data: {} }], expectRequest: [/\/plan\/settings$/],
+        actions: [
+          OPEN_WEEK, { css: '[aria-label="캘린더 옵션"]' }, { click: 'Pink 주기 표시' }, { css: '.plan-view-tab:has-text("앨범")' },
+          { focusedOn: 'body:not(:has(.plan-options-panel)) [aria-label="캘린더 옵션"]' },
+        ],
+      },
+      { name: 'week-narrow', seed: true, only: 'mobile', width: 320, fulfill: FAKE_PERIODS, actions: [OPEN_WEEK] },
       { name: 'week-list', seed: true, only: 'mobile', expectText: '일정 없음', actions: [{ css: '.calendar-view-switch [role="radio"]:has-text("주간")' }] },
       { name: 'week-day-sheet', seed: true, only: 'mobile', expectText: '주간 회의', actions: [{ css: '.calendar-view-switch [role="radio"]:has-text("주간")' }, { css: '.week-list-day[aria-current="date"]' }, { atBottom: '.day-sheet' }] },
       { name: 'album-empty', expectText: '달력에서 날짜를 눌러 사진을 올릴 수 있어요', seed: true, actions: [{ click: '앨범' }] },
