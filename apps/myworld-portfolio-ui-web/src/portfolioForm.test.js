@@ -78,7 +78,7 @@ test('서버가 ""로 준 날짜는 값 없음과 똑같이 보인다', () => {
 test('고치기 창과 카드·상세는 이 함수를 쓰고, 보낼 것이 없으면 요청 없이 창을 닫는다', () => {
   const app = readFileSync(new URL('./App.jsx', import.meta.url), 'utf8').replace(/\r\n/g, '\n');
   assert.match(app, /const \[opened\] = useState\(\(\) => formOf\(initial\)\);/);
-  assert.match(app, /mode === 'create' \? createRequest\(form, linkTypeCodes\) : updateRequest\(opened, form, linkTypeCodes\);\n\s*if \(body\) onSave\(body\);\n\s*else onClose\(\);/);
+  assert.match(app, /mode === 'create' \? createRequest\(form, linkTypeCodes\) : updateRequest\(opened, form, linkTypeCodes, unsureFields\(\)\);\n\s*if \(body\) onSave\(body\);\n\s*else onClose\(\);/);
   assert.match(app, /\{cardPeriod\(portfolio\)\}/);
   assert.match(app, /\{detailPeriod\(portfolio\)\}/);
 });

@@ -25,7 +25,8 @@ test('새 포트폴리오 버튼은 "+"만 남아도 이름이 있고, 글자는
 
 test('종료일 지우기 버튼은 누를 곳이 44px 이상이다', () => {
   assert.match(app, /className="btn-link btn-clear-date"/);
-  assert.match(css, /\.btn-clear-date \{[^}]*min-height: 44px/);
+  assert.match(css, /\.btn-clear-date \{[^}]*min-height: var\(--hit-size\)/);
+  assert.match(css, /--hit-size:\s*44px;/);
 });
 
 test('격자 칸의 최소 폭은 화면보다 넓어지지 않는다', () => {

@@ -49,13 +49,14 @@ export function createRequest(form, linkTypeCodes) {
 
 /*
  * 고치기는 창을 열 때(opened)와 달라진 칸만 보내고 지운 칸은 ""이다(docs/reference/services/portfolio.md).
- * 열어 둔 값이 낡았어도 건드리지 않은 칸을 덮어쓰지 않는다. 달라진 칸이 없으면 null
+ * 열어 둔 값이 낡았어도 건드리지 않은 칸을 덮어쓰지 않는다. 보낼 칸이 없으면 null
+ * unsure는 답 없이 끝난 저장에 실려 서버 값을 모르는 칸이다. 달라지지 않았어도 보낸다(unansweredSaves.js)
  */
-export function updateRequest(opened, form, linkTypeCodes) {
+export function updateRequest(opened, form, linkTypeCodes, unsure = new Set()) {
   const before = fieldsOf(opened, linkTypeCodes);
-  const changed = Object.entries(fieldsOf(form, linkTypeCodes))
-    .filter(([key, value]) => JSON.stringify(value) !== JSON.stringify(before[key]));
-  return changed.length ? Object.fromEntries(changed) : null;
+  const toSend = Object.entries(fieldsOf(form, linkTypeCodes))
+    .filter(([key, value]) => unsure.has(key) || JSON.stringify(value) !== JSON.stringify(before[key]));
+  return toSend.length ? Object.fromEntries(toSend) : null;
 }
 
 /* 공통 날짜 칸은 날짜가 다 차야 값을 알리고 조각을 모두 지운 것은 알리지 않는다. 화면의 조각이 다 비었으면 값을 비운다 */

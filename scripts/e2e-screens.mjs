@@ -2004,6 +2004,9 @@ const APPS = {
       { name: 'list-table', seed: true, actions: [{ css: '[data-tour="view-toggle"] button:last-child' }] },
       { name: 'new', actions: [{ css: '[data-tour="new-portfolio"]' }, { wait: 400 }] },
       { name: 'edit', seed: 'portfolio-dated', only: 'mobile', actions: [{ css: '.btn-edit' }, { tall: { css: '.btn-clear-date', min: 44, widths: [390] } }] },
+      /* 바꾼 것 없이 저장하면 창이 바로 닫힌다. 둘째 누름과 꾹 누른 Enter가 뒤의 카드에 닿으면 창이 떠 포커스가 카드의 수정 단추에 있지 않다 */
+      { name: 'edit-twice', seed: 'portfolio-dated', noText: ['포트폴리오 수정', '닫기'], actions: [{ css: '.btn-edit' }, { focus: '.modal-footer .btn-primary' }, { twice: '.modal-footer .btn-primary' }, { focusedOn: '.btn-edit' }] },
+      { name: 'edit-enter-twice', seed: 'portfolio-dated', noText: ['포트폴리오 수정'], actions: [{ css: '.btn-edit' }, { press: 'Enter' }, { press: 'Enter' }, { wait: 500 }, { focusedOn: '.btn-edit' }, { css: '.btn-edit' }, { hold: 'Enter' }, { wait: 300 }, { focusedOn: '.btn-edit' }] },
       /* 글자 200%: 가장 좁은 폭(검색 칸의 돋보기)과 눕힌 폰 두 폭(머리말). 721의 넘침은 글꼴에 따라 달라, 단추가 "+"만 남았는지도 본다 */
       { name: 'big-text-320', seed: true, only: 'mobile', width: 320, fulfill: [BIG_TEXT(200)], actions: [{ fitsWidth: true }, { clearOf: ['.search-icon', '.search-input'] }] },
       { name: 'big-text-667', seed: true, only: 'mobile', width: 667, noText: ['+ 새 포트폴리오'], fulfill: [BIG_TEXT(200)], actions: [{ fitsWidth: true }] },

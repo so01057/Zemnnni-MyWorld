@@ -39,6 +39,9 @@
   --font-sans: 'Pretendard', 'Inter', system-ui, sans-serif;
   --font-mono: 'Fira Code', monospace;
 
+  --hit-size:  44px; /* 손가락으로 누를 곳의 최소 크기 */
+  --field-gap: 6px;  /* 폼 칸 안의 간격 */
+
   --transition: all 0.15s ease;
 }
 
@@ -148,7 +151,7 @@ body {
 }
 
 /* 고치기 창의 종료일 지우기 */
-.btn-clear-date { align-self: flex-start; min-height: 44px; margin-top: 6px; background: none; cursor: pointer; }
+.btn-clear-date { align-self: flex-start; min-height: var(--hit-size); margin-top: var(--field-gap); background: none; cursor: pointer; }
 
 /* ── 통계 카드 ── */
 .stats-grid {
@@ -615,7 +618,7 @@ body {
 .form-field {
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: var(--field-gap);
 }
 
 .form-label {
