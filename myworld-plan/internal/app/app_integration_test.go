@@ -789,7 +789,7 @@ func TestIntegrationDayPhotos(t *testing.T) {
 		t.Fatalf("stored file: %v", err)
 	}
 	r1 := data(c.upload(member, "PUT", base+"/photos/"+p1["id"].(string), testImage("jpeg", 200, 100), 200))
-	if r1["contentType"] != "image/jpeg" || r1["imageUrl"] == p1["imageUrl"] || !strings.HasPrefix(r1["imageUrl"].(string), base+"/photos/"+p1["id"].(string)+"/original?v=") || r1["coverYn"] != "N" {
+	if r1["contentType"] != "image/jpeg" || r1["imageUrl"] != base+"/photos/"+p1["id"].(string)+"/original?v=2" || r1["coverYn"] != "N" {
 		t.Fatalf("replaced %v", r1)
 	}
 	if _, err := os.Stat(oldFile); !os.IsNotExist(err) {
@@ -2012,7 +2012,7 @@ func TestIntegrationAdoptFlyway(t *testing.T) {
 	}
 	rows, _ := pool.Query(ctx, `SELECT version_id FROM `+VersionTable+` WHERE version_id > 0 ORDER BY id`)
 	versions, err := pgx.CollectRows(rows, pgx.RowTo[int64])
-	if err != nil || len(versions) != 9 || versions[3] != 4 || versions[4] != 5 || versions[8] != 9 {
+	if err != nil || len(versions) != 10 || versions[3] != 4 || versions[4] != 5 || versions[9] != 10 {
 		t.Fatalf("goose versions = %v, %v", versions, err)
 	}
 	var kept bool
@@ -2400,7 +2400,7 @@ func TestIntegrationUnfinishedUploads(t *testing.T) {
 	exec(`DROP TRIGGER it_fail ON pl_day_photo_logs`)
 
 	replaced := data(c.form(owner, "PUT", photoPath, contentType, strings.NewReader(body), 200))
-	if resp, _ := c.raw(owner, replaced["imageUrl"].(string)); resp.StatusCode != 200 || replaced["imageUrl"] == photo["imageUrl"] {
+	if resp, _ := c.raw(owner, replaced["imageUrl"].(string)); resp.StatusCode != 200 || replaced["imageUrl"] != photoPath+"/original?v=2" {
 		t.Errorf("replace after the failures: %d %v", resp.StatusCode, replaced)
 	}
 

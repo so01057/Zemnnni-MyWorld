@@ -29,6 +29,10 @@ type Photo struct {
 	ImageVersion int
 	CoverYn      string
 	CreateDt     time.Time
+	// ImageFolder is the folder of a replaced image and ImageFolderVersion the version it is of,
+	// nil until the photo is replaced. Only imagePrefix reads them.
+	ImageFolder        *string
+	ImageFolderVersion *int
 }
 
 // Day is the photos of one calendar date, oldest first. It holds the cover rules: the first

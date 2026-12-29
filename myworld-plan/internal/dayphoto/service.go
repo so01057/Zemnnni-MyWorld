@@ -7,9 +7,10 @@ package dayphoto
 
 import (
 	"context"
+	"crypto/rand"
+	"encoding/hex"
 	"errors"
 	"log/slog"
-	"math/rand/v2"
 	"slices"
 	"strconv"
 	"sync"
@@ -97,26 +98,42 @@ func coverOf(calendarID string, date time.Time, count int, coverID *string, vers
 	return out
 }
 
-/* Storage keys: one folder per calendar (removed whole with the calendar), per photo, per image version. */
+/* Storage keys: one folder per calendar (removed whole with the calendar), per photo (removed whole with the photo), per image. */
 func calendarPrefix(calendarID string) string { return "plan/day-photos/" + calendarID + "/" }
 
 func photoPrefix(p Photo) string {
 	return calendarPrefix(p.CalendarID) + jtime.FormatDate(p.Date) + "/" + p.ID + "/"
 }
 
-func versionPrefix(p Photo) string { return photoPrefix(p) + "v" + strconv.Itoa(p.ImageVersion) + "/" }
+/*
+ * imagePrefix is the folder of the image the row shows. A replaced image is in ImageFolder, as long as
+ * that folder is of the row's version: a server from before the column raises only the version and
+ * stores in the version's folder, as uploads do.
+ */
+func imagePrefix(p Photo) string {
+	if p.ImageFolder != nil && p.ImageFolderVersion != nil && *p.ImageFolderVersion == p.ImageVersion {
+		return photoPrefix(p) + *p.ImageFolder + "/"
+	}
+	return photoPrefix(p) + "v" + strconv.Itoa(p.ImageVersion) + "/"
+}
 
-func fileKey(p Photo, kind string) string { return versionPrefix(p) + kind }
+/* newImageFolder names the folder of one replace, so replaces that overlap never share files. */
+func newImageFolder() string {
+	b := make([]byte, 16)
+	_, _ = rand.Read(b)
+	return "r" + hex.EncodeToString(b)
+}
+
+func fileKey(p Photo, kind string) string { return imagePrefix(p) + kind }
 
 // Service holds the day photo rules.
 type Service struct {
-	pool        *pgxpool.Pool
-	store       objectstore.Store
-	nextVersion func(version int) int
+	pool  *pgxpool.Pool
+	store objectstore.Store
 }
 
 func NewService(pool *pgxpool.Pool, store objectstore.Store) *Service {
-	return &Service{pool: pool, store: store, nextVersion: nextVersion}
+	return &Service{pool: pool, store: store}
 }
 
 // List returns the date's photos, oldest first, with the cover flagged.
@@ -156,7 +173,7 @@ func (s *Service) Upload(ctx context.Context, calendarID string, date time.Time,
 	p := Photo{ID: newID(), CalendarID: calendarID, Date: jtime.DateOf(date), UploaderID: userID,
 		ContentType: img.ContentType, ByteSize: int64(len(img.Data)), Width: img.Width, Height: img.Height,
 		ImageVersion: 1, CreateDt: platform.Now()}
-	err = StoreNew(ctx, s.pool, s.store, versionPrefix(p), img, func(tx platform.DB) error {
+	err = StoreNew(ctx, s.pool, s.store, imagePrefix(p), img, func(tx platform.DB) error {
 		if _, err := calendar.RequireMembership(ctx, tx, calendarID, userID); err != nil {
 			return err
 		}
@@ -201,30 +218,9 @@ func alreadyStored(ctx context.Context, p Photo) PhotoResponse {
 	return responseOf(p)
 }
 
-/* maxVersionStep is how far one replace can move the image version, which is an integer column. */
-const maxVersionStep = 1_000_000
-
-/* replaceRetries is how many times a replace starts over when another one of the same photo got ahead of it. */
-const replaceRetries = 3
-
-/* errOvertaken ends a replace's transaction when the row already has its version or a later one. */
-var errOvertaken = errors.New("dayphoto: the photo already has this image version or a later one")
-
-/*
- * nextVersion is random, not version+1: two replaces of one photo that overlap would otherwise store
- * their files under the same version, and so the same keys, and mix their images.
- */
-func nextVersion(version int) int { return version + 1 + rand.IntN(maxVersionStep) }
-
-// PickVersions sets how Replace picks the version after the one it read. Tests use it to choose
-// the versions of replaces that overlap.
-func (s *Service) PickVersions(next func(version int) int) { s.nextVersion = next }
-
-// Replace swaps the photo's image. The new version is stored under its own keys before the
-// transaction begins, so a failure leaves the old image and row as they were. Of two replaces
-// that overlap, the one that ends last stays, and the photo's version only ever goes up: a replace
-// that finds its version is not above the row's starts over, and answers PLAN055 when that
-// happens replaceRetries times more.
+// Replace swaps the photo's image. The new files are stored in a folder of their own before the
+// transaction begins, so a failure leaves the old image and row as they were. Of replaces that
+// overlap, the one that ends last stays, and each one raises the photo's version by one.
 func (s *Service) Replace(ctx context.Context, calendarID, photoID string, data []byte, userID string) (PhotoResponse, error) {
 	if _, err := calendar.RequireMembership(ctx, s.pool, calendarID, userID); err != nil {
 		return PhotoResponse{}, err
@@ -233,29 +229,16 @@ func (s *Service) Replace(ctx context.Context, calendarID, photoID string, data 
 	if err != nil {
 		return PhotoResponse{}, err
 	}
-	for try := 0; ; try++ {
-		out, err := s.replaceOnce(ctx, calendarID, photoID, img, userID)
-		if !errors.Is(err, errOvertaken) {
-			return out, err
-		}
-		if try == replaceRetries {
-			slog.WarnContext(ctx, "[DayPhotoService] 사진 교체가 다른 교체에 계속 밀림", "calendarId", calendarID, "photoId", photoID, "operator", userID)
-			return PhotoResponse{}, planerr.New(planerr.UploadsBusy)
-		}
-	}
-}
-
-/* replaceOnce is one try of Replace, from reading the row; errOvertaken when the row's version was not below the new one. */
-func (s *Service) replaceOnce(ctx context.Context, calendarID, photoID string, img Image, userID string) (PhotoResponse, error) {
 	p, err := findPhoto(ctx, s.pool, calendarID, photoID)
 	if err != nil {
 		return PhotoResponse{}, err
 	}
 	p.ContentType, p.ByteSize, p.Width, p.Height = img.ContentType, int64(len(img.Data)), img.Width, img.Height
-	p.ImageVersion = s.nextVersion(p.ImageVersion)
+	name := newImageFolder()
+	folder := photoPrefix(p) + name + "/"
 	var old Photo
 	recorded := false
-	err = putImage(ctx, s.store, versionPrefix(p), img)
+	err = putImage(ctx, s.store, folder, img)
 	if err == nil {
 		err = platform.InTx(ctx, s.pool, func(tx platform.DB) error {
 			if _, err := calendar.RequireMembership(ctx, tx, calendarID, userID); err != nil {
@@ -268,10 +251,8 @@ func (s *Service) replaceOnce(ctx context.Context, calendarID, photoID string, i
 			if old, err = findPhoto(ctx, tx, calendarID, photoID); err != nil {
 				return err
 			}
-			if old.ImageVersion >= p.ImageVersion {
-				return errOvertaken
-			}
-			p.CoverYn = old.CoverYn
+			p.CoverYn, p.ImageVersion = old.CoverYn, old.ImageVersion+1
+			p.ImageFolder, p.ImageFolderVersion = &name, platform.Ptr(p.ImageVersion)
 			if err := calendar.Hold(ctx, tx, calendarID); err != nil {
 				return err
 			}
@@ -286,29 +267,27 @@ func (s *Service) replaceOnce(ctx context.Context, calendarID, photoID string, i
 	}
 	switch {
 	case err == nil:
-		s.removeFiles(ctx, versionPrefix(old))
+		s.removeFiles(ctx, imagePrefix(old))
 		slog.InfoContext(ctx, "[DayPhotoService] 사진 교체", "calendarId", calendarID, "photoId", photoID, "version", p.ImageVersion, "operator", userID)
 		return responseOf(p), nil
 	case recorded:
 		s.undoReplace(ctx, old, p)
-	case errors.Is(err, errOvertaken) && old.ImageVersion == p.ImageVersion:
-		/* The row has this version, so the folder is the one it shows: it stays. */
 	default:
-		removeUnfinished(ctx, s.store, versionPrefix(p))
+		removeUnfinished(ctx, s.store, folder)
 	}
 	return PhotoResponse{}, err
 }
 
 /*
  * undoReplace clears up after a replace whose commit failed, which may have gone through after all.
- * It takes the date's lock again, which waits for that transaction to end, and reads the row: when
- * the row has the new version, the old one's files go, otherwise the new one's. When it cannot find
- * out, all files stay.
+ * It takes the date's lock again, which waits for that transaction to end, and reads the row: of the
+ * old image's folder and the new one's, those the row does not show go. When it cannot find out, all
+ * files stay.
  */
 func (s *Service) undoReplace(ctx context.Context, old, p Photo) {
 	undo, cancel := undoContext(ctx)
 	defer cancel()
-	unused := p
+	shown := ""
 	err := platform.InTx(undo, s.pool, func(tx platform.DB) error {
 		if err := lockDay(undo, tx, p.CalendarID, p.Date); err != nil {
 			return err
@@ -317,16 +296,19 @@ func (s *Service) undoReplace(ctx context.Context, old, p Photo) {
 		if err != nil {
 			return err
 		}
-		if now, err := day.Find(p.ID); err == nil && now.ImageVersion == p.ImageVersion {
-			unused = old
+		if now, err := day.Find(p.ID); err == nil {
+			shown = imagePrefix(now)
 		}
 		return nil
 	})
-	if err == nil {
-		err = s.store.DeletePrefix(undo, versionPrefix(unused))
-	}
 	if err != nil {
-		slog.ErrorContext(ctx, "[DayPhotoService] 바꾸다 만 파일 삭제 실패", "prefix", versionPrefix(unused), "error", err)
+		slog.ErrorContext(ctx, "[DayPhotoService] 바꾸다 만 사진을 다시 읽지 못해 파일을 남김", "prefix", imagePrefix(p), "error", err)
+		return
+	}
+	for _, folder := range []string{imagePrefix(old), imagePrefix(p)} {
+		if folder != shown {
+			removeUnfinished(ctx, s.store, folder)
+		}
 	}
 }
 

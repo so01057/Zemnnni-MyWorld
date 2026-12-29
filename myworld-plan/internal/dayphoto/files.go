@@ -19,7 +19,7 @@ func undoContext(ctx context.Context) (context.Context, context.CancelFunc) {
 	return context.WithTimeout(context.WithoutCancel(ctx), undoLimit)
 }
 
-/* putImage stores both files of an image version; folder ends with "/". */
+/* putImage stores both files of an image; folder ends with "/". */
 func putImage(ctx context.Context, store objectstore.Store, folder string, img Image) error {
 	if err := store.Put(ctx, folder+KindOriginal, img.ContentType, img.Data); err != nil {
 		return err
@@ -28,8 +28,8 @@ func putImage(ctx context.Context, store objectstore.Store, folder string, img I
 }
 
 // StoreNew stores a new image's files in folder (ending with "/"), one that no other request uses,
-// and then runs record, which writes its rows, in one transaction. When it fails the files are removed again. Only a failed commit leaves
-// them: the rows may be there then.
+// and then runs record, which writes its rows, in one transaction. When it fails the files are
+// removed again. Only a failed commit leaves them: the rows may be there then.
 func StoreNew(ctx context.Context, pool *pgxpool.Pool, store objectstore.Store, folder string, img Image, record func(platform.DB) error) error {
 	recorded := false
 	err := putImage(ctx, store, folder, img)
@@ -47,7 +47,7 @@ func StoreNew(ctx context.Context, pool *pgxpool.Pool, store objectstore.Store, 
 	return err
 }
 
-/* removeUnfinished deletes the files of an image version that got no row. */
+/* removeUnfinished deletes the files of an image that no row shows. */
 func removeUnfinished(ctx context.Context, store objectstore.Store, folder string) {
 	undo, cancel := undoContext(ctx)
 	defer cancel()
