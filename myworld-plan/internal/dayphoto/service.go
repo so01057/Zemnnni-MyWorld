@@ -110,12 +110,13 @@ func fileKey(p Photo, kind string) string { return versionPrefix(p) + kind }
 
 // Service holds the day photo rules.
 type Service struct {
-	pool  *pgxpool.Pool
-	store objectstore.Store
+	pool        *pgxpool.Pool
+	store       objectstore.Store
+	nextVersion func(version int) int
 }
 
 func NewService(pool *pgxpool.Pool, store objectstore.Store) *Service {
-	return &Service{pool: pool, store: store}
+	return &Service{pool: pool, store: store, nextVersion: nextVersion}
 }
 
 // List returns the date's photos, oldest first, with the cover flagged.
@@ -200,8 +201,14 @@ func alreadyStored(ctx context.Context, p Photo) PhotoResponse {
 	return responseOf(p)
 }
 
-/* maxVersionStep is how far one replace can move the image version. */
-const maxVersionStep = 100000
+/* maxVersionStep is how far one replace can move the image version, which is an integer column. */
+const maxVersionStep = 1_000_000
+
+/* replaceRetries is how many times a replace starts over when another one of the same photo got ahead of it. */
+const replaceRetries = 3
+
+/* errOvertaken ends a replace's transaction when the row already has its version or a later one. */
+var errOvertaken = errors.New("dayphoto: the photo already has this image version or a later one")
 
 /*
  * nextVersion is random, not version+1: two replaces of one photo that overlap would otherwise store
@@ -209,9 +216,15 @@ const maxVersionStep = 100000
  */
 func nextVersion(version int) int { return version + 1 + rand.IntN(maxVersionStep) }
 
+// PickVersions sets how Replace picks the version after the one it read. Tests use it to choose
+// the versions of replaces that overlap.
+func (s *Service) PickVersions(next func(version int) int) { s.nextVersion = next }
+
 // Replace swaps the photo's image. The new version is stored under its own keys before the
 // transaction begins, so a failure leaves the old image and row as they were. Of two replaces
-// that overlap, the one that ends last stays.
+// that overlap, the one that ends last stays, and the photo's version only ever goes up: a replace
+// that finds its version is not above the row's starts over, and answers PLAN055 when that
+// happens replaceRetries times more.
 func (s *Service) Replace(ctx context.Context, calendarID, photoID string, data []byte, userID string) (PhotoResponse, error) {
 	if _, err := calendar.RequireMembership(ctx, s.pool, calendarID, userID); err != nil {
 		return PhotoResponse{}, err
@@ -220,46 +233,70 @@ func (s *Service) Replace(ctx context.Context, calendarID, photoID string, data 
 	if err != nil {
 		return PhotoResponse{}, err
 	}
+	for try := 0; ; try++ {
+		out, err := s.replaceOnce(ctx, calendarID, photoID, img, userID)
+		if !errors.Is(err, errOvertaken) {
+			return out, err
+		}
+		if try == replaceRetries {
+			slog.WarnContext(ctx, "[DayPhotoService] 사진 교체가 다른 교체에 계속 밀림", "calendarId", calendarID, "photoId", photoID, "operator", userID)
+			return PhotoResponse{}, planerr.New(planerr.UploadsBusy)
+		}
+	}
+}
+
+/* replaceOnce is one try of Replace, from reading the row; errOvertaken when the row's version was not below the new one. */
+func (s *Service) replaceOnce(ctx context.Context, calendarID, photoID string, img Image, userID string) (PhotoResponse, error) {
 	p, err := findPhoto(ctx, s.pool, calendarID, photoID)
 	if err != nil {
 		return PhotoResponse{}, err
 	}
 	p.ContentType, p.ByteSize, p.Width, p.Height = img.ContentType, int64(len(img.Data)), img.Width, img.Height
-	p.ImageVersion = nextVersion(p.ImageVersion)
+	p.ImageVersion = s.nextVersion(p.ImageVersion)
 	var old Photo
 	recorded := false
-	err = StoreNew(ctx, s.pool, s.store, versionPrefix(p), img, func(tx platform.DB) error {
-		if _, err := calendar.RequireMembership(ctx, tx, calendarID, userID); err != nil {
+	err = putImage(ctx, s.store, versionPrefix(p), img)
+	if err == nil {
+		err = platform.InTx(ctx, s.pool, func(tx platform.DB) error {
+			if _, err := calendar.RequireMembership(ctx, tx, calendarID, userID); err != nil {
+				return err
+			}
+			if err := lockDay(ctx, tx, calendarID, p.Date); err != nil {
+				return err
+			}
+			/* Read again: the photo may have been replaced or deleted, or its cover moved, meanwhile. */
+			if old, err = findPhoto(ctx, tx, calendarID, photoID); err != nil {
+				return err
+			}
+			if old.ImageVersion >= p.ImageVersion {
+				return errOvertaken
+			}
+			p.CoverYn = old.CoverYn
+			if err := calendar.Hold(ctx, tx, calendarID); err != nil {
+				return err
+			}
+			now := platform.Now()
+			if err := updateImage(ctx, tx, p, userID, now); err != nil {
+				return err
+			}
+			err := insertLog(ctx, tx, p, ActionReplace, userID, now)
+			recorded = err == nil
 			return err
-		}
-		if err := lockDay(ctx, tx, calendarID, p.Date); err != nil {
-			return err
-		}
-		/* Read again: the photo may have been replaced or deleted, or its cover moved, meanwhile. */
-		if old, err = findPhoto(ctx, tx, calendarID, photoID); err != nil {
-			return err
-		}
-		p.CoverYn = old.CoverYn
-		if err := calendar.Hold(ctx, tx, calendarID); err != nil {
-			return err
-		}
-		now := platform.Now()
-		if err := updateImage(ctx, tx, p, userID, now); err != nil {
-			return err
-		}
-		err := insertLog(ctx, tx, p, ActionReplace, userID, now)
-		recorded = err == nil
-		return err
-	})
-	if err != nil {
-		if recorded {
-			s.undoReplace(ctx, old, p)
-		}
-		return PhotoResponse{}, err
+		})
 	}
-	s.removeFiles(ctx, versionPrefix(old))
-	slog.InfoContext(ctx, "[DayPhotoService] 사진 교체", "calendarId", calendarID, "photoId", photoID, "version", p.ImageVersion, "operator", userID)
-	return responseOf(p), nil
+	switch {
+	case err == nil:
+		s.removeFiles(ctx, versionPrefix(old))
+		slog.InfoContext(ctx, "[DayPhotoService] 사진 교체", "calendarId", calendarID, "photoId", photoID, "version", p.ImageVersion, "operator", userID)
+		return responseOf(p), nil
+	case recorded:
+		s.undoReplace(ctx, old, p)
+	case errors.Is(err, errOvertaken) && old.ImageVersion == p.ImageVersion:
+		/* The row has this version, so the folder is the one it shows: it stays. */
+	default:
+		removeUnfinished(ctx, s.store, versionPrefix(p))
+	}
+	return PhotoResponse{}, err
 }
 
 /*

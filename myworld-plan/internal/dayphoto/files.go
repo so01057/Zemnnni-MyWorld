@@ -43,10 +43,15 @@ func StoreNew(ctx context.Context, pool *pgxpool.Pool, store objectstore.Store, 
 	if err == nil || recorded {
 		return err
 	}
+	removeUnfinished(ctx, store, folder)
+	return err
+}
+
+/* removeUnfinished deletes the files of an image version that got no row. */
+func removeUnfinished(ctx context.Context, store objectstore.Store, folder string) {
 	undo, cancel := undoContext(ctx)
 	defer cancel()
-	if rmErr := store.DeletePrefix(undo, folder); rmErr != nil {
-		slog.ErrorContext(ctx, "[dayphoto] 올리다 만 파일 삭제 실패", "prefix", folder, "error", rmErr)
+	if err := store.DeletePrefix(undo, folder); err != nil {
+		slog.ErrorContext(ctx, "[dayphoto] 올리다 만 파일 삭제 실패", "prefix", folder, "error", err)
 	}
-	return err
 }
