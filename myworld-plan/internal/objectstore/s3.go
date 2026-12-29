@@ -12,12 +12,13 @@ import (
 	"net/http"
 	"net/url"
 	"sort"
+	"strconv"
 	"strings"
 	"time"
 )
 
 // S3 talks to S3-compatible storage with path-style URLs (endpoint/bucket/key), signed with
-// AWS Signature Version 4. Only the four calls the services use are here, so the service needs
+// AWS Signature Version 4. Only the calls the services use are here, so the service needs
 // no SDK.
 type S3 struct {
 	endpoint *url.URL
@@ -103,16 +104,7 @@ func (s *S3) DeletePrefix(ctx context.Context, prefix string) error {
 		if token != "" {
 			q.Set("continuation-token", token)
 		}
-		resp, err := s.do(ctx, http.MethodGet, "", q, nil, "")
-		if err != nil {
-			return err
-		}
-		var page listResult
-		err = expect(resp, http.StatusOK)
-		if err == nil {
-			err = xml.NewDecoder(resp.Body).Decode(&page)
-		}
-		resp.Body.Close()
+		page, err := s.page(ctx, q)
 		if err != nil {
 			return err
 		}
@@ -126,6 +118,45 @@ func (s *S3) DeletePrefix(ctx context.Context, prefix string) error {
 		}
 		token = page.NextContinuationToken
 	}
+}
+
+func (s *S3) List(ctx context.Context, prefix, after string, limit int) ([]string, error) {
+	if !validFolder(prefix) {
+		return nil, errBadKey
+	}
+	var keys []string
+	for len(keys) < limit {
+		q := url.Values{"list-type": {"2"}, "prefix": {prefix}, "max-keys": {strconv.Itoa(min(limit-len(keys), 1000))}}
+		if after != "" {
+			q.Set("start-after", after)
+		}
+		page, err := s.page(ctx, q)
+		if err != nil {
+			return nil, err
+		}
+		for _, c := range page.Contents {
+			keys = append(keys, c.Key)
+		}
+		if !page.IsTruncated || len(page.Contents) == 0 {
+			break
+		}
+		after = keys[len(keys)-1]
+	}
+	return keys[:min(limit, len(keys))], nil
+}
+
+/* page reads one page of a list of keys. */
+func (s *S3) page(ctx context.Context, q url.Values) (listResult, error) {
+	var page listResult
+	resp, err := s.do(ctx, http.MethodGet, "", q, nil, "")
+	if err != nil {
+		return page, err
+	}
+	defer resp.Body.Close()
+	if err := expect(resp, http.StatusOK); err != nil {
+		return page, err
+	}
+	return page, xml.NewDecoder(resp.Body).Decode(&page)
 }
 
 func (s *S3) do(ctx context.Context, method, key string, query url.Values, body []byte, contentType string) (*http.Response, error) {

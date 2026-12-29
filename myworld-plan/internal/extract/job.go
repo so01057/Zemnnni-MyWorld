@@ -6,9 +6,12 @@ import (
 	"fmt"
 	"log/slog"
 	"runtime/debug"
+	"slices"
+	"strings"
 	"time"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/oklog/ulid/v2"
 
 	"github.com/so01057/Zemnnni-MyWorld/myworld-plan/internal/objectstore"
 	"github.com/so01057/Zemnnni-MyWorld/myworld-plan/internal/platform"
@@ -21,6 +24,7 @@ row stays PENDING until FailStale fails it.
 */
 func (s *Service) start(ctx context.Context, id string) {
 	ctx = context.WithoutCancel(ctx)
+	s.queued.Store(id, true)
 	s.jobs.Go(func() {
 		defer func() {
 			if p := recover(); p != nil {
@@ -57,12 +61,7 @@ func (s *Service) work(ctx context.Context, id string) {
 	defer func() { <-s.slots }()
 	began := time.Now()
 	started := platform.Now()
-	rows, err := s.pool.Query(ctx, `UPDATE pl_event_extractions SET started_dt = $2 WHERE id = $1 AND status = 'PENDING' RETURNING `+extractionColumns, id, started)
-	if err != nil {
-		slog.ErrorContext(ctx, "[ExtractService] 뽑기를 시작하지 못함", "id", id, "error", err)
-		return
-	}
-	x, err := pgx.CollectExactlyOneRow(rows, scanExtraction)
+	x, err := s.begin(ctx, id, started)
 	if err != nil {
 		if !errors.Is(err, pgx.ErrNoRows) {
 			slog.ErrorContext(ctx, "[ExtractService] 뽑기를 시작하지 못함", "id", id, "error", err)
@@ -88,6 +87,16 @@ func (s *Service) work(ctx context.Context, id string) {
 	slog.InfoContext(ctx, "[ExtractService] 뽑기 끝", "id", id, "kind", x.Kind, "status", status, "failCode", code,
 		"durationMs", time.Since(began).Milliseconds(), "items", len(out.items), "dropped", out.dropped,
 		"inputTokens", out.inputTokens, "outputTokens", out.outputTokens, "attempt", x.Attempts)
+}
+
+/* begin marks the start of a try, and only then takes it off the queue: from here on its start time says whether it is alive. */
+func (s *Service) begin(ctx context.Context, id string, started time.Time) (extraction, error) {
+	defer s.queued.Delete(id)
+	rows, err := s.pool.Query(ctx, `UPDATE pl_event_extractions SET started_dt = $2 WHERE id = $1 AND status = 'PENDING' RETURNING `+extractionColumns, id, started)
+	if err != nil {
+		return extraction{}, err
+	}
+	return pgx.CollectExactlyOneRow(rows, scanExtraction)
 }
 
 /* tried is extract, with a panic turned into a failure like any other. */
@@ -246,26 +255,33 @@ func (s *Service) fail(ctx context.Context, x extraction, started time.Time, cod
 	return err
 }
 
-// FailStale marks extractions that have been PENDING for more than ten minutes as FAILED
-// (INTERRUPTED): the server that worked on them stopped. Nothing is tried again by itself.
+// FailStale marks extractions whose try began longer ago than any try takes (staleAfter) as FAILED
+// (INTERRUPTED): the server that worked on them stopped. Those that wait here for their turn have
+// not begun and are left alone. Nothing is tried again by itself.
 func (s *Service) FailStale(ctx context.Context) (int64, error) {
+	queued := []string{}
+	s.queued.Range(func(id, _ any) bool {
+		queued = append(queued, id.(string))
+		return true
+	})
 	now := platform.Now()
 	return platform.Affected(ctx, s.pool, `UPDATE pl_event_extractions SET status = 'FAILED', fail_code = $1, modifier = $2, modify_dt = $3
-		WHERE status = 'PENDING' AND started_dt < $4`, FailInterrupted, platform.SystemAuditor, now, now.Add(-staleAfter))
+		WHERE status = 'PENDING' AND started_dt < $4 AND id <> ALL($5)`, FailInterrupted, platform.SystemAuditor, now, now.Add(-staleAfter), queued)
 }
 
 /* purgeBatch is how many extractions one round of Purge deletes. */
 const purgeBatch = 200
 
 // Purge deletes the extractions made more than KeepDays ago, with their candidates and stored
-// sources. Events made from them stay.
+// sources. Events made from them stay. Like Discard it deletes candidates a calendar may be
+// clearing, so a round runs again after a deadlock.
 func (s *Service) Purge(ctx context.Context) (int, error) {
 	before := platform.Now().AddDate(0, 0, -KeepDays)
 	total := 0
 	for {
 		type old struct{ id, userID string }
 		var batch []old
-		err := platform.InTx(ctx, s.pool, func(tx platform.DB) error {
+		err := platform.InTxRetry(ctx, s.pool, func(tx platform.DB) error {
 			batch = nil
 			rows, err := tx.Query(ctx, `SELECT id, user_id FROM pl_event_extractions WHERE create_dt < $1 ORDER BY create_dt LIMIT $2 FOR UPDATE SKIP LOCKED`, before, purgeBatch)
 			if err != nil {
@@ -301,14 +317,83 @@ func (s *Service) Purge(ctx context.Context) (int, error) {
 	}
 }
 
+/* How many stored files one search for orphans reads, and how old an upload must be to count as one. */
+const (
+	orphanBatch = 1000
+	orphanAge   = 24 * time.Hour
+)
+
+/*
+uploadOf reads the user and extraction out of the key of a stored source. ok is false for any key
+of another shape, and for an extraction made at or after before: its id carries when it was made.
+*/
+func uploadOf(key string, before time.Time) (userID, id string, ok bool) {
+	rest, inside := strings.CutPrefix(key, allSources)
+	parts := strings.Split(rest, "/")
+	if !inside || len(parts) != 3 || parts[0] == "" || parts[2] == "" || parts[1] != strings.ToLower(parts[1]) {
+		return "", "", false
+	}
+	made, err := ulid.ParseStrict(parts[1])
+	if err != nil || !ulid.Time(made.Time()).Before(before) {
+		return "", "", false
+	}
+	return parts[0], parts[1], true
+}
+
+// PurgeOrphans deletes stored sources that no extraction has: the server stopped after it wrote the
+// file and before it wrote the row, or after a row went and before its file did. Only uploads more
+// than a day old are looked at. The row is written in the request that stored the file, so none can
+// still appear for those. One call reads at most orphanBatch files and the next goes on from there.
+// Errors and logs carry no key.
+func (s *Service) PurgeOrphans(ctx context.Context) (int, error) {
+	keys, err := s.store.List(ctx, allSources, s.orphansAfter, orphanBatch)
+	if err != nil {
+		return 0, fmt.Errorf("list stored sources: %T", err)
+	}
+	before := time.Now().Add(-orphanAge)
+	owners := map[string]string{}
+	var ids []string
+	for _, key := range keys {
+		if userID, id, ok := uploadOf(key, before); ok && owners[id] == "" {
+			owners[id] = userID
+			ids = append(ids, id)
+		}
+	}
+	var known []string
+	if len(ids) > 0 {
+		if known, err = platform.Strings(s.pool.Query(ctx, `SELECT id FROM pl_event_extractions WHERE id = ANY($1)`, ids)); err != nil {
+			return 0, err
+		}
+	}
+	s.orphansAfter = ""
+	if len(keys) == orphanBatch {
+		s.orphansAfter = keys[len(keys)-1]
+	}
+	removed, failed := 0, 0
+	for _, id := range ids {
+		if slices.Contains(known, id) {
+			continue
+		}
+		if err := s.store.DeletePrefix(ctx, sourceFolder(owners[id], id)); err != nil {
+			failed++
+			continue
+		}
+		removed++
+	}
+	if failed > 0 {
+		return removed, fmt.Errorf("%d stored sources not deleted", failed)
+	}
+	return removed, nil
+}
+
 /* How often Run looks for abandoned extractions, and how often it deletes old ones. */
 const (
-	sweepEvery = 10 * time.Minute
+	sweepEvery = time.Minute
 	purgeEvery = 24 * time.Hour
 )
 
-// Run fails abandoned extractions when the server starts and every ten minutes after, and deletes
-// old ones when it starts and once a day. It returns when ctx ends.
+// Run fails abandoned extractions when the server starts and every minute after, and deletes
+// old ones and orphaned sources when it starts and once a day. It returns when ctx ends.
 func (s *Service) Run(ctx context.Context) {
 	tick := time.NewTicker(sweepEvery)
 	defer tick.Stop()
@@ -325,6 +410,13 @@ func (s *Service) Run(ctx context.Context) {
 				slog.ErrorContext(ctx, "[ExtractService] 오래된 뽑기 삭제 실패", "error", err)
 			} else if n > 0 {
 				slog.InfoContext(ctx, "[ExtractService] 오래된 뽑기 삭제", "count", n, "days", KeepDays)
+			}
+			n, err := s.PurgeOrphans(ctx)
+			if err != nil {
+				slog.ErrorContext(ctx, "[ExtractService] 줄 없는 원본 삭제 실패", "error", err)
+			}
+			if n > 0 {
+				slog.InfoContext(ctx, "[ExtractService] 줄 없는 원본 삭제", "count", n)
 			}
 		}
 		select {

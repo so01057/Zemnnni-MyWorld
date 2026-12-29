@@ -1,11 +1,15 @@
 package extract
 
 import (
+	"bytes"
 	"context"
 	"encoding/base64"
 	"encoding/binary"
 	"encoding/json"
 	"fmt"
+	"image"
+	"image/color"
+	"image/jpeg"
 	"io"
 	"math"
 	"net/http"
@@ -15,6 +19,10 @@ import (
 	"sync/atomic"
 	"testing"
 	"time"
+
+	"github.com/oklog/ulid/v2"
+
+	"github.com/so01057/Zemnnni-MyWorld/myworld-plan/internal/objectstore"
 )
 
 /* A made-up Tuesday morning in Korea, written in UTC. */
@@ -579,5 +587,128 @@ func TestAccessAndDay(t *testing.T) {
 	from, to := day(time.Date(2026, 12, 29, 15, 30, 0, 0, time.UTC))
 	if !from.Equal(time.Date(2026, 12, 29, 15, 0, 0, 0, time.UTC)) || to.Sub(from) != 24*time.Hour {
 		t.Errorf("the day in Korea starts at 15:00 UTC: %v ~ %v", from, to)
+	}
+}
+
+/* onItsSide is a 120x60 JPEG, red on the left and blue on the right, whose EXIF says to turn it a quarter clockwise to see it upright. */
+func onItsSide() []byte {
+	m := image.NewRGBA(image.Rect(0, 0, 120, 60))
+	for y := range 60 {
+		for x := range 120 {
+			c := color.RGBA{R: 255, A: 255}
+			if x >= 60 {
+				c = color.RGBA{B: 255, A: 255}
+			}
+			m.SetRGBA(x, y, c)
+		}
+	}
+	var b bytes.Buffer
+	_ = jpeg.Encode(&b, m, nil)
+	/* One tag, Orientation (0x0112), a SHORT with the value 6. */
+	exif := []byte("Exif\x00\x00II*\x00\x08\x00\x00\x00\x01\x00\x12\x01\x03\x00\x01\x00\x00\x00\x06\x00\x00\x00\x00\x00\x00\x00")
+	out := binary.BigEndian.AppendUint16([]byte{0xFF, 0xD8, 0xFF, 0xE1}, uint16(len(exif)+2))
+	return append(append(out, exif...), b.Bytes()[2:]...)
+}
+
+/* The metadata that says which way is up is not sent on, so the picture itself is turned upright. */
+func TestPhotoIsKeptUpright(t *testing.T) {
+	body, contentType, _, err := NewService(nil, nil, nil, Settings{}).source(context.Background(), KindImage, onItsSide(), "")
+	if err != nil || contentType != "image/jpeg" {
+		t.Fatalf("%q, %v", contentType, err)
+	}
+	m, err := jpeg.Decode(bytes.NewReader(body))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if b := m.Bounds(); b.Dx() != 60 || b.Dy() != 120 {
+		t.Fatalf("%dx%d, want 60x120", b.Dx(), b.Dy())
+	}
+	top, _, _, _ := m.At(30, 20).RGBA()
+	_, _, bottom, _ := m.At(30, 100).RGBA()
+	if top < 0xC000 || bottom < 0xC000 {
+		t.Errorf("red is not on top or blue not below: %x, %x", top, bottom)
+	}
+}
+
+/* Work that breaks outside the calls, here for want of a database, ends alone: the server goes on and the slot is free again. */
+func TestBrokenWorkEndsAlone(t *testing.T) {
+	s := NewService(nil, nil, nil, Settings{})
+	for i := range Running + 1 {
+		s.start(context.Background(), fmt.Sprint(i))
+	}
+	s.Wait()
+	if len(s.slots) != 0 {
+		t.Errorf("%d slots are still taken", len(s.slots))
+	}
+	s.queued.Range(func(id, _ any) bool {
+		t.Errorf("%v still waits for a slot", id)
+		return true
+	})
+}
+
+/* No try outlives the time after which it counts as abandoned. */
+func TestAbandonedIsLongerThanAnyTry(t *testing.T) {
+	if staleAfter != 4*time.Minute || staleAfter <= sttLimit+claudeLimit {
+		t.Errorf("abandoned after %v", staleAfter)
+	}
+}
+
+func TestUploadOf(t *testing.T) {
+	now := time.Now()
+	id := func(at time.Time) string {
+		return strings.ToLower(ulid.MustNew(ulid.Timestamp(at), ulid.DefaultEntropy()).String())
+	}
+	before := now.Add(-orphanAge)
+	old := id(before.Add(-time.Second))
+	if user, got, ok := uploadOf(sourceKey("u1", old), before); !ok || user != "u1" || got != old {
+		t.Errorf("an old source: %q, %q, %v", user, got, ok)
+	}
+	for name, key := range map[string]string{
+		"less than a day old": sourceKey("u1", id(before.Add(time.Second))),
+		"from the future":     sourceKey("u1", id(now.Add(time.Hour))),
+		"not an id":           sourceKey("u1", "2026-12-01"),
+		"upper case":          sourceKey("u1", strings.ToUpper(old)),
+		"no user":             allSources + "/" + old + "/source",
+		"no file":             allSources + "u1/" + old + "/",
+		"no folder":           allSources + "u1/" + old,
+		"deeper":              allSources + "u1/x/" + old + "/source",
+		"a day photo":         "plan/day-photos/u1/" + old + "/source",
+		"a gifticon":          "plan/gifticons/u1/" + old + "/source",
+	} {
+		if user, got, ok := uploadOf(key, before); ok {
+			t.Errorf("%s: %q, %q", name, user, got)
+		}
+	}
+}
+
+/* fullStore lists as many keys as it is asked for, none of them an upload, and keeps what it was asked. */
+type fullStore struct {
+	objectstore.Store
+	after []string
+	left  int
+}
+
+func (f *fullStore) List(_ context.Context, prefix, after string, limit int) ([]string, error) {
+	f.after = append(f.after, after)
+	keys := make([]string, min(limit, f.left))
+	for i := range keys {
+		keys[i] = fmt.Sprintf("%su1/x/%05d", prefix, len(f.after)*limit+i)
+	}
+	f.left -= len(keys)
+	return keys, nil
+}
+
+/* One search reads a bounded number of files, the next goes on after them, and after the last it begins again. */
+func TestOrphansAreReadInParts(t *testing.T) {
+	store := &fullStore{left: orphanBatch + 1}
+	s := NewService(nil, store, nil, Settings{})
+	for range 3 {
+		if n, err := s.PurgeOrphans(context.Background()); n != 0 || err != nil {
+			t.Fatalf("%d, %v", n, err)
+		}
+	}
+	want := []string{"", fmt.Sprintf("%su1/x/%05d", allSources, 2*orphanBatch-1), ""}
+	if !slices.Equal(store.after, want) {
+		t.Errorf("read after %q, want %q", store.after, want)
 	}
 }
