@@ -1936,6 +1936,8 @@ const UNKNOWN_LOGIN_ID = `nobody-${Date.now().toString(36)}`;
  *            | { valueIs: ['선택자', '값'] } (입력칸의 값이 그 값인지 본다: 목록으로 나갔다 다시 열어 서버에 남은 값을 본다)
  *            | { scroll: 'bottom' | px } (창을 내린다. 이 조작이 있으면 전체 페이지가 아니라 보이는 화면만 찍어, 떠 있는 공통 머리가 본문 위에 놓인 모습을 남긴다)
  *            | { headerOpaque: true } (공통 머리 .app-header가 화면 맨 위에 붙어 있고 바탕이 불투명해 아래 본문 글을 가리는지 본다)
+ *            | { fitsWidth: true } (문서가 창의 폭을 넘지 않는지 본다. 폰 변형은 넘치면 창이 함께 넓어져 summary의 overflowX가 0이다)
+ *            | { clearOf: ['아이콘 선택자', '입력칸 선택자'] } (입력칸 왼쪽에 얹은 아이콘이 글자가 시작하는 자리와 겹치지 않는지 본다)
  *            | { twice: '선택자' } (같은 자리를 빠르게 두 번 누른다) | { hold: '키' } (키를 꾹 눌러 repeat를 보낸다)
  *            | { signIn: true } (로컬 스택에 새 사용자를 만들고, 열린 로그인 화면의 아이디·비밀번호 칸에 그 값을 넣어 "로그인"을 누른다)
  *            | { tall: { css, min, widths } } (폭마다 찾은 요소의 높이가 모두 min 이상인지 본다)
@@ -2000,10 +2002,11 @@ const APPS = {
       { name: 'list', seed: true },
       { name: 'list-table', seed: true, actions: [{ css: '[data-tour="view-toggle"] button:last-child' }] },
       { name: 'new', actions: [{ css: '[data-tour="new-portfolio"]' }, { wait: 400 }] },
-      /* 글자 200%: 가장 좁은 폭(검색 칸의 돋보기)과 눕힌 폰 두 폭(머리말). 폰 변형이라 넘침은 스크린샷 폭으로 본다 */
-      { name: 'big-text-320', seed: true, only: 'mobile', width: 320, fulfill: [BIG_TEXT(200)] },
-      { name: 'big-text-667', seed: true, only: 'mobile', width: 667, fulfill: [BIG_TEXT(200)] },
-      { name: 'big-text-721', seed: true, only: 'mobile', width: 721, fulfill: [BIG_TEXT(200)] },
+      { name: 'edit', seed: 'portfolio-dated', only: 'mobile', actions: [{ css: '.btn-edit' }, { tall: { css: '.btn-clear-date', min: 44, widths: [390] } }] },
+      /* 글자 200%: 가장 좁은 폭(검색 칸의 돋보기)과 눕힌 폰 두 폭(머리말). 721의 넘침은 글꼴에 따라 달라, 단추가 "+"만 남았는지도 본다 */
+      { name: 'big-text-320', seed: true, only: 'mobile', width: 320, fulfill: [BIG_TEXT(200)], actions: [{ fitsWidth: true }, { clearOf: ['.search-icon', '.search-input'] }] },
+      { name: 'big-text-667', seed: true, only: 'mobile', width: 667, noText: ['+ 새 포트폴리오'], fulfill: [BIG_TEXT(200)], actions: [{ fitsWidth: true }] },
+      { name: 'big-text-721', seed: true, only: 'mobile', width: 721, noText: ['+ 새 포트폴리오'], fulfill: [BIG_TEXT(200)], actions: [{ fitsWidth: true }] },
       { name: 'loading', mock: 'loading' },
       { name: 'error', mock: 'error' },
       { name: 'silent-login', login: 'silent' },
@@ -4052,6 +4055,9 @@ const SEED = {
     ];
     for (const p of items) await api('POST', '/api/v1/portfolios', p, token);
   },
+  async 'portfolio-dated'(token) {
+    await api('POST', '/api/v1/portfolios', { portfolioName: '지어낸 끝난 프로젝트', startDt: '2024-01-02', endDt: '2024-03-04', links: [] }, token);
+  },
   async plan(token) {
     let calendarId = (await api('GET', '/api/v1/plan/calendars', undefined, token))?.[0]?.id;
     if (!calendarId) calendarId = (await api('POST', '/api/v1/plan/calendars', { calendarName: '개인', color: '#4f46e5' }, token)).id;
@@ -4407,6 +4413,21 @@ async function expectHeaderOpaque(page) {
   if (h.alpha < 1) throw new Error(`.app-header 바탕이 비친다: ${h.bg}`);
 }
 
+async function expectFitsWidth(page) {
+  const { width } = page.viewportSize();
+  const doc = await page.evaluate(() => Math.max(document.documentElement.scrollWidth, document.body.scrollWidth));
+  if (doc > width) throw new Error(`문서가 창보다 ${doc - width}px 넓다`);
+}
+
+async function expectClearOf(page, icon, input) {
+  const iconRight = await page.locator(icon).first().evaluate((el) => el.getBoundingClientRect().right);
+  const textLeft = await page.locator(input).first().evaluate((el) => {
+    const style = getComputedStyle(el);
+    return el.getBoundingClientRect().left + parseFloat(style.borderLeftWidth) + parseFloat(style.paddingLeft);
+  });
+  if (iconRight > textLeft) throw new Error(`${icon} 이 ${input} 의 글자와 ${(iconRight - textLeft).toFixed(1)}px 겹친다`);
+}
+
 /* select 의 고른 항목 글이 label 인지 본다(서버에 저장된 값이 화면에 남았는지) */
 async function expectSelected(page, css, label) {
   const got = await page.locator(css).first().evaluate((el) => el.selectedOptions[0]?.textContent ?? '');
@@ -4625,6 +4646,8 @@ async function act(page, a, variant) {
   if (a.valueIs) return expectValueIs(page, a.valueIs[0], a.valueIs[1]);
   if (a.atBottom) return expectAtBottom(page, a.atBottom);
   if (a.headerOpaque) return expectHeaderOpaque(page);
+  if (a.fitsWidth) return expectFitsWidth(page);
+  if (a.clearOf) return expectClearOf(page, a.clearOf[0], a.clearOf[1]);
   if (a.tabClear) return expectTabClear(page, a.tabClear);
   if (a.scroll !== undefined) {
     await page.evaluate((y) => window.scrollTo(0, y === 'bottom' ? document.documentElement.scrollHeight : y), a.scroll);

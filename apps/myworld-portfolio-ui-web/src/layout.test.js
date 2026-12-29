@@ -23,6 +23,11 @@ test('새 포트폴리오 버튼은 "+"만 남아도 이름이 있고, 글자는
   assert.ok(limit(32) >= 441, `글자 200%의 경계 ${limit(32)}px`);
 });
 
+test('종료일 지우기 버튼은 누를 곳이 44px 이상이다', () => {
+  assert.match(app, /className="btn-link btn-clear-date"/);
+  assert.match(css, /\.btn-clear-date \{[^}]*min-height: 44px/);
+});
+
 test('격자 칸의 최소 폭은 화면보다 넓어지지 않는다', () => {
   assert.match(css, /\.portfolio-grid \{[^}]*minmax\(min\(320px, 100%\), 1fr\)/);
   assert.match(css, /\.modal-dates \{[^}]*minmax\(min\(100%, max\(180px, 60px \+ 6rem\)\), 1fr\)/);

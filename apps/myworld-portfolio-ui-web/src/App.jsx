@@ -8,7 +8,7 @@ import React, { useState, useEffect, useCallback, useId, useMemo, useRef } from 
 import { AppHeader, DatePicker, LoginRequired, OnboardingGuide, IconUploader, ProgressBar, SegmentedControl, ThemeColorPicker, ThemeModeControl, useThemePreference, useMediaQuery, ApiError, decodeJwtPayload, errorMessage, redirectToLogin, useAccentColor, useAuthSession, WithdrawalDialog, darkenHex, hexToRgba, resolveAccentColor } from '@myworld/ui-common';
 import { createPortfolioApi } from './api/portfolioApi.js';
 import { logoutThenClear } from './logoutThenClear.js';
-import { cardPeriod, clearedDate, detailPeriod, portfolioRequest } from './portfolioForm.js';
+import { cardPeriod, clearedDate, createRequest, detailPeriod, formOf, updateRequest } from './portfolioForm.js';
 
 
 /* "YYYY-MM-DD" ↔ 로컬 Date. new Date("YYYY-MM-DD")는 UTC로 읽혀 하루가 밀릴 수 있어 직접 조립한다. */
@@ -568,20 +568,16 @@ function PortfolioModal({ mode, initial, onClose, onSave, allStacks, linkTypeCod
     return () => document.removeEventListener('keydown', handler);
   }, [onClose]);
 
-  const [name, setName] = useState(initial?.portfolioName ?? '');
-  const [subtitle, setSubtitle] = useState(initial?.subtitle ?? '');
-  const [selectedStacks, setSelectedStacks] = useState(() => {
-    if (!initial?.techStack) return [];
-    return initial.techStack.split(',').map(s => s.trim()).filter(Boolean);
-  });
-  const [startDt, setStartDt] = useState(initial?.startDt ?? '');
-  const [endDt, setEndDt] = useState(initial?.endDt ?? '');
-  const [projectRole, setProjectRole] = useState(initial?.projectRole ?? '');
-  const [description, setDescription] = useState(initial?.description ?? '');
-  const [links, setLinks] = useState(() => {
-    if (!initial?.links || initial.links.length === 0) return [];
-    return initial.links.map(l => ({ linkType: l.linkType || '', linkLabel: l.linkLabel || '', linkUrl: l.linkUrl || '' }));
-  });
+  /* 창을 열 때의 값. 저장할 때 이 값과 견줘 바뀐 칸만 보낸다 */
+  const [opened] = useState(() => formOf(initial));
+  const [name, setName] = useState(opened.name);
+  const [subtitle, setSubtitle] = useState(opened.subtitle);
+  const [selectedStacks, setSelectedStacks] = useState(opened.stacks);
+  const [startDt, setStartDt] = useState(opened.startDt);
+  const [endDt, setEndDt] = useState(opened.endDt);
+  const [projectRole, setProjectRole] = useState(opened.projectRole);
+  const [description, setDescription] = useState(opened.description);
+  const [links, setLinks] = useState(opened.links);
 
   const clearWhenEmptied = (setDate) => (e) => {
     const segments = e.currentTarget.querySelectorAll('.myworld-segmented-date input');
@@ -591,14 +587,10 @@ function PortfolioModal({ mode, initial, onClose, onSave, allStacks, linkTypeCod
   const handleSubmit = (e) => {
     e.preventDefault();
     if (!name.trim()) { alert('프로젝트 이름을 입력해 주세요.'); return; }
-    const processedLinks = links
-      .filter(l => l.linkUrl && l.linkUrl.trim())
-      .map((l, i) => {
-        const codeObj = linkTypeCodes.find(c => c.code === l.linkType);
-        const label = codeObj?.etcYn === 'Y' ? l.linkLabel.trim() : (codeObj?.codeName ?? l.linkLabel);
-        return { linkType: l.linkType || 'ETC', linkLabel: label || l.linkType, linkUrl: l.linkUrl.trim(), sortOrder: i };
-      });
-    onSave(portfolioRequest(mode, { name, subtitle, stacks: selectedStacks, startDt, endDt, projectRole, description }, processedLinks));
+    const form = { name, subtitle, stacks: selectedStacks, startDt, endDt, projectRole, description, links };
+    const body = mode === 'create' ? createRequest(form, linkTypeCodes) : updateRequest(opened, form, linkTypeCodes);
+    if (body) onSave(body);
+    else onClose();
   };
 
   return (
@@ -633,7 +625,7 @@ function PortfolioModal({ mode, initial, onClose, onSave, allStacks, linkTypeCod
               <label className="form-label" id={endLabelId}>종료일 (미입력 시 진행 중)</label>
               <DatePicker mode="date" aria-labelledby={endLabelId} selected={ymdToDate(endDt)} onChange={d => setEndDt(dateToYmd(d))} />
               {endDt && (
-                <button type="button" className="btn-link" style={{ alignSelf: 'flex-start', marginTop: '6px', background: 'none', cursor: 'pointer' }} onClick={() => setEndDt('')}>
+                <button type="button" className="btn-link btn-clear-date" onClick={() => setEndDt('')}>
                   종료일 지우기 (진행 중)
                 </button>
               )}

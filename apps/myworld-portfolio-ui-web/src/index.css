@@ -147,6 +147,9 @@ body {
   background: var(--color-primary-light);
 }
 
+/* 고치기 창의 종료일 지우기 */
+.btn-clear-date { align-self: flex-start; min-height: 44px; margin-top: 6px; background: none; cursor: pointer; }
+
 /* ── 통계 카드 ── */
 .stats-grid {
   display: grid;
