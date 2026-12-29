@@ -4,6 +4,7 @@ import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { scrubTokens } from './e2e-screens.mjs';
 import { MASK, scrubEvidence } from './evidence-scrub.mjs';
+import { replaceTokens } from './token-shapes.mjs';
 
 const jwt = (c) => [`eyJ${c.repeat(12)}`, c.repeat(16), c.repeat(12)].join('.');
 const access = jwt('a');
@@ -140,6 +141,18 @@ test('이름이 로그인 값인 자리의 값은 끝까지 가린다', () => {
   assert.equal(scrubEvidence(`/x?token=${head},${tail}&n=1`), `/x?token=${MASK}&n=1`);
 });
 
+test('토큰 모양 규칙은 token-shapes.mjs 한 곳에만 있고 두 스크립트가 가져다 쓴다', () => {
+  for (const file of ['e2e-screens.mjs', 'evidence-scrub.mjs']) {
+    const source = readFileSync(new URL(`./${file}`, import.meta.url), 'utf8');
+    assert.match(source, /^import \{ replaceTokens \} from '\.\/token-shapes\.mjs';$/m, file);
+    assert.doesNotMatch(source, /\\beyJ|refresh\)_\?token/, `${file} 에 토큰 모양 규칙이 따로 있다`);
+  }
+  for (const given of [`a ${jwt('c')}.x, -${jwt('d')}`, `Bearer ${refresh}; x`, `/x?token=${refresh}&n=1`, `${jwt('c')}.${jwt('d')}`]) {
+    assert.equal(scrubTokens(given), replaceTokens(given, () => '<token>'));
+    assert.notEqual(scrubTokens(given), given);
+  }
+});
+
 test('화면 검사가 토큰 모양으로 보는 글자는 증거에서도 가린다', () => {
   for (const given of [jwt('c'), `a-${jwt('c')}.x`, `eyJ.${jwt('c')}`, `x.eyJshort.${jwt('c')}`, `Bearer ${refresh}`, `token=${refresh},x;y`]) {
     const visible = scrubTokens(given).split('<token>').join('');
@@ -153,7 +166,7 @@ test('짝이 없는 서로게이트 글자가 든 값도 가린다', () => {
 });
 
 test('긴 입력에서도 빨리 끝난다', () => {
-  const repeated = ['a', 'A', '0', '-', '_', ' ', '"', '\\', '{', ':', '=', '%3D', '가', 'verif', 'invite', 'reset', 'login', 'token', 'cookie', 'token ', 'code:', '"a":', '-eyJ', 'eyJaaaaaaaa.', '-eyJaaaaaaaa'];
+  const repeated = ['a', 'A', '0', '-', '_', ' ', '"', '\\', '{', ':', '=', '%3D', '가', 'verif', 'invite', 'reset', 'login', 'token', 'cookie', 'token ', 'code:', '"a":', '-eyJ', 'eyJaaaaaaaa.', '-eyJaaaaaaaa', '://', '://a:', 'pin: a ', 'pin=\\', "pin:'", 'pin:[', 'a, ', '='];
   for (const length of [1_000, 4_000, 100_000]) {
     for (const unit of repeated) {
       const long = unit.repeat(Math.ceil(length / unit.length));
@@ -161,6 +174,12 @@ test('긴 입력에서도 빨리 끝난다', () => {
       scrubEvidence({ text: long, [long]: 'x', password: long });
       const took = performance.now() - started;
       assert.ok(took < 1_000, `${JSON.stringify(unit)} ${length}자: ${Math.round(took)}ms`);
+      for (const scrub of [scrubTokens, scrubEvidence]) {
+        const from = performance.now();
+        scrub(long);
+        const one = performance.now() - from;
+        assert.ok(one < 500, `${scrub.name} ${JSON.stringify(unit)} ${length}자: ${Math.round(one)}ms`);
+      }
     }
   }
 });
@@ -174,4 +193,57 @@ test('이름과 값이 이어 붙은 글에서도 값만 가린다', () => {
     ['code=FAKE001&code=Zx9fake', `code=FAKE001&code=${MASK}`],
   ];
   for (const [given, expected] of cases) assert.equal(scrubEvidence(given), expected);
+});
+
+/* 넓힌 범위의 시험 자료. 이름은 여기서 조립하고, 가려져야 할 값은 tail 하나다 */
+const tail = ['Qz7', 'fake', 'V9x'].join('');
+const pw = ['pass', 'word'].join('');
+const inText = {
+  A: [`${pw}: "${tail}"`, `${pw} = '${tail}'`, `{'${pw}':'${tail}','n':1}`, `{${pw}:"${tail}"}`],
+  B: [`${pw}: ab ${tail}`, `${pw}=ab,${tail}`, `${pw}=ab;${tail}`, `${pw}: ab "${tail}"`],
+  C: [`db://u:${tail}@localhost/x`, `비밀번호: ${tail}`, `Authorization: Digest a="b c", d="${tail}"`, `Authorization: ApiKey a ${tail}`],
+  D: [`token=ab\uE000${tail}`, `${pw}=ab\uE000${tail}`],
+};
+for (const [group, texts] of Object.entries(inText)) {
+  test(`넓힌 범위 ${group}: 글 속의 값이 남지 않는다`, () => {
+    for (const given of texts) {
+      const out = scrubEvidence({ response: given }).response;
+      assert.ok(out.includes(MASK) && !out.includes(tail), out);
+    }
+  });
+}
+
+test('넓힌 범위: 새로 보는 이름의 값은 칸에서도 글에서도 남지 않는다', () => {
+  for (const name of ['session', 'pinCode', 'x-signature', 'code_verifier', 'csrf', 'passcode', 'databaseUrl', '인증번호']) {
+    const out = scrubEvidence({ request: { [name]: tail, n: 1 }, path: `/x?${name}=${tail}&n=1`, response: `앞 ${tail} 뒤` });
+    assert.deepEqual(out, { request: { [name]: MASK, n: 1 }, path: `/x?${name}=${MASK}&n=1`, response: `앞 ${MASK} 뒤` });
+  }
+});
+
+test('넓힌 범위: 이름과 값을 나눠 적은 머리글', () => {
+  assert.deepEqual(scrubEvidence({ h: [['set-cookie', `s=${tail}`], ['accept', 'a/b']] }), { h: [['set-cookie', MASK], ['accept', 'a/b']] });
+  assert.deepEqual(scrubEvidence([{ name: 'Authorization', value: tail }, { name: 'Accept', value: 'a/b' }]), [{ name: 'Authorization', value: MASK }, { name: 'Accept', value: 'a/b' }]);
+});
+
+test('일부러 가리지 않는 이름의 값은 그대로 남는다', () => {
+  for (const name of ['state', 'hash', 'key', 'serviceKey', 'link', 'url', 'endpoint', 'auth']) {
+    const given = { request: { [name]: tail }, path: `/x?${name}=${tail}&n=1`, response: `${name}: "${tail}"` };
+    assert.deepEqual(scrubEvidence(given), given);
+  }
+});
+
+test('넓힌 범위에서도 다음 칸과 빈 값은 남는다', () => {
+  const cases = [
+    [`Login(${pw}=${tail}, id=1)`, `Login(${pw}=${MASK}, id=1)`],
+    [`${pw}: ab ${tail}, status: 500\nnext`, `${pw}: ${MASK}, status: 500\nnext`],
+    [`{"message":"${pw}: ab ${tail}","code":"X1"}`, `{"message":"${pw}: ${MASK}","code":"X1"}`],
+    ['/x?token= 으로 열기', '/x?token= 으로 열기'],
+    ['token: null, n: 1', 'token: null, n: 1'],
+  ];
+  for (const [given, expected] of cases) assert.equal(scrubEvidence(given), expected);
+});
+
+test('이미 가린 기록을 다시 가려도 그대로다', () => {
+  const once = scrubEvidence(wide);
+  assert.deepEqual(scrubEvidence(once), once);
 });
