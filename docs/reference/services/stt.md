@@ -29,11 +29,16 @@
 | ffmpeg | `8.1.4` 소스 묶음, sha256 `8155bdaf6640bfcec206d543a152832d1737a225eb64edf7d9e4f912f0f04bac` | `FFMPEG_VERSION`, `FFMPEG_SHA256` |
 | 모델 저장소 | Hugging Face `ggerganov/whisper.cpp`의 커밋 `5359861c739e955e79d9a303bcbc70fb988958b1` | `MODEL_REPO_REVISION` |
 | 모델 | 기본 `small-q5_1`(다국어 small의 양자화본). 후보와 sha256은 [`myworld-stt/MODELS.md`](../../../myworld-stt/MODELS.md) | `MODEL_NAME`, `MODEL_SHA256` |
-| 바탕 이미지 | `debian:trixie-slim` (태그) | `DEBIAN_IMAGE` |
+| 바탕 이미지 | `debian:trixie-slim`, digest `sha256:faa19aad47c2bab02ff384beff2e98af8a452d6a089015a639b502e123d48979` | `DEBIAN_IMAGE`(모든 `FROM`이 이것 하나를 쓴다) |
 
 - whisper.cpp는 커밋으로 받고, 태그가 그 커밋을 가리키는지 빌드 때 확인한다. 다르면 빌드가 실패한다.
 - ffmpeg와 모델은 받은 파일의 sha256이 다르면 빌드가 실패한다.
 - 영어 전용(`.en`) 모델은 Dockerfile이 받지 않는다.
+- 바탕 이미지를 고정해도 `apt-get`이 받는 패키지(컴파일러, `libgomp1`, `libstdc++6`)와 Dockerfile 문법 이미지(`# syntax=docker/dockerfile:1`)는 빌드하는 날의 것이다.
+- 바탕 이미지는 저절로 올라가지 않는다. 보안 수정을 받으려면 digest를 올린다.
+  1. 지금 태그가 가리키는 digest를 본다: `docker buildx imagetools inspect debian:trixie-slim`의 첫머리 `Digest`. 여러 CPU를 묶은 목록(index)의 digest를 쓴다. 아래 `Manifests`에 있는 CPU 하나의 digest가 아니다.
+  2. `myworld-stt/Dockerfile`의 `DEBIAN_IMAGE` 기본값과 위 표를 함께 바꾼다. 태그 이름은 남겨 둔다(사람이 읽는 표시이고, 받는 것은 digest가 정한다).
+  3. PR의 `stt-image` 워크플로에서 `build-and-smoke`가 통과하는지 본다. 워크플로와 `k8s/deploy.sh`는 이 값을 따로 넘기지 않으므로 고칠 곳은 Dockerfile 하나다.
 - whisper.cpp를 올릴 때는 그 태그의 `examples/server/server.cpp`를 다시 읽고 아래 "규격"과 "남기지 않는 것"이 그대로인지 확인한 뒤, 패치를 새 소스에 맞춰 다시 만든다. 패치는 문맥이 한 줄이라도 다르면 빌드가 실패한다. 쓰는 법을 기억으로 적지 않는다: 인자와 응답은 태그마다 바뀐다(이 태그의 README에 있는 `-nc`는 서버에 없다).
 
 ### 이미지 안
@@ -51,7 +56,7 @@
 | 변수 | 기본값 | 뜻 |
 |---|---|---|
 | `STT_PORT` | `8080` | 듣는 포트 |
-| `STT_LANGUAGE` | `ko` | 요청이 `language`를 주지 않을 때 쓰는 언어. `auto`는 자동 감지 |
+| `STT_LANGUAGE` | `ko` | 받아쓰기에 쓰는 언어. `auto`는 자동 감지. 요청으로 바꿀 수 없다 |
 | `STT_THREADS` | `4` | 받아쓰기 한 건이 쓰는 스레드 수 |
 | `STT_MAX_AUDIO_SECONDS` | `200` | 변환할 때 두는 음성 길이의 상한(초). 1 이상의 숫자 |
 | `STT_TMP_DIR` | `/tmp` | 변환 임시 파일 자리. 쓸 수 있어야 한다 |
@@ -70,9 +75,8 @@
   |---|---|
   | `file` | 음성. 꼭 있어야 한다. 파일 이름과 Content-Type은 보지 않는다(ffmpeg가 내용으로 형식을 안다) |
   | `response_format` | `verbose_json`을 보낸다. 길이(`duration`)는 이 형식에만 있다. 없으면 `json`이다 |
-  | `language` | 선택. 없으면 `STT_LANGUAGE`. `ko`, `en` 같은 코드나 `auto` |
 
-  서버는 이 밖에도 `prompt`, `temperature`, `translate` 같은 칸을 받는다. plan은 위 셋만 쓴다.
+  서버가 읽는 칸은 이 둘뿐이고 plan이 보내는 것도 이 둘이다. 원래 서버가 받던 다른 칸(`language`, `prompt`, `temperature`, `translate`, `debug_mode` 등)은 보내도 오류가 아니고, 값을 읽지 않으며, 늘 서버가 정해 둔 값으로 돈다. 언어는 `STT_LANGUAGE`다.
 
 - 답 `200`, `application/json` (`verbose_json`):
 
@@ -114,7 +118,7 @@
 
 ### 그 밖의 경로
 
-`GET /`(안내 페이지)와 `POST /load`(모델 파일 바꾸기)가 서버에 남아 있다. plan은 쓰지 않는다. `/load`에 잘못된 파일을 주면 서버가 끝난다. plan 파드만 닿을 수 있어 그대로 두었다.
+`GET /`(안내 페이지)가 서버에 남아 있다. plan은 쓰지 않는다. `POST /load`(모델 파일 바꾸기)는 패치로 없애 `404`다. 모델은 이미지에 든 것뿐이다.
 
 ### 공식 서버와 다른 점
 
@@ -124,7 +128,9 @@
 2. ffmpeg를 `-nostdin -hide_banner -loglevel error -vn`으로 부른다. 원래는 ffmpeg가 입력 정보(파일 안의 제목 같은 태그)를 로그에 찍는다.
 3. 변환이 실패하면 임시 파일을 지운다. 원래는 올린 파일이 임시 폴더에 남는다.
 4. 변환할 때 음성 길이에 상한을 둔다(ffmpeg의 `-t`). 원래는 상한이 없다.
-5. `response_format=verbose_json`만으로는 토큰 시각을 켜지 않는다. 원래는 켜지고, 그러면 서버가 구간을 60자마다 끊어 한국어 낱말 안에 줄바꿈이 들어간다. 그래서 `segments[].words`에 `start`, `end`가 없다. 필요하면 요청이 `token_timestamps=true`를 준다.
+5. `response_format=verbose_json`만으로는 토큰 시각을 켜지 않는다. 원래는 켜지고, 그러면 서버가 구간을 60자마다 끊어 한국어 낱말 안에 줄바꿈이 들어간다. 그래서 `segments[].words`에 `start`, `end`가 없다.
+6. 요청에서 `file`과 `response_format`만 읽는다. 원래는 서른 개가 넘는 칸으로 받아쓰기 설정을 바꿀 수 있고, 그 가운데 `debug_mode`는 작업 폴더에 파일을 쓰려 한다.
+7. `POST /load`를 없앤다. 원래는 요청으로 모델 파일을 바꿀 수 있고, 잘못 부르면 서버가 준비 안 됨으로 남거나 끝난다. 안내 페이지에서도 `/load`와 읽지 않는 칸을 뺐다.
 
 패치가 아닌 인자로 바꾼 것: `--convert`(ffmpeg 변환), `--no-language-probabilities`(원래는 `verbose_json`마다 언어 확률을 내려고 인코더를 한 번 더 돌린다. 그래서 답에 `detected_language`, `language_probabilities`가 없다).
 
@@ -132,10 +138,10 @@
 
 음성과 받아 적은 글을 디스크와 로그에 남기지 않는다.
 
-- **로그**: 받아 적은 글은 서버가 찍지 않는다(찍는 길은 `--print-realtime`뿐이고 쓰지 않으며, 요청으로 켤 수 없다). 올린 파일 이름과 파일 안의 태그는 위 패치 1, 2로 막았다. 요청마다 남는 것은 소리 길이(초), 스레드 수, 언어다. ffmpeg가 실패하면 그 오류 줄이 남는다(임시 파일의 경로와 오류 까닭).
+- **로그**: 받아 적은 글은 서버가 찍지 않는다(찍는 길은 `--print-realtime`뿐이고 쓰지 않으며, 요청으로 켤 수 없다). 올린 파일 이름과 파일 안의 태그는 위 패치 1, 2로 막았고, 요청이 보낸 글이 로그에 가는 다른 칸은 읽지 않는다(패치 6). 요청마다 남는 것은 소리 길이(초), 스레드 수, 언어다. ffmpeg가 실패하면 그 오류 줄이 남는다(임시 파일의 경로와 오류 까닭).
 - **디스크**: 서버는 변환할 때 올라온 파일과 16kHz WAV를 임시 폴더에 쓴다. k8s에서는 그 자리가 메모리에 둔 `emptyDir`(`/tmp`)이고, 루트 파일시스템은 읽기 전용이다. 요청이 끝나면 성공이든 실패든 지워진다(실패 때는 패치 3).
 - 변환 도중 컨테이너가 죽으면 임시 파일이 `emptyDir`에 남을 수 있다(`emptyDir`는 컨테이너가 다시 떠도 그대로다). `entrypoint.sh`가 뜰 때 지우고, 파드가 사라지면 메모리와 함께 사라진다.
-- `smoke.sh`가 이것을 본다: 파일 이름과 태그에 넣은 표시가 로그에 없는지, 성공한 요청과 실패한 요청 뒤에 `/tmp`가 비어 있는지.
+- `smoke.sh`가 이것을 본다: 파일 이름, 태그, 읽지 않는 칸에 넣은 표시가 로그에 없는지, 성공한 요청과 실패한 요청 뒤에 `/tmp`가 비어 있는지.
 
 시험에는 만든 신호음만 쓴다. 사람의 음성을 저장소와 CI에 넣지 않는다.
 
@@ -175,7 +181,7 @@ plan(T-147a)이 읽는 값이다. 이 서비스가 아니라 plan의 Deployment(
    bash myworld-stt/smoke.sh ghcr.io/so01057/myworld-stt:latest
    ```
 
-   `k8s/deploy.sh`로는 `--only myworld-stt --build-arg MODEL_NAME=<이름> --build-arg MODEL_SHA256=<sha256>`이다. `--build-arg`는 `--only`로 이미지 하나만 고를 때만 받는다. 메모리가 적은 기계에서는 `--build-arg BUILD_JOBS=<수>`로 컴파일 수를 줄인다.
+   `k8s/deploy.sh`로는 `--only myworld-stt --build-arg MODEL_NAME=<이름> --build-arg MODEL_SHA256=<sha256>`이다. `--build-arg`는 `--only`로 이미지 하나만 고를 때만 받는다. `--only`에 모르는 이름이 있으면 아무것도 하지 않고 아는 이름을 보여 준 뒤 실패한다. 메모리가 적은 기계에서는 `--build-arg BUILD_JOBS=<수>`로 컴파일 수를 줄인다.
 3. 운영에 쓰는 모델을 바꿀 때는 PR 하나에서 함께 고친다.
    - `myworld-stt/Dockerfile`의 `MODEL_NAME`, `MODEL_SHA256` 기본값
    - `k8s/35-stt.yaml`의 `resources`(메모리는 모델, 받아쓰기 버퍼, 올라온 파일, `/tmp`를 모두 담아야 한다), `STT_THREADS`(`limits.cpu`와 같게), `/tmp`의 `sizeLimit`, 필요하면 `startupProbe`
@@ -201,6 +207,4 @@ plan(T-147a)이 읽는 값이다. 이 서비스가 아니라 plan의 Deployment(
 
 ## 열린 과제
 
-- 바탕 이미지 `debian:trixie-slim`은 태그로만 고정했다. digest로 고정하면 빌드가 날마다 같아진다.
-- `/load`를 막지 않았다(위 "그 밖의 경로").
 - `build-and-smoke`는 필수 check가 아니라서 실패해도 `verify`가 통과하면 자동 머지가 막히지 않는다. 이 폴더를 고친 PR은 verifier가 그 결과를 직접 본다.

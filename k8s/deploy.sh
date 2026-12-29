@@ -11,6 +11,7 @@
 #                            ConfigMap 이 같아도 줄 때마다 yuunnmy 를 다시 띄운다. 만들던 초안이 끊기고, 알림이 켜져 있으면
 #                            끊긴 초안마다 실패 알림이 나간다. 이미 켜진 운영의 평소 배포에는 주지 않는다.
 #   --only <이름,...>        이 이미지들만 빌드·주입한다 (예: --only myworld-auth,myworld-auth-ui-web)
+#                            아래 IMAGES 에 없는 이름이 하나라도 있으면 아무것도 하지 않고 아는 이름을 보여 준 뒤 1로 끝난다
 #   --build-arg <이름=값>    docker build 에 넘기는 빌드 인자. 여러 번 줄 수 있다. --only 로 이미지 하나만 고를 때만 쓴다
 #                            (예: --only myworld-stt --build-arg MODEL_NAME=<이름> --build-arg MODEL_SHA256=<sha256>, 값은 myworld-stt/MODELS.md)
 #   --skip-build             이미지 빌드 생략 (이미 빌드된 이미지 사용)
@@ -104,6 +105,24 @@ IMAGES=(
   "myworld-home-web:apps/myworld-home-web/Dockerfile"
 )
 selected() { [ -z "$ONLY" ] || [[ "$ONLY" == *",$1,"* ]]; }
+
+# --only 의 이름은 docker, ssh, kubectl 을 부르기 전에 모두 확인한다. 빈 이름(--only "", 겹친 쉼표)도 모르는 이름이다.
+known_image() {
+  local entry
+  for entry in "${IMAGES[@]}"; do [ "${entry%%:*}" = "$1" ] && return 0; done
+  return 1
+}
+UNKNOWN=""
+rest="${ONLY#,}"
+while [ -n "$rest" ]; do
+  name="${rest%%,*}"; rest="${rest#*,}"
+  known_image "$name" || UNKNOWN="${UNKNOWN} '${name}'"
+done
+if [ -n "$UNKNOWN" ]; then
+  echo "--only 에 모르는 이름이 있다:${UNKNOWN}. 아무것도 하지 않았다. 아는 이름:"
+  for entry in "${IMAGES[@]}"; do echo "  ${entry%%:*}"; done
+  exit 1
+fi
 
 echo "=========================================="
 echo "  myworld k3s 배포 시작"

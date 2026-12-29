@@ -26,19 +26,212 @@
          error_resp = "{\"error\":\"FFmpeg conversion failed.\"}";
          return false;
      }
-@@ -636,8 +649,10 @@
-     // actually carries per-token data (verbose_json) or wrapping was asked for.
-     if (!req.has_file("token_timestamps"))
-     {
-+        // myworld-stt: verbose_json alone no longer turns token timestamps on. With them on, the max_len
-+        // fallback wraps every segment at 60 characters, which puts line breaks inside Korean words.
-         params.token_timestamps = !params.no_timestamps &&
--            (params.response_format == vjson_format || params.max_len > 0 || params.split_on_word);
-+            (params.max_len > 0 || params.split_on_word);
-     }
+@@ -475,170 +488,18 @@
+     return result.str();
  }
  
-@@ -846,7 +861,8 @@
+-bool parse_str_to_bool(const std::string & s) {
+-    if (s == "true" || s == "1" || s == "yes" || s == "y") {
+-        return true;
+-    }
+-    return false;
+-}
+-
+ void get_req_parameters(const Request & req, whisper_params & params)
+ {
+-    if (req.has_file("offset_t"))
+-    {
+-        params.offset_t_ms = std::stoi(req.get_file_value("offset_t").content);
+-    }
+-    if (req.has_file("offset_n"))
+-    {
+-        params.offset_n = std::stoi(req.get_file_value("offset_n").content);
+-    }
+-    if (req.has_file("duration"))
+-    {
+-        params.duration_ms = std::stoi(req.get_file_value("duration").content);
+-    }
+-    if (req.has_file("max_context"))
+-    {
+-        params.max_context = std::stoi(req.get_file_value("max_context").content);
+-    }
+-    if (req.has_file("max_len"))
+-    {
+-        params.max_len = std::stoi(req.get_file_value("max_len").content);
+-    }
+-    if (req.has_file("best_of"))
+-    {
+-        params.best_of = std::stoi(req.get_file_value("best_of").content);
+-    }
+-    if (req.has_file("beam_size"))
+-    {
+-        params.beam_size = std::stoi(req.get_file_value("beam_size").content);
+-    }
+-    if (req.has_file("audio_ctx"))
+-    {
+-        params.audio_ctx = std::stof(req.get_file_value("audio_ctx").content);
+-    }
+-    if (req.has_file("word_thold"))
+-    {
+-        params.word_thold = std::stof(req.get_file_value("word_thold").content);
+-    }
+-    if (req.has_file("entropy_thold"))
+-    {
+-        params.entropy_thold = std::stof(req.get_file_value("entropy_thold").content);
+-    }
+-    if (req.has_file("logprob_thold"))
+-    {
+-        params.logprob_thold = std::stof(req.get_file_value("logprob_thold").content);
+-    }
+-    if (req.has_file("no_speech_thold"))
+-    {
+-        params.no_speech_thold = std::stof(req.get_file_value("no_speech_thold").content);
+-    }
+-    if (req.has_file("debug_mode"))
+-    {
+-        params.debug_mode = parse_str_to_bool(req.get_file_value("debug_mode").content);
+-    }
+-    if (req.has_file("translate"))
+-    {
+-        params.translate = parse_str_to_bool(req.get_file_value("translate").content);
+-    }
+-    if (req.has_file("diarize"))
+-    {
+-        params.diarize = parse_str_to_bool(req.get_file_value("diarize").content);
+-    }
+-    if (req.has_file("tinydiarize"))
+-    {
+-        params.tinydiarize = parse_str_to_bool(req.get_file_value("tinydiarize").content);
+-    }
+-    if (req.has_file("split_on_word"))
+-    {
+-        params.split_on_word = parse_str_to_bool(req.get_file_value("split_on_word").content);
+-    }
+-    if (req.has_file("no_timestamps"))
+-    {
+-        params.no_timestamps = parse_str_to_bool(req.get_file_value("no_timestamps").content);
+-    }
+-    if (req.has_file("token_timestamps"))
+-    {
+-        params.token_timestamps = parse_str_to_bool(req.get_file_value("token_timestamps").content);
+-    }
+-    if (req.has_file("language"))
+-    {
+-        params.language = req.get_file_value("language").content;
+-    }
+-    if (req.has_file("detect_language"))
+-    {
+-        params.detect_language = parse_str_to_bool(req.get_file_value("detect_language").content);
+-    }
+-    if (req.has_file("prompt"))
+-    {
+-        params.prompt = req.get_file_value("prompt").content;
+-    }
+-    if (req.has_file("carry_initial_prompt"))
+-    {
+-        params.carry_initial_prompt = parse_str_to_bool(req.get_file_value("carry_initial_prompt").content);
+-    }
++    // myworld-stt: response_format is the only setting a request can choose. Every other field the server used to
++    // take (language, prompt, temperature, debug_mode, ...) is never read, so it always runs with the server's own value.
+     if (req.has_file("response_format"))
+     {
+         params.response_format = req.get_file_value("response_format").content;
+     }
+-    if (req.has_file("temperature"))
+-    {
+-        params.temperature = std::stof(req.get_file_value("temperature").content);
+-    }
+-    if (req.has_file("temperature_inc"))
+-    {
+-        params.temperature_inc = std::stof(req.get_file_value("temperature_inc").content);
+-    }
+-    if (req.has_file("suppress_non_speech"))
+-    {
+-        params.suppress_nst = parse_str_to_bool(req.get_file_value("suppress_non_speech").content);
+-    }
+-    if (req.has_file("suppress_nst"))
+-    {
+-        params.suppress_nst = parse_str_to_bool(req.get_file_value("suppress_nst").content);
+-    }
+-    if (req.has_file("vad"))
+-    {
+-        params.vad = parse_str_to_bool(req.get_file_value("vad").content);
+-    }
+-    if (req.has_file("vad_threshold"))
+-    {
+-        params.vad_threshold = std::stof(req.get_file_value("vad_threshold").content);
+-    }
+-    if (req.has_file("vad_min_speech_duration_ms"))
+-    {
+-        params.vad_min_speech_duration_ms = std::stof(req.get_file_value("vad_min_speech_duration_ms").content);
+-    }
+-    if (req.has_file("vad_min_silence_duration_ms"))
+-    {
+-        params.vad_min_silence_duration_ms = std::stof(req.get_file_value("vad_min_silence_duration_ms").content);
+-    }
+-    if (req.has_file("vad_max_speech_duration_s"))
+-    {
+-        params.vad_max_speech_duration_s = std::stof(req.get_file_value("vad_max_speech_duration_s").content);
+-    }
+-    if (req.has_file("vad_speech_pad_ms"))
+-    {
+-        params.vad_speech_pad_ms = std::stoi(req.get_file_value("vad_speech_pad_ms").content);
+-    }
+-    if (req.has_file("vad_samples_overlap"))
+-    {
+-        params.vad_samples_overlap = std::stof(req.get_file_value("vad_samples_overlap").content);
+-    }
+-    if (req.has_file("no_language_probabilities"))
+-    {
+-        params.no_language_probabilities = parse_str_to_bool(req.get_file_value("no_language_probabilities").content);
+-    }
+ 
+-    // resolved last, since it depends on response_format / max_len / split_on_word above.
+-    // token timestamps also drive the max_len segment wrapping in whisper_full(), so turning
+-    // them on unconditionally makes the max_len fallback below wrap every response at 60
+-    // characters - on a token boundary, i.e. mid-word. Only default them on when the response
+-    // actually carries per-token data (verbose_json) or wrapping was asked for.
+-    if (!req.has_file("token_timestamps"))
+-    {
+-        params.token_timestamps = !params.no_timestamps &&
+-            (params.response_format == vjson_format || params.max_len > 0 || params.split_on_word);
+-    }
++    // myworld-stt: no token timestamps, not even for verbose_json. With them on, the max_len
++    // fallback wraps every segment at 60 characters, which puts line breaks inside Korean words.
++    params.token_timestamps = false;
+ }
+ 
+ }  // namespace
+@@ -778,28 +639,15 @@
+     curl 127.0.0.1:)" + std::to_string(sparams.port) + sparams.request_path + sparams.inference_path + R"( \
+     -H "Content-Type: multipart/form-data" \
+     -F file="@&lt;file-path&gt;" \
+-    -F temperature="0.0" \
+-    -F temperature_inc="0.2" \
+-    -F no_speech_thold="0.6" \
+     -F response_format="json"
+         </pre>
+ 
+-        <h2>/load</h2>
+-        <pre>
+-    curl 127.0.0.1:)" + std::to_string(sparams.port) + R"(/load \
+-    -H "Content-Type: multipart/form-data" \
+-    -F model="&lt;path-to-model-file&gt;"
+-        </pre>
+-
+         <div>
+             <h2>Try it out</h2>
+             <form action=")" + sparams.request_path + sparams.inference_path + R"(" method="POST" enctype="multipart/form-data">
+                 <label for="file">Choose an audio file:</label>
+                 <input type="file" id="file" name="file" accept="audio/*" required><br>
+ 
+-                <label for="temperature">Temperature:</label>
+-                <input type="number" id="temperature" name="temperature" value="0.0" step="0.01" placeholder="e.g., 0.0"><br>
+-
+                 <label for="response_format">Response Format:</label>
+                 <select id="response_format" name="response_format">
+                     <option value="verbose_json">Verbose JSON</option>
+@@ -846,7 +694,8 @@
          whisper_params params = default_params;
          get_req_parameters(req, params);
  
@@ -48,3 +241,53 @@
          printf("Received request: %s\n", filename.c_str());
  
          // audio arrays
+@@ -1183,48 +1032,7 @@
+                             "application/json");
+         }
+     });
+-    svr->Post(sparams.request_path + "/load", [&](const Request &req, Response &res){
+-        std::lock_guard<std::mutex> lock(whisper_mutex);
+-        state.store(SERVER_STATE_LOADING_MODEL);
+-        if (!req.has_file("model"))
+-        {
+-            fprintf(stderr, "error: no 'model' field in the request\n");
+-            const std::string error_resp = "{\"error\":\"no 'model' field in the request\"}";
+-            res.status = 400;
+-            res.set_content(error_resp, "application/json");
+-            return;
+-        }
+-        std::string model = req.get_file_value("model").content;
+-        if (!is_file_exist(model.c_str()))
+-        {
+-            fprintf(stderr, "error: 'model': %s not found!\n", model.c_str());
+-            const std::string error_resp = "{\"error\":\"model not found!\"}";
+-            res.status = 400;
+-            res.set_content(error_resp, "application/json");
+-            return;
+-        }
+-
+-        // clean up
+-        whisper_free(ctx);
+-
+-        // whisper init
+-        ctx = whisper_init_from_file_with_params(model.c_str(), cparams);
+-
+-        // TODO perhaps load prior model here instead of exit
+-        if (ctx == nullptr) {
+-            fprintf(stderr, "error: model init  failed, no model loaded must exit\n");
+-            exit(1);
+-        }
+-
+-        // initialize openvino encoder. this has no effect on whisper.cpp builds that don't have OpenVINO configured
+-        whisper_ctx_init_openvino_encoder(ctx, nullptr, params.openvino_encode_device.c_str(), nullptr);
+-
+-        state.store(SERVER_STATE_READY);
+-        const std::string success = "Load was successful!";
+-        res.set_content(success, "application/text");
+-
+-        // check if the model is in the file system
+-    });
++    // myworld-stt: no /load route. The model is the one in the image and cannot be swapped by a request.
+ 
+     svr->Get(sparams.request_path + "/health", [&](const Request &, Response &res){
+         server_state current_state = state.load();
