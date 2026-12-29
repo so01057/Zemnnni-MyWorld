@@ -2,7 +2,9 @@ package portfolio
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
+	"reflect"
 	"sort"
 	"testing"
 	"time"
@@ -211,6 +213,121 @@ func TestUpdateKeepsLinksWhenNotGivenAndBlocksOthers(t *testing.T) {
 	empty := []LinkInput{}
 	if out, err = svc.Update(context.Background(), id, Input{Links: &empty}, ownerUser); err != nil || len(out.Links) != 0 || len(m.links) != 0 {
 		t.Fatalf("empty links must remove all: %+v, %v", out, err)
+	}
+}
+
+// optionalFields lists the fields a blank value clears, by JSON name.
+var optionalFields = map[string]func(*Response) *string{
+	"subtitle":    func(r *Response) *string { return r.Subtitle },
+	"description": func(r *Response) *string { return r.Description },
+	"techStack":   func(r *Response) *string { return r.TechStack },
+	"startDt":     func(r *Response) *string { return r.StartDt },
+	"endDt":       func(r *Response) *string { return r.EndDt },
+	"projectRole": func(r *Response) *string { return r.ProjectRole },
+}
+
+// input decodes a request body the way the handler does, so null and a missing key are both covered.
+func input(t *testing.T, body map[string]any) Input {
+	t.Helper()
+	raw, err := json.Marshal(body)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var in Input
+	if err := json.Unmarshal(raw, &in); err != nil {
+		t.Fatal(err)
+	}
+	return in
+}
+
+func TestUpdateClearsOnlyTheBlankField(t *testing.T) {
+	ctx := context.Background()
+	for field := range optionalFields {
+		for _, tc := range []struct {
+			name    string
+			body    map[string]any
+			cleared bool
+		}{
+			{"empty", map[string]any{field: ""}, true},
+			{"spaces", map[string]any{field: " \t "}, true},
+			{"null", map[string]any{field: nil}, false},
+			{"missing", map[string]any{}, false},
+		} {
+			t.Run(field+"/"+tc.name, func(t *testing.T) {
+				svc := newSvc(newMem())
+				full := map[string]any{"portfolioName": "이름"}
+				for f := range optionalFields {
+					full[f] = "값 " + f
+				}
+				created, err := svc.Create(ctx, input(t, full), ownerUser)
+				if err != nil {
+					t.Fatal(err)
+				}
+				updated, err := svc.Update(ctx, created.ID, input(t, tc.body), ownerUser)
+				if err != nil {
+					t.Fatal(err)
+				}
+				read, err := svc.Get(ctx, created.ID, ownerUser)
+				if err != nil {
+					t.Fatal(err)
+				}
+				list, err := svc.Mine(ctx, owner)
+				if err != nil || len(list) != 1 {
+					t.Fatalf("list = %+v, %v", list, err)
+				}
+				for where, r := range map[string]*Response{"update": &updated, "get": &read, "list": &list[0]} {
+					for f, get := range optionalFields {
+						got := get(r)
+						if f == field && tc.cleared {
+							if got != nil {
+								t.Errorf("%s: %s = %q, want nil", where, f, *got)
+							}
+						} else if got == nil || *got != "값 "+f {
+							t.Errorf("%s: %s changed, want it kept", where, f)
+						}
+					}
+				}
+			})
+		}
+	}
+}
+
+func TestCreateStoresBlankOptionalFieldsAsNil(t *testing.T) {
+	for _, v := range []string{"", "  "} {
+		body := map[string]any{"portfolioName": "이름"}
+		for f := range optionalFields {
+			body[f] = v
+		}
+		out, err := newSvc(newMem()).Create(context.Background(), input(t, body), ownerUser)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for f, get := range optionalFields {
+			if got := get(&out); got != nil {
+				t.Errorf("%q: %s = %q, want nil", v, f, *got)
+			}
+		}
+	}
+}
+
+func TestUpdateRefusesBlankNameLikeCreate(t *testing.T) {
+	m, id := seeded(t)
+	svc := newSvc(m)
+	for _, name := range []string{"", "  "} {
+		_, createErr := svc.Create(context.Background(), Input{PortfolioName: str(name)}, ownerUser)
+		_, err := svc.Update(context.Background(), id, Input{PortfolioName: str(name), TechStack: str("")}, ownerUser)
+		var e *response.Error
+		if !errors.As(err, &e) || e.Status != 400 || e.Code != "COMMON400" || !reflect.DeepEqual(err, createErr) {
+			t.Fatalf("name %q: update err = %v, create err = %v", name, err, createErr)
+		}
+	}
+	if p := m.portfolios[id]; p.Name != "반도체 집중 포트" || p.TechStack == nil {
+		t.Fatalf("a refused update was stored: %+v", p)
+	}
+	for _, body := range []map[string]any{{"portfolioName": nil}, {}} {
+		if _, err := svc.Update(context.Background(), id, input(t, body), ownerUser); err != nil || m.portfolios[id].Name != "반도체 집중 포트" {
+			t.Fatalf("%v must keep the name: %q, %v", body, m.portfolios[id].Name, err)
+		}
 	}
 }
 

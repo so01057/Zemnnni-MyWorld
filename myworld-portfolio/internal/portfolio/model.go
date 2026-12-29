@@ -49,8 +49,9 @@ type LinkInput struct {
 	SortOrder int     `json:"sortOrder"`
 }
 
-// Input is the create and update request body. On update a nil field keeps its value, and nil
-// Links keeps the links; an empty list removes them.
+// Input is the create and update request body. On update a nil field (null or left out) keeps its
+// value and a blank optional field ("" or only spaces) is cleared to NULL; on create both mean no
+// value. PortfolioName can never be blank. Nil Links keeps the links; an empty list removes them.
 type Input struct {
 	PortfolioName *string      `json:"portfolioName"`
 	Subtitle      *string      `json:"subtitle"`
