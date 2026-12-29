@@ -12,6 +12,7 @@
  */
 import { LIST_POLL_MS } from './draftStatus.js';
 import { withoutPhotos } from './readGate.js';
+import { STATE_RETRY_MS } from './draftStart.js';
 import { errorText } from './messages.js';
 import { cleanMenus, menuErrors, menusFromReview, sameMenus } from './menus.js';
 import { cleanPlace, followStoreName, manualPlaceErrors, placeToSave, placeView, samePlace, settledManual, usesManualText, withoutUndo } from './place.js';
@@ -417,7 +418,7 @@ export const reviewPath = (id) => `/reviews/${encodeURIComponent(id)}`;
 export const draftPath = (id, version) => `${reviewPath(id)}/drafts/${version}`;
 
 /*
- * 리뷰 화면의 두 가지 다시 읽기.
+ * 리뷰 화면의 다시 읽기.
  *   load          처음 열 때·다시 시도: 리뷰·초안 목록을 받고 폼도 서버 값으로 채운다. 이미 연 글(isOpen)이면 고치던 것이 있을 수 있어 takeReview로 맞춘다
  *   reloadReview  사진을 올리거나 지운 뒤: 리뷰(사진 목록)를 다시 받아 takeReview로 맞춘다. 고친 칸은 건드리지 않는다
  * read는 저장과 엇갈린 답을 null로 버린다(readGate.js)
@@ -428,6 +429,7 @@ export function createReviewLoader({ reviews, reviewId, setReview, takeReview = 
     const r = await get();
     if (r) takeReview(r);
   };
+  const pause = (ms) => new Promise((resolve) => { setTimeout(resolve, ms); });
   /* 차례가 끝나는 동안 버린 읽기가 있으면 다시 읽는다. 실패하면 지금 화면을 둔다 */
   const rereadMissed = () => { if (takeMissed()) reloadReview().catch(() => undefined); };
   return {
@@ -441,6 +443,23 @@ export function createReviewLoader({ reviews, reviewId, setReview, takeReview = 
       setDrafts(d ?? []);
     },
     reloadReview,
+    /*
+     * 서버의 지금 상태를 알 때까지 읽는다(T-128k). 읽지 못했거나 저장과 엇갈려 버린 답이면 waits만큼 쉬고 다시 읽는다.
+     * 읽은 리뷰를 돌려주고, 끝내 못 읽었거나 화면을 떠났으면(isHere) null
+     */
+    async readState({ waits = STATE_RETRY_MS, isHere = () => true } = {}) {
+      for (const rest of [0, ...waits]) {
+        if (rest) await pause(rest);
+        if (!isHere()) return null;
+        const r = await get().catch(() => null);
+        if (!isHere()) return null;
+        if (r) {
+          takeReview(r);
+          return r;
+        }
+      }
+      return null;
+    },
     /*
      * 초안 요청(T-128j). 이 요청보다 먼저 나갔거나 요청하는 동안 나간 읽기는 시작하기 전의 상태(draftingYn N)를 담고 있을 수 있어,
      * 저장처럼 한 차례(turn)로 쳐서 그 답을 버리고 요청이 끝난 뒤 다시 읽는다. 요청이 실패해도 같다. before는 답을 받기 바로 전에 부른다

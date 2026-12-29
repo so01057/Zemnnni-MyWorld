@@ -720,12 +720,18 @@ const SAVE_LATE = (button, says) => [
  *   draftNeeds        초안을 시작하거나 의견을 보낼 때 저장돼 있어야 하는 값(함수면 그 값을 받아 맞는지 답한다). 다르거나 두 번째 시작이면 실패로 답해 실패 안내가 뜬다
  *   photoMs           사진에서 바꾼 것이 저장되기까지 걸리는 시간(T-128j). 칸 이름(caption, kind, menu, use)과 order, delete 마다. 저장한 바로 뒤에 답한다
  *   refusedPhotos     photoMs 뒤에 저장하지 않고 한 번 거절할 것의 이름
+ *   refusal           초안을 거절하는 답(T-128k). 없으면 500. started 면 거절하면서도 서버는 만드는 중이다(이미 만들고 있다는 409)
+ *   startMs           초안 요청이 닿은 뒤 서버가 시작하거나 거절하기까지의 시간
+ *   draftHangs        초안 요청에 답하지 않는다. draftNeeds 가 맞으면 서버는 만드는 중이다
+ *   readsAfter        초안 요청의 답이 나간 뒤(draftHangs 면 요청이 닿은 뒤) 온 읽기에 차례로 줄 것. 'error' 는 500, 'hang' 은 답 없음. 다 쓰면 그때의 값을 준다
+ *   oldReadMs         사진 저장이 끝난 뒤 초안을 시작하기 전에 온 읽기의 답이 늦는 시간. 그 뒤에 온 읽기보다 늦게 닿게 한다
+ *   draftDoneMs       초안을 시작한 뒤 끝날 때까지의 시간. 끝나면 1번째 초안이 생긴다
  */
-const fakeSavedReview = ({ saveMs = 0, uploadMs = 0, draftMs = 0, lostSaves = 0, refusedSaves = [], theirs = {}, slowRead = 0, draftNeeds = null, start = () => {}, photoMs = {}, refusedPhotos = [], heldRead = false } = {}) => {
+const fakeSavedReview = ({ saveMs = 0, uploadMs = 0, draftMs = 0, lostSaves = 0, refusedSaves = [], theirs = {}, slowRead = 0, draftNeeds = null, start = () => {}, photoMs = {}, refusedPhotos = [], heldRead = false, refusal = null, draftHangs = false, readsAfter = [], oldReadMs = 0, startMs = 0, draftDoneMs = 0 } = {}) => {
   const tabs = new WeakMap();
   const tabOf = (route) => {
     const page = route.request().frame().page();
-    if (!tabs.has(page)) tabs.set(page, { saved: null, saves: 0, drafts: 0, before: null, refused: new Set(), photoDone: false, drafted: false, held: [] });
+    if (!tabs.has(page)) tabs.set(page, { saved: null, saves: 0, drafts: 0, before: null, refused: new Set(), photoDone: false, drafted: false, held: [], asked: false, reads: 0 });
     return tabs.get(page);
   };
   const delay = (ms) => new Promise((r) => { setTimeout(r, ms); });
@@ -735,6 +741,7 @@ const fakeSavedReview = ({ saveMs = 0, uploadMs = 0, draftMs = 0, lostSaves = 0,
     await delay(ms);
     return route.fulfill({ json: { success: true, data } });
   };
+  const refuse = (route, { status, code }) => route.fulfill({ status, contentType: 'application/problem+json', body: JSON.stringify({ status, code, detail: '지어낸 실패' }) });
   const photoIdOf = (route) => new URL(route.request().url()).pathname.split('/').pop();
   /* 사진 요청 하나를 기다린 뒤 저장한다. 거절했으면 참 */
   const refusedPhoto = async (route, name) => {
@@ -761,6 +768,10 @@ const fakeSavedReview = ({ saveMs = 0, uploadMs = 0, draftMs = 0, lostSaves = 0,
         const { before } = tab;
         tab.before = null;
         if (before) return answer(route, before, slowRead);
+        const planned = tab.asked ? readsAfter[tab.reads++] : null;
+        if (planned === 'hang') return undefined;
+        if (planned === 'error') return refuse(route, { status: 500, code: 'COMMON500' });
+        if (oldReadMs && tab.photoDone && tab.saved.draftingYn !== 'Y') return answer(route, tab.saved, oldReadMs);
         /* heldRead: 사진 저장이 끝난 뒤 초안 요청의 답이 나가기 전에 온 읽기는 그때의 값을 쥐고 있다가 초안 답 뒤에 준다 */
         if (!heldRead || !tab.photoDone || tab.drafted) return answer(route, tab.saved);
         const old = copy(tab.saved);
@@ -830,22 +841,35 @@ const fakeSavedReview = ({ saveMs = 0, uploadMs = 0, draftMs = 0, lostSaves = 0,
       respond: async (route) => {
         const tab = tabOf(route);
         tab.drafts += 1;
-        const ready = draftNeeds && tab.drafts === 1
+        const first = tab.drafts === 1;
+        await delay(startMs);
+        const ready = draftNeeds && first
           && Object.entries(draftNeeds).every(([key, value]) => (typeof value === 'function' ? value(tab.saved[key]) : JSON.stringify(tab.saved[key]) === JSON.stringify(value)));
         /* 쥐고 있던 읽기의 답은 초안 답이 화면에 닿은 뒤에 푼다 */
         const release = () => delay(300).then(() => {
           tab.drafted = true;
           tab.held.splice(0).forEach((go) => go());
         });
+        if (ready || refusal?.started) tab.saved.draftingYn = 'Y';
+        tab.asked = draftHangs;
+        if (draftHangs) return undefined;
         if (!ready) {
-          await route.fulfill({ status: 500, contentType: 'application/problem+json', body: JSON.stringify({ status: 500, code: 'COMMON500', detail: '지어낸 실패' }) });
+          tab.asked = true;
+          await refuse(route, refusal ?? { status: 500, code: 'COMMON500' });
           return release();
         }
-        tab.saved.draftingYn = 'Y';
-        await answer(route, tab.saved, draftMs);
+        if (draftDoneMs) delay(draftDoneMs).then(() => Object.assign(tab.saved, { draftingYn: 'N', latestDraftVersion: 1, status: 'DRAFTED' }));
+        const started = copy(tab.saved);
+        await delay(draftMs);
+        tab.asked = true;
+        await answer(route, started);
         return release();
       },
     },
+    ...(draftDoneMs ? [{
+      match: /\/reviews\/[^/]+\/drafts$/, method: 'GET',
+      respond: (route) => route.fulfill({ json: { success: true, data: tabOf(route).saved?.latestDraftVersion ? [{ version: 1, title: '지어낸 새 초안', status: 'DRAFT' }] : [] } }),
+    }] : []),
   ];
 };
 const FIRST_POINT = 'input[aria-label="그날 있었던 일 1번째 줄"]';
@@ -873,13 +897,24 @@ const PHOTO_NAMES = (...names) => (photos) => names.length === photos.length && 
 const SWAPPED = { photos: PHOTO_NAMES('vlog-b.png', 'vlog-a.png') };
 const TILE_IS = (n, name) => ({ css: `.photo-tile:nth-child(${n}) .photo-name:has-text("${name}")` });
 const STARTING_LOCK = { css: '#photo-lock:has-text("초안을 시작하는 중이라 사진을 바꾸거나 지울 수 없어요.")' };
-const DRAFT_ASKING = { css: `${DRAFT_BUTTON}:disabled:text-is("요청 중…")`, shown: true };
+const DRAFT_ASKING = { css: `${DRAFT_BUTTON}[aria-disabled="true"]:text-is("요청 중…")`, shown: true };
 /*
  * 쥐고 있던 옛 읽기의 답(fakeSavedReview heldRead)이 풀린 뒤에도 만드는 중으로 남아 있다. 풀렸다가 다음 읽기로 되돌아오는 것도 잡으려고
  * 단추 글이 바뀐 차례를 적어 두었다가(WATCH_DRAFT_BUTTON) 견준다
  */
 const WATCH_DRAFT_BUTTON = { watch: DRAFT_BUTTON };
 const DRAFT_STAYS = [{ css: '#drafting-reason' }, { wait: 1500 }, { heard: ['요청 중…', '초안 만드는 중…'] }, ...DRAFT_STARTED];
+/* "초안 만들기"를 누르고 떠났다가 요청이 끝나기 전에 돌아온다(T-128k) */
+const PRESS_AND_RETURN = [{ css: OPEN_VLOG }, { wait: 800 }, ...SWAP_PHOTOS, ...PRESS(DRAFT_BUTTON), DRAFT_ASKING, { click: '← 내 리뷰' }, { css: OPEN_VLOG }, DRAFT_ASKING, WATCH_DRAFT_BUTTON];
+const ONE_DRAFT_REQUEST = { method: 'POST', match: /\/reviews\/[^/]+\/drafts$/, count: 1 };
+const PHOTOS_FREE = { css: 'button[aria-label="1번째 사진 지우기"]:not(:disabled)', shown: true };
+const BUTTON_SAYS = (text) => ({ css: `${DRAFT_BUTTON}:not([aria-disabled]):text-is("${text}")`, shown: true });
+/* 누르지 않고 보기만 한다. 누르면 단추의 포커스가 옮겨 간다 */
+const SEEN = (step) => ({ ...step, shown: true });
+const UNREAD = [SEEN(BAR_WARNING('지금 상태를 읽지 못했어요.')), BUTTON_SAYS('다시 확인')];
+/* 막힌 단추의 aria-describedby 가 가리키는 까닭 */
+const DRAFT_BLOCKED_WHY = (text) => ({ css: `xpath=//button[contains(@class, "action-main")][@aria-disabled="true"][@aria-describedby = //*[contains(., "${text}")]/@id]`, shown: true });
+const BAR_STATUS = '.action-bar [role="status"]';
 const PHOTO_LOCKED = { css: 'button[aria-label="1번째 사진 지우기"]:disabled', shown: true };
 const PHOTOS_NOT_SAVED = BAR_WARNING('사진에서 바꾼 것을 저장하지 못해 초안을 만들지 않았어요.');
 const PHOTOS_STILL_SAVING = BAR_WARNING('사진에서 바꾼 것을 아직 저장하고 있어요.');
@@ -1939,6 +1974,7 @@ const UNKNOWN_LOGIN_ID = `nobody-${Date.now().toString(36)}`;
  *            | { twice: '선택자' } (같은 자리를 빠르게 두 번 누른다) | { hold: '키' } (키를 꾹 눌러 repeat를 보낸다)
  *            | { signIn: true } (로컬 스택에 새 사용자를 만들고, 열린 로그인 화면의 아이디·비밀번호 칸에 그 값을 넣어 "로그인"을 누른다)
  *            | { tall: { css, min, widths } } (폭마다 찾은 요소의 높이가 모두 min 이상인지 본다)
+ *            | { clock: ms } (화면의 시계를 멈추고 그만큼만 앞으로 돌린다. 0 이면 멈추기만 한다) | { lines: { css, max } } (글이 max 줄을 넘지 않는지 본다)
  *            | { back: true } (브라우저의 뒤로 가기) | { pinch: '선택자' } (그 요소 위에서 두 손가락을 벌린 뒤 한 손가락으로 왼쪽으로 민다. 휴대폰 화면만)
  *   mock: 'error' 면 DATA 요청에 500, 'loading' 이면 응답을 보류한 채 찍는다.
  *   fulfill: [{ match, method?, status?, data?, problem?, respond? }] 이면 그 요청만 지어낸 응답으로 바꾼다(실제 서버로 만들 수 없는 화면).
@@ -1952,6 +1988,7 @@ const UNKNOWN_LOGIN_ID = `nobody-${Date.now().toString(36)}`;
  *          둘 다 데스크톱 라이트 한 장만 찍는다. auth 를 뺀 모든 앱에 하나씩 있어야 한다(--self-test 가 본다).
  *   user: '이름' 이면 앱의 users[이름]()이 만든 사용자로 연다(정회원 가입 전 상태 같은 화면).
  *   noRequest: 정규식이면 그 경로로 나간 요청을 페이지 오류로 센다(관리자 아닌 사용자의 관리자 API 같은 것).
+ *   requestCount: { method, match, count } 면 경로가 match 에 맞는 그 요청이 꼭 count 번 나가야 한다.
  *   expectRequest: 정규식 목록이면 경로+쿼리가 각각에 맞는 요청이 한 번 이상 나가야 한다(사진 크기 같은 것).
  *   expectText: 화면 글에 있어야 하는 말(여럿이면 목록). noText: 화면 글과 문서 제목에 없어야 하는 말 목록.
  * 앱의 join 은 사용자를 만들 때 부르는 가입 API, enroll(token) 은 가입이 승인을 거쳐야 하는 앱의 가입 절차다.
@@ -3768,7 +3805,7 @@ const APPS = {
         actions: [{ css: OPEN_VLOG }, { wait: 800 }, LATE_PHOTO, { css: DRAFT_BUTTON }, ...SWAP_PHOTOS, { wait: 3000 }, PHOTOS_NOT_SAVED],
       },
       {
-        name: 'vlog-draft-order-fails', seed: 'yuunnmy-vlog', expectText: '사진을 확인한 뒤 "초안 만들기"를 다시 눌러 주세요.', noText: ['만드는 중이에요'], fulfill: fakeSavedReview({ photoMs: { order: 1500 }, refusedPhotos: ['order'] }),
+        name: 'vlog-draft-order-fails', seed: 'yuunnmy-vlog', expectText: '사진을 확인해 주세요.', noText: ['만드는 중이에요'], fulfill: fakeSavedReview({ photoMs: { order: 1500 }, refusedPhotos: ['order'] }),
         actions: [{ css: OPEN_VLOG }, { wait: 800 }, ...SWAP_PHOTOS, ...PRESS(DRAFT_BUTTON), PHOTOS_NOT_SAVED, { css: '.review-side .notice-warning' }, TILE_IS(1, 'vlog-a.png')],
       },
       {
@@ -3814,11 +3851,73 @@ const APPS = {
         actions: [{ css: OPEN_VLOG }, { wait: 800 }, ...SWAP_PHOTOS, ...PRESS(DRAFT_BUTTON), PHOTOS_NOT_SAVED, WATCH_DRAFT_BUTTON, { css: DRAFT_BUTTON }, ...DRAFT_STAYS, PHOTO_LOCKED],
       },
       {
-        name: 'vlog-draft-order-return-refused', only: 'mobile', seed: 'yuunnmy-vlog', noText: ['만드는 중이에요'], fulfill: fakeSavedReview({ photoMs: { order: 4000 }, draftNeeds: { photos: () => false }, heldRead: true }),
+        name: 'vlog-draft-order-return-refused', only: 'mobile', seed: 'yuunnmy-vlog', noText: ['만드는 중이에요'], fulfill: fakeSavedReview({ photoMs: { order: 4000 }, draftNeeds: { photos: () => false }, heldRead: true, refusal: { status: 409, code: 'REVIEW016' } }),
         actions: [
           { css: OPEN_VLOG }, { wait: 800 }, ...SWAP_PHOTOS, { click: '← 내 리뷰' }, { css: OPEN_VLOG }, { wait: 800 }, WATCH_DRAFT_BUTTON, { css: DRAFT_BUTTON }, DRAFT_ASKING, { wait: 2000 },
-          { css: '.action-bar .notice-warning', shown: true }, { wait: 1500 }, { heard: ['요청 중…', '초안 만들기'] }, { css: `${DRAFT_BUTTON}:not(:disabled)`, shown: true }, TILE_IS(1, 'vlog-b.png'),
+          { css: '.action-bar .notice-warning', shown: true }, { wait: 1500 }, { heard: ['요청 중…', '초안 만들기'] }, BUTTON_SAYS('초안 만들기'), TILE_IS(1, 'vlog-b.png'),
         ],
+      },
+      /*
+       * 돌아온 화면이 초안의 상태를 읽지 못할 때(T-128k). 한 번 실패하면 2초 뒤 다시 읽어 끝날 때까지 이어 보고, 네 번 모두 실패하면 단추를 풀지 않고
+       * "다시 확인"으로 둔다. 답이 없는 요청은 30초에 끊는다
+       */
+      {
+        name: 'vlog-draft-return-read-fails', only: 'mobile', seed: 'yuunnmy-vlog', expectText: '지어낸 새 초안', fulfill: fakeSavedReview({ photoMs: { order: 400 }, startMs: 4000, draftNeeds: SWAPPED, readsAfter: ['error'], draftDoneMs: 6000 }),
+        actions: [...PRESS_AND_RETURN, { wait: 4000 }, { css: '#drafting-reason', shown: true }, { wait: 5000 }, { css: '.draft-link', shown: true }, { heard: ['초안 만드는 중…', '초안 만들기'] }, TILE_IS(1, 'vlog-b.png')],
+      },
+      {
+        name: 'vlog-draft-unread', seed: 'yuunnmy-vlog', noText: ['만드는 중이에요'], fulfill: fakeSavedReview({ photoMs: { order: 400 }, startMs: 4000, draftNeeds: SWAPPED, readsAfter: Array(9).fill('error') }), requestCount: ONE_DRAFT_REQUEST,
+        actions: [...PRESS_AND_RETURN, { clock: 0 }, { wait: 4000 }, { clock: 2000 }, { clock: 4000 }, DRAFT_ASKING, { clock: 8000 }, ...UNREAD, { css: '#photo-lock:has-text("지금 상태를 몰라")', shown: true }, PHOTO_LOCKED, { heard: ['다시 확인'] }],
+      },
+      {
+        name: 'vlog-draft-unread-again', only: 'mobile', seed: 'yuunnmy-vlog', noText: ['읽지 못했어요'], fulfill: fakeSavedReview({ photoMs: { order: 400 }, draftHangs: true, draftNeeds: SWAPPED, readsAfter: Array(5).fill('error') }), requestCount: ONE_DRAFT_REQUEST,
+        actions: [
+          { css: OPEN_VLOG }, { wait: 800 }, { clock: 0 }, ...SWAP_PHOTOS, ...PRESS(DRAFT_BUTTON), { wait: 800 }, WATCH_DRAFT_BUTTON, { clock: 30000 }, { clock: 2000 }, { clock: 4000 }, { clock: 8000 }, ...UNREAD, { focusedOn: DRAFT_BUTTON },
+          ...PRESS(DRAFT_BUTTON), { wait: 500 }, ...UNREAD, { focusedOn: DRAFT_BUTTON }, ...PRESS(DRAFT_BUTTON), ...DRAFT_STARTED, { heard: ['다시 확인', '확인 중…', '다시 확인', '확인 중…', '초안 만드는 중…'] }, TILE_IS(1, 'vlog-b.png'),
+        ],
+      },
+      {
+        name: 'vlog-draft-return-read-hangs', only: 'mobile', seed: 'yuunnmy-vlog', fulfill: fakeSavedReview({ photoMs: { order: 400 }, startMs: 4000, draftNeeds: SWAPPED, readsAfter: ['hang'] }),
+        actions: [...PRESS_AND_RETURN, { clock: 0 }, { wait: 4000 }, { clock: 29000 }, DRAFT_ASKING, { clock: 1500 }, { clock: 2000 }, ...DRAFT_STARTED, { heard: ['초안 만드는 중…'] }, TILE_IS(1, 'vlog-b.png')],
+      },
+      {
+        name: 'vlog-draft-no-answer', only: 'mobile', seed: 'yuunnmy-vlog', fulfill: fakeSavedReview({ photoMs: { order: 400 }, draftHangs: true, draftNeeds: SWAPPED }), requestCount: ONE_DRAFT_REQUEST,
+        actions: [{ css: OPEN_VLOG }, { wait: 800 }, { clock: 0 }, ...SWAP_PHOTOS, ...PRESS(DRAFT_BUTTON), { wait: 800 }, { clock: 29900 }, DRAFT_ASKING, { clock: 100 }, ...DRAFT_STARTED, PHOTO_LOCKED],
+      },
+      {
+        name: 'vlog-draft-no-answer-idle', only: 'mobile', seed: 'yuunnmy-vlog', noText: ['만드는 중이에요'], fulfill: fakeSavedReview({ draftHangs: true }), requestCount: ONE_DRAFT_REQUEST,
+        actions: [{ css: OPEN_VLOG }, { wait: 800 }, { clock: 0 }, ...PRESS(DRAFT_BUTTON), { wait: 300 }, SEEN(STARTING_LOCK), { clock: 30000 }, SEEN(BAR_WARNING('초안을 시작하지 못했어요. 다시 눌러 주세요.')), BUTTON_SAYS('초안 만들기'), PHOTOS_FREE, { focusedOn: DRAFT_BUTTON }],
+      },
+      /* 돌아온 화면도 떠난 화면의 초안 요청이 어떻게 끝났는지 안다 */
+      {
+        name: 'vlog-draft-return-conflict', only: 'mobile', seed: 'yuunnmy-vlog', noText: ['이미 만들고 있어요'], fulfill: fakeSavedReview({ photoMs: { order: 400 }, startMs: 4000, refusal: { status: 409, code: 'REVIEW017', started: true } }),
+        actions: [...PRESS_AND_RETURN, { wait: 3000 }, ...DRAFT_STARTED, { heard: ['초안 만드는 중…'] }],
+      },
+      {
+        name: 'vlog-draft-return-refused', only: 'mobile', seed: 'yuunnmy-vlog', noText: ['만드는 중이에요'], fulfill: fakeSavedReview({ photoMs: { order: 400 }, startMs: 4000, refusal: { status: 409, code: 'REVIEW016' } }),
+        actions: [...PRESS_AND_RETURN, { wait: 3000 }, BAR_WARNING('관리자가 말투 가이드를 승인해야 초안을 만들 수 있어요.'), { heard: ['초안 만들기'] }, PHOTOS_FREE],
+      },
+      /* 앞 화면의 초안 요청이 끝나기 전에 읽은 옛 답이, 끝난 뒤에 읽은 답보다 늦게 온다. 앞 화면의 요청을 차례로 치지 않으면 "만드는 중"이 풀린다 */
+      {
+        name: 'vlog-draft-return-old-read', only: 'mobile', seed: 'yuunnmy-vlog', fulfill: fakeSavedReview({ photoMs: { order: 3000 }, draftNeeds: SWAPPED, startMs: 500, oldReadMs: 1500 }),
+        actions: [...PRESS_AND_RETURN, { css: '#drafting-reason', shown: true }, { wait: 2500 }, { heard: ['초안 만드는 중…'] }, TILE_IS(1, 'vlog-b.png')],
+      },
+      /* 초안 요청이 거절됐을 때, 요청하는 동안 버린 읽기를 다시 읽지 않으면 사진이 옛 순서로 남는다. 요청이 끝난 뒤에 버린 것은 vlog-draft-order-return-refused 가 본다 */
+      {
+        name: 'vlog-draft-refused-reread', only: 'mobile', seed: 'yuunnmy-vlog', fulfill: fakeSavedReview({ photoMs: { order: 4000 }, startMs: 1000, refusal: { status: 409, code: 'REVIEW016' } }),
+        actions: [{ css: OPEN_VLOG }, { wait: 800 }, ...SWAP_PHOTOS, { click: '← 내 리뷰' }, { css: OPEN_VLOG }, { wait: 800 }, { css: DRAFT_BUTTON }, DRAFT_ASKING, { wait: 3000 }, BAR_WARNING('관리자가 말투 가이드를'), TILE_IS(1, 'vlog-b.png')],
+      },
+      /* 막힌 단추의 까닭과, 기다림이 1초가 되면 보이는 글 */
+      {
+        name: 'vlog-draft-asking-slow', only: 'mobile', seed: 'yuunnmy-vlog', expectText: '요청하는 중이에요.', fulfill: fakeSavedReview({ draftHangs: true }),
+        actions: [
+          { css: OPEN_VLOG }, { wait: 800 }, { clock: 0 }, ...PRESS(DRAFT_BUTTON), { wait: 300 }, { focusedOn: DRAFT_BUTTON }, DRAFT_BLOCKED_WHY('초안을 요청하는 중이라 지금은 누를 수 없어요.'), { watch: BAR_STATUS },
+          { clock: 600 }, { heard: [] }, { clock: 400 }, { heard: ['요청하는 중이에요. 잠시만 기다려 주세요.'] },
+        ],
+      },
+      {
+        name: 'vlog-draft-fails-big-text', only: 'mobile', width: 320, seed: 'yuunnmy-vlog', fulfill: [BIG_TEXT(200), ...fakeSavedReview({ photoMs: { order: 500 }, refusedPhotos: ['order'] })],
+        actions: [{ css: OPEN_VLOG }, { wait: 800 }, ...SWAP_PHOTOS, ...PRESS(DRAFT_BUTTON), PHOTOS_NOT_SAVED, { lines: { css: '.action-bar .notice-text', max: 3 } }],
       },
       {
         name: 'draft-revise-use-late', seed: 'yuunnmy-photo-menu', expectText: '초안 만드는 중이에요.', fulfill: [...draftFulfill(FAKE_DRAFT_PHOTO_PLAN), ...fakeSavedReview({ start: withAnalysis, photoMs: { use: 3500 }, draftNeeds: USED })],
@@ -4553,6 +4652,27 @@ async function clickTwice(page, selector) {
   await page.waitForTimeout(500);
 }
 
+/* 화면의 시계(setTimeout, Date)를 멈추고 ms 만큼 돌린다. 네트워크 답은 진짜 시간으로 온다 */
+const stoppedClocks = new WeakSet();
+async function turnClock(page, ms) {
+  if (!stoppedClocks.has(page)) {
+    stoppedClocks.add(page);
+    await page.clock.install();
+    await page.clock.pauseAt(Date.now() + 1000);
+  }
+  if (ms) await page.clock.runFor(ms);
+  await page.waitForTimeout(300);
+}
+
+async function expectLines(page, { css, max }) {
+  const lines = await page.locator(css).first().evaluate((el) => {
+    const range = document.createRange();
+    range.selectNodeContents(el);
+    return new Set([...range.getClientRects()].map((r) => Math.round(r.top))).size;
+  });
+  if (!lines || lines > max) throw new Error(`${css} 의 글이 ${lines}줄이다(${max}줄까지)`);
+}
+
 /* 키를 꾹 누른다. 두 번째 down부터 브라우저에 repeat로 간다 */
 async function holdKey(page, key) {
   for (let i = 0; i < 5; i += 1) {
@@ -4587,6 +4707,8 @@ async function act(page, a, variant) {
   if (a.press) return page.keyboard.press(a.press);
   if (a.hold) return holdKey(page, a.hold);
   if (a.signIn) return signIn(page);
+  if (a.clock !== undefined) return turnClock(page, a.clock);
+  if (a.lines) return expectLines(page, a.lines);
   if (a.twice) return clickTwice(page, a.twice);
   if (a.back) {
     await page.evaluate(() => window.history.back());
@@ -4844,6 +4966,8 @@ async function runApp(browser, job, outDir, onlyPath, summary) {
             });
           }
           const seenRequests = [];
+          let counted = 0;
+          if (scene.requestCount) page.on('request', (r) => { if (r.method() === scene.requestCount.method && scene.requestCount.match.test(new URL(r.url()).pathname)) counted += 1; });
           if (scene.expectRequest) page.on('request', (r) => { const u = new URL(r.url()); seenRequests.push(u.pathname + u.search); });
           /* 리소스 실패는 콘솔 문구에 URL이 없으므로 requestfailed로 URL을 잡아 로컬과 외부를 나눈다 */
           page.on('console', (m) => {
@@ -4902,6 +5026,7 @@ async function runApp(browser, job, outDir, onlyPath, summary) {
                 if (!seenRequests.some((u) => want.test(u))) fail.push(`[${app} ${tag}] 나가야 할 요청이 없다: ${want}`);
               }
             }
+            if (scene.requestCount && counted !== scene.requestCount.count) fail.push(`[${app} ${tag}] ${scene.requestCount.method} ${scene.requestCount.match} 요청이 ${counted}번 나갔다(${scene.requestCount.count}번이어야 한다)`);
             if (scene.expectText || scene.noText) {
               const text = await page.locator('body').innerText().catch(() => '');
               const title = await page.title().catch(() => '');

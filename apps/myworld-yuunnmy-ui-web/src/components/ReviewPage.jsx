@@ -18,6 +18,7 @@
  *        그날 있었던 일 → 컨셉 → 메뉴(접어 둠) → 추가 요청 → 협찬 코드(접어 둠) 순서다. 종류를 오가도 적은 것은 남고, 보내는 것은 고른 종류의 칸뿐이다.
  *        장소는 한 목록이고 맛집 리뷰는 첫 번째 곳을 보여 준다. 그 곳을 지우면 다음 곳이 올라오고 그렇다고 알린다. 저장하면 버려지는 곳이 있거나 종류를 바꿔 저장할 수 없으면 장소 칸 아래 한 줄로 알린다(T-128c). 화면의 오류는 그 칸을 바르게 채우면 바로 사라진다.
  *        저장 답이나 다시 읽은 답은 고친 칸을 지우지 않게 맞춘다(T-128g, lib/merge.js). 저장하는 동안 고친 칸이 남으면 한 번 더 저장하라고 알리고 초안은 시작하지 않는다.
+ *        "초안 만들기"를 누른 결과를 모르면(끊김, 30초 동안 답 없음, 떠났다 돌아옴) 서버의 상태를 다시 읽어 따르고, 못 읽으면 단추를 "다시 확인"으로 둔다(T-128k, lib/draftStart.js).
  *        사진을 기다리는 초안도 저장하지 않은 글이 있으면 시작하지 않고 그렇게 알린다(T-128i). 이 안내는 다시 저장을 시작하거나 남은 글을 되돌릴 때까지 보인다.
  *        다른 곳에서도 바뀐 칸과 겹치면 맨 위 카드에 한 줄로 알리고, 그 안내를 아직 보이지 않았으면 저장을 한 번 멈춘다.
  *        초안은 사진에서 바꾼 것의 저장이 모두 끝난 뒤에 시작한다(T-128j, lib/photoSaves.js). 실패했거나 10초가 지나면 시작하지 않고 알린다.
@@ -32,6 +33,7 @@ import {
 } from '../lib/review.js';
 import { FIELD_NAMES, bodyToSend, clashText, loadClash, lostSave, mergeAnswer, seeClash, sentFields, shownClash, unsavedFields } from '../lib/merge.js';
 import { DRAFT_HELD_TEXT, photoSaves } from '../lib/photoSaves.js';
+import { SLOW_TEXT, UNREAD_TEXT, draftBlockText, isStartUnsure, refusedStart, startResult, tellWhenSlow, withDeadlines } from '../lib/draftStart.js';
 import { createPhotoGate, createReadGate, withoutPhotos } from '../lib/readGate.js';
 import { summary } from '../lib/uploadQueue.js';
 import { keepFocusClear } from '../lib/scrollPadding.js';
@@ -405,7 +407,8 @@ const DRAFT_WAITS = '사진을 다 올리면 초안을 만들어요.';
 const DRAFT_WAITS_SAVE = '고친 내용을 저장하면 사진을 다 올린 뒤 초안을 만들어요.';
 const MENUS_CLEARED_TEXT = '목록에서 빠진 메뉴를 고른 사진은 "AI가 판단"으로 돌아갔어요.';
 
-export function ReviewPage({ reviews, accessToken, reviewId }) {
+export function ReviewPage({ reviews: api, accessToken, reviewId }) {
+  const reviews = useMemo(() => withDeadlines(api), [api]);
   const isNew = !reviewId;
   const queueId = reviewId ?? NEW_QUEUE;
   const [review, setReviewState] = useState(null);
@@ -432,7 +435,11 @@ export function ReviewPage({ reviews, accessToken, reviewId }) {
   const [draftError, setDraftError] = useState(null);
   /* 앞서 이 글을 열었던 화면이 남기고 간 사진 저장과 초안 시작(lib/photoSaves.js) */
   const [leftover] = useState(() => (isNew ? {} : photoSaves.leftover(reviewId)));
-  const [busy, setBusy] = useState(leftover.starting ? 'draft' : null); /* null | 'save' | 'draft'('초안 만들기'를 눌러 저장하고 기다리고 요청하는 동안) */
+  const [busy, setBusy] = useState(leftover.starting ? 'draft' : null); /* null | 'save' | 'draft'('초안 만들기'를 눌러 저장하고 기다리고 요청하고 결과를 확인하는 동안) | 'check'('다시 확인'을 눌러 읽는 동안) */
+  const [unread, setUnread] = useState(null); /* 초안을 시작했는지 끝내 읽지 못했다 { error, was }(startResult의 것). 서버의 리뷰를 받으면 거둔다 */
+  const asking = busy === 'draft' || busy === 'check';
+  const [slowAsk, setSlowAsk] = useState(false);
+  useEffect(() => tellWhenSlow(asking, setSlowAsk), [asking]);
   const [message, setMessage] = useState('');
   const [leftText, setLeftText] = useState(parked?.message ?? ''); /* 저장되지 않은 글이 남았다는 안내. 진행 안내(message)보다 먼저 보인다 */
   const hiddenHold = useRef(false); /* 초안을 거뒀는데 오류에 가려 그 안내가 보이지 않았다 */
@@ -457,7 +464,14 @@ export function ReviewPage({ reviews, accessToken, reviewId }) {
    * sent는 저장 답일 때 보낸 것, lost는 그 저장에서 검색어만 적은 칸이 빠졌는지, seen은 겹친 안내를 바로 보여 준다는 뜻이다
    */
   const live = useRef({});
-  live.current = { review: review ?? parked?.review ?? null, form, clash, lost: lostSaves, placesLoaded, concepts: concepts.list };
+  live.current = { review: review ?? parked?.review ?? null, form, clash, lost: lostSaves, placesLoaded, concepts: concepts.list, unread };
+  /* 초안을 시작했는지 모르던 것을 서버의 리뷰(now)로 알았다 */
+  const tellStart = useCallback(({ was, error }, now) => {
+    const result = startResult({ was, now, error });
+    if (result === 'drafting') setMessage(DRAFTING_TEXT);
+    if (result === 'done') setFinished(true);
+    if (result === 'refused') setDraftError(refusedStart(error));
+  }, []);
   const takeReview = useCallback((now, { sent = null, lost = false, seen = false } = {}) => {
     const before = live.current;
     const options = { sent, seen, concepts: before.concepts };
@@ -465,9 +479,14 @@ export function ReviewPage({ reviews, accessToken, reviewId }) {
     const newClash = got.clash.some((it) => it.field === 'places' && !before.clash.some((old) => old.field === 'places'));
     const loaded = got.placesLoaded || (before.placesLoaded && !sent && !newClash);
     const note = placesNote(now, got.form);
-    live.current = { ...before, review: { ...now, photos: now.photos ?? before.review?.photos }, form: got.form, clash: got.clash, lost: [], placesLoaded: loaded };
+    live.current = { ...before, review: { ...now, photos: now.photos ?? before.review?.photos }, form: got.form, clash: got.clash, lost: [], placesLoaded: loaded, unread: null };
     setReview(now);
     setLostSaves([]);
+    if (before.unread) {
+      setUnread(null);
+      tellStart(before.unread, now);
+      if (!now.photos) rereadRef.current();
+    }
     setForm((cur) => (cur === before.form ? got.form : mergeAnswer({ ...before, form: cur }, now, options).form));
     setClash(got.clash);
     setPlacesLoaded(loaded);
@@ -484,7 +503,7 @@ export function ReviewPage({ reviews, accessToken, reviewId }) {
       setSay(text ? { text } : null);
     }
     return { review: now, noted: Boolean(loaded || note), clashed: shownClash(got.clash, now, got.form, before.concepts).length > 0 };
-  }, [setReview]);
+  }, [setReview, tellStart]);
   /* 저장과 엇갈린 읽기의 답은 버리고, 필요했으면 저장이 끝난 뒤 다시 읽는다 */
   const rereadRef = useRef(() => {});
   const [gate] = useState(() => createReadGate(() => rereadRef.current()));
@@ -541,11 +560,18 @@ export function ReviewPage({ reviews, accessToken, reviewId }) {
     let here = true;
     leftover.saving?.then(() => { if (here) reloadPhotos(); });
     if (leftover.starting) {
-      loader.afterStart(leftover.starting).then((held) => {
+      loader.afterStart(leftover.starting).then(async (outcome) => {
         if (!here) return;
-        if (held) setDraftError({ local: true, message: held });
+        const held = typeof outcome === 'string' ? { local: true, message: outcome } : null;
+        const error = outcome?.error ?? null;
+        if (!held && (!error || isStartUnsure(error))) {
+          confirmStart({ error, isHere: () => here });
+          return;
+        }
+        setDraftError(held ?? error);
         /* 다시 읽은 답이 온 뒤에 단추를 푼다. 먼저 풀면 그 사이 "초안 만들기"가 잠깐 눌린다 */
-        reloadPhotos().then(() => { if (here) setBusy(null); });
+        await reloadPhotos();
+        if (here) setBusy(null);
       });
     }
     return () => { here = false; };
@@ -632,16 +658,61 @@ export function ReviewPage({ reviews, accessToken, reviewId }) {
     return () => window.removeEventListener('beforeunload', onBeforeUnload);
   }, [sum.active, isNew, dirtyNew]);
 
+  /* 화면을 떠났으면 초안의 결과를 더 알아보지 않는다. 돌아온 화면이 스스로 읽는다 */
+  const mounted = useRef(false);
+  useEffect(() => {
+    mounted.current = true;
+    return () => { mounted.current = false; };
+  }, []);
+
+  /*
+   * 초안을 시작했는지 모를 때 서버의 상태를 읽어 그대로 그린다(T-128k). 초안을 다시 요청하지는 않는다.
+   * 끝내 못 읽으면 단추를 풀지 않고 "다시 확인"으로 둔다. waits는 실패했을 때 다시 읽기까지의 시간들
+   */
+  const confirmStart = async ({ error = null, was = live.current.review, waits, isHere = () => mounted.current }) => {
+    restart();
+    setFinished(false);
+    photoGate.changed();
+    const now = await loader.readState({ waits, isHere });
+    if (!isHere()) return;
+    setBusy(null);
+    /* 못 읽었어도 이미 만드는 중으로 알고 있으면 useDraftPolling이 이어서 읽는다 */
+    const known = now ?? (live.current.review.draftingYn === 'Y' ? live.current.review : null);
+    if (known) {
+      tellStart({ was, error }, known);
+      return;
+    }
+    setMessage('');
+    setUnread({ error, was });
+  };
+  const checkAgain = () => {
+    setBusy('check');
+    setUnread(null);
+    confirmStart({ ...unread, waits: [] });
+  };
+
+  /* 초안을 시작하는 일(run)을 하고, 요청이 실패했으면 그 뒤를 맡는다. 돌아온 화면은 run의 결과를 photoSaves에서 받는다 */
+  const begin = async (run) => {
+    const outcome = await photoSaves.start(reviewId, run);
+    if (!outcome?.error || !mounted.current) return;
+    if (isStartUnsure(outcome.error)) {
+      await confirmStart({ error: outcome.error });
+      return;
+    }
+    setDraftError(outcome.error);
+    setBusy(null);
+  };
+
   const startDraft = useCallback(async () => {
     setDraftError(null);
     setBusy('draft');
     try {
       await loader.startDraft({ before: () => { restart(); setFinished(false); } });
       setMessage(DRAFTING_TEXT);
-    } catch (e) {
-      setDraftError(e);
-    } finally {
       setBusy(null);
+      return null;
+    } catch (error) {
+      return { error };
     }
   }, [loader]);
 
@@ -683,8 +754,7 @@ export function ReviewPage({ reviews, accessToken, reviewId }) {
     if (photos.active) return waitForUploads();
     if (photos.failed > 0) return refuseDraft(`올리지 못한 사진이 ${photos.failed}장 있어요. 다시 시도하거나 뺀 뒤 초안을 만들어 주세요.`);
     if ((saved.photos ?? []).length === 0) return refuseDraft('사진을 한 장 이상 올린 뒤 초안을 만들어 주세요.');
-    await startDraft();
-    return null;
+    return startDraft();
   };
 
   /*
@@ -692,7 +762,7 @@ export function ReviewPage({ reviews, accessToken, reviewId }) {
    * 저장하지 않은 글이 있으면 쓰다 만 글일 수 있어 대신 저장하지 않고 거둔다
    */
   useEffect(() => {
-    if (isNew || !review || !upload.autoDraft || sum.active || busy) return;
+    if (isNew || !review || !upload.autoDraft || sum.active || busy || unread) return;
     uploads.setAutoDraft(reviewId, false);
     if (sum.failed > 0) {
       setMessage('');
@@ -705,8 +775,8 @@ export function ReviewPage({ reviews, accessToken, reviewId }) {
       return;
     }
     setBusy('draft');
-    photoSaves.start(reviewId, () => startWhenSaved(Date.now()));
-  }, [isNew, review?.reviewId, upload.autoDraft, sum.active, sum.failed, busy]);
+    begin(() => startWhenSaved(Date.now()));
+  }, [isNew, review?.reviewId, upload.autoDraft, sum.active, sum.failed, busy, unread]);
 
   /* 오류 중 화면에서 가장 위 칸으로 포커스. 그런 칸이 없으면 fallback이면 첫 입력 칸으로. 옮겼으면 true */
   const focusError = (found, { fallback = true } = {}) => {
@@ -881,7 +951,7 @@ export function ReviewPage({ reviews, accessToken, reviewId }) {
     }
   };
 
-  const makeDraft = () => photoSaves.start(reviewId, async () => {
+  const makeDraft = () => begin(async () => {
     const from = Date.now();
     setBusy('draft');
     /* 단추를 눌러도 포커스가 옮겨 가지 않는 브라우저(iOS 사파리)에서도 적던 캡션을 저장한다 */
@@ -953,9 +1023,12 @@ export function ReviewPage({ reviews, accessToken, reviewId }) {
   }
 
   const waitingDraft = upload.autoDraft && sum.active;
+  const blockText = drafting ? '' : draftBlockText({ busy, waitingUploads: waitingDraft });
+  const blocked = drafting || Boolean(blockText);
+  const slowText = slowAsk && asking ? SLOW_TEXT[busy] : '';
   const barText = waitingDraft && unsaved && !busy ? DRAFT_WAITS_SAVE : leftText || message;
   const deleteBlocked = isNew ? null : reviewDeleteBlock(review, { uploading: isUploading(upload, { withWaiting: true }) });
-  const draftLabel = drafting ? '초안 만드는 중…' : busy === 'draft' ? '요청 중…' : waitingDraft ? `사진 올린 뒤 초안 (${upload.uploaded}/${upload.total})` : '초안 만들기';
+  const draftLabel = drafting ? '초안 만드는 중…' : busy === 'draft' ? '요청 중…' : busy === 'check' ? '확인 중…' : unread ? '다시 확인' : waitingDraft ? `사진 올린 뒤 초안 (${upload.uploaded}/${upload.total})` : '초안 만들기';
 
   const pointsCard = (
     <section className="card" aria-labelledby={fid('points-label')}>
@@ -986,7 +1059,7 @@ export function ReviewPage({ reviews, accessToken, reviewId }) {
   );
   const photoCard = (
     <PhotoManager reviews={reviews} accessToken={accessToken} review={review} queueId={queueId} vlog={vlog}
-                  setReview={changePhotos} reload={reloadPhotos} readOnly={readOnly} starting={busy === 'draft'}
+                  setReview={changePhotos} reload={reloadPhotos} readOnly={readOnly} starting={asking || Boolean(unread)} unread={busy === 'check' || Boolean(unread)}
                   menusDirty={!!review && !sameMenus(form.menus, menusFromReview(review.menus))} />
   );
   const draftCard = !isNew && (
@@ -1097,15 +1170,18 @@ export function ReviewPage({ reviews, accessToken, reviewId }) {
           <div className="action-bar-message">
             {barError && <Notice>{barError.local ? barError.message : errorText(barError) === placesNote(review, form) ? SEE_PLACE_NOTE_TEXT : errorText(barError)}</Notice>}
             {draftError && <Notice>{draftError.local ? draftError.message : errorText(draftError, 'draft')}</Notice>}
+            {unread && <Notice>{UNREAD_TEXT}</Notice>}
             {/* 알림 칸은 늘 있어야 글이 들어올 때 읽힌다 */}
-            <p className="saved" role="status">{barError || draftError ? '' : barText}</p>
+            <p className="saved" role="status">{slowText || (barError || draftError || unread ? '' : barText)}</p>
           </div>
           <div className="action-bar-buttons">
             <button type="button" className="btn btn-secondary" disabled={!!busy} onClick={save}>{busy === 'save' ? '저장 중…' : '저장'}</button>
-            <button type="button" className="btn btn-primary action-main" disabled={!!busy || drafting || waitingDraft}
-                    aria-describedby={drafting ? 'drafting-reason' : undefined} onClick={makeDraft}>
+            <button type="button" className="btn btn-primary action-main" aria-disabled={blocked || undefined}
+                    aria-describedby={drafting ? 'drafting-reason' : blockText ? fid('draft-block') : undefined}
+                    onClick={() => { if (!blocked) (unread ? checkAgain : makeDraft)(); }}>
               {draftLabel}
             </button>
+            {blockText && <span className="visually-hidden" id={fid('draft-block')}>{blockText}</span>}
           </div>
         </div>
       )}
