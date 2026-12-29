@@ -73,10 +73,11 @@ const (
 	// ImageSide is the longest side of the photo sent to the model, the size it reads without scaling down.
 	ImageSide    = 1568
 	imageQuality = 85
-	/* How long one call may take, and after how long a PENDING extraction counts as abandoned. */
+	/* How long one call may take. */
 	claudeLimit = 90 * time.Second
 	sttLimit    = 120 * time.Second
-	staleAfter  = 10 * time.Minute
+	/* After how long a try that has not ended counts as abandoned: the longest one, and some room. */
+	staleAfter = sttLimit + claudeLimit + 30*time.Second
 )
 
 // Settings turn the feature on. Without APIKey nobody has it; without STTURL voice memos are off.
@@ -107,6 +108,10 @@ type Service struct {
 	sttLimit    time.Duration
 	slots       chan struct{}
 	jobs        sync.WaitGroup
+	/* queued has the id of each extraction that waits here for a slot, which FailStale leaves alone. */
+	queued sync.Map
+	/* orphansAfter is the last key the search for orphans read, "" to begin again; only PurgeOrphans uses it. */
+	orphansAfter string
 }
 
 func NewService(pool *pgxpool.Pool, store objectstore.Store, events *event.Service, set Settings) *Service {
@@ -269,8 +274,11 @@ func responseOf(x extraction, items []item) Response {
 	return out
 }
 
+/* allSources is the folder of every stored source, and of nothing else. */
+const allSources = "plan/extractions/"
+
 /* sourceFolder holds what one extraction keeps in storage; userFolder holds every extraction of a user. */
-func userFolder(userID string) string       { return "plan/extractions/" + userID + "/" }
+func userFolder(userID string) string       { return allSources + userID + "/" }
 func sourceFolder(userID, id string) string { return userFolder(userID) + id + "/" }
 func sourceKey(userID, id string) string    { return sourceFolder(userID, id) + "source" }
 
@@ -833,9 +841,14 @@ func (s *Service) DiscardItem(ctx context.Context, id, itemID, userID string) er
 // Discard drops a whole extraction: its candidates, text and source are deleted at once, also while
 // it is being worked on, and it is not listed or found any more. Events made from it stay. Its row
 // stays, with nothing of the material, for the day's count and for its upload key.
+//
+// It locks the candidates the way a calendar that is deleted or left does (calendar.LockCandidates).
 func (s *Service) Discard(ctx context.Context, id, userID string) error {
-	err := platform.InTx(ctx, s.pool, func(tx platform.DB) error {
+	err := platform.InTxRetry(ctx, s.pool, func(tx platform.DB) error {
 		if _, err := owned(ctx, tx, id, userID, true); err != nil {
+			return err
+		}
+		if _, err := calendar.LockCandidates(ctx, tx, `extraction_id = $1`, id); err != nil {
 			return err
 		}
 		if _, err := tx.Exec(ctx, `DELETE FROM pl_event_extraction_items WHERE extraction_id = $1`, id); err != nil {

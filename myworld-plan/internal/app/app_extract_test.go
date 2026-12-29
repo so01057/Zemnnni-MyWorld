@@ -695,7 +695,7 @@ func TestIntegrationExtractions(t *testing.T) {
 		}
 		stt.answer(200, `{"text":"","duration":1}`)
 
-		/* The server stopped while it worked: after ten minutes the extraction is FAILED, and the person may try again. */
+		/* The server stopped while it worked: once no try takes that long the extraction is FAILED, and the person may try again. */
 		claude.answer(500, `{}`)
 		id := c.settled(owner, data(c.submit(owner, "text", nil, "멈춘 뽑기", "", 202))["id"].(string))["id"].(string)
 		stuck := func(ago time.Duration) {
@@ -705,13 +705,13 @@ func TestIntegrationExtractions(t *testing.T) {
 				t.Fatal(err)
 			}
 		}
-		stuck(9 * time.Minute)
+		stuck(3*time.Minute + 50*time.Second)
 		if n, err := s.Extract.FailStale(ctx); err != nil || n != 0 {
-			t.Errorf("nine minutes is not abandoned: %d, %v", n, err)
+			t.Errorf("3:50 is not abandoned: %d, %v", n, err)
 		}
-		stuck(11 * time.Minute)
+		stuck(4*time.Minute + 10*time.Second)
 		if n, err := s.Extract.FailStale(ctx); err != nil || n != 1 {
-			t.Errorf("eleven minutes is: %d, %v", n, err)
+			t.Errorf("4:10 is: %d, %v", n, err)
 		}
 		calls := claude.count()
 		got := data(c.call(owner, "GET", path(id), nil, 200))

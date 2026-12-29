@@ -504,8 +504,8 @@ func leave(ctx context.Context, db platform.DB, calendarID, userID string) (even
 	if _, err = db.Exec(ctx, `DELETE FROM pl_calendar_members WHERE calendar_id = $1 AND user_id = $2`, calendarID, userID); err != nil {
 		return 0, 0, err
 	}
-	if _, err = db.Exec(ctx, `UPDATE pl_event_extraction_items i SET calendar_id = NULL WHERE i.calendar_id = $1 AND i.status = 'OPEN'
-		AND i.extraction_id IN (SELECT x.id FROM pl_event_extractions x WHERE x.user_id = $2)`, calendarID, userID); err != nil {
+	if err = clearCandidates(ctx, db, `calendar_id = $1 AND status = 'OPEN'
+		AND extraction_id IN (SELECT x.id FROM pl_event_extractions x WHERE x.user_id = $2)`, calendarID, userID); err != nil {
 		return 0, 0, err
 	}
 	if events, err = platform.Affected(ctx, db, `DELETE FROM pl_event_assignees a WHERE a.user_id = $2
@@ -515,6 +515,23 @@ func leave(ctx context.Context, db platform.DB, calendarID, userID string) (even
 	rules, err = platform.Affected(ctx, db, `DELETE FROM pl_recurrence_rule_assignees a WHERE a.user_id = $2
 		AND a.rule_id IN (SELECT r.id FROM pl_recurrence_rules r WHERE r.calendar_id = $1)`, calendarID, userID)
 	return events, rules, err
+}
+
+// LockCandidates locks the event candidates (internal/extract) that where picks, by id, and returns
+// their ids. Whatever changes or deletes several candidates in one statement calls it first, so all
+// of them take the same rows in the same order.
+func LockCandidates(ctx context.Context, db platform.DB, where string, args ...any) ([]string, error) {
+	return platform.Strings(db.Query(ctx, `SELECT id FROM pl_event_extraction_items WHERE `+where+` ORDER BY id FOR UPDATE`, args...))
+}
+
+/* clearCandidates takes the calendar off the candidates that where picks: the locked ones and no others. */
+func clearCandidates(ctx context.Context, db platform.DB, where string, args ...any) error {
+	ids, err := LockCandidates(ctx, db, where, args...)
+	if err != nil || len(ids) == 0 {
+		return err
+	}
+	_, err = db.Exec(ctx, `UPDATE pl_event_extraction_items SET calendar_id = NULL WHERE id = ANY($1)`, ids)
+	return err
 }
 
 // Purge deletes the calendar with its events, comments, assignees, rules, exclusions,
@@ -527,6 +544,9 @@ func Purge(ctx context.Context, db platform.DB, calendarID string) (bool, error)
 	if err != nil || !found {
 		return false, err
 	}
+	if err := clearCandidates(ctx, db, `calendar_id = $1 AND status = 'OPEN'`, calendarID); err != nil {
+		return false, err
+	}
 	for _, q := range []string{
 		`DELETE FROM pl_event_comments WHERE event_id IN (SELECT id FROM pl_events WHERE calendar_id = $1)`,
 		`DELETE FROM pl_event_assignees WHERE event_id IN (SELECT id FROM pl_events WHERE calendar_id = $1)`,
@@ -537,7 +557,6 @@ func Purge(ctx context.Context, db platform.DB, calendarID string) (bool, error)
 		`DELETE FROM pl_day_photo_logs WHERE calendar_id = $1`,
 		`DELETE FROM pl_day_photos WHERE calendar_id = $1`,
 		`DELETE FROM pl_gifticons WHERE calendar_id = $1`,
-		`UPDATE pl_event_extraction_items SET calendar_id = NULL WHERE calendar_id = $1 AND status = 'OPEN'`,
 		`DELETE FROM pl_calendar_members WHERE calendar_id = $1`,
 		`DELETE FROM pl_calendars WHERE id = $1`,
 	} {

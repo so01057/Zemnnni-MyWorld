@@ -24,6 +24,9 @@ type Store interface {
 	Delete(ctx context.Context, key string) error
 	// DeletePrefix removes every key that starts with prefix.
 	DeletePrefix(ctx context.Context, prefix string) error
+	// List returns, in order, at most limit keys that start with prefix and come after the key
+	// after ("" for the first ones). The prefix must be a folder: not empty, ending in "/".
+	List(ctx context.Context, prefix, after string, limit int) ([]string, error)
 }
 
 // New picks S3 when cfg.StorageEndpoint is set, the local folder otherwise.
@@ -52,5 +55,8 @@ func validKey(key string) bool {
 	}
 	return true
 }
+
+/* validFolder: a prefix List may read, so no call goes through everything that is stored. */
+func validFolder(prefix string) bool { return strings.HasSuffix(prefix, "/") && validKey(prefix) }
 
 var errBadKey = errors.New("objectstore: invalid key")
