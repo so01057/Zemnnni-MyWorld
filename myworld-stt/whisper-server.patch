@@ -1,12 +1,21 @@
 --- a/examples/server/server.cpp
 +++ b/examples/server/server.cpp
-@@ -318,11 +318,15 @@
+@@ -318,11 +318,24 @@
  bool convert_to_wav(const std::string & temp_filename, std::string & error_resp, bool stereo) {
      std::ostringstream cmd_stream;
      std::string converted_filename_temp = temp_filename + "_temp.wav";
 -    cmd_stream << "ffmpeg -i \"" << temp_filename << "\" -y -ar 16000 -ac " << (stereo ? 2 : 1) << " -c:a pcm_s16le \"" << converted_filename_temp << "\" 2>&1";
 +    // myworld-stt: keep ffmpeg quiet. Its banner and input dump print the tags (title, artist, ...) of the upload.
-+    cmd_stream << "ffmpeg -nostdin -hide_banner -loglevel error -i \"" << temp_filename << "\" -y -vn -ar 16000 -ac " << (stereo ? 2 : 1) << " -c:a pcm_s16le \"" << converted_filename_temp << "\" 2>&1";
++    // myworld-stt: cap the length of the converted audio. Only digits reach the command line.
++    std::string max_seconds;
++    if (const char * env_max = std::getenv("STT_MAX_AUDIO_SECONDS")) {
++        max_seconds = env_max;
++        if (max_seconds.empty() || max_seconds.find_first_not_of("0123456789") != std::string::npos) {
++            max_seconds.clear();
++        }
++    }
++    const std::string limit = max_seconds.empty() ? std::string() : " -t " + max_seconds;
++    cmd_stream << "ffmpeg -nostdin -hide_banner -loglevel error -i \"" << temp_filename << "\" -y -vn -ar 16000 -ac " << (stereo ? 2 : 1) << " -c:a pcm_s16le" << limit << " \"" << converted_filename_temp << "\" 2>&1";
      std::string cmd = cmd_stream.str();
  
      int status = std::system(cmd.c_str());
@@ -17,7 +26,7 @@
          error_resp = "{\"error\":\"FFmpeg conversion failed.\"}";
          return false;
      }
-@@ -636,8 +640,10 @@
+@@ -636,8 +649,10 @@
      // actually carries per-token data (verbose_json) or wrapping was asked for.
      if (!req.has_file("token_timestamps"))
      {
@@ -29,7 +38,7 @@
      }
  }
  
-@@ -846,7 +852,8 @@
+@@ -846,7 +861,8 @@
          whisper_params params = default_params;
          get_req_parameters(req, params);
  

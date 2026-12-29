@@ -7,6 +7,7 @@
 #   - k8s 와 같은 조건(root 아님, 읽기 전용 루트, 권한 없음, 메모리에 둔 /tmp)에서 뜨고 /health 가 200 이다
 #   - webm, mp4, mp3, ogg(opus, vorbis), wav 를 받아 200 과 정해진 모양(text, duration, language)을 돌려준다
 #   - 요청이 language 를 주면 그대로 쓴다
+#   - 길이 상한(STT_MAX_AUDIO_SECONDS, 기본 200초)보다 긴 음성은 상한에서 끊긴다
 #   - 오류 때의 답: file 이 없으면 400, 음성이 아니면 500
 #   - 요청이 끝나면(실패해도) /tmp 에 아무것도 남지 않는다
 #   - 로그에 올린 파일 이름과 파일 안의 태그가 없다
@@ -20,6 +21,9 @@ WORK="$(mktemp -d)"
 NAME_MARK="mwsttname7391"
 TAG_MARK="mwstttag5824"
 SECONDS_LONG=2
+# 길이 상한 시험: 상한(이미지 기본값)보다 긴 신호음을 보낸다
+MAX_SECONDS=200
+OVER_SECONDS=240
 
 cleanup() {
   docker rm -f "$NAME" >/dev/null 2>&1 || true
@@ -42,6 +46,7 @@ ffmpeg "${tone[@]}" -c:a aac "$WORK/${NAME_MARK}.mp4"
 ffmpeg "${tone[@]}" -c:a libmp3lame "$WORK/${NAME_MARK}.mp3"
 ffmpeg "${tone[@]}" -c:a libopus "$WORK/${NAME_MARK}-opus.ogg"
 ffmpeg "${tone[@]}" -c:a libvorbis "$WORK/${NAME_MARK}-vorbis.ogg"
+ffmpeg -hide_banner -loglevel error -f lavfi -i "sine=frequency=440:duration=${OVER_SECONDS}" -c:a libopus -b:a 16k "$WORK/${NAME_MARK}-long.webm"
 head -c 4096 /dev/urandom > "$WORK/${NAME_MARK}-noise.webm"
 
 echo "▶ 컨테이너 띄우기 ($IMAGE)"
@@ -98,6 +103,13 @@ code="$(post -F "file=@$WORK/${NAME_MARK}.wav" -F response_format=verbose_json -
 [ "$code" = "200" ] || fail "language=en: 상태 코드 $code"
 jq -e '.language == "english"' "$WORK/body" >/dev/null || fail "요청의 language 를 쓰지 않았다 ($(jq -c .language "$WORK/body"))"
 echo "✓ language=en → 200, language english"
+
+code="$(post -F "file=@$WORK/${NAME_MARK}-long.webm" -F response_format=verbose_json)"
+[ "$code" = "200" ] || fail "긴 음성: 상태 코드 $code ($(head -c 300 "$WORK/body"))"
+jq -e --argjson max "$MAX_SECONDS" '(.duration | type == "number") and ((.duration - $max) | fabs < 0.5)' "$WORK/body" >/dev/null \
+  || fail "긴 음성(${OVER_SECONDS}초)의 duration 이 상한 ${MAX_SECONDS}초에서 끊기지 않았다 ($(jq -c .duration "$WORK/body"))"
+tmp_is_empty || fail "긴 음성: 요청이 끝났는데 /tmp 에 파일이 남았다"
+echo "✓ ${OVER_SECONDS}초 음성 → 200, duration $(jq -r .duration "$WORK/body") (상한 ${MAX_SECONDS}초)"
 
 code="$(post -F response_format=verbose_json)"
 [ "$code" = "400" ] || fail "file 없는 요청: 400 이 아니라 $code"
