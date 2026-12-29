@@ -629,6 +629,9 @@ body {
 .form-input[type='number']::-webkit-inner-spin-button,
 .form-input[type='number']::-webkit-outer-spin-button { -webkit-appearance: none; }
 
+/* 시작일·종료일. 날짜 칸 하나가 들어갈 폭(글자 크기를 따른다)이 안 되면 한 줄에 하나 */
+.modal-dates { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, max(180px, 60px + 6rem)), 1fr)); gap: 16px; }
+
 .form-hint { font-size: 0.8rem; color: var(--color-text-3); }
 
 /* ── 링크 편집기 ── */
