@@ -1383,6 +1383,20 @@ class JwtAuthorizationFilterTest {
     }
 
     @Test
+    @DisplayName("silent의 503이 싣는 Retry-After는 20초 이하다")
+    void silentRetryAfterIsAtMost20Seconds() {
+        given(reactiveStringRedisTemplate.opsForValue()).willReturn(valueOperations);
+        given(valueOperations.get(AuthConstants.logoutKey(USER_ID))).willReturn(Mono.error(new IllegalStateException("made-up")));
+        MockServerWebExchange exchange = MockServerWebExchange.from(MockServerHttpRequest.post("/api/v1/auth/silent")
+                .header("Authorization", "Bearer " + JwtUtils.generateToken(USER_ID, "USER")).build());
+
+        filter.filter(exchange, mock(GatewayFilterChain.class)).block();
+
+        assertThat(exchange.getResponse().getStatusCode()).isEqualTo(HttpStatus.SERVICE_UNAVAILABLE);
+        assertThat(Long.parseLong(exchange.getResponse().getHeaders().getFirst(HttpHeaders.RETRY_AFTER))).isBetween(1L, 20L);
+    }
+
+    @Test
     @DisplayName("제한은 조회에만 걸린다: 뒤 서비스가 2초를 넘겨도 기다리고, 뒤 서비스의 오류는 503으로 바꾸지 않는다")
     void limitDoesNotCoverUpstream() {
         stubNoLogout(USER_ID);

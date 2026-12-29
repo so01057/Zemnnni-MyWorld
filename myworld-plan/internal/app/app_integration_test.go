@@ -2012,7 +2012,7 @@ func TestIntegrationAdoptFlyway(t *testing.T) {
 	}
 	rows, _ := pool.Query(ctx, `SELECT version_id FROM `+VersionTable+` WHERE version_id > 0 ORDER BY id`)
 	versions, err := pgx.CollectRows(rows, pgx.RowTo[int64])
-	if err != nil || len(versions) != 8 || versions[3] != 4 || versions[4] != 5 || versions[7] != 8 {
+	if err != nil || len(versions) != 9 || versions[3] != 4 || versions[4] != 5 || versions[8] != 9 {
 		t.Fatalf("goose versions = %v, %v", versions, err)
 	}
 	var kept bool
@@ -2793,7 +2793,8 @@ func TestIntegrationUploadKeyMigration(t *testing.T) {
 		t.Helper()
 		var columns, indexes, rows int
 		if err := pool.QueryRow(ctx, `SELECT
-			(SELECT count(*) FROM information_schema.columns WHERE table_schema = current_schema() AND column_name = 'upload_key' AND is_nullable = 'YES'),
+			(SELECT count(*) FROM information_schema.columns WHERE table_schema = current_schema() AND table_name IN ('pl_day_photos', 'pl_gifticons')
+				AND column_name = 'upload_key' AND is_nullable = 'YES'),
 			(SELECT count(*) FROM pg_indexes WHERE schemaname = current_schema() AND indexname IN
 				('uq_pl_day_photos_calendar_id_uploader_id_upload_key', 'uq_pl_gifticons_calendar_id_uploader_id_upload_key')),
 			(SELECT count(*) FROM pl_day_photos) + (SELECT count(*) FROM pl_gifticons)`).Scan(&columns, &indexes, &rows); err != nil {

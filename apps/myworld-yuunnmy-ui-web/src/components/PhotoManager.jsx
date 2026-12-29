@@ -16,8 +16,9 @@
  *        분석이 있으면 "종류별"로 묶어 보인다(외관·내부·메뉴판·메뉴별 음식·기타, 접고 펴기). 사진마다 종류 select·메뉴 select(T-40be와 같은 것)·
  *        점수 별·한 줄 설명, 사람이 고친 값은 "직접 고침". 종류는 바꾸면 바로 PATCH kind. "올린 순서" 보기는 예전 그대로(순서 바꾸기·캡션).
  *        vlog는 찍은 시각을 모르는 사진에만 "찍은 시각 없음"을 붙이고, 사진 안내가 그런 사진이 놓이는 자리를 말한다(T-128f, lib/vlog.js photoTimeHint).
+ *        순서·종류·메뉴·캡션·지우기는 보내면서 lib/photoSaves.js에 적어 초안이 기다리게 한다(T-128j). 초안을 시작하는 동안(starting)에는 캡션 말고는 막고 이유를 보인다.
  */
-import { useEffect, useId, useRef, useState } from 'react';
+import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import { AuthorizedImage, ProgressBar, SegmentedControl } from '@myworld/ui-common';
 import { absolute } from '../api.js';
 import { errorText } from '../lib/messages.js';
@@ -26,6 +27,7 @@ import {
   photoKindBody, photoNote, resolvePhoto, scoreStars,
 } from '../lib/photoGroups.js';
 import { PHOTO_MENU_HINT, photoMenuBody, photoMenuOptions, photoMenuSavedText, photoMenuTag, photoMenuValue } from '../lib/photoMenu.js';
+import { photoSaves } from '../lib/photoSaves.js';
 import { createSerial } from '../lib/serial.js';
 import { LIMITS, PHOTO_ACCEPT, PHOTO_MAX_COUNT, focusDirAfterMove, movePhotoTo, photoMovedText, photoUrl } from '../lib/review.js';
 import { remainingSlots, summary } from '../lib/uploadQueue.js';
@@ -37,11 +39,13 @@ import { usePageVisible } from './usePageVisible.js';
 import { useUploads } from './useUploads.js';
 
 /* 길게 누르기: 손가락은 0.4초(그 전에 8px 넘게 움직이면 화면 넘기기), 마우스는 0.15초 */
-/* 한 사진의 같은 칸(캡션·메뉴) PATCH는 앞 요청이 끝난 뒤에 보낸다. 서버에 닿는 순서가 뒤집히지 않게 */
+/* 한 사진의 같은 칸(캡션·메뉴) PATCH와 한 리뷰의 순서 PATCH는 앞 요청이 끝난 뒤에 보낸다. 서버에 닿는 순서가 뒤집히지 않게 */
 const patchQueue = createSerial();
 
 const HOLD_MS = { touch: 400, pen: 400, mouse: 150 };
 const MOVE_SLOP = 8;
+/* 서버 렌더(시험)에는 화면이 없다 */
+const useScreenEffect = typeof document === 'undefined' ? useEffect : useLayoutEffect;
 
 function CaptionInput({ photo, index, disabled, onSave }) {
   const [value, setValue] = useState(photo.caption ?? '');
@@ -61,7 +65,7 @@ function CaptionInput({ photo, index, disabled, onSave }) {
 }
 
 /* 사진 하나의 메뉴 고르기. 폰에서도 한 손으로 고르도록 운영체제 고르기 창을 여는 select */
-function PhotoMenuSelect({ photo, index, menus, disabled, pending, hintId, onSave }) {
+function PhotoMenuSelect({ photo, index, menus, disabled, starting, pending, hintId, onSave }) {
   const value = pending ?? photoMenuValue(photo);
   if (disabled) {
     const tag = photoMenuTag(photo);
@@ -70,8 +74,8 @@ function PhotoMenuSelect({ photo, index, menus, disabled, pending, hintId, onSav
   return (
     <label className="photo-menu">
       <span className="photo-menu-label" aria-hidden="true">메뉴</span>
-      <select className="input photo-menu-select" value={value} aria-busy={pending !== undefined}
-              aria-label={`${index + 1}번째 사진 메뉴`} aria-describedby={hintId}
+      <select className="input photo-menu-select" value={value} aria-busy={pending !== undefined} disabled={starting}
+              aria-label={`${index + 1}번째 사진 메뉴`} aria-describedby={starting ? 'photo-lock' : hintId}
               onChange={(e) => onSave(photo, index, e.target.value)}>
         {photoMenuOptions(menus, value).map((o) => <option key={o.value || 'auto'} value={o.value}>{o.label}</option>)}
       </select>
@@ -80,7 +84,7 @@ function PhotoMenuSelect({ photo, index, menus, disabled, pending, hintId, onSav
 }
 
 /* 사진 하나의 종류 고르기. "AI가 판단"(사람 값 풀기)과 다섯 종류. 확정 뒤에는 글로만 */
-function PhotoKindSelect({ photo, index, disabled, pending, onSave }) {
+function PhotoKindSelect({ photo, index, disabled, starting, pending, onSave }) {
   const value = pending ?? (photo.kind ?? '');
   if (disabled) {
     const eff = resolvePhoto(photo);
@@ -90,7 +94,7 @@ function PhotoKindSelect({ photo, index, disabled, pending, onSave }) {
   return (
     <label className="photo-menu">
       <span className="photo-menu-label" aria-hidden="true">종류</span>
-      <select className="input photo-menu-select" value={value} aria-busy={pending !== undefined}
+      <select className="input photo-menu-select" value={value} aria-busy={pending !== undefined} disabled={starting} aria-describedby={starting ? 'photo-lock' : undefined}
               aria-label={`${index + 1}번째 사진 종류`} onChange={(e) => onSave(photo, index, e.target.value)}>
         {KIND_OPTIONS.map((o) => (
           <option key={o.value || 'auto'} value={o.value}>{o.value === '' && guess ? `AI가 판단(${guess})` : o.label}</option>
@@ -128,6 +132,8 @@ function LocalPreview({ item }) {
 
 const PHOTO_VIEWS = [{ value: 'groups', label: '종류별' }, { value: 'order', label: '올린 순서' }];
 
+const STARTING_REASON = '초안을 시작하는 중이라 사진을 바꾸거나 지울 수 없어요. 캡션은 고칠 수 있어요.';
+
 const STATE_TEXT = { waiting: '기다리는 중', uploading: '올리는 중', failed: '실패' };
 
 function PendingTile({ item, created, onRetry, onDismiss }) {
@@ -155,13 +161,14 @@ function PendingTile({ item, created, onRetry, onDismiss }) {
   );
 }
 
-export function PhotoManager({ reviews, accessToken, review, queueId, setReview, reload, readOnly, menusDirty, vlog = false }) {
+export function PhotoManager({ reviews, accessToken, review, queueId, setReview, reload, readOnly, menusDirty, starting = false, vlog = false }) {
   const photos = review?.photos ?? [];
   const menus = review?.menus ?? [];
   const showMenus = !vlog || menus.length > 0; /* 메뉴가 없는 vlog에는 사진마다 메뉴 고르기가 없다 */
   const created = !!review;
   const drafting = review?.draftingYn === 'Y';
   const locked = readOnly || drafting;
+  const fixed = locked || starting; /* 순서와 지우기를 막는다. 사진 더하기는 초안을 시작하기 전까지 된다 */
   const { queue, uploaded, total, placing } = useUploads(queueId);
   const sum = summary(queue);
   const showGrid = photos.length > 0 || queue.length > 0;
@@ -193,6 +200,7 @@ export function PhotoManager({ reviews, accessToken, review, queueId, setReview,
   const buttonRefs = useRef(new Map());
   const announceTimer = useRef(null);
   const focusAfter = useRef(null);
+  const startingFocus = useRef(null);
 
   /* 순서를 바꾼 뒤 같은 사진의 같은 버튼(끝에 닿아 막히면 반대 버튼)에 포커스 */
   useEffect(() => {
@@ -276,7 +284,7 @@ export function PhotoManager({ reviews, accessToken, review, queueId, setReview,
     setError(null);
     setBusy(true);
     try {
-      const next = await reviews.reorderPhotos(review.reviewId, ids);
+      const next = await photoSaves.track(review.reviewId, patchQueue(`${review.reviewId}:order`, () => reviews.reorderPhotos(review.reviewId, ids)));
       if (dir) focusAfter.current = { photoId: photos[from].photoId, dir };
       if (Array.isArray(next)) setReview({ photos: next });
       else await reload();
@@ -298,7 +306,7 @@ export function PhotoManager({ reviews, accessToken, review, queueId, setReview,
     setDrag(null);
   };
   const onPointerDown = (e, index) => {
-    if (locked || busy || (e.pointerType === 'mouse' && e.button !== 0) || e.target.closest('input, button, select, label')) return;
+    if (fixed || busy || (e.pointerType === 'mouse' && e.button !== 0) || e.target.closest('input, button, select, label')) return;
     const el = e.currentTarget;
     const pointerId = e.pointerId;
     const state = { pointerId, from: index, x: e.clientX, y: e.clientY, active: false, el };
@@ -335,10 +343,23 @@ export function PhotoManager({ reviews, accessToken, review, queueId, setReview,
     if (wasActive && over !== from) reorder(movePhotoTo(photos, from, over), from, over);
   };
 
+  /* 막힌 select는 포커스를 잃는다. 풀리면 있던 곳으로 되돌린다(사진을 다 올려 초안이 저절로 시작할 때). 끌던 사진은 놓는다 */
+  useScreenEffect(() => {
+    if (starting) {
+      const el = document.activeElement;
+      startingFocus.current = gridSection.current?.contains(el) ? el : null;
+      cancelPress();
+      return;
+    }
+    const el = startingFocus.current;
+    startingFocus.current = null;
+    if (el?.isConnected && document.activeElement === document.body) el.focus();
+  }, [starting]);
+
   const saveCaption = async (photo, caption) => {
     setError(null);
     try {
-      const next = await patchQueue(`${review.reviewId}:${photo.photoId}:caption`, () => reviews.updateCaption(review.reviewId, photo.photoId, caption));
+      const next = await photoSaves.track(review.reviewId, patchQueue(`${review.reviewId}:${photo.photoId}:caption`, () => reviews.updateCaption(review.reviewId, photo.photoId, caption)));
       const saved = typeof next?.caption === 'string' ? next.caption : caption;
       setReview((r) => ({ photos: (r?.photos ?? []).map((p) => (p.photoId === photo.photoId ? { ...p, caption: saved } : p)) }));
       setStatus('캡션을 저장했어요.');
@@ -364,7 +385,7 @@ export function PhotoManager({ reviews, accessToken, review, queueId, setReview,
     setError(null);
     setMenuPending((m) => ({ ...m, [id]: value }));
     try {
-      const next = await patchQueue(`${review.reviewId}:${id}:menu`, () => reviews.updatePhotoMenu(review.reviewId, id, photoMenuBody(value)));
+      const next = await photoSaves.track(review.reviewId, patchQueue(`${review.reviewId}:${id}:menu`, () => reviews.updatePhotoMenu(review.reviewId, id, photoMenuBody(value))));
       if (!latest()) return;
       const saved = next && typeof next === 'object' ? next : { menu: photoMenuBody(value).menu };
       /* 종류별 보기에서는 메뉴를 바꾸면 사진이 다른 묶음으로 옮겨 가므로 포커스를 다시 둔다 */
@@ -394,7 +415,7 @@ export function PhotoManager({ reviews, accessToken, review, queueId, setReview,
     setError(null);
     setKindPending((m) => ({ ...m, [id]: value }));
     try {
-      const next = await patchQueue(`${review.reviewId}:${id}:kind`, () => reviews.updatePhoto(review.reviewId, id, photoKindBody(value)));
+      const next = await photoSaves.track(review.reviewId, patchQueue(`${review.reviewId}:${id}:kind`, () => reviews.updatePhoto(review.reviewId, id, photoKindBody(value))));
       if (!latest()) return;
       const kind = next && typeof next === 'object' && 'kind' in next ? next.kind : photoKindBody(value).kind;
       if (document.activeElement?.getAttribute('aria-label') === `${index + 1}번째 사진 종류`) kindFocus.current = `${index + 1}번째 사진 종류`;
@@ -428,14 +449,19 @@ export function PhotoManager({ reviews, accessToken, review, queueId, setReview,
     }
   };
 
+  /* 지운 뒤 목록을 다시 읽을 때까지가 지우기다. 남은 사진이 있는지는 다시 읽어야 안다 */
+  const deleteNow = async (photoId) => {
+    await reviews.deletePhoto(review.reviewId, photoId);
+    setDeleting(null);
+    await reload();
+  };
+
   const confirmDelete = async () => {
-    if (!deleting) return;
+    if (!deleting || fixed) return;
     setDeleteBusy(true);
     setError(null);
     try {
-      await reviews.deletePhoto(review.reviewId, deleting.photo.photoId);
-      setDeleting(null);
-      await reload();
+      await photoSaves.track(review.reviewId, deleteNow(deleting.photo.photoId));
       setStatus('사진을 지웠어요.');
       pickRef.current?.focus();
     } catch (e) {
@@ -449,6 +475,7 @@ export function PhotoManager({ reviews, accessToken, review, queueId, setReview,
   const slots = remainingSlots(photos.length, queue);
   const count = photos.length + sum.waiting + sum.uploading;
   const lockReason = drafting ? '초안을 만드는 중이라 사진을 올리거나 순서를 바꾸거나 지울 수 없어요. 캡션은 고칠 수 있어요.'
+    : starting ? STARTING_REASON
     : placing ? '다시 올린 사진을 원래 자리로 옮기는 중이에요. 잠시 뒤 순서를 바꿀 수 있어요.' : '';
   const progress = sum.active && created ? `사진 올리는 중 ${uploaded}/${total}` : '';
   const anyAnalyzed = photos.some(isAnalyzed);
@@ -484,8 +511,8 @@ export function PhotoManager({ reviews, accessToken, review, queueId, setReview,
       <p className="photo-name" title={p.fileName}>{p.fileName}</p>
       {vlog && hasNoTime(p) && <p className="photo-no-time">{NO_TIME_TEXT}</p>}
       <AnalysisLine photo={p} />
-      <PhotoKindSelect photo={p} index={i} disabled={readOnly} pending={kindPending[p.photoId]} onSave={saveKind} />
-      {showMenus && <PhotoMenuSelect photo={p} index={i} menus={menus} disabled={readOnly} pending={menuPending[p.photoId]} hintId={menuHintId} onSave={saveMenu} />}
+      <PhotoKindSelect photo={p} index={i} disabled={readOnly} starting={starting} pending={kindPending[p.photoId]} onSave={saveKind} />
+      {showMenus && <PhotoMenuSelect photo={p} index={i} menus={menus} disabled={readOnly} starting={starting} pending={menuPending[p.photoId]} hintId={menuHintId} onSave={saveMenu} />}
     </li>
   );
 
@@ -577,15 +604,15 @@ export function PhotoManager({ reviews, accessToken, review, queueId, setReview,
                 <p className="photo-name" title={p.fileName}>{p.fileName}</p>
                 {vlog && hasNoTime(p) && <p className="photo-no-time">{NO_TIME_TEXT}</p>}
                 <AnalysisLine photo={p} />
-                {showMenus && <PhotoMenuSelect photo={p} index={i} menus={menus} disabled={readOnly} pending={menuPending[p.photoId]} hintId={menuHintId} onSave={saveMenu} />}
+                {showMenus && <PhotoMenuSelect photo={p} index={i} menus={menus} disabled={readOnly} starting={starting} pending={menuPending[p.photoId]} hintId={menuHintId} onSave={saveMenu} />}
                 <CaptionInput photo={p} index={i} disabled={readOnly} onSave={saveCaption} />
                 {!readOnly && (
                   <div className="photo-actions">
-                    <button type="button" className="btn btn-icon" ref={setButtonRef(`${p.photoId}:-1`)} disabled={locked || busy || i === 0}
+                    <button type="button" className="btn btn-icon" ref={setButtonRef(`${p.photoId}:-1`)} disabled={fixed || busy || i === 0}
                             aria-label={`${i + 1}번째 사진 앞으로`} onClick={() => move(i, -1)}>←</button>
-                    <button type="button" className="btn btn-icon" ref={setButtonRef(`${p.photoId}:1`)} disabled={locked || busy || i === photos.length - 1}
+                    <button type="button" className="btn btn-icon" ref={setButtonRef(`${p.photoId}:1`)} disabled={fixed || busy || i === photos.length - 1}
                             aria-label={`${i + 1}번째 사진 뒤로`} onClick={() => move(i, 1)}>→</button>
-                    <button type="button" className="btn btn-icon btn-danger-text" disabled={locked || busy}
+                    <button type="button" className="btn btn-icon btn-danger-text" disabled={fixed || busy}
                             aria-label={`${i + 1}번째 사진 지우기`} onClick={() => setDeleting({ photo: p, index: i })}>✕</button>
                   </div>
                 )}
@@ -621,11 +648,12 @@ export function PhotoManager({ reviews, accessToken, review, queueId, setReview,
           actions={(
             <>
               <button type="button" className="btn btn-secondary" disabled={deleteBusy} onClick={() => setDeleting(null)}>취소</button>
-              <button type="button" className="btn btn-danger" disabled={deleteBusy} onClick={confirmDelete}>{deleteBusy ? '지우는 중…' : '지우기'}</button>
+              <button type="button" className="btn btn-danger" disabled={deleteBusy} aria-disabled={fixed || undefined} aria-describedby={fixed ? 'photo-delete-lock' : undefined} onClick={confirmDelete}>{deleteBusy ? '지우는 중…' : '지우기'}</button>
             </>
           )}
         >
           <p>{deleting.index + 1}번째 사진({deleting.photo.fileName})을 지울까요? 뒤 사진이 한 칸씩 당겨지고, 초안의 사진 블록 이름도 바뀌어요.</p>
+          {fixed && !deleteBusy && <p className="lock-reason" id="photo-delete-lock">{lockReason}</p>}
         </Modal>
       )}
     </section>

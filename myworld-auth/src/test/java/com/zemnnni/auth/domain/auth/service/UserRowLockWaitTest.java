@@ -264,6 +264,18 @@ class UserRowLockWaitTest {
     }
 
     @Test
+    @DisplayName("silent의 503이 싣는 Retry-After는 20초 이하다")
+    void silentRetryAfterIsAtMost20Seconds() throws Exception {
+        String rawToken = refreshTokenService.issue(userId);
+        holdUserRow();
+
+        String retryAfter = silent(rawToken).andExpect(status().isServiceUnavailable())
+                .andReturn().getResponse().getHeader(HttpHeaders.RETRY_AFTER);
+
+        assertThat(Long.parseLong(retryAfter)).isBetween(1L, 20L);
+    }
+
+    @Test
     @DisplayName("사용자 행 잠금을 제한 시간 안에 얻지 못한 갱신과 로그아웃은 503과 Retry-After로 답하고 토큰은 그대로다. 로그아웃 시각도 적지 않는다")
     void busyUserRowAnswers503() throws Exception {
         String rawToken = refreshTokenService.issue(userId);

@@ -14,6 +14,8 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/so01057/Zemnnni-MyWorld/go-common/authheader"
 
+	"github.com/so01057/Zemnnni-MyWorld/myworld-plan/internal/extract"
+	"github.com/so01057/Zemnnni-MyWorld/myworld-plan/internal/objectstore"
 	"github.com/so01057/Zemnnni-MyWorld/myworld-plan/internal/platform"
 )
 
@@ -146,7 +148,14 @@ func TestIntegrationOneConnection(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	services := Build(pool, platform.Config{StorageLocalDir: t.TempDir()})
+	claude := &fakeServer{}
+	claudeSrv := httptest.NewServer(claude)
+	defer claudeSrv.Close()
+	owner := authheader.User{ID: "01itonow000000000000000000", Role: authheader.RoleUser}
+	dir := t.TempDir()
+	services := Build(pool, platform.Config{StorageLocalDir: dir})
+	services.Extract = extract.NewService(pool, objectstore.NewLocal(dir), services.Event,
+		extract.Settings{UserIDs: []string{owner.ID}, APIKey: fmt.Sprintf("it-%d", time.Now().UnixNano()), BaseURL: claudeSrv.URL})
 	router := Router(services, guard)
 	routes := router.(chi.Routes)
 	name := func(method, pattern string) string { return method + " " + strings.TrimSuffix(pattern, "/") }
@@ -162,7 +171,6 @@ func TestIntegrationOneConnection(t *testing.T) {
 	})))
 	defer srv.Close()
 	c := client{t: t, url: srv.URL}
-	owner := authheader.User{ID: "01itonow000000000000000000", Role: authheader.RoleUser}
 	member := authheader.User{ID: "01itonmb000000000000000000", Role: authheader.RoleUser}
 	manager := authheader.User{ID: "01itonad000000000000000000", Role: authheader.RoleAdmin}
 	const (
@@ -220,6 +228,22 @@ func TestIntegrationOneConnection(t *testing.T) {
 	c.call(owner, "PUT", gifticon+"/used", nil, 200)
 	c.call(owner, "DELETE", gifticon+"/used", nil, 200)
 	c.call(owner, "DELETE", gifticon, nil, 200)
+
+	/* Event extraction: the work after the upload shares the one connection with the requests. */
+	claude.answer(500, `{}`)
+	extraction := extractions + "/" + c.settled(owner, id(c.submit(owner, "text", nil, "지어낸 글", "", 202)))["id"].(string)
+	claude.answer(200, claudeSays(found(body{"title": "하나"}), found(body{"title": "둘"})))
+	c.call(owner, "POST", extraction+"/retry", nil, 202)
+	candidates := itemsOf(c.settled(owner, strings.TrimPrefix(extraction, extractions+"/")))
+	if len(candidates) != 2 {
+		t.Fatalf("candidates %v", candidates)
+	}
+	first, second := extraction+"/items/"+candidates[0]["id"].(string), extraction+"/items/"+candidates[1]["id"].(string)
+	c.call(owner, "PATCH", first, body{"title": "하나 고침", "calendarId": calID}, 200)
+	c.call(owner, "POST", first+"/save", nil, 200)
+	c.call(owner, "DELETE", second, nil, 200)
+	c.call(owner, "DELETE", extraction, nil, 200)
+	services.Extract.Wait()
 
 	/* Notifications, push and settings. */
 	c.call(owner, "POST", plan+"/notifications/test", nil, 200)

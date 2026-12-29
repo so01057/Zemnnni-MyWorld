@@ -2,6 +2,7 @@
  * @파일명 : readGate
  * @설명 : 저장과 엇갈린 읽기의 답을 버린다(T-128g). 저장보다 먼저 나갔거나 저장 중에 나간 읽기는 저장 전의 값을 담고 있을 수 있어,
  *        그대로 받으면 방금 저장한 값이 화면에서 옛것으로 돌아간다. 버린 답이 필요했으면(needed) 저장이 끝난 뒤 한 번 다시 읽는다(reread).
+ *        초안 요청도 save로 감싸 한 차례로 친다(T-128j, lib/review.js createReviewLoader.startDraft). 시작하기 전에 읽은 draftingYn N이 늦게 와서 Y를 덮지 않는다.
  */
 export function createReadGate(reread) {
   let turn = 0; /* 저장을 시작할 때와 끝낼 때 는다 */

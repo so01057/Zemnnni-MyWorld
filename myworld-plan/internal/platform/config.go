@@ -45,6 +45,16 @@ type Config struct {
 	StorageBucket    string
 	StorageRegion    string
 	StorageLocalDir  string
+	// Event extraction (internal/extract) reads event candidates out of a photo, a voice memo or
+	// text. ExtractUserIDs are the only users who have it. Without AnthropicAPIKey nobody has it.
+	// AnthropicBaseURL points tests at a fake API; empty is the real one. Without STTURL, the
+	// address of the transcription endpoint inside the cluster, voice memos are off.
+	ExtractUserIDs    []string
+	AnthropicAPIKey   string
+	AnthropicBaseURL  string
+	ExtractModel      string
+	STTURL            string
+	ExtractDailyLimit int
 }
 
 // Load reads the environment, with local-stack defaults for everything that is not secret.
@@ -71,6 +81,12 @@ func Load() Config {
 		StorageBucket:       strings.TrimSpace(os.Getenv("STORAGE_BUCKET")),
 		StorageRegion:       env("STORAGE_REGION", "us-east-1"),
 		StorageLocalDir:     strings.TrimSpace(os.Getenv("STORAGE_LOCAL_DIR")),
+		ExtractUserIDs:      list("PLAN_EXTRACT_USER_IDS"),
+		AnthropicAPIKey:     strings.TrimSpace(os.Getenv("PLAN_ANTHROPIC_API_KEY")),
+		AnthropicBaseURL:    strings.TrimSpace(os.Getenv("PLAN_ANTHROPIC_BASE_URL")),
+		ExtractModel:        strings.TrimSpace(os.Getenv("PLAN_EXTRACT_MODEL")),
+		STTURL:              strings.TrimSpace(os.Getenv("PLAN_STT_URL")),
+		ExtractDailyLimit:   count("PLAN_EXTRACT_DAILY_LIMIT"),
 	}
 }
 
@@ -90,6 +106,14 @@ func list(key string) []string {
 		}
 	}
 	return out
+}
+
+/* count reads a positive whole number; 0 when it is missing or not one, which takes the default. */
+func count(key string) int {
+	if n, err := strconv.Atoi(strings.TrimSpace(os.Getenv(key))); err == nil && n > 0 {
+		return n
+	}
+	return 0
 }
 
 func millis(key string, fallback time.Duration) time.Duration {

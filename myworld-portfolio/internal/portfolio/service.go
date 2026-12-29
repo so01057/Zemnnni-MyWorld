@@ -39,12 +39,13 @@ func NewService(store Store) *Service {
 
 // Create stores a new portfolio for user and returns it with its links.
 func (s *Service) Create(ctx context.Context, in Input, user authheader.User) (Response, error) {
-	if in.PortfolioName == nil || strings.TrimSpace(*in.PortfolioName) == "" {
-		return Response{}, invalid("portfolioName", "포트폴리오 이름을 입력해 주세요.")
+	if in.PortfolioName == nil || blank(*in.PortfolioName) {
+		return Response{}, errNameRequired()
 	}
 	t := s.now()
-	p := Portfolio{ID: ids.NewULID(), UserID: user.ID, Name: *in.PortfolioName, Subtitle: in.Subtitle, Description: in.Description,
-		TechStack: in.TechStack, StartDt: in.StartDt, EndDt: in.EndDt, ProjectRole: in.ProjectRole, UseYn: ids.Yes,
+	p := Portfolio{ID: ids.NewULID(), UserID: user.ID, Name: *in.PortfolioName, Subtitle: nilIfBlank(in.Subtitle),
+		Description: nilIfBlank(in.Description), TechStack: nilIfBlank(in.TechStack), StartDt: nilIfBlank(in.StartDt),
+		EndDt: nilIfBlank(in.EndDt), ProjectRole: nilIfBlank(in.ProjectRole), UseYn: ids.Yes,
 		Creator: user.ID, CreateDt: t, Modifier: user.ID, ModifyDt: t}
 	var links []Link
 	if in.Links != nil {
@@ -104,14 +105,18 @@ func (s *Service) Mine(ctx context.Context, userID string) ([]Response, error) {
 	return out, nil
 }
 
-// Update changes the fields the request carries. Links given replace all links; links left out
-// stay. useYn changes only to Y or N.
+// Update changes the fields the request carries. A blank optional field is cleared; a blank name
+// is refused, as in Create. Links given replace all links; links left out stay. useYn changes
+// only to Y or N.
 func (s *Service) Update(ctx context.Context, id string, in Input, user authheader.User) (Response, error) {
 	var out Response
 	err := s.store.Tx(ctx, func(tx Store) error {
 		p, err := s.owned(ctx, tx, id, user)
 		if err != nil {
 			return err
+		}
+		if in.PortfolioName != nil && blank(*in.PortfolioName) {
+			return errNameRequired()
 		}
 		apply(p, in)
 		p.Modifier, p.ModifyDt = user.ID, s.now()
@@ -149,7 +154,7 @@ func apply(p *Portfolio, in Input) {
 		&p.StartDt: in.StartDt, &p.EndDt: in.EndDt, &p.ProjectRole: in.ProjectRole,
 	} {
 		if src != nil {
-			*dst = src
+			*dst = nilIfBlank(src)
 		}
 	}
 	if in.UseYn != nil && (*in.UseYn == ids.Yes || *in.UseYn == ids.No) {
@@ -239,6 +244,20 @@ func newLinks(portfolioID string, in []LinkInput) []Link {
 			URL: strings.TrimSpace(*l.LinkURL), SortOrder: i})
 	}
 	return out
+}
+
+func blank(s string) bool { return strings.TrimSpace(s) == "" }
+
+// nilIfBlank stores an empty optional field as NULL. Other values stay as sent, spaces included.
+func nilIfBlank(s *string) *string {
+	if s == nil || blank(*s) {
+		return nil
+	}
+	return s
+}
+
+func errNameRequired() error {
+	return invalid("portfolioName", "포트폴리오 이름을 입력해 주세요.")
 }
 
 func invalid(field, msg string) error {

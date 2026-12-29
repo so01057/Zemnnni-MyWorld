@@ -27,148 +27,156 @@ spring:
 
   cloud:
     gateway:
-      default-filters:
-        - DedupeResponseHeader=Access-Control-Allow-Credentials Access-Control-Allow-Origin
-      globalcors:
-        cors-configurations:
-          '[/**]':
-            # 실제로 API를 호출하는 UI만 명시한다(와일드카드·localhost 금지 — 자격증명 쿠키를 함께 보내므로).
-            # 로컬 개발의 localhost는 application-local.yml에서 더한다. UI가 늘면 CORS_ALLOWED_ORIGINS(쉼표 구분)로 바꾼다.
-            allowedOrigins: ${CORS_ALLOWED_ORIGINS:https://zemnnni.com,https://auth.zemnnni.com,https://admin.zemnnni.com,https://portfolio.zemnnni.com,https://invest.zemnnni.com,https://plan.zemnnni.com,https://blog.zemnnni.com,https://yuunnmy.zemnnni.com,https://notify.zemnnni.com}
-            allowedMethods:
-              - GET
-              - POST
-              - PUT
-              - PATCH
-              - DELETE
-              - OPTIONS
-            allowedHeaders: "*"
-            # 429·503의 Retry-After(초)를 화면이 읽을 수 있게 한다. 적지 않으면 브라우저가 다른 출처의 화면에 숨긴다.
-            exposedHeaders:
-              - Retry-After
-            allowCredentials: true
-      routes:
-        # 인증 서버 라우팅
-        - id: myworld-auth-route
-          uri: ${AUTH_SERVICE_URL:http://localhost:8081}
-          predicates:
-            - Path=/api/v1/auth/**, /api/v1/users/**, /api/v1/portal/**
+      server:
+        webflux:
+          # 앞단(Traefik)이 적은 X-Forwarded-*를 뒤 서비스까지 넘긴다. 적지 않으면 지워져 뒤 서비스가 사용자 주소와 https를 알 수 없다.
+          # 쿠버네티스에서는 연결한 상대의 주소가 이미 X-Forwarded-For의 값이라 앞단의 주소로 가를 수 없어 모두 받는다
+          trusted-proxies: '.*'
+          # Forwarded는 읽는 서비스가 없어 넘기지 않는다
+          forwarded:
+            enabled: false
+          default-filters:
+            - DedupeResponseHeader=Access-Control-Allow-Credentials Access-Control-Allow-Origin
+          globalcors:
+            cors-configurations:
+              '[/**]':
+                # 실제로 API를 호출하는 UI만 명시한다(와일드카드·localhost 금지 — 자격증명 쿠키를 함께 보내므로).
+                # 로컬 개발의 localhost는 application-local.yml에서 더한다. UI가 늘면 CORS_ALLOWED_ORIGINS(쉼표 구분)로 바꾼다.
+                allowedOrigins: ${CORS_ALLOWED_ORIGINS:https://zemnnni.com,https://auth.zemnnni.com,https://admin.zemnnni.com,https://portfolio.zemnnni.com,https://invest.zemnnni.com,https://plan.zemnnni.com,https://blog.zemnnni.com,https://yuunnmy.zemnnni.com,https://notify.zemnnni.com}
+                allowedMethods:
+                  - GET
+                  - POST
+                  - PUT
+                  - PATCH
+                  - DELETE
+                  - OPTIONS
+                allowedHeaders: "*"
+                # 429·503의 Retry-After(초)를 화면이 읽을 수 있게 한다. 적지 않으면 브라우저가 다른 출처의 화면에 숨긴다.
+                exposedHeaders:
+                  - Retry-After
+                allowCredentials: true
+          routes:
+            # 인증 서버 라우팅
+            - id: myworld-auth-route
+              uri: ${AUTH_SERVICE_URL:http://localhost:8081}
+              predicates:
+                - Path=/api/v1/auth/**, /api/v1/users/**, /api/v1/portal/**
 
-        # OAuth2 소셜 로그인 플로우 라우팅 (auth-service 직접 처리)
-        - id: myworld-auth-oauth2-route
-          uri: ${AUTH_SERVICE_URL:http://localhost:8081}
-          predicates:
-            - Path=/oauth2/**, /login/oauth2/**
+            # OAuth2 소셜 로그인 플로우 라우팅 (auth-service 직접 처리)
+            - id: myworld-auth-oauth2-route
+              uri: ${AUTH_SERVICE_URL:http://localhost:8081}
+              predicates:
+                - Path=/oauth2/**, /login/oauth2/**
         
-        # 포트폴리오 분석 서비스 라우팅
-        - id: myworld-portfolio-route
-          uri: ${PORTFOLIO_SERVICE_URL:http://localhost:8082}
-          predicates:
-            - Path=/api/v1/portfolios/**
+            # 포트폴리오 분석 서비스 라우팅
+            - id: myworld-portfolio-route
+              uri: ${PORTFOLIO_SERVICE_URL:http://localhost:8082}
+              predicates:
+                - Path=/api/v1/portfolios/**
 
-        # 포트폴리오 서비스 관리자 API (등급, 접근 정책). 권한은 서비스의 접근 정책 필터가 /**/admin/** 를 관리자 전용으로 본다
-        - id: myworld-portfolio-admin-route
-          uri: ${PORTFOLIO_SERVICE_URL:http://localhost:8082}
-          predicates:
-            - Path=/api/v1/portfolio/**
+            # 포트폴리오 서비스 관리자 API (등급, 접근 정책). 권한은 서비스의 접근 정책 필터가 /**/admin/** 를 관리자 전용으로 본다
+            - id: myworld-portfolio-admin-route
+              uri: ${PORTFOLIO_SERVICE_URL:http://localhost:8082}
+              predicates:
+                - Path=/api/v1/portfolio/**
 
-        # 포트폴리오 서비스 멤버십 가입/조회 라우팅
-        - id: myworld-membership-route
-          uri: ${PORTFOLIO_SERVICE_URL:http://localhost:8082}
-          predicates:
-            - Path=/api/v1/membership/**
+            # 포트폴리오 서비스 멤버십 가입/조회 라우팅
+            - id: myworld-membership-route
+              uri: ${PORTFOLIO_SERVICE_URL:http://localhost:8082}
+              predicates:
+                - Path=/api/v1/membership/**
 
-        # 기술 스택 마스터 데이터 조회 라우팅 (공개 API)
-        - id: myworld-tech-stacks-route
-          uri: ${PORTFOLIO_SERVICE_URL:http://localhost:8082}
-          predicates:
-            - Path=/api/v1/tech-stacks/**
+            # 기술 스택 마스터 데이터 조회 라우팅 (공개 API)
+            - id: myworld-tech-stacks-route
+              uri: ${PORTFOLIO_SERVICE_URL:http://localhost:8082}
+              predicates:
+                - Path=/api/v1/tech-stacks/**
 
-        # 공통 코드 조회 라우팅 (공개 API)
-        - id: myworld-codes-route
-          uri: ${PORTFOLIO_SERVICE_URL:http://localhost:8082}
-          predicates:
-            - Path=/api/v1/codes/**
+            # 공통 코드 조회 라우팅 (공개 API)
+            - id: myworld-codes-route
+              uri: ${PORTFOLIO_SERVICE_URL:http://localhost:8082}
+              predicates:
+                - Path=/api/v1/codes/**
 
-        # 헬스체크 라우팅 (각 서비스 직접 헬스 확인용)
-        - id: myworld-auth-health
-          uri: ${AUTH_SERVICE_URL:http://localhost:8081}
-          predicates:
-            - Path=/auth/health
-          filters:
-            - RewritePath=/auth/health, /health
+            # 헬스체크 라우팅 (각 서비스 직접 헬스 확인용)
+            - id: myworld-auth-health
+              uri: ${AUTH_SERVICE_URL:http://localhost:8081}
+              predicates:
+                - Path=/auth/health
+              filters:
+                - RewritePath=/auth/health, /health
 
-        - id: myworld-portfolio-health
-          uri: ${PORTFOLIO_SERVICE_URL:http://localhost:8082}
-          predicates:
-            - Path=/portfolio/health
-          filters:
-            - RewritePath=/portfolio/health, /health
+            - id: myworld-portfolio-health
+              uri: ${PORTFOLIO_SERVICE_URL:http://localhost:8082}
+              predicates:
+                - Path=/portfolio/health
+              filters:
+                - RewritePath=/portfolio/health, /health
 
-        # 투자 관리 서비스 라우팅
-        - id: myworld-invest-route
-          uri: ${INVEST_SERVICE_URL:http://localhost:8083}
-          predicates:
-            - Path=/api/v1/invest/**
+            # 투자 관리 서비스 라우팅
+            - id: myworld-invest-route
+              uri: ${INVEST_SERVICE_URL:http://localhost:8083}
+              predicates:
+                - Path=/api/v1/invest/**
 
-        - id: myworld-invest-health
-          uri: ${INVEST_SERVICE_URL:http://localhost:8083}
-          predicates:
-            - Path=/invest/health
-          filters:
-            - RewritePath=/invest/health, /health
+            - id: myworld-invest-health
+              uri: ${INVEST_SERVICE_URL:http://localhost:8083}
+              predicates:
+                - Path=/invest/health
+              filters:
+                - RewritePath=/invest/health, /health
 
-        # 공유 캘린더/TODO 서비스 라우팅
-        - id: myworld-plan-route
-          uri: ${PLAN_SERVICE_URL:http://localhost:8084}
-          predicates:
-            - Path=/api/v1/plan/**
+            # 공유 캘린더/TODO 서비스 라우팅
+            - id: myworld-plan-route
+              uri: ${PLAN_SERVICE_URL:http://localhost:8084}
+              predicates:
+                - Path=/api/v1/plan/**
 
-        - id: myworld-plan-health
-          uri: ${PLAN_SERVICE_URL:http://localhost:8084}
-          predicates:
-            - Path=/plan/health
-          filters:
-            - RewritePath=/plan/health, /health
+            - id: myworld-plan-health
+              uri: ${PLAN_SERVICE_URL:http://localhost:8084}
+              predicates:
+                - Path=/plan/health
+              filters:
+                - RewritePath=/plan/health, /health
 
-        # 개발 블로그 (Go 서비스). 전부 공개 경로이고, 관리 경로(/admin/**)는 블로그 서비스가 X-User-Role로 막는다
-        - id: myworld-blog-route
-          uri: ${BLOG_SERVICE_URL:http://localhost:8085}
-          predicates:
-            - Path=/api/v1/blog/**
+            # 개발 블로그 (Go 서비스). 전부 공개 경로이고, 관리 경로(/admin/**)는 블로그 서비스가 X-User-Role로 막는다
+            - id: myworld-blog-route
+              uri: ${BLOG_SERVICE_URL:http://localhost:8085}
+              predicates:
+                - Path=/api/v1/blog/**
 
-        - id: myworld-blog-health
-          uri: ${BLOG_SERVICE_URL:http://localhost:8085}
-          predicates:
-            - Path=/blog/health
-          filters:
-            - RewritePath=/blog/health, /health
+            - id: myworld-blog-health
+              uri: ${BLOG_SERVICE_URL:http://localhost:8085}
+              predicates:
+                - Path=/blog/health
+              filters:
+                - RewritePath=/blog/health, /health
 
-        # 블로그 주인 기능 모음 (Go 서비스). 모든 경로가 JWT 필요, 허용 사용자 검사는 JwtAuthorizationFilter가 한다.
-        # 사진 업로드(여러 장, 장당 20MB) 본문은 게이트웨이가 모으지 않고 그대로 흘려 보낸다(본문을 읽는 필터를 붙이지 않는다)
-        - id: myworld-yuunnmy-route
-          uri: ${YUUNNMY_SERVICE_URL:http://localhost:8086}
-          predicates:
-            - Path=/api/v1/yuunnmy/**
+            # 블로그 주인 기능 모음 (Go 서비스). 모든 경로가 JWT 필요, 허용 사용자 검사는 JwtAuthorizationFilter가 한다.
+            # 사진 업로드(여러 장, 장당 20MB) 본문은 게이트웨이가 모으지 않고 그대로 흘려 보낸다(본문을 읽는 필터를 붙이지 않는다)
+            - id: myworld-yuunnmy-route
+              uri: ${YUUNNMY_SERVICE_URL:http://localhost:8086}
+              predicates:
+                - Path=/api/v1/yuunnmy/**
 
-        - id: myworld-yuunnmy-health
-          uri: ${YUUNNMY_SERVICE_URL:http://localhost:8086}
-          predicates:
-            - Path=/yuunnmy/health
-          filters:
-            - RewritePath=/yuunnmy/health, /health
+            - id: myworld-yuunnmy-health
+              uri: ${YUUNNMY_SERVICE_URL:http://localhost:8086}
+              predicates:
+                - Path=/yuunnmy/health
+              filters:
+                - RewritePath=/yuunnmy/health, /health
 
-        # 알림 서비스 (Go 서비스). 로그인한 MyWorld 사용자 누구나 쓴다(허용 목록 없음). 모든 경로가 JWT 필요하고
-        # 토큰은 Authorization 헤더로만 받는다(?access_token= 쿼리는 JwtAuthorizationFilter가 받지 않는다).
-        # 응답을 읽거나 모으는 필터를 붙이지 않는다(실시간 연결 SSE가 그대로 흘러가야 한다)
-        - id: myworld-notify-route
-          uri: ${NOTIFY_SERVICE_URL:http://localhost:8087}
-          predicates:
-            - Path=/api/v1/notify/**
+            # 알림 서비스 (Go 서비스). 로그인한 MyWorld 사용자 누구나 쓴다(허용 목록 없음). 모든 경로가 JWT 필요하고
+            # 토큰은 Authorization 헤더로만 받는다(?access_token= 쿼리는 JwtAuthorizationFilter가 받지 않는다).
+            # 응답을 읽거나 모으는 필터를 붙이지 않는다(실시간 연결 SSE가 그대로 흘러가야 한다)
+            - id: myworld-notify-route
+              uri: ${NOTIFY_SERVICE_URL:http://localhost:8087}
+              predicates:
+                - Path=/api/v1/notify/**
 
-        - id: myworld-notify-health
-          uri: ${NOTIFY_SERVICE_URL:http://localhost:8087}
-          predicates:
-            - Path=/notify/health
-          filters:
-            - RewritePath=/notify/health, /health
+            - id: myworld-notify-health
+              uri: ${NOTIFY_SERVICE_URL:http://localhost:8087}
+              predicates:
+                - Path=/notify/health
+              filters:
+                - RewritePath=/notify/health, /health
