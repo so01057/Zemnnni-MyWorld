@@ -21,6 +21,7 @@
  *        사진을 기다리는 초안도 저장하지 않은 글이 있으면 시작하지 않고 그렇게 알린다(T-128i). 이 안내는 다시 저장을 시작하거나 남은 글을 되돌릴 때까지 보인다.
  *        다른 곳에서도 바뀐 칸과 겹치면 맨 위 카드에 한 줄로 알리고, 그 안내를 아직 보이지 않았으면 저장을 한 번 멈춘다.
  *        초안은 사진에서 바꾼 것의 저장이 모두 끝난 뒤에 시작한다(T-128j, lib/photoSaves.js). 실패했거나 10초가 지나면 시작하지 않고 알린다.
+ *        초안 요청보다 먼저 나간 읽기의 답은 버리고 다시 읽는다(lib/review.js createReviewLoader). 늦게 온 옛 답이 "만드는 중"을 풀지 않게 한다.
  */
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
@@ -510,6 +511,8 @@ export function ReviewPage({ reviews, accessToken, reviewId }) {
       reviews, reviewId, setReview, takeReview, setDrafts, setForm,
       isOpen: () => Boolean(live.current.review),
       read: (get) => photoGate.read(() => gate.read(get)),
+      turn: gate.save,
+      takeMissed: gate.takeMissed,
     }),
     [reviews, reviewId, setReview, takeReview, gate, photoGate],
   );
@@ -537,14 +540,16 @@ export function ReviewPage({ reviews, accessToken, reviewId }) {
     if (!opened) return undefined;
     let here = true;
     leftover.saving?.then(() => { if (here) reloadPhotos(); });
-    leftover.starting?.then((held) => {
-      if (!here) return;
-      setBusy(null);
-      if (held) setDraftError({ local: true, message: held });
-      reloadPhotos();
-    });
+    if (leftover.starting) {
+      loader.afterStart(leftover.starting).then((held) => {
+        if (!here) return;
+        if (held) setDraftError({ local: true, message: held });
+        /* 다시 읽은 답이 온 뒤에 단추를 푼다. 먼저 풀면 그 사이 "초안 만들기"가 잠깐 눌린다 */
+        reloadPhotos().then(() => { if (here) setBusy(null); });
+      });
+    }
     return () => { here = false; };
-  }, [opened, leftover, reloadPhotos]);
+  }, [opened, leftover, loader, reloadPhotos]);
 
   const readOnly = isLocked(review?.status);
   const drafting = review?.draftingYn === 'Y';
@@ -631,17 +636,14 @@ export function ReviewPage({ reviews, accessToken, reviewId }) {
     setDraftError(null);
     setBusy('draft');
     try {
-      const next = await gate.read(() => reviews.startDraft(reviewId));
-      restart();
-      setFinished(false);
-      if (next) takeReview(withoutPhotos(next));
+      await loader.startDraft({ before: () => { restart(); setFinished(false); } });
       setMessage(DRAFTING_TEXT);
     } catch (e) {
       setDraftError(e);
     } finally {
       setBusy(null);
     }
-  }, [reviews, reviewId, takeReview, gate]);
+  }, [loader]);
 
   /* "바꿀 수 없어요"는 맛집 리뷰로 골라져 있을 때만 맞는 말이다 */
   const barError = vlog && saveError?.code === 'REVIEW047' ? null : saveError;
