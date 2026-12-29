@@ -1909,7 +1909,7 @@ const pendingAnswer = (status, provider, extra = {}) => ({ match: AUTH_PENDING, 
 const PENDING_PATH = (status) => `/?oauth_pending=made-up-pending&status=${status}`;
 /*
  * 로그인한 뒤 돌아가는 앱(redirect_uri 가 없으면 관리자 화면)의 자리. 그 앱은 이 묶음에 떠 있지 않을 수 있어 화면만 지어낸다.
- * 브라우저에 남은 로그인 쿠키로 진짜 게이트웨이에 silent 로그인을 해 보고, 돌아온 주소와 결과를 글로 적는다.
+ * 브라우저에 남은 로그인 쿠키로 진짜 게이트웨이에 silent 로그인을 해 보고, 돌아온 주소와 결과를 글로 적는다. 주소의 쿼리 값은 적지 않는다.
  * 요청은 이 화면이 아니라 컨텍스트가 보낸다. Chromium 은 지어낸 화면이 localhost 로 보내는 요청을 막는다
  */
 const LOGIN_LANDING = {
@@ -1919,9 +1919,13 @@ const LOGIN_LANDING = {
     if (new URL(url).origin !== 'http://localhost:5178') return route.fallback();
     const res = await pageOf(route).context().request.post(`${gateway}/api/v1/auth/silent`);
     const token = res.ok() ? (await res.json()).data?.accessToken : null;
-    return authStub(route, `<p>돌아온 주소 [${url}]</p><p>${token ? '로그인됨' : `로그인 안 됨 (${res.status()})`}</p>`);
+    const { origin, pathname, search } = new URL(url);
+    return authStub(route, `<p>돌아온 주소 [${origin}${pathname}${search ? ' 쿼리 있음' : ''}]</p><p>${token ? '로그인됨' : `로그인 안 됨 (${res.status()})`}</p>`);
   },
 };
+
+/* 없는 아이디는 실행마다 새로 짓는다. auth 는 틀린 로그인을 아이디별로 세므로 같은 스택에서 여러 번 돌려도 쌓이지 않는다 */
+const UNKNOWN_LOGIN_ID = `nobody-${Date.now().toString(36)}`;
 
 /*
  * 화면 목록. 화면 하나는 { name, path?, actions?, mock?, seed?, anonymous? }.
@@ -1959,7 +1963,7 @@ const APPS = {
     scenes: [
       { name: 'login', expectText: ['myworld 통합 계정으로 로그인하세요.', '회원가입'] },
       { name: 'register', actions: [{ click: '회원가입' }, { focus: 'input[placeholder="표시 이름"]' }], expectText: 'myworld 통합 계정을 만드세요.' },
-      { name: 'login-error', actions: [{ fill: ['input[placeholder="아이디"]', 'nobody-here'] }, { fill: ['input[type="password"]', 'Wrong-pass-1!'] }, { css: 'form button:not([type="button"])' }, { wait: 1200 }], expectText: '아이디 또는 비밀번호가 맞지 않아요.' },
+      { name: 'login-error', actions: [{ fill: ['input[placeholder="아이디"]', UNKNOWN_LOGIN_ID] }, { fill: ['input[type="password"]', 'Wrong-pass-1!'] }, { css: 'form button:not([type="button"])' }, { wait: 1200 }], expectText: '아이디 또는 비밀번호가 맞지 않아요.' },
       { name: 'login-empty', actions: [{ css: 'form button:text-is("로그인")' }], expectText: '아이디와 비밀번호를 입력해 주세요.' },
       { name: 'login-success', only: 'mobile', fulfill: [LOGIN_LANDING], actions: [{ signIn: true }, { focus: 'main:has-text("돌아온 주소")' }], expectText: ['돌아온 주소 [http://localhost:5178/]', '로그인됨'] },
       { name: 'social-both', fulfill: [socialProviders('google', 'kakao')], expectText: ['또는', 'Google로 계속', '카카오로 계속'] },
