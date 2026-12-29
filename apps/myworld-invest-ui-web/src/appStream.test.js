@@ -8,6 +8,7 @@ import { elementsIn, mountHooks, textOf } from '../../myworld-ui-common/src/test
 import { RECONNECT_BASE_MS } from './dashboard/dashboardStream.js';
 import { QUOTE_FLUSH_MS } from './dashboard/quoteBoard.js';
 import { IDLE_TICK_MS, LATE_MIN_MS, LATE_TEXT } from './dashboard/streamStatus.js';
+import { holdingRename } from './dashboard/detailHolding.js';
 import { loadApp } from './testing/loadApp.js';
 
 const loading = loadApp();
@@ -205,11 +206,61 @@ test('스트림이 다시 붙으면 값은 두고 "시세 실시간"만 거둔�
   assert.equal(live(), 'LIVE · 시세 실시간');
 });
 
-test('값이 늦으면 머리말과 폰 안내에 마지막으로 받은 시각이 한 번씩 있고, 알림 칸에는 시각이 없다', async () => {
+test('시세가 얹힌 동안 늦으면 그 시각이 잔고를 읽은 때라고 밝힌다', async () => {
   await send('dashboard', DASHBOARD);
   await send('quote', quote(120, 2000));
   await flush();
   assert.equal(live(), 'LIVE · 시세 실시간');
+  await fallBehind();
+  const [, time] = textOf(classed('sse-late')[0]).match(/ 잔고 (\d{2}:\d{2}) 기준$/);
+  assert.equal(textOf(await drawChild('PhoneStreamNotice')), `${LATE_TEXT} (잔고 ${time} 기준)`);
+});
+
+test('두 장이 모두 닫혔으면 연결된 동안 머리말과 본문에 장 마감이 있고, 하나라도 열리면 없다', async () => {
+  await send('dashboard', DASHBOARD);
+  assert.equal(classed('market-closed-head').length, 0);
+  assert.equal(shown('MarketStrip').props.closed, '');
+  const closed = { KR: { state: 'CLOSED', nextOpen: null }, US: { state: 'CLOSED', nextOpen: null } };
+  await send('dashboard', { ...DASHBOARD, marketState: closed });
+  assert.equal(textOf(classed('market-closed-head')[0]), '장 마감');
+  assert.equal(shown('MarketStrip').props.closed, '장 마감');
+  streams.at(-1).close();
+  await drawn();
+  assert.equal(classed('market-closed-head').length, 0);
+});
+
+test('상세를 연 채 직접 입력의 묶음 이름을 바꿔도 보유 현황이 그 줄을 따라간다', async () => {
+  const manual = (label) => ({ ...held(`MANUAL:${label}`, 'A', 100), brokerCode: 'MANUAL', accountNickname: label });
+  await send('dashboard', { ...DASHBOARD, positions: [manual('가 묶음')] });
+  shown('Holdings').props.onOpen(shown('Holdings').props.positions[0]);
+  await drawn();
+  elementsIn(view.result).find((el) => el.props?.moreActions).props.moreActions.find((action) => action.key === 'manual-holdings').onClick();
+  await drawn();
+  shown('ManualHoldingsDialog').props.onChanged(holdingRename({ stockCode: 'A', currency: 'KRW', accountLabel: '가 묶음' }, { stockCode: 'A', accountLabel: '나 묶음' }));
+  await drawn();
+  assert.equal(shown('StockDetailPage').props.position.accountNickname, '나 묶음');
+  await send('dashboard', { ...DASHBOARD, positions: [manual('나 묶음')] });
+  assert.equal(shown('StockDetailPage').props.holding?.accountNickname, '나 묶음');
+});
+
+test('상세의 "내 보유 현황"에는 연 때의 줄이 아니라 지금 줄을 넘긴다', async (t) => {
+  /* 상세의 시세 폴링이 시험을 붙들지 않게 한다 */
+  const { setInterval: realInterval } = globalThis;
+  globalThis.setInterval = () => 0;
+  t.after(() => { globalThis.setInterval = realInterval; });
+  await send('dashboard', DASHBOARD);
+  shown('Holdings').props.onOpen(DASHBOARD.positions[0]);
+  await drawn();
+  await send('quote', quote(120, 2000));
+  await flush();
+  const mine = async () => elementsIn(await drawChild('StockDetailPage')).find((el) => el.type?.name === 'MyHolding').props.holding;
+  assert.equal((await mine()).currentPrice, 120);
+  await send('dashboard', { ...DASHBOARD, positions: [DASHBOARD.positions[1]] });
+  assert.equal(await mine(), null);
+});
+
+test('값이 늦으면 머리말과 폰 안내에 마지막으로 받은 시각이 한 번씩 있고, 알림 칸에는 시각이 없다', async () => {
+  await send('dashboard', DASHBOARD);
   assert.equal(await drawChild('PhoneStreamNotice'), null);
   const updated = textOf(classed('last-updated')[0]);
   assert.match(updated, /\d{2}:\d{2}:\d{2}$/);
@@ -270,4 +321,83 @@ test('종목검색 창의 검색 칸은 150자까지만 받는다', async () => 
   await drawn();
   const input = elementsIn(await drawChild('StockSearchModal')).find((el) => el.type === 'input');
   assert.equal(input.props.maxLength, 150);
+});
+
+test('옛 배당 계획의 값이 남아 있어도 화면을 열고 탭과 직접 입력 창을 보는 것만으로는 아무것도 쓰지 않는다', async () => {
+  const entry = JSON.stringify({ 'A_MANUAL:지어낸 묶음': { dps: '10', frequency: 'ANNUAL' }, A_K1: { dps: '1', frequency: 'ANNUAL' } });
+  const stored = { 'investDividend:user-b': entry, investDividend: entry };
+  const touched = [];
+  globalThis.window.localStorage = {
+    getItem: (key) => stored[key] ?? null,
+    setItem: (key) => { touched.push(key); }, removeItem: (key) => { touched.push(key); },
+  };
+  const asked = [];
+  const wrote = [];
+  const { fetch } = globalThis;
+  globalThis.fetch = (url, init) => { if ((init?.method ?? 'GET') !== 'GET') wrote.push(`${init.method} ${url}`); return fetch(url, init); };
+  const write = (method) => async (path) => { wrote.push(`${method} ${path}`); return null; };
+  const accessToken = `header.${Buffer.from(JSON.stringify({ sub: 'user-b' })).toString('base64url')}.signature`;
+  globalThis.__investTestSession = { ...globalThis.__investTestSession, accessToken, api: {
+    get: async (path) => { asked.push(path); return path.endsWith('/manual-holdings') ? [{ id: 'ROW1', stockCode: 'A', accountLabel: '지어낸 묶음', dividendPerShare: null }] : null; },
+    post: write('POST'), put: write('PUT'), patch: write('PATCH'), delete: write('DELETE'),
+  } };
+  await drawn();
+  await send('dashboard', { ...DASHBOARD, hasManual: true });
+  for (const name of ['배당', '거래내역', '보유 종목']) { classed('tab').find((el) => textOf(el).startsWith(name)).props.onClick(); await drawn(); }
+  const menu = elementsIn(view.result).flatMap((el) => Object.values(el.props ?? {})).filter(Array.isArray).flat();
+  menu.find((item) => item?.key === 'manual-holdings').onClick();
+  await drawn();
+  assert.equal(shown('ManualHoldingsDialog').props.oldDividendKey, 'investDividend:user-b');
+  assert.ok(asked.length > 0);
+  assert.deepEqual(wrote, []);
+  assert.deepEqual(touched.filter((key) => key.startsWith('investDividend')), []);
+});
+
+test('시장이나 계좌를 골라 둔 동안만 거래내역과 배당 탭에 전체가 보인다고 적고, 보유 종목 탭에는 없다', async () => {
+  await send('dashboard', DASHBOARD);
+  const note = () => classed('tab-filter-note').length;
+  const open = async (name) => { classed('tab').find((el) => textOf(el).startsWith(name)).props.onClick(); await drawn(); };
+  await open('배당');
+  assert.equal(note(), 0);
+  shown('FilterBar').props.onMarketChange('US');
+  await drawn();
+  assert.equal(note(), 1);
+  await open('거래내역');
+  assert.equal(note(), 1);
+  await open('보유 종목');
+  assert.equal(note(), 0);
+  shown('FilterBar').props.onMarketChange('ALL');
+  shown('FilterBar').props.onAccountChange('K1');
+  await open('배당');
+  assert.equal(note(), 1);
+});
+
+test('종목 상세: 앞 종목의 늦은 답은 버린다', async (t) => {
+  const { setInterval: realInterval } = globalThis;
+  globalThis.setInterval = () => 0;
+  t.after(() => { globalThis.setInterval = realInterval; });
+  await send('dashboard', DASHBOARD);
+  shown('Holdings').props.onOpen(DASHBOARD.positions[0]);
+  await drawn();
+  const { React } = await loading;
+  const { type, props } = shown('StockDetailPage');
+  const answers = {};
+  const later = (kind) => (code) => new Promise((resolve) => { answers[`${kind} ${code}`] = resolve; });
+  const investApi = { getStockChart: later('chart'), getStockPrice: later('price'), getStockDetail: later('detail') };
+  let stockCode = 'A';
+  const page = mountHooks(React, () => type({ ...props, investApi, stockCode, position: undefined, holding: null, stockItem: { nameKr: `지어낸 ${stockCode}`, country: 'KR' } }));
+  await page.settle();
+  stockCode = 'B';
+  await page.settle();
+  answers['detail B']({ stockCode: 'B', stockName: '뒤 종목', currentPrice: 20 });
+  answers['chart B']({ candles: [{ close: 1 }, { close: 2 }] });
+  await page.settle();
+  answers['detail A']({ stockCode: 'A', stockName: '앞 종목', currentPrice: 10 });
+  answers['price A']({ currentPrice: 11 });
+  answers['chart A']({ candles: [{ close: 5 }, { close: 6 }, { close: 7 }] });
+  await page.settle();
+  const named = (name) => elementsIn(page.result).find((el) => el.props?.className === name || el.type?.name === name);
+  assert.equal(textOf(named('stock-page-stock-name')), '뒤 종목');
+  assert.match(textOf(named('stock-page-price')), /^20원/);
+  assert.equal(named('LineChart').props.candles.length, 2);
 });

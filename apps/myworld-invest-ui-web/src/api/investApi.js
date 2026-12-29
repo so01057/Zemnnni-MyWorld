@@ -11,6 +11,7 @@
 const INVEST = '/api/v1/invest';
 const BROKER_KEYS = `${INVEST}/broker-keys`;
 const MANUAL_HOLDINGS = `${INVEST}/manual-holdings`;
+const DIVIDENDS = `${INVEST}/dividends`;
 const NOTIF = `${INVEST}/notification`;
 const stockPath = (stockCode) => `${INVEST}/stocks/${encodeURIComponent(stockCode)}`;
 
@@ -22,6 +23,12 @@ export function createInvestApi(api) {
   return {
     getDashboard: () => api.get(`${INVEST}/dashboard`),
 
+    /* 거래내역 한 쪽(50건까지). 첫 쪽은 { types }, 다음 쪽은 { cursor }만 보낸다. 아래 셋도 options.signal로 끊는다 */
+    listTransactions: (query, options) => api.get(`${INVEST}/transactions`, { ...options, query }),
+    getDividendSummary: (year, options) => api.get(`${DIVIDENDS}/summary`, { ...options, query: { year } }),
+    listDividends: (query, options) => api.get(DIVIDENDS, { ...options, query }),
+    listMarketIndicators: (options) => api.get(`${INVEST}/market/indicators`, options),
+
     listBrokerKeys: () => api.get(BROKER_KEYS),
     createBrokerKey: (body) => api.post(BROKER_KEYS, body),
     updateBrokerKey: (id, body) => api.put(`${BROKER_KEYS}/${id}`, body),
@@ -32,7 +39,8 @@ export function createInvestApi(api) {
 
     listManualHoldings: () => api.get(MANUAL_HOLDINGS),
     createManualHolding: (body) => api.post(MANUAL_HOLDINGS, body),
-    updateManualHolding: (id, body) => api.put(`${MANUAL_HOLDINGS}/${encodeURIComponent(id)}`, body),
+    /* 보낸 칸만 바꾼다. body.expectedStockCode(보고 있던 종목)가 저장된 종목과 다르면 409 INV028이다. options.signal로 끊는다 */
+    patchManualHolding: (id, body, options) => api.patch(`${MANUAL_HOLDINGS}/${encodeURIComponent(id)}`, body, options),
     deleteManualHolding: (id) => api.delete(`${MANUAL_HOLDINGS}/${encodeURIComponent(id)}`),
 
     searchStocks: (q, limit) => api.get(`${INVEST}/stocks/search`, { query: { q, limit } }),
