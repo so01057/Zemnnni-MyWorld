@@ -106,6 +106,7 @@ CI 결과로 볼 수 없는 확인은 이런 것이다.
 4. 증거를 받은 뒤 그 브랜치만 지운다(`git push origin --delete verify/pr-<번호>`).
 
 - 새 시험의 결과는 `.dev/evidence/` 아래에 쓴다. 그래야 `verify-evidence*`에 담긴다.
+- 스모크 증거는 저장할 때 로그인 값을 가리지만 가리지 못하는 꼴이 있으니, 증거에는 임시 계정과 지어낸 값만 쓴다.
 - 같은 브랜치에서 다시 실행하면 앞 실행이 취소된다.
 - `verify-units`와 `verify-screens` job은 저마다 25분에 끊기고, checkout은 5분에 끊긴다. 끊긴 job이 있으면 `verify`가 실패한다.
 

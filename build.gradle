@@ -7,12 +7,17 @@ plugins {
 ext {
     // 라이브러리 전역 버전 통합 관리
     springBootVersion = '3.5.16'
-    postgresqlVersion = '42.7.11'
+    postgresqlVersion = '42.7.15'
     lombokVersion = '1.18.46'
     ulidCreatorVersion = '5.2.3'
     querydslVersion = '5.1.0'
     springCloudVersion = '2025.0.3'
     awsSdkVersion = '2.25.60'
+
+    /* 아래 셋과 postgresqlVersion은 Spring Boot(3.5.16)가 정한 값보다 높은 같은 계열의 최신 고침 버전이다. Spring Boot를 올려 정한 값이 이 값 이상이 되면 아래 줄은 지우고 postgresqlVersion은 맞춘다 */
+    set('jackson-bom.version', '2.21.10')
+    set('tomcat.version', '10.1.63')
+    set('netty.version', '4.1.142.Final')
 }
 
 allprojects {
