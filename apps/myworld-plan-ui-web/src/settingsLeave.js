@@ -6,7 +6,7 @@
  */
 /* 답이 없는 요청을 끊는 시간. 같은 칸의 다음 저장과 Pink 기록 창이 끝없이 기다리지 않게 한다 */
 export const REQUEST_LIMIT_MS = 20000;
-/* 저장이 실패한 뒤의 다시 읽기는 더 일찍 끊는다. 그동안 Pink 기록 창이 닫히지 않는다 */
+/* 저장한 뒤의 다시 읽기를 기다리는 시간. 그동안 Pink 기록 창이 닫히지 않으므로 더 짧다 */
 export const REREAD_LIMIT_MS = 5000;
 const SLOW_MESSAGE = '연결이 느려 끝내지 못했어요. 잠시 뒤 다시 시도해 주세요.';
 
@@ -19,6 +19,17 @@ export async function limited(call, limitMs = REQUEST_LIMIT_MS) {
   } catch (error) {
     controller.signal.throwIfAborted();
     throw error;
+  } finally {
+    clearTimeout(limit);
+  }
+}
+
+/* 다시 읽기들이 limitMs 안에 모두 끝났으면 true. 넘거나 하나라도 실패하면 바로 false다. 넘은 읽기는 끊지 않아 늦게라도 화면에 온다 */
+export async function finishedWithin(reads, limitMs = REREAD_LIMIT_MS) {
+  let limit;
+  const late = new Promise((resolve) => { limit = setTimeout(resolve, limitMs, false); });
+  try {
+    return await Promise.race([Promise.all(reads).then(() => true, () => false), late]);
   } finally {
     clearTimeout(limit);
   }
