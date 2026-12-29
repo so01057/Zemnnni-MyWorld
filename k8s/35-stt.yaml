@@ -1,0 +1,148 @@
+# ==========================================================================
+# [myworld-stt] 음성을 글로 바꾸는 서비스 (whisper.cpp 서버, 포트 8080)
+# plan 이 음성으로 일정을 추가할 때 클러스터 안에서만 부른다. 음성은 클러스터 밖으로 나가지 않는다.
+# 이미지(myworld-stt/Dockerfile)에 모델이 들어 있어 뜰 때 받는 것이 없다. 규격과 올리는 순서는 docs/reference/services/stt.md.
+#   - ingress 도 gateway 라우트도 없다. Service 는 ClusterIP 뿐이다.
+#   - NetworkPolicy: 들어오는 것은 plan 파드에서 8080 으로만, 나가는 것은 모두 막는다(DNS 포함. 필요한 것이 없다).
+#     이 네임스페이스의 NetworkPolicy 는 이것 하나이고 받아쓰기 파드만 고른다. 다른 파드의 통신은 그대로다.
+#   - 음성과 받아 적은 글을 디스크에 쓰지 않는다. 변환 임시 파일은 메모리에 둔 /tmp 에 잠깐 있다가 요청이 끝나면 지워진다.
+#   - 받아쓰기는 한 번에 하나다(서버가 뮤텍스로 줄 세운다). replicas 는 1 로 둔다.
+# ==========================================================================
+
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: myworld-stt
+  namespace: myworld
+  labels:
+    app: myworld-stt
+spec:
+  replicas: 1
+  revisionHistoryLimit: 0
+  # 옛 파드가 끝난 뒤 새 파드를 띄운다. 모델을 메모리에 올린 파드 둘이 함께 뜨지 않는다. 그사이 받아쓰기는 잠깐 안 된다
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app: myworld-stt
+  template:
+    metadata:
+      labels:
+        app: myworld-stt
+    spec:
+      # 쿠버네티스 API 를 쓰지 않는다. 토큰도, 다른 서비스 주소가 든 환경 변수도 넣지 않는다
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65532
+        runAsGroup: 65532
+        seccompProfile:
+          type: RuntimeDefault
+      # SIGTERM 을 받으면 서버는 새 연결을 받지 않고 하던 받아쓰기를 마친 뒤 끝난다. 그 시간을 준다
+      terminationGracePeriodSeconds: 120
+      containers:
+        - name: stt
+          image: REGISTRY/myworld-stt:latest
+          imagePullPolicy: Never
+          ports:
+            - containerPort: 8080
+          env:
+            # 요청이 language 를 주지 않을 때 쓰는 언어. 요청이 주면 그 값을 쓴다
+            - name: STT_LANGUAGE
+              value: "ko"
+            # 받아쓰기 한 건이 쓰는 스레드 수. limits.cpu 와 같게 둔다. 스레드가 CPU limit 보다 많으면 서로 밀려 오히려 느려진다
+            - name: STT_THREADS
+              value: "6"
+            # 변환할 때 두는 음성 길이의 상한(초). 그 뒤는 버린다. plan 이 받는 길이(3분)보다 조금 길게 두어,
+            # plan 이 돌려받은 duration 으로 "3분 넘음"을 가려낼 수 있게 한다
+            - name: STT_MAX_AUDIO_SECONDS
+              value: "200"
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          # 이미지의 모델(small-q5_1)에 맞춘 값이다. 모델을 바꾸면 함께 고친다(docs/reference/services/stt.md "모델을 바꾸는 법").
+          # 메모리에는 모델, 받아쓰기 버퍼, 올라온 파일, /tmp(메모리에 둔 emptyDir)가 모두 들어간다
+          resources:
+            requests:
+              memory: "512Mi"
+              cpu: "250m"
+            limits:
+              memory: "1Gi"
+              cpu: "6"
+          # /health 는 음성을 쓰지 않고, 받아쓰기 뮤텍스를 잡지 않아 받아쓰기 중에도 답한다.
+          # 모델을 다 읽기 전에는 포트가 열리지 않는다
+          startupProbe:
+            httpGet:
+              path: /health
+              port: 8080
+            periodSeconds: 2
+            failureThreshold: 90
+          # 긴 받아쓰기로 CPU 가 꽉 차 답이 늦어도 죽이지 않게 넉넉히 둔다(2분 동안 답이 없어야 다시 띄운다)
+          livenessProbe:
+            httpGet:
+              path: /health
+              port: 8080
+            periodSeconds: 20
+            timeoutSeconds: 5
+            failureThreshold: 6
+          readinessProbe:
+            httpGet:
+              path: /health
+              port: 8080
+            periodSeconds: 10
+            timeoutSeconds: 5
+            failureThreshold: 6
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
+      volumes:
+        # 변환 임시 파일(올라온 파일과 16kHz WAV). 디스크가 아니라 메모리에 두고, 파드가 사라지면 함께 사라진다.
+        # 크기를 넘기면 쓰기가 실패하거나(그 요청은 500) 파드가 쫓겨난다. plan 이 받는 음성 크기의 상한보다 넉넉해야 한다
+        - name: tmp
+          emptyDir:
+            medium: Memory
+            sizeLimit: 128Mi
+
+---
+
+apiVersion: v1
+kind: Service
+metadata:
+  name: myworld-stt-service
+  namespace: myworld
+spec:
+  selector:
+    app: myworld-stt
+  ports:
+    - protocol: TCP
+      port: 8080
+      targetPort: 8080
+  type: ClusterIP
+
+---
+
+# 받아쓰기 파드만 고른다. plan 파드에서 8080 으로 들어오는 것만 받고, 나가는 것은 규칙이 없어 모두 막힌다.
+# kubelet 의 probe 는 노드에서 오므로 이 정책에 걸리지 않는다.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: myworld-stt-plan-only
+  namespace: myworld
+spec:
+  podSelector:
+    matchLabels:
+      app: myworld-stt
+  policyTypes:
+    - Ingress
+    - Egress
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels:
+              app: myworld-plan
+      ports:
+        - protocol: TCP
+          port: 8080

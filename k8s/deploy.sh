@@ -11,6 +11,8 @@
 #                            ConfigMap 이 같아도 줄 때마다 yuunnmy 를 다시 띄운다. 만들던 초안이 끊기고, 알림이 켜져 있으면
 #                            끊긴 초안마다 실패 알림이 나간다. 이미 켜진 운영의 평소 배포에는 주지 않는다.
 #   --only <이름,...>        이 이미지들만 빌드·주입한다 (예: --only myworld-auth,myworld-auth-ui-web)
+#   --build-arg <이름=값>    docker build 에 넘기는 빌드 인자. 여러 번 줄 수 있다. --only 로 이미지 하나만 고를 때만 쓴다
+#                            (예: --only myworld-stt --build-arg MODEL_NAME=<이름> --build-arg MODEL_SHA256=<sha256>, 값은 myworld-stt/MODELS.md)
 #   --skip-build             이미지 빌드 생략 (이미 빌드된 이미지 사용)
 #   --registry <레지스트리>  이미지 이름 앞부분 (기본: ghcr.io/so01057)
 #   --skip-push              레지스트리 푸시 생략 (--local, --remote 는 자동으로 생략)
@@ -36,6 +38,7 @@ YUUNNMY_NOTIFY=false
 LOCAL_MODE=false
 REMOTE=""
 ONLY=""
+BUILD_ARGS=()
 
 while [[ "$#" -gt 0 ]]; do
   case $1 in
@@ -47,12 +50,22 @@ while [[ "$#" -gt 0 ]]; do
     --local) LOCAL_MODE=true; SKIP_PUSH=true ;;
     --remote) REMOTE="$2"; SKIP_PUSH=true; shift ;;
     --only) ONLY=",$2,"; shift ;;
+    --build-arg) BUILD_ARGS+=(--build-arg "$2"); shift ;;
     *) echo "알 수 없는 옵션: $1"; exit 1 ;;
   esac
   shift
 done
 if [ "$YUUNNMY_NOTIFY" = true ] && [ "$DO_APPLY" = false ]; then
   echo "--enable-yuunnmy-notify 는 --apply 와 함께만 쓴다"; exit 1
+fi
+# 빌드 인자는 이미지마다 뜻이 다르다. 여러 이미지에 같은 인자가 들어가지 않게 이미지 하나를 고른 빌드에서만 받는다.
+if [ "${#BUILD_ARGS[@]}" -gt 0 ]; then
+  if [ -z "$ONLY" ] || [[ "${ONLY:1:${#ONLY}-2}" == *,* ]]; then
+    echo "--build-arg 는 --only 로 이미지 하나만 고를 때 쓴다"; exit 1
+  fi
+  if [ "$SKIP_BUILD" = true ]; then
+    echo "--build-arg 는 --skip-build 와 함께 쓸 수 없다"; exit 1
+  fi
 fi
 
 # kubectl 과 이미지 주입은 원격이면 SSH 로, 아니면 이 PC 에서 한다. 매니페스트는 표준 입력으로 넘긴다.
@@ -79,6 +92,7 @@ IMAGES=(
   "myworld-blog:myworld-blog/Dockerfile"
   "myworld-yuunnmy:myworld-yuunnmy/Dockerfile"
   "myworld-notify:myworld-notify/Dockerfile"
+  "myworld-stt:myworld-stt/Dockerfile"
   "myworld-auth-ui-web:apps/myworld-auth-ui-web/Dockerfile"
   "myworld-portfolio-ui-web:apps/myworld-portfolio-ui-web/Dockerfile"
   "myworld-invest-ui-web:apps/myworld-invest-ui-web/Dockerfile"
@@ -102,7 +116,7 @@ if [ "$SKIP_BUILD" = false ]; then
   for entry in "${IMAGES[@]}"; do
     name=${entry%%:*}; selected "$name" || continue
     echo "  빌드: ${REGISTRY}/${name}:latest"
-    docker build -t "${REGISTRY}/${name}:latest" -f "${ROOT_DIR}/${entry#*:}" "${ROOT_DIR}"
+    docker build ${BUILD_ARGS[@]+"${BUILD_ARGS[@]}"} -t "${REGISTRY}/${name}:latest" -f "${ROOT_DIR}/${entry#*:}" "${ROOT_DIR}"
   done
 fi
 
@@ -198,6 +212,14 @@ for pair in 03-gateway.yaml:myworld-gateway 04-auth-backend.yaml:myworld-auth 05
   kapply "${pair%%:*}"
   wait_ready "${pair#*:}"
 done
+
+# 음성을 글로 바꾸는 서비스(35-stt.yaml). plan 만 부르고, plan 은 이것 없이도 뜬다(음성으로 일정 추가만 안 된다).
+# 그래서 다른 서비스 뒤에 적용하고, 준비되지 못해도(이미지를 아직 넣지 않은 클러스터 등) 경고를 찍고 맨 끝에 실패로 끝낸다.
+kapply 35-stt.yaml
+if ! wait_ready myworld-stt; then
+  FAILED="${FAILED:+${FAILED}. }35-stt.yaml 은 적용했지만 myworld-stt 가 준비되지 못했다(이미지 myworld-stt 를 넣었는지 본다)"
+  echo "  [경고: 35-stt.yaml 은 적용했지만 myworld-stt 가 준비되지 못했다. 나머지는 이어서 적용하고, 맨 끝에 실패로 끝낸다]"
+fi
 
 # 32-yuunnmy-redis.yaml(yuunnmy 를 Redis 에 붙이고 알림을 켜는 ConfigMap)은 인자를 줬을 때만, 알림 백엔드가 준비된 뒤 맨 끝에 적용한다.
 # 적용하는 순간 탈퇴 정리(되돌릴 수 없다)가 함께 켜지므로 곧바로 yuunnmy 를 다시 띄운다. 건너뛸 때는 클러스터의 ConfigMap 을 건드리지 않는다.

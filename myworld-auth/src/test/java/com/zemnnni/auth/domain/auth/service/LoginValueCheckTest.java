@@ -13,6 +13,7 @@ import com.zemnnni.auth.domain.user.entity.User;
 import com.zemnnni.auth.domain.user.repository.UserRepository;
 import com.zemnnni.auth.domain.user.service.UserRoleResolver;
 import com.zemnnni.auth.domain.user.service.UserWithdrawalService;
+import com.zemnnni.auth.global.config.LongPasswordEncoder;
 import com.zemnnni.auth.global.config.QuerydslConfig;
 import com.zemnnni.common.audit.JpaAuditingAutoConfiguration;
 import com.zemnnni.common.exception.GlobalExceptionHandler;
@@ -34,7 +35,6 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Import;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.http.MediaType;
-import org.springframework.security.crypto.factory.PasswordEncoderFactories;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
@@ -63,7 +63,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
  * @작성자 : zemnnni
  * @파일명 : LoginValueCheckTest
  * @작성일 : 2026-12-25
- * @설명 : 로그인 요청의 값 검사(T-87). 메모리 DB(H2)에 실제 저장소와 AuthService, 실제 DelegatingPasswordEncoder를 올리고
+ * @설명 : 로그인 요청의 값 검사(T-87). 메모리 DB(H2)에 실제 저장소와 AuthService, 실제 LongPasswordEncoder를 올리고
  *        컨트롤러와 공통 예외 핸들러를 거친 응답을 본다. 값은 모두 지어낸 것이고 비밀번호는 실행 때 만든다.
  */
 @DataJpaTest(properties = {
@@ -94,7 +94,7 @@ class LoginValueCheckTest {
 
         @Bean
         PasswordEncoder passwordEncoder() {
-            return Mockito.spy(PasswordEncoderFactories.createDelegatingPasswordEncoder());
+            return Mockito.spy(new LongPasswordEncoder());
         }
     }
 

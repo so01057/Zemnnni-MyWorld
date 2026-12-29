@@ -34,7 +34,7 @@ class CorsConfigurationTest {
             loaded.forEach(sources::addFirst);
         }
         Binder binder = new Binder(ConfigurationPropertySources.from(sources), new PropertySourcesPlaceholdersResolver(sources));
-        GlobalCorsProperties props = binder.bind("spring.cloud.gateway.globalcors", GlobalCorsProperties.class).get();
+        GlobalCorsProperties props = binder.bind("spring.cloud.gateway.server.webflux.globalcors", GlobalCorsProperties.class).get();
         return props.getCorsConfigurations().get("/**");
     }
 

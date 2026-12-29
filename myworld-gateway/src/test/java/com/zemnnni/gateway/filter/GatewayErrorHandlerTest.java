@@ -12,6 +12,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.slf4j.LoggerFactory;
 import org.springframework.context.support.ResourceBundleMessageSource;
+import org.springframework.core.io.buffer.DataBuffer;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
@@ -19,6 +20,7 @@ import org.springframework.mock.http.server.reactive.MockServerHttpRequest;
 import org.springframework.mock.web.server.MockServerWebExchange;
 import org.springframework.web.server.ResponseStatusException;
 import reactor.core.publisher.Flux;
+import reactor.core.publisher.Mono;
 
 import java.net.SocketException;
 import java.net.URI;
@@ -199,12 +201,63 @@ class GatewayErrorHandlerTest {
         assertThat(logs.list).singleElement().extracting(ILoggingEvent::getLevel).isEqualTo(Level.ERROR);
     }
 
+    @Test
+    @DisplayName("사용자가 끊은 요청이 취소로 끝나도 INFO 한 줄을 남기고, 뒤이어 오류가 와도 늘지 않는다")
+    void logsInfoOnce_whenCancelledAfterClientLeft() {
+        SocketException clientError = new SocketException("Connection reset");
+        MockServerWebExchange exchange = uploadRequest(clientError);
+        new ClientDisconnectFilter().filter(exchange, filtered -> filtered.getRequest().getBody().then()
+                .onErrorResume(error -> Mono.never())).subscribe().dispose();
+
+        assertThat(logs.list).singleElement().satisfies(event -> {
+            assertThat(event.getLevel()).isEqualTo(Level.INFO);
+            assertThat(event.getFormattedMessage())
+                    .isEqualTo("[GatewayErrorHandler] 사용자가 끊은 요청 path=/api/v1/plan/{redacted} reason=SocketException");
+        });
+
+        handler.handle(exchange, clientError).block();
+
+        assertThat(logs.list).hasSize(1);
+    }
+
+    @Test
+    @DisplayName("본문을 받던 중에 예외 없이 취소된 요청도 INFO 한 줄을 남긴다")
+    void logsInfo_whenCancelledWhileReceivingBody() {
+        cancelWhileWaiting(Flux.never());
+
+        assertThat(logs.list).singleElement().satisfies(event -> {
+            assertThat(event.getLevel()).isEqualTo(Level.INFO);
+            assertThat(event.getFormattedMessage())
+                    .isEqualTo("[GatewayErrorHandler] 사용자가 끊은 요청 path=/api/v1/plan/{redacted} reason=cancelled");
+        });
+    }
+
+    @Test
+    @DisplayName("본문을 다 받고 응답을 기다리다 취소된 요청은 아무 줄도 남기지 않는다")
+    void logsNothing_whenCancelledAfterBody() {
+        cancelWhileWaiting(Flux.empty());
+
+        assertThat(logs.list).isEmpty();
+    }
+
+    /* 본문을 읽고 뒤 서비스의 응답을 기다리다 취소된 요청 */
+    private void cancelWhileWaiting(final Flux<DataBuffer> body) {
+        MockServerWebExchange exchange = MockServerWebExchange.from(MockServerHttpRequest
+                .method(HttpMethod.POST, URI.create("/api/v1/plan/" + fakeToken)).contentLength(10).body(body));
+        new ClientDisconnectFilter().filter(exchange, filtered -> filtered.getRequest().getBody().then(Mono.never()))
+                .subscribe().dispose();
+    }
+
     /* 본문을 읽다가 주어진 예외가 난 요청 */
     private MockServerWebExchange uploadFailingWith(final Throwable bodyError) {
-        MockServerWebExchange exchange = MockServerWebExchange.from(MockServerHttpRequest
-                .method(HttpMethod.POST, URI.create("/api/v1/plan/" + fakeToken)).body(Flux.error(bodyError)));
+        MockServerWebExchange exchange = uploadRequest(bodyError);
         new ClientDisconnectFilter().filter(exchange, filtered -> filtered.getRequest().getBody().then())
                 .onErrorComplete().block();
         return exchange;
+    }
+
+    private MockServerWebExchange uploadRequest(final Throwable bodyError) {
+        return MockServerWebExchange.from(MockServerHttpRequest
+                .method(HttpMethod.POST, URI.create("/api/v1/plan/" + fakeToken)).contentLength(10).body(Flux.error(bodyError)));
     }
 }
