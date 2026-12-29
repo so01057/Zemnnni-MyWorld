@@ -218,6 +218,7 @@ const spaced = (text) => String(text ?? '').trim().replace(/\s+/g, ' ');
 
 /*
  * 공유 글의 지도 링크를 둘지 볼 때 쓰는, 담은 주소가 끝난 자리. 빈칸을 두어도 "-1", "번길 5", "9길 5", 다른 길의 번호가 이어지면 다른 주소다.
+ * 적은 그대로와 괄호를 지운 글이 모두 통과해야 한다("110 (새빛동)-1"은 110-1이다).
  * 링크는 이름까지 같을 때만 두고 카드에서 눌러 볼 수 있어, 좌표(isAddressDetail)보다 느슨하다.
  * 그중 두 꼴만 같은 건물의 덧말로 남긴다(헷갈리면 뺀다): 괄호 하나 안에 길 이름과 번호만(SAME_ROAD_NOTE), " - " 뒤가 모두 층·호·동 말(dashUnits)
  */
@@ -231,7 +232,7 @@ function startsWithAddress(address, base) {
   const now = spaced(address);
   if (!from || !now.startsWith(from)) return false;
   const rest = now.slice(from.length);
-  return AFTER_ADDRESS.test(rest) || SAME_ROAD_NOTE.test(rest) || dashUnits(rest);
+  return [rest, rest.replace(/\([^()]*\)/g, ' ')].every((text) => AFTER_ADDRESS.test(text)) || SAME_ROAD_NOTE.test(rest) || dashUnits(rest);
 }
 
 const addressKept = (manual) => startsWithAddress(manual.address, manual.linkFor);
@@ -362,7 +363,7 @@ export function placeSaveNotice({ place, manualPlace, storeName }, mode) {
     if (!uses) return '저장하면 위 장소가 들어가요. 아래에 주소를 적으면 그 주소로 바뀌어요.';
     return invalid ? '위 장소 대신 아래 글을 저장해요. 먼저 칸을 바르게 채워 주세요.' : '저장하면 위 장소 대신 아래에 적은 주소가 들어가요.';
   }
-  if (!uses) return place && editedPlace(place, manualPlace, storeName) ? '저장하면 위 장소가 들어가요. 고치던 주소는 저장되지 않아요.' : '';
+  if (!uses) return place && editedPlace(place, manualPlace, storeName) ? '저장하면 위 장소가 들어가요. 고치던 내용은 저장되지 않아요.' : '';
   if (invalid) return '직접 넣기에 적다 만 글이 있어요. 저장하려면 마저 적거나 비워 주세요.';
   const { name, roadAddress, link } = manualPlaceValue(manualPlace, storeName);
   return `저장하면 직접 넣기에 적은 장소가 들어가요: ${name}, ${roadAddress}${link ? ' (지도 링크 포함)' : ''}`;

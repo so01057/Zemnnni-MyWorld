@@ -299,7 +299,7 @@ test('저장 안내: 검색 길에서는 저장될 글을, 직접 넣기 길에�
 test('저장 안내: 고치다가 다시 찾기만 하고 고르지 않으면 위 장소가 들어간다고 알린다', () => {
   const before = addressPlace(FOUND, '지어낸 국수');
   const at = (change) => placeSaveNotice({ place: before, manualPlace: editManualPlace(manualFromPlace(before, '지어낸 국수'), change, '지어낸 국수'), storeName: '지어낸 국수' }, 'search');
-  const notice = '저장하면 위 장소가 들어가요. 고치던 주소는 저장되지 않아요.';
+  const notice = '저장하면 위 장소가 들어가요. 고치던 내용은 저장되지 않아요.';
   assert.deepEqual([at({ address: '지어낸로 9' }), at({ name: '고치던 이름' })], [notice, notice]);
   assert.deepEqual([at({}), at({ address: ` ${FOUND.roadAddress} ` })], ['', '']);
   assert.equal(placeSaveNotice({ place: before, manualPlace: emptyManualPlace(), storeName: '지어낸 국수' }, 'search'), '');
@@ -509,6 +509,26 @@ test('지도 링크: link가 없으면 주소로 찾는 네이버 지도, 있으
 
 test('빈 검색어 경고는 검색 칸 이름에 맞춘다', () => {
   assert.deepEqual([{}, { address: true }, { name: true }].map(noQueryText), ['가게 이름이나 주소를 적어 주세요(100자까지).', '가게 이름을 적어 주세요(100자까지).', '주소를 적어 주세요(100자까지).']);
+});
+
+/* 괄호를 사이에 두고 다른 번지를 적은 꼴. 괄호를 지우고 봐야 "110-1"이 보인다 */
+test('지도 링크: 괄호 뒤에 "-1"을 적으면 도로명도 지번도 다른 주소로 보고 뺀다', () => {
+  const link = 'https://naver.me/fake-share';
+  const inside = ['새빛동', '가상빌딩', '2층', '새빛동, 가상빌딩', '가상로 5', ''];
+  const dashes = ['-', '‐', '–', '—', '―', '−'];
+  for (const address of ['지어낸시 가상대로 110', '지어낸시 새빛동 31', '지어낸시 새빛동 31-2']) {
+    const shared = { ...emptyManualPlace(), address, link, linkFor: address };
+    const at = (more) => manualLink(editManualPlace(shared, { address: address + more }));
+    assert.equal(at(''), link);
+    for (const text of inside) for (const dash of dashes) for (const open of ['', ' ']) for (const before of ['', ' ']) for (const after of ['', ' ']) {
+      for (const tail of ['1', '12', '1 2층', '1, 201호']) {
+        const more = `${open}(${text})${before}${dash}${after}${tail}`;
+        assert.equal(at(more), '', address + more);
+      }
+    }
+    for (const more of [' (새빛동)(가상빌딩)-1', ' (새빛동) (2층) - 1', ' 2층 (새빛동) 9길 5', ' (새빛동) 번길 5']) assert.equal(at(more), '', address + more);
+    for (const more of [' (새빛동)', '(새빛동) 2층', ' (새빛동, 가상빌딩)', ' 2층 (새빛동)']) assert.equal(at(more), link, address + more);
+  }
 });
 
 test('좌표 빠짐: 주소로 찾은 것을 다른 주소로 고친 동안만. 원래대로 적거나 층을 적거나 비우면, 처음부터 적은 것이면 아니다', () => {

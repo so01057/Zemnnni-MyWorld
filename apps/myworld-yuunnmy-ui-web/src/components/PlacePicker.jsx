@@ -184,9 +184,9 @@ export function PlacePicker({ idBase, reviews, storeName, value, onChange, readO
   useEffect(() => {
     if (!dropping) dropSpoken.current = false;
     if (!dropping || dropSpoken.current || readOnly || modeRef.current !== 'manual') return undefined;
-    const timer = setTimeout(() => { dropSpoken.current = true; announce(spotDroppingText(searchOff.address)); }, 1200);
+    const timer = setTimeout(() => { dropSpoken.current = true; announce(spotDroppingText(off.address)); }, 1200);
     return () => clearTimeout(timer);
-  }, [dropping, manual.address]);
+  }, [dropping, manual.address, off.address]);
 
   /* 좌표가 빠진 장소를 다시 찾을 때 검색 칸은 고친 주소로 채운다(앞서 적은 검색어는 버린다). 주소 검색을 쓸 수 없으면 채우지 않는다 */
   const lost = isLostPlace(value, manual);
@@ -478,7 +478,7 @@ export function PlacePicker({ idBase, reviews, storeName, value, onChange, readO
           <label className="field-label" htmlFor={`${idBase}-place-query-input`}>{queryLabel(off)}</label>
           <input id={`${idBase}-place-query-input`} ref={queryInputRef} className="input" value={edited ?? queryDefault} maxLength={ADDRESS_QUERY_MAX}
                  autoComplete="off" enterKeyHint="search" aria-invalid={warning ? 'true' : undefined}
-                 aria-describedby={[value ? null : `${idBase}-place-hint`, warning ? warnId : null].filter(Boolean).join(' ') || undefined}
+                 aria-describedby={[value ? null : `${idBase}-place-hint`, warning ? warnId : null, saveNotice ? saveNoticeId : null].filter(Boolean).join(' ') || undefined}
                  onChange={(e) => setEdited(e.target.value)}
                  onBlur={(e) => { if (e.target.value === '') setEdited(null); }}
                  onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); search(); } }} />

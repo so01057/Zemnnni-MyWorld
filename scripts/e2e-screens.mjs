@@ -402,7 +402,7 @@ const LOST_LINE = '지도 위치가 빠졌어요.';
 const SPOT_RESULT = '블로그에 지도 대신 주소만 들어갈 수 있어요.';
 const SPOT_RETRY = `${SPOT_RESULT} 지도를 넣으려면 주소로 다시 찾아 주세요.`;
 const SPOT_NO_ADDRESS = `${SPOT_RESULT} 지금은 주소로 찾을 수 없어요.`;
-const KEPT_PLACE_LINE = '저장하면 위 장소가 들어가요. 고치던 주소는 저장되지 않아요.';
+const KEPT_PLACE_LINE = '저장하면 위 장소가 들어가요. 고치던 내용은 저장되지 않아요.';
 const MOVED_ADDRESS = '지어낸시 지어낸구 다른로 9';
 const FIND_AGAIN = '.place-spot button:has-text("다시 찾기")';
 /* 알림 칸은 주소를 고치며 비운 뒤, 입력이 멈추면 같은 뜻의 글을 한 번 읽는다 */
@@ -416,7 +416,8 @@ const VLOG_LOST = [...VLOG_DROPPING, { press: 'Enter' }, { wait: 300 }];
 /* 주소 칸 아래에 보이는 글. 읽어 주기 칸에도 같은 글이 있어 화면 글(expectText)만으로는 보이는 안내가 빠진 것을 모른다 */
 const SHOWN_UNDER_INPUT = (text) => ({ css: `.place-manual .place-spot .inline-warning:has-text("${text}")` });
 /* "다시 찾기"를 누르고 고르지 않으면 저장되는 것은 위 장소다 */
-const UNPICKED = (place = '') => [{ css: `${place} ${FIND_AGAIN}`.trim() }, { wait: 300 }, { css: `${place} .place-save-notice:has-text("${KEPT_PLACE_LINE}")`.trim() }];
+const UNPICKED = (place = '') => [{ css: `${place} ${FIND_AGAIN}`.trim() }, { wait: 300 },
+  { focusedOn: `${place} input[id$="place-query-input"][aria-describedby*="-place-save"]`.trim() }, { css: `${place} .place-save-notice:has-text("${KEPT_PLACE_LINE}")`.trim() }];
 /* 첫 주소 검색은 결과를 주고 그 뒤에는 키가 없다고 답한다(503 REVIEW048). namesOff면 가게 이름 검색도 없다 */
 const ADDRESS_THEN_OFF = (namesOff = false) => [
   namesOff ? PLACE_SEARCH_OFF(PLACE_BY_NAME, 'REVIEW030') : { match: PLACE_BY_NAME, method: 'GET', data: [] },
@@ -434,6 +435,10 @@ const VLOG_OFF_DROPPING = [...VLOG_FIND_ADDRESS, { fill: [inPlace(1, 'input[id$=
   { fill: [inPlace(1, PLACE_QUERY), '지어낸로 2'] }, { press: 'Enter' }, { wait: 500 }, { css: inPlace(1, 'button:has-text("고치기")') }, { wait: 300 },
   { watch: inPlace(1, '[role="status"]') }, { fill: [inPlace(1, 'input[id$="placeAddress"]'), MOVED_ADDRESS] }, { wait: 1800 }, OFF_HEARD];
 const VLOG_OFF_LOST = [...VLOG_OFF_DROPPING, { press: 'Enter' }, { wait: 300 }];
+/* 둘째 칸이 주소 검색이 꺼진 것을 알게 된 뒤, 이미 열려 있던 첫째 칸의 주소를 고친다. 보이는 글과 읽는 글이 같아야 한다 */
+const VLOG_OFF_IN_OTHER = [...VLOG_FIND_ADDRESS, { fill: [inPlace(1, 'input[id$="placeName"]'), '가상 책방'] }, { press: 'Enter' }, { wait: 300 }, { click: '+ 장소 더하기' }, { wait: 200 },
+  { fill: [inPlace(2, PLACE_QUERY), '지어낸로 2'] }, { press: 'Enter' }, { wait: 500 }, { css: inPlace(2, '.place-query label:text-is("가게 이름")') }, { css: inPlace(1, 'button:has-text("고치기")') }, { wait: 300 },
+  { watch: inPlace(1, '[role="status"]') }, { fill: [inPlace(1, 'input[id$="placeAddress"]'), MOVED_ADDRESS] }, { wait: 1800 }, DROPPING_HEARD];
 /* "다시 찾기"는 검색 칸을 고친 주소로 채워 연다. Enter로 찾고 첫 결과에 선 포커스에서 Enter로 고른다 */
 const FIND_AGAIN_AND_PICK = (place = '') => [{ css: `${place} ${FIND_AGAIN}`.trim() }, { wait: 300 }, { focusedOn: `${place} input[id$="place-query-input"]`.trim() },
   { valueIs: [`${place} input[id$="place-query-input"]`.trim(), MOVED_ADDRESS] }, { press: 'Enter' }, { wait: 500 }, { press: 'Enter' }, { wait: 300 }];
@@ -2698,6 +2703,7 @@ const APPS = {
         { name: `vlog-address-off-dropping-${width}`, only: 'mobile', width, expectText: SPOT_NO_ADDRESS, fulfill: ADDRESS_THEN_OFF(), actions: [...VLOG_OFF_DROPPING, SHOWN_UNDER_INPUT(`${DROPPING_LINE} ${SPOT_NO_ADDRESS}`), NO_FIND_AGAIN] },
         { name: `place-address-off-lost-${width}`, seed: true, only: 'mobile', width, expectText: `${LOST_LINE} ${SPOT_NO_ADDRESS}`, noText: ['이 주소로 넣기'], fulfill: ADDRESS_THEN_OFF(), actions: [...STORE_OFF_LOST, NO_FIND_AGAIN] },
         { name: `vlog-address-off-lost-${width}`, only: 'mobile', width, expectText: `${LOST_LINE} ${SPOT_NO_ADDRESS}`, noText: ['이 주소로 넣기'], fulfill: ADDRESS_THEN_OFF(), actions: [...VLOG_OFF_LOST, NO_FIND_AGAIN] },
+        { name: `vlog-address-off-other-${width}`, only: 'mobile', width, expectText: SPOT_RETRY, fulfill: ADDRESS_THEN_OFF(), actions: [...VLOG_OFF_IN_OTHER, SHOWN_UNDER_INPUT(`${DROPPING_LINE} ${SPOT_RETRY}`)] },
         { name: `place-address-unpicked-${width}`, seed: true, only: 'mobile', width, expectText: KEPT_PLACE_LINE, fulfill: PLACES_FULFILL, actions: [...STORE_DROPPING, ...UNPICKED()] },
         { name: `vlog-address-unpicked-${width}`, only: 'mobile', width, expectText: KEPT_PLACE_LINE, fulfill: PLACES_FULFILL, actions: [...VLOG_DROPPING, ...UNPICKED(inPlace(1, ''))] },
       ]),
