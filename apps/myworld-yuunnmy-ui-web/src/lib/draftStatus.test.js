@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {
   RECENT_DONE_MS, SEEN_KEY, anyDrafting, draftBadge, finishedNow, formatDoneAt, isNewDraft, loadSeen, markSeen, parseSeen, rememberSeen, saveSeen, seedSeen,
 } from './draftStatus.js';
+import { clearUserStorage } from '@myworld/ui-common/userStorage';
 
 const at = new Date(2026, 11, 21, 9, 5).toISOString();
 
@@ -94,4 +95,18 @@ test('끝난 가게: 지난번 만드는 중이던 리뷰가 실패 없이 끝�
   const after = [{ reviewId: 'r1', storeName: '지어낸 국수집', draftingYn: 'N' }, { reviewId: 'r2', storeName: '지어낸 만두집', draftingYn: 'N', draftError: '지어낸 오류' }];
   assert.deepEqual(finishedNow(before, after), ['지어낸 국수집']);
   assert.deepEqual(finishedNow(null, after), []);
+});
+
+test('탈퇴해 지운 사용자의 "본 초안"은 늦게 온 목록이 있어도 다시 쓰지 않는다', () => {
+  const data = new Map([[SEEN_KEY, '{}']]);
+  const storage = {
+    getItem: (key) => data.get(key) ?? null,
+    setItem: (key, value) => { data.set(key, value); },
+    removeItem: (key) => { data.delete(key); },
+  };
+  const key = `${SEEN_KEY}:user-gone`;
+  clearUserStorage('user-gone', {});
+  loadSeen(key, storage);
+  saveSeen({ made: 1 }, key, storage);
+  assert.deepEqual([...data.keys()], [SEEN_KEY]);
 });

@@ -15,7 +15,7 @@ export { default as PendingStatus } from './src/PendingStatus.jsx';
 export { LOGOUT_PENDING_LABEL } from './src/moreMenu.js';
 export { default as LoginRequired } from './src/LoginRequired.jsx';
 export { decodeJwtPayload, getRole, hasRole, getExpiresAt } from './src/auth/jwt.js';
-export { userStorageKey } from './src/auth/userStorage.js';
+export { userStorageKey, isClearedUserKey } from './src/auth/userStorage.js';
 export { pad2, formatDateTime } from './src/format/date.js';
 export { default as WithdrawalDialog } from './src/WithdrawalDialog.jsx';
 export { default as SettingsPanel } from './src/SettingsPanel.jsx';
