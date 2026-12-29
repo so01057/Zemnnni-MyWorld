@@ -17,7 +17,19 @@
          error_resp = "{\"error\":\"FFmpeg conversion failed.\"}";
          return false;
      }
-@@ -846,7 +850,8 @@
+@@ -636,8 +640,10 @@
+     // actually carries per-token data (verbose_json) or wrapping was asked for.
+     if (!req.has_file("token_timestamps"))
+     {
++        // myworld-stt: verbose_json alone no longer turns token timestamps on. With them on, the max_len
++        // fallback wraps every segment at 60 characters, which puts line breaks inside Korean words.
+         params.token_timestamps = !params.no_timestamps &&
+-            (params.response_format == vjson_format || params.max_len > 0 || params.split_on_word);
++            (params.max_len > 0 || params.split_on_word);
+     }
+ }
+ 
+@@ -846,7 +852,8 @@
          whisper_params params = default_params;
          get_req_parameters(req, params);
  

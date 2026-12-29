@@ -73,8 +73,9 @@ tmp_is_empty() {
   [ -z "$(docker exec "$NAME" ls -A /tmp)" ]
 }
 
+# plan 이 보내는 그대로다: file 과 response_format=verbose_json 뿐이다
 for f in "${NAME_MARK}.wav" "${NAME_MARK}.webm" "${NAME_MARK}.mp4" "${NAME_MARK}.mp3" "${NAME_MARK}-opus.ogg" "${NAME_MARK}-vorbis.ogg"; do
-  code="$(post -F "file=@$WORK/$f" -F response_format=verbose_json -F token_timestamps=false)"
+  code="$(post -F "file=@$WORK/$f" -F response_format=verbose_json)"
   [ "$code" = "200" ] || fail "$f: 상태 코드 $code ($(head -c 300 "$WORK/body"))"
   jq -e --argjson want "$SECONDS_LONG" '
     (.text | type == "string")
@@ -93,7 +94,7 @@ code="$(post -F "file=@$WORK/${NAME_MARK}.wav")"
 jq -e '(.text | type == "string") and (has("duration") | not)' "$WORK/body" >/dev/null || fail "기본 형식(json)의 답이 {\"text\": ...} 가 아니다"
 echo "✓ response_format 없이 → 200, text 만"
 
-code="$(post -F "file=@$WORK/${NAME_MARK}.wav" -F response_format=verbose_json -F token_timestamps=false -F language=en)"
+code="$(post -F "file=@$WORK/${NAME_MARK}.wav" -F response_format=verbose_json -F language=en)"
 [ "$code" = "200" ] || fail "language=en: 상태 코드 $code"
 jq -e '.language == "english"' "$WORK/body" >/dev/null || fail "요청의 language 를 쓰지 않았다 ($(jq -c .language "$WORK/body"))"
 echo "✓ language=en → 200, language english"

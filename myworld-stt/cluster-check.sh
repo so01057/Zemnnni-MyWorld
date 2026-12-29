@@ -102,7 +102,7 @@ for _ in $(seq 1 30); do
   sleep 1
 done
 code="$(curl -s -o "$WORK/body" -w '%{http_code}' --max-time 300 \
-  -F "file=@$WORK/tone.webm" -F response_format=verbose_json -F token_timestamps=false http://127.0.0.1:18081/inference)"
+  -F "file=@$WORK/tone.webm" -F response_format=verbose_json http://127.0.0.1:18081/inference)"
 [ "$code" = "200" ] || fail "클러스터 안 받아쓰기: 상태 코드 $code ($(head -c 300 "$WORK/body" 2>/dev/null))"
 jq -e '(.text | type == "string") and (.duration | type == "number") and (.language == "korean")' "$WORK/body" >/dev/null \
   || fail "클러스터 안 받아쓰기: 답의 모양이 다르다"
