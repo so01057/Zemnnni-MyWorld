@@ -1,0 +1,123 @@
+name: stt-image
+
+# 음성을 글로 바꾸는 서비스(myworld-stt)의 이미지를 빌드해 받아쓰기 요청을 보내 보고, 매니페스트를 임시 클러스터에 올려 본다.
+# 이미지 폴더, 그 매니페스트, 이 파일이 바뀐 PR에서만 돈다. 다른 PR에서는 뜨지 않아 그 PR의 CI 시간을 늘리지 않는다.
+# 필수 check 가 아니다. 머지 여부는 verify 워크플로가 정한다. 이 워크플로의 결과는 verifier 가 PR에서 직접 본다.
+#   1. 이미지 빌드 (기본 모델). 빌드 캐시(받은 소스·모델, 컴파일 결과)는 actions/cache 에 둔다.
+#   2. myworld-stt/smoke.sh: k8s 와 같은 조건으로 띄워, 여기서 만든 신호음을 webm·mp4·mp3·ogg·wav 로 보낸다.
+#   3. kind 클러스터에 k8s/35-stt.yaml 을 그대로 올려 본다: 파드가 뜨는지, plan 라벨의 파드만 닿는지,
+#      받아쓰기 파드가 밖으로 나가지 못하는지, 메모리에 둔 /tmp 로 받아쓰기가 되는지.
+#      plan 의 설정 자리(02-configmaps, 21-plan-backend, 01-secrets.example)는 API 서버의 검사(--dry-run=server)만 한다.
+# 사람의 음성을 쓰지 않는다. 시험 음성은 실행 중에 만든 신호음이다.
+# 읽기 권한뿐이고 비밀값을 쓰지 않는다. 외부 액션은 커밋 SHA 로 고정한다.
+# workflow_dispatch 는 다른 모델로 빌드해 볼 때 쓴다(이름과 sha256 은 myworld-stt/MODELS.md).
+# 이미지는 레지스트리에 올리지 않는다. 운영 서버에서 재 볼 때만 실행의 artifact 로 하루 동안 둔다:
+#   PR에 'stt-image-artifact' 라벨이 있을 때, 또는 workflow_dispatch 의 upload_image 가 true 일 때.
+#   받는 쪽은 stt-image.tar.zst.sha256 으로 파일을 확인한 뒤 쓴다. artifact 는 PR의 코드로 만든 것이다.
+# 라벨 이벤트는 그 라벨이 붙을 때만 job 이 돈다(다른 라벨은 건너뛴다). 라벨 이벤트는 도는 실행을 취소하지 않고 기다린다.
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, labeled]
+    paths:
+      - 'myworld-stt/**'
+      - 'k8s/35-stt.yaml'
+      - '.github/workflows/stt-image.yml'
+  workflow_dispatch:
+    inputs:
+      model_name:
+        description: 'MODEL_NAME (myworld-stt/MODELS.md). 비우면 Dockerfile 의 기본값'
+        required: false
+        default: ''
+      model_sha256:
+        description: 'MODEL_SHA256 (myworld-stt/MODELS.md). model_name 을 주면 함께 준다'
+        required: false
+        default: ''
+      upload_image:
+        description: '빌드한 이미지를 artifact 로 하루 동안 둔다'
+        type: boolean
+        required: false
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: stt-image-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event.action != 'labeled' }}
+
+jobs:
+  build-and-smoke:
+    if: github.event.action != 'labeled' || github.event.label.name == 'stt-image-artifact'
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      # k8s/deploy.sh 가 붙이는 이름과 같다. 어디에도 push 하지 않는다
+      IMAGE: ghcr.io/so01057/myworld-stt:latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - name: Restore build cache
+        # 키는 빌드에 들어가는 파일의 해시다. 그 파일이 바뀌면 가장 가까운 캐시에서 시작해 새 키로 저장한다.
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        with:
+          path: ${{ runner.temp }}/stt-buildx-cache
+          key: stt-buildx-${{ inputs.model_name || 'default' }}-${{ hashFiles('myworld-stt/Dockerfile', 'myworld-stt/whisper-server.patch', 'myworld-stt/entrypoint.sh') }}
+          restore-keys: |
+            stt-buildx-${{ inputs.model_name || 'default' }}-
+      - name: Build image
+        env:
+          MODEL_NAME: ${{ inputs.model_name }}
+          MODEL_SHA256: ${{ inputs.model_sha256 }}
+        run: |
+          set -euo pipefail
+          BUILD_CACHE="$RUNNER_TEMP/stt-buildx-cache"
+          args=()
+          if [ -n "$MODEL_NAME" ]; then
+            [[ "$MODEL_NAME" =~ ^[A-Za-z0-9._-]+$ ]] || { echo "::error::model_name 에 쓸 수 없는 글자가 있다."; exit 1; }
+            [[ "$MODEL_SHA256" =~ ^[0-9a-f]{64}$ ]] || { echo "::error::model_sha256 이 sha256 꼴이 아니다."; exit 1; }
+            args+=(--build-arg "MODEL_NAME=$MODEL_NAME" --build-arg "MODEL_SHA256=$MODEL_SHA256")
+          fi
+          docker buildx create --name stt --driver docker-container --use
+          cache_from=()
+          if [ -f "$BUILD_CACHE/index.json" ]; then cache_from=(--cache-from "type=local,src=$BUILD_CACHE"); fi
+          docker buildx build "${args[@]}" "${cache_from[@]}" \
+            --cache-to "type=local,dest=$BUILD_CACHE-new,mode=max" \
+            --load -t "$IMAGE" -f myworld-stt/Dockerfile .
+          # 캐시 폴더는 쓸 때마다 커지므로 새로 쓴 것으로 바꾼다
+          rm -rf "$BUILD_CACHE"
+          mv "$BUILD_CACHE-new" "$BUILD_CACHE"
+          docker image inspect "$IMAGE" --format '이미지 크기: {{.Size}} 바이트, 사용자: {{.Config.User}}'
+      - name: Install ffmpeg (시험 음성을 만드는 데만 쓴다)
+        run: |
+          set -euo pipefail
+          if ! command -v ffmpeg >/dev/null; then
+            sudo apt-get update -qq
+            sudo apt-get install -y -qq --no-install-recommends ffmpeg
+          fi
+          ffmpeg -hide_banner -version | head -n 1
+      - name: Smoke (docker)
+        run: bash myworld-stt/smoke.sh "$IMAGE"
+      - name: Cluster check (kind)
+        run: bash myworld-stt/cluster-check.sh "$IMAGE"
+      - name: Save image
+        # 스모크와 클러스터 확인을 통과한 이미지만 둔다
+        if: contains(github.event.pull_request.labels.*.name, 'stt-image-artifact') || inputs.upload_image
+        run: |
+          set -euo pipefail
+          mkdir "$RUNNER_TEMP/stt-image"
+          cd "$RUNNER_TEMP/stt-image"
+          docker save "$IMAGE" | zstd -T0 -3 -q -o stt-image.tar.zst
+          sha256sum stt-image.tar.zst > stt-image.tar.zst.sha256
+          docker image inspect "$IMAGE" --format '{{.Id}}' > image-id.txt
+          ls -l
+          cat stt-image.tar.zst.sha256 image-id.txt
+      - name: Upload image
+        if: contains(github.event.pull_request.labels.*.name, 'stt-image-artifact') || inputs.upload_image
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: stt-image
+          path: ${{ runner.temp }}/stt-image/
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 1

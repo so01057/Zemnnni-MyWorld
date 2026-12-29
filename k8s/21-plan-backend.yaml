@@ -133,6 +133,33 @@ spec:
                   name: myworld-storage-secret
                   key: STORAGE_REGION
                   optional: true
+            # 사진·음성·글에서 일정 뽑기. 넷 다 optional 이라 ConfigMap 키나 Secret 이 없어도 파드는 뜬다.
+            # 키(PLAN_ANTHROPIC_API_KEY)나 허용 목록(PLAN_EXTRACT_USER_IDS)이 없으면 기능이 꺼진 것이다.
+            # PLAN_STT_URL 은 음성을 글로 바꾸는 클러스터 안 서비스(k8s/35-stt.yaml)의 주소다
+            - name: PLAN_STT_URL
+              valueFrom:
+                configMapKeyRef:
+                  name: myworld-plan-config
+                  key: PLAN_STT_URL
+                  optional: true
+            - name: PLAN_EXTRACT_MODEL
+              valueFrom:
+                configMapKeyRef:
+                  name: myworld-plan-config
+                  key: PLAN_EXTRACT_MODEL
+                  optional: true
+            - name: PLAN_ANTHROPIC_API_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: myworld-plan-extract-secret
+                  key: PLAN_ANTHROPIC_API_KEY
+                  optional: true
+            - name: PLAN_EXTRACT_USER_IDS
+              valueFrom:
+                secretKeyRef:
+                  name: myworld-plan-extract-secret
+                  key: PLAN_EXTRACT_USER_IDS
+                  optional: true
           securityContext:
             allowPrivilegeEscalation: false
             readOnlyRootFilesystem: true
