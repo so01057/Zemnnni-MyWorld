@@ -10,8 +10,9 @@
 #   whisper.cpp  태그 v1.9.6 과 그 태그가 가리키는 커밋. 커밋으로 받고, 태그가 그 커밋을 가리키는지 빌드 때 확인한다.
 #   ffmpeg       8.1.4 소스 묶음의 sha256. 필요한 형식만 켜서 빌드한다(아래 ffmpeg 단계).
 #   모델         Hugging Face ggerganov/whisper.cpp 저장소의 커밋과 파일의 sha256.
+#   바탕 이미지  아래 DEBIAN_IMAGE 의 digest. 모든 단계(빌드, 모델, 실행)가 이것 하나를 쓴다. 올리는 법은 stt.md "고정한 것".
 
-ARG DEBIAN_IMAGE=debian:trixie-slim
+ARG DEBIAN_IMAGE=debian:trixie-slim@sha256:faa19aad47c2bab02ff384beff2e98af8a452d6a089015a639b502e123d48979
 
 FROM ${DEBIAN_IMAGE} AS toolchain
 RUN apt-get update \
@@ -62,6 +63,7 @@ RUN git init -q . \
     && tag_commit="$(git ls-remote origin "refs/tags/${WHISPER_TAG}^{}" | cut -f1)" \
     && { test "${tag_commit}" = "${WHISPER_COMMIT}" || { echo "태그 ${WHISPER_TAG} 가 가리키는 커밋(${tag_commit})이 고정한 커밋과 다르다" >&2; exit 1; }; }
 # 로그에 파일 이름과 ffmpeg 의 입력 정보를 찍지 않게 하고, 변환이 실패해도 임시 파일을 지우게 하고, 변환할 때 음성 길이에 상한을 둔다.
+# plan 이 쓰는 길만 남긴다: POST /load 를 없애고, 요청에서는 file 과 response_format 만 읽는다.
 # git apply 는 문맥이 한 줄이라도 다르면 실패한다. whisper.cpp 를 올릴 때 패치를 새 소스에 맞춰 다시 만든다.
 COPY myworld-stt/whisper-server.patch /tmp/whisper-server.patch
 RUN git apply --verbose /tmp/whisper-server.patch

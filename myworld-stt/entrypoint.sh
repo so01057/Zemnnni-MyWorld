@@ -1,7 +1,7 @@
 #!/bin/sh
 # myworld-stt 시작 스크립트. 환경 변수를 whisper-server 인자로 바꾼다.
 #   STT_PORT      듣는 포트 (기본 8080)
-#   STT_LANGUAGE  요청이 language 를 주지 않을 때 쓰는 언어 (기본 ko, auto 는 자동 감지)
+#   STT_LANGUAGE  받아쓰기에 쓰는 언어 (기본 ko, auto 는 자동 감지). 요청으로 바꿀 수 없다
 #   STT_THREADS   받아쓰기 한 건이 쓰는 스레드 수 (기본 4)
 #   STT_MAX_AUDIO_SECONDS  변환할 때 두는 음성 길이의 상한, 초 (기본 200). 그 뒤는 버린다
 #   STT_TMP_DIR   변환 임시 파일 자리 (기본 /tmp). 쓸 수 있어야 한다
