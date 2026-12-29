@@ -70,6 +70,20 @@ const (
 	GifticonLimitReached        Code = "PLAN053"
 	DayPhotoDecodeTooLarge      Code = "PLAN054"
 	UploadsBusy                 Code = "PLAN055"
+	ExtractCalendarRequired     Code = "PLAN056"
+	ExtractBusy                 Code = "PLAN057"
+	ExtractDailyLimit           Code = "PLAN058"
+	ExtractNotFound             Code = "PLAN059"
+	ExtractItemNotFound         Code = "PLAN060"
+	ExtractTextInvalid          Code = "PLAN061"
+	ExtractAudioTypeInvalid     Code = "PLAN062"
+	ExtractAudioTooLong         Code = "PLAN063"
+	ExtractAudioUnavailable     Code = "PLAN064"
+	ExtractNotRetryable         Code = "PLAN065"
+	ExtractItemClosed           Code = "PLAN066"
+	ExtractAudioTooLarge        Code = "PLAN067"
+	ExtractFileRequired         Code = "PLAN068"
+	ExtractItemInvalid          Code = "PLAN069"
 )
 
 type entry struct {
@@ -132,6 +146,20 @@ var table = map[Code]entry{
 	GifticonLimitReached:        {http.StatusConflict, "안 쓴 기프티콘은 캘린더마다 {0}개까지 둘 수 있습니다. 쓴 것은 사용 완료로 표시하거나 지워주세요."},
 	DayPhotoDecodeTooLarge:      {http.StatusBadRequest, "이 사진은 여는 데 필요한 용량이 너무 큽니다. 크기를 줄이거나 일반 JPEG로 저장해 다시 올려주세요."},
 	UploadsBusy:                 {http.StatusServiceUnavailable, "지금 올리는 사진이 많아요. 잠시 뒤 다시 시도해 주세요."},
+	ExtractCalendarRequired:     {http.StatusBadRequest, "일정을 넣을 캘린더를 골라 주세요."},
+	ExtractBusy:                 {http.StatusConflict, "지금 일정을 뽑는 중이에요. 끝난 뒤 다시 올려 주세요."},
+	ExtractDailyLimit:           {http.StatusTooManyRequests, "일정 뽑기는 하루 {0}번까지 할 수 있어요. 내일 다시 시도해 주세요."},
+	ExtractNotFound:             {http.StatusNotFound, "뽑은 일정을 찾을 수 없습니다."},
+	ExtractItemNotFound:         {http.StatusNotFound, "일정 후보를 찾을 수 없습니다."},
+	ExtractTextInvalid:          {http.StatusBadRequest, "글은 1자부터 {0}자까지 보낼 수 있습니다."},
+	ExtractAudioTypeInvalid:     {http.StatusBadRequest, "WebM, Ogg, MP4(M4A), MP3, WAV 음성만 올릴 수 있습니다."},
+	ExtractAudioTooLong:         {http.StatusBadRequest, "음성은 {0}분까지 올릴 수 있습니다."},
+	ExtractAudioUnavailable:     {http.StatusBadRequest, "지금은 음성으로 일정을 뽑을 수 없습니다."},
+	ExtractNotRetryable:         {http.StatusConflict, "다시 시도할 수 없는 뽑기입니다. 새로 올려 주세요."},
+	ExtractItemClosed:           {http.StatusConflict, "이미 저장했거나 버린 후보입니다."},
+	ExtractAudioTooLarge:        {http.StatusRequestEntityTooLarge, "음성은 {0}MB까지 올릴 수 있습니다."},
+	ExtractFileRequired:         {http.StatusBadRequest, "파일을 file 항목으로 올려주세요."},
+	ExtractItemInvalid:          {http.StatusBadRequest, "후보의 {0} 값이 올바르지 않습니다."},
 }
 
 // New builds the error response for code, filling {0}, {1}, ... with args in order, the way
