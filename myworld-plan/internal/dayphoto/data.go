@@ -14,11 +14,13 @@ import (
 
 /* The data layer: SQL only, no rules. */
 
-const photoColumns = `id, calendar_id, photo_date, uploader_id, content_type, byte_size, width, height, image_version, cover_yn, create_dt`
+const photoColumns = `id, calendar_id, photo_date, uploader_id, content_type, byte_size, width, height, image_version, cover_yn, create_dt,
+	image_folder, image_folder_version`
 
 func scanPhoto(r pgx.CollectableRow) (Photo, error) {
 	var p Photo
-	err := r.Scan(&p.ID, &p.CalendarID, &p.Date, &p.UploaderID, &p.ContentType, &p.ByteSize, &p.Width, &p.Height, &p.ImageVersion, &p.CoverYn, &p.CreateDt)
+	err := r.Scan(&p.ID, &p.CalendarID, &p.Date, &p.UploaderID, &p.ContentType, &p.ByteSize, &p.Width, &p.Height, &p.ImageVersion, &p.CoverYn, &p.CreateDt,
+		&p.ImageFolder, &p.ImageFolderVersion)
 	return p, err
 }
 
@@ -77,15 +79,17 @@ func findUploaded(ctx context.Context, db platform.DB, calendarID, uploaderID st
  */
 func insertPhoto(ctx context.Context, db platform.DB, p Photo, uploadKey *string, actor string) (bool, error) {
 	n, err := platform.Affected(ctx, db, `INSERT INTO pl_day_photos (`+photoColumns+`, creator, modifier, modify_dt, upload_key)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $12, $11, $13)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $14, $11, $15)
 		ON CONFLICT (calendar_id, uploader_id, upload_key) WHERE upload_key IS NOT NULL DO NOTHING`,
-		p.ID, p.CalendarID, p.Date, p.UploaderID, p.ContentType, p.ByteSize, p.Width, p.Height, p.ImageVersion, p.CoverYn, p.CreateDt, actor, uploadKey)
+		p.ID, p.CalendarID, p.Date, p.UploaderID, p.ContentType, p.ByteSize, p.Width, p.Height, p.ImageVersion, p.CoverYn, p.CreateDt,
+		p.ImageFolder, p.ImageFolderVersion, actor, uploadKey)
 	return n > 0, err
 }
 
 func updateImage(ctx context.Context, db platform.DB, p Photo, actor string, now time.Time) error {
 	_, err := db.Exec(ctx, `UPDATE pl_day_photos SET content_type = $2, byte_size = $3, width = $4, height = $5, image_version = $6,
-		modifier = $7, modify_dt = $8 WHERE id = $1`, p.ID, p.ContentType, p.ByteSize, p.Width, p.Height, p.ImageVersion, actor, now)
+		image_folder = $7, image_folder_version = $8, modifier = $9, modify_dt = $10 WHERE id = $1`,
+		p.ID, p.ContentType, p.ByteSize, p.Width, p.Height, p.ImageVersion, p.ImageFolder, p.ImageFolderVersion, actor, now)
 	return err
 }
 
