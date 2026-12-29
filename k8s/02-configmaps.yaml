@@ -84,6 +84,11 @@ data:
   # 회원 탈퇴 이벤트(Redis Stream) 소비 (DM-1)
   REDIS_HOST: "myworld-redis-service"
   REDIS_PORT: "6379"
+  # 사진·음성·글에서 일정 뽑기. 키와 허용 사용자 목록은 시크릿 myworld-plan-extract-secret(optional)에 있고, 없으면 기능이 꺼진 것이다.
+  # 음성을 글로 바꾸는 클러스터 안 서비스(k8s/35-stt.yaml). 경로 없이 주소만 둔다. plan 이 /inference 를 붙여 부른다
+  PLAN_STT_URL: "http://myworld-stt-service:8080"
+  # 일정을 뽑는 Claude 모델
+  PLAN_EXTRACT_MODEL: "claude-sonnet-5-6"
 
 ---
 
