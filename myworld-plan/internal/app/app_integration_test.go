@@ -498,12 +498,8 @@ func TestIntegrationAPI(t *testing.T) {
 	if got := data(c.call(owner, "GET", "/api/v1/plan/push/public-key", nil, 200)); got["publicKey"] != "" {
 		t.Fatalf("public key %v", got)
 	}
-	browser, err := ecdh.P256().GenerateKey(rand.Reader)
-	if err != nil {
-		t.Fatal(err)
-	}
-	p256dh := base64.RawURLEncoding.EncodeToString(browser.PublicKey().Bytes())
-	sub := map[string]any{"endpoint": "https://fcm.googleapis.com/fcm/send/abc", "p256dh": p256dh, "auth": base64.RawURLEncoding.EncodeToString(bytes.Repeat([]byte{7}, 16))}
+	sub := browserSubscription(t)
+	p256dh := sub["p256dh"].(string)
 	c.call(owner, "POST", "/api/v1/plan/push/subscribe", sub, 200)
 	c.call(owner, "POST", "/api/v1/plan/push/subscribe", sub, 200)
 	if subs := list(c.call(owner, "GET", "/api/v1/plan/push/subscriptions", nil, 200)); len(subs) != 1 || subs[0].(map[string]any)["p256dhLen"] != float64(len(p256dh)) {
@@ -609,6 +605,18 @@ func TestIntegrationAPI(t *testing.T) {
 	}
 	c.call(member, "DELETE", "/api/v1/plan/membership/withdraw", nil, 200)
 	c.call(member, "DELETE", "/api/v1/plan/membership/withdraw", nil, 404)
+}
+
+/* browserSubscription is the push subscription of a new browser. */
+func browserSubscription(t *testing.T) map[string]any {
+	t.Helper()
+	browser, err := ecdh.P256().GenerateKey(rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return map[string]any{"endpoint": "https://fcm.googleapis.com/fcm/send/abc",
+		"p256dh": base64.RawURLEncoding.EncodeToString(browser.PublicKey().Bytes()),
+		"auth":   base64.RawURLEncoding.EncodeToString(bytes.Repeat([]byte{7}, 16))}
 }
 
 /* upload sends data as the multipart part "file", the way a browser form does. */

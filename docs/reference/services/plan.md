@@ -11,6 +11,7 @@
 ## 지켜야 할 것
 
 - 반복 일정 계산을 고치면 단위 테스트를 함께 둔다.
+- 트랜잭션 안에서는 읽기와 쓰기를 모두 넘겨받은 `platform.DB`로 한다. 안에서 부르는 함수도 같다. 휴일은 `holiday.Days{DB: db}`로 읽는다: 회차를 저장할 때는 그 트랜잭션, 기간 조회처럼 트랜잭션 밖이면 풀이다. 쓰기 API를 더하면 `TestIntegrationOneConnection`에도 부르는 줄을 더한다(빠뜨리면 시험이 실패한다).
 - `go-common`을 바꿔야 하면 별도 spec으로 myworld-ops에게 넘긴다.
 - 모달은 role=dialog·aria-modal·제목 이름(`PlanModal`), 열려 있는 동안 뒤 화면 inert·aria-hidden. 메뉴에서 연 모달은 닫으면 메뉴 버튼으로 포커스가 돌아간다.
 - 모달(`PlanModal`, 그날 창, 사진 창)의 Tab 가두기·Escape·바탕 누름·inert·연 자리로 돌아가기는 `@myworld/ui-common`의 modalFocus 도우미(`trapTabIndex`, `inertSiblings`, `returnFocusTarget`, `handleModalEscape`, `createBackdropPress`)를 쓴다. Escape·바탕 누름은 맨 위 창만 닫는다. 바탕 누르기는 누름과 뗌이 둘 다 바탕에서 일어났을 때만 닫고, 바탕→카드·카드→바탕 끌기와 처리 중 누름은 닫지 않는다. 처리 중(새 일정·수정 저장, 캘린더 추가, Pink 기록·공유, 사진 올리기·대표·삭제)에는 `PlanModal`의 `busy`와 ui-common `closeUnlessBusy`(`src/modalLayer.js`)로 바탕 누름·Escape·✕·취소 버튼 모두 닫지 않는다.
