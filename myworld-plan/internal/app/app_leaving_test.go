@@ -126,14 +126,17 @@ func TestIntegrationLeavingCalendars(t *testing.T) {
 
 	t.Run("answers", func(t *testing.T) {
 		c := client{t: t, url: srv.URL}
-		p := people(c, 4)
-		owner, one, two, outsider := p[0], p[1], p[2], p[3]
+		p := people(c, 5)
+		owner, one, two, outsider, stranger := p[0], p[1], p[2], p[3], p[4]
 		calID := shared(c, owner, one, two)
 		path := func(cal string, u authheader.User) string { return member(cal, u).path }
 		check := func() {
 			t.Helper()
 			c.code(outsider, "DELETE", path(calID, one), nil, 403, "PLAN002")
+			c.code(outsider, "DELETE", path(calID, stranger), nil, 403, "PLAN002")
+			c.code(outsider, "DELETE", path(calID, owner), nil, 403, "PLAN002")
 			c.code(outsider, "DELETE", path(calID, outsider), nil, 404, "PLAN006")
+			c.code(one, "DELETE", path(calID, stranger), nil, 404, "PLAN006")
 			c.code(one, "DELETE", path(calID, two), nil, 403, "PLAN003")
 			c.code(one, "DELETE", path(calID, owner), nil, 403, "PLAN003")
 			c.code(owner, "DELETE", path(calID, outsider), nil, 404, "PLAN006")
