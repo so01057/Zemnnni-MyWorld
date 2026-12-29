@@ -926,12 +926,14 @@ span.photo-viewer-img { display: flex; background: transparent; border: none; co
 .gifticon-upload-field .form-label { margin-bottom: 2px; }
 .gifticon-upload-preview { height: 84px; object-fit: contain; }
 .gifticon-expiry-row { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; }
-/* 156px보다 좁으면 만료일 숫자가 잘려 "비우기"가 아래 줄로 내려간다 */
-.gifticon-expiry-row > :has(> .react-datepicker__input-container) { flex: 1 0 156px; min-width: 0; max-width: max-content; }
+/* 158px보다 좁으면 만료일 숫자가 잘려 "비우기"가 아래 줄로 내려간다 */
+.gifticon-expiry-row > :has(> .react-datepicker__input-container) { flex: 1 0 158px; min-width: 0; max-width: max-content; }
+/* 자리 글자를 작게 그리고 조각의 틈을 빼서, 날짜 칸의 최소 폭(ui-common)보다 좁아져도 잘리지 않는다. "비우기"를 덮지 않게 줄어든다 */
+.gifticon-expiry-row .myworld-segmented-date { min-width: 0; }
 .gifticon-expiry-row .btn-ghost { flex-shrink: 0; }
 /* 빈 칸의 "MM"은 숫자보다 넓다. 조각의 양옆 틈을 빼고 월 칸은 줄이지 않는다 */
 .gifticon-expiry-row .myworld-seg { padding-inline: 0; }
-.gifticon-expiry-row .myworld-seg:nth-of-type(2) { width: 30px; flex-shrink: 0; }
+.gifticon-expiry-row .myworld-seg:nth-of-type(2) { width: max(30px, 1.65em); flex-shrink: 0; }
 .gifticon-expiry-row .myworld-seg::placeholder { font-size: 0.875em; }
 
 /* 기프티콘 크게 보기: 사진 크게 보기의 자리에 밝은 색을 넣는다 */
@@ -1269,7 +1271,9 @@ span.photo-viewer-img { display: flex; background: transparent; border: none; co
 .form-static { margin: 0; padding: 4px 0; font-size: 0.9rem; color: var(--color-text-1); overflow-wrap: anywhere; }
 
 .form-textarea { resize: vertical; min-height: 70px; }
-.form-row-inline { display: flex; gap: 10px; }
+/* 나란한 칸(시작·종료)은 남은 자리에 다 들어가지 않으면 위아래로 놓인다. 칸의 최소 폭은 날짜 칸(ui-common datepicker.css)이 글자 크기에 맞춰 정한다.
+   세로 간격은 .form-row의 margin-bottom이 맡는다 */
+.form-row-inline { display: flex; flex-wrap: wrap; gap: 0 10px; }
 .form-row-inline .form-row { flex: 1; }
 
 .form-check { display: flex; align-items: center; gap: 8px; font-size: 0.86rem; }
