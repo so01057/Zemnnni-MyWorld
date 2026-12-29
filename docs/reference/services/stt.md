@@ -28,7 +28,7 @@
 | whisper.cpp | 태그 `v1.9.6`, 커밋 `96ec4d9823e9d0211944172da35f9f29134af990` | `WHISPER_TAG`, `WHISPER_COMMIT` |
 | ffmpeg | `8.1.4` 소스 묶음, sha256 `8155bdaf6640bfcec206d543a152832d1737a225eb64edf7d9e4f912f0f04bac` | `FFMPEG_VERSION`, `FFMPEG_SHA256` |
 | 모델 저장소 | Hugging Face `ggerganov/whisper.cpp`의 커밋 `5359861c739e955e79d9a303bcbc70fb988958b1` | `MODEL_REPO_REVISION` |
-| 모델 | 기본 `small`(다국어). 후보와 sha256은 [`myworld-stt/MODELS.md`](../../../myworld-stt/MODELS.md) | `MODEL_NAME`, `MODEL_SHA256` |
+| 모델 | 기본 `small-q5_1`(다국어 small의 양자화본). 후보와 sha256은 [`myworld-stt/MODELS.md`](../../../myworld-stt/MODELS.md) | `MODEL_NAME`, `MODEL_SHA256` |
 | 바탕 이미지 | `debian:trixie-slim` (태그) | `DEBIAN_IMAGE` |
 
 - whisper.cpp는 커밋으로 받고, 태그가 그 커밋을 가리키는지 빌드 때 확인한다. 다르면 빌드가 실패한다.
@@ -53,9 +53,10 @@
 | `STT_PORT` | `8080` | 듣는 포트 |
 | `STT_LANGUAGE` | `ko` | 요청이 `language`를 주지 않을 때 쓰는 언어. `auto`는 자동 감지 |
 | `STT_THREADS` | `4` | 받아쓰기 한 건이 쓰는 스레드 수 |
+| `STT_MAX_AUDIO_SECONDS` | `200` | 변환할 때 두는 음성 길이의 상한(초). 1 이상의 숫자 |
 | `STT_TMP_DIR` | `/tmp` | 변환 임시 파일 자리. 쓸 수 있어야 한다 |
 
-숫자가 아닌 값이나 쓸 수 없는 임시 폴더면 `entrypoint.sh`가 한 줄을 찍고 1로 끝난다. 뜰 때 모델 이름, 언어, 스레드 수를 한 줄 찍는다.
+숫자가 아닌 값이나 쓸 수 없는 임시 폴더면 `entrypoint.sh`가 한 줄을 찍고 1로 끝난다. 뜰 때 모델 이름, 언어, 스레드 수, 길이 상한을 한 줄 찍는다. k8s의 값은 `k8s/35-stt.yaml`에 있다(`STT_THREADS`는 `limits.cpu`와 같게 둔다).
 
 ## 규격
 
@@ -104,6 +105,7 @@
 
 - 한 번에 하나만 받아쓴다. 서버가 `/inference` 전체를 뮤텍스 하나로 감싸고, `--processors`는 1로 고정했다. 겹친 요청은 앞의 것이 끝나기를 기다린다. 기다리는 요청의 본문은 그동안 메모리에 있다.
 - 부르는 쪽이 연결을 끊으면 서버도 그 받아쓰기를 멈춘다. 서버의 읽기와 쓰기 제한 시간은 600초로 고정이다(바꾸는 인자가 없다). plan의 제한 시간이 그보다 짧다.
+- 변환할 때 음성 길이에 상한을 둔다(`STT_MAX_AUDIO_SECONDS`, 기본 200초). 그보다 긴 음성은 앞부분만 받아쓰고, `duration`도 상한에서 끊긴 값이다. 오류가 아니라 200이다. plan이 받는 길이(3분)보다 조금 길게 두었으므로, plan은 `duration`이 3분을 넘으면 너무 긴 음성으로 본다.
 - 본문 크기의 상한은 서버에 없다. 받는 크기와 길이는 plan이 먼저 막는다.
 
 ### `GET /health`
@@ -121,7 +123,8 @@
 1. 올린 파일 이름을 로그에 찍지 않는다. 원래는 요청마다 stdout과 stderr에 네 번 찍는다. 고정된 이름 `upload`가 대신 찍힌다.
 2. ffmpeg를 `-nostdin -hide_banner -loglevel error -vn`으로 부른다. 원래는 ffmpeg가 입력 정보(파일 안의 제목 같은 태그)를 로그에 찍는다.
 3. 변환이 실패하면 임시 파일을 지운다. 원래는 올린 파일이 임시 폴더에 남는다.
-4. `response_format=verbose_json`만으로는 토큰 시각을 켜지 않는다. 원래는 켜지고, 그러면 서버가 구간을 60자마다 끊어 한국어 낱말 안에 줄바꿈이 들어간다. 그래서 `segments[].words`에 `start`, `end`가 없다. 필요하면 요청이 `token_timestamps=true`를 준다.
+4. 변환할 때 음성 길이에 상한을 둔다(ffmpeg의 `-t`). 원래는 상한이 없다.
+5. `response_format=verbose_json`만으로는 토큰 시각을 켜지 않는다. 원래는 켜지고, 그러면 서버가 구간을 60자마다 끊어 한국어 낱말 안에 줄바꿈이 들어간다. 그래서 `segments[].words`에 `start`, `end`가 없다. 필요하면 요청이 `token_timestamps=true`를 준다.
 
 패치가 아닌 인자로 바꾼 것: `--convert`(ffmpeg 변환), `--no-language-probabilities`(원래는 `verbose_json`마다 언어 확률을 내려고 인코더를 한 번 더 돌린다. 그래서 답에 `detected_language`, `language_probabilities`가 없다).
 
@@ -175,7 +178,7 @@ plan(T-147a)이 읽는 값이다. 이 서비스가 아니라 plan의 Deployment(
    `k8s/deploy.sh`로는 `--only myworld-stt --build-arg MODEL_NAME=<이름> --build-arg MODEL_SHA256=<sha256>`이다. `--build-arg`는 `--only`로 이미지 하나만 고를 때만 받는다. 메모리가 적은 기계에서는 `--build-arg BUILD_JOBS=<수>`로 컴파일 수를 줄인다.
 3. 운영에 쓰는 모델을 바꿀 때는 PR 하나에서 함께 고친다.
    - `myworld-stt/Dockerfile`의 `MODEL_NAME`, `MODEL_SHA256` 기본값
-   - `k8s/35-stt.yaml`의 `resources`(메모리는 모델, 받아쓰기 버퍼, 올라온 파일, `/tmp`를 모두 담아야 한다), `STT_THREADS`(`limits.cpu`와 같게), 필요하면 `startupProbe`
+   - `k8s/35-stt.yaml`의 `resources`(메모리는 모델, 받아쓰기 버퍼, 올라온 파일, `/tmp`를 모두 담아야 한다), `STT_THREADS`(`limits.cpu`와 같게), `/tmp`의 `sizeLimit`, 필요하면 `startupProbe`
    - 이 문서의 "고정한 것" 표와 `MODELS.md`의 "(기본값)" 표시
 
    기본값을 저장소에 두는 까닭: 인자 없이 빌드해도(`deploy.sh --remote ... --apply`) 운영과 같은 모델이 들어간다.
@@ -198,7 +201,6 @@ plan(T-147a)이 읽는 값이다. 이 서비스가 아니라 plan의 Deployment(
 
 ## 열린 과제
 
-- 모델과 `resources`, 스레드 수는 small에 맞춘 처음 값이다. 운영 서버에서 잰 뒤 정한다.
 - 바탕 이미지 `debian:trixie-slim`은 태그로만 고정했다. digest로 고정하면 빌드가 날마다 같아진다.
 - `/load`를 막지 않았다(위 "그 밖의 경로").
 - `build-and-smoke`는 필수 check가 아니라서 실패해도 `verify`가 통과하면 자동 머지가 막히지 않는다. 이 폴더를 고친 PR은 verifier가 그 결과를 직접 본다.

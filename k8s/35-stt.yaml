@@ -51,23 +51,27 @@ spec:
             # 요청이 language 를 주지 않을 때 쓰는 언어. 요청이 주면 그 값을 쓴다
             - name: STT_LANGUAGE
               value: "ko"
-            # 받아쓰기 한 건이 쓰는 스레드 수. limits.cpu 와 같게 둔다
+            # 받아쓰기 한 건이 쓰는 스레드 수. limits.cpu 와 같게 둔다. 스레드가 CPU limit 보다 많으면 서로 밀려 오히려 느려진다
             - name: STT_THREADS
-              value: "4"
+              value: "6"
+            # 변환할 때 두는 음성 길이의 상한(초). 그 뒤는 버린다. plan 이 받는 길이(3분)보다 조금 길게 두어,
+            # plan 이 돌려받은 duration 으로 "3분 넘음"을 가려낼 수 있게 한다
+            - name: STT_MAX_AUDIO_SECONDS
+              value: "200"
           securityContext:
             allowPrivilegeEscalation: false
             readOnlyRootFilesystem: true
             capabilities:
               drop: ["ALL"]
-          # small 모델에 맞춘 처음 값이다. 운영 서버에서 잰 뒤 모델과 함께 고친다(docs/reference/services/stt.md "모델을 바꾸는 법").
+          # 이미지의 모델(small-q5_1)에 맞춘 값이다. 모델을 바꾸면 함께 고친다(docs/reference/services/stt.md "모델을 바꾸는 법").
           # 메모리에는 모델, 받아쓰기 버퍼, 올라온 파일, /tmp(메모리에 둔 emptyDir)가 모두 들어간다
           resources:
             requests:
-              memory: "1Gi"
+              memory: "512Mi"
               cpu: "250m"
             limits:
-              memory: "2Gi"
-              cpu: "4"
+              memory: "1Gi"
+              cpu: "6"
           # /health 는 음성을 쓰지 않고, 받아쓰기 뮤텍스를 잡지 않아 받아쓰기 중에도 답한다.
           # 모델을 다 읽기 전에는 포트가 열리지 않는다
           startupProbe:
@@ -100,7 +104,7 @@ spec:
         - name: tmp
           emptyDir:
             medium: Memory
-            sizeLimit: 256Mi
+            sizeLimit: 128Mi
 
 ---
 

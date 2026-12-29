@@ -61,7 +61,7 @@ RUN git init -q . \
     && test "$(git rev-parse HEAD)" = "${WHISPER_COMMIT}" \
     && tag_commit="$(git ls-remote origin "refs/tags/${WHISPER_TAG}^{}" | cut -f1)" \
     && { test "${tag_commit}" = "${WHISPER_COMMIT}" || { echo "태그 ${WHISPER_TAG} 가 가리키는 커밋(${tag_commit})이 고정한 커밋과 다르다" >&2; exit 1; }; }
-# 로그에 파일 이름과 ffmpeg 의 입력 정보를 찍지 않게 하고, 변환이 실패해도 임시 파일을 지우게 한다.
+# 로그에 파일 이름과 ffmpeg 의 입력 정보를 찍지 않게 하고, 변환이 실패해도 임시 파일을 지우게 하고, 변환할 때 음성 길이에 상한을 둔다.
 # git apply 는 문맥이 한 줄이라도 다르면 실패한다. whisper.cpp 를 올릴 때 패치를 새 소스에 맞춰 다시 만든다.
 COPY myworld-stt/whisper-server.patch /tmp/whisper-server.patch
 RUN git apply --verbose /tmp/whisper-server.patch
@@ -86,8 +86,8 @@ RUN apt-get update \
     && apt-get install -y --no-install-recommends ca-certificates curl \
     && rm -rf /var/lib/apt/lists/*
 ARG MODEL_REPO_REVISION=5359861c739e955e79d9a303bcbc70fb988958b1
-ARG MODEL_NAME=small
-ARG MODEL_SHA256=1be3a9b2063867b937e64e2ec7483364a79917e157fa98c5d94b5c1fffea987b
+ARG MODEL_NAME=small-q5_1
+ARG MODEL_SHA256=ae85e4a935d7a567bd102fe55afc16bb595bdb618e11b2fc7591bc08120411bb
 RUN case "${MODEL_NAME}" in *.en|*.en-*) echo "영어 전용 모델(${MODEL_NAME})은 쓰지 않는다" >&2; exit 1 ;; esac \
     && mkdir /models \
     && curl -fsSL --retry 3 -o /models/ggml-model.bin \
@@ -111,6 +111,7 @@ WORKDIR /srv
 ENV STT_PORT=8080 \
     STT_LANGUAGE=ko \
     STT_THREADS=4 \
+    STT_MAX_AUDIO_SECONDS=200 \
     STT_TMP_DIR=/tmp
 EXPOSE 8080
 # 숫자 UID여야 k8s runAsNonRoot 가 사용자를 확인할 수 있다
