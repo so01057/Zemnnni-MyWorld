@@ -22,6 +22,7 @@
  *        블록을 고치거나 지워 대표가 저절로 풀리면 "대표사진이 블록에서 빠져 풀렸어요."를 대표사진 칸과 알림 칸에 보인다(직접 풀면 보이지 않는다).
  *        저장하지 않은 변경 경고에 태그·대표도 든다. 고치지 않을 때·확정 뒤는 읽기 전용 요약, 미리보기의 대표사진에 "대표" 표시.
  *        주인이 지운 버전을 가리키는 바탕 버전·갈라짐 줄은 "지운 n번째"로 쓰고 그 버전으로 가는 링크는 두지 않는다(lib/revise.js versionName).
+ *        의견은 사진 배치에서 바꾼 것이 저장된 뒤에 보낸다(T-128j, lib/photoSaves.js). 못 보냈거나 그사이 이 화면을 떠나면 적은 의견을 남긴다.
  */
 import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import { ProgressBar, userStorageKey } from '@myworld/ui-common';
@@ -35,6 +36,7 @@ import { SEEN_KEY, rememberSeen } from '../lib/draftStatus.js';
 import { usageTotalLine, usageView } from '../lib/usage.js';
 import { DROPPED_WARNING, MISSING_MENUS_HINT, confirmWarningView, draftReportView, remainingIssues, reviewVerdict, unreviewedEditView } from '../lib/draftReport.js';
 import { keepFocusClear } from '../lib/scrollPadding.js';
+import { REVISE_HELD_TEXT, photoSaves } from '../lib/photoSaves.js';
 import { SLOW_DRAFT_TEXT, draftPath, isLocked, lockedNotice, reviewPath } from '../lib/review.js';
 import { afterDraftDeletePath, draftDeleteState, draftDeletedText } from '../lib/reviewDelete.js';
 import { clearFlash, peekFlash, setFlash } from '../lib/flash.js';
@@ -451,7 +453,7 @@ function FeedbackForm({ accessToken, vlog, reviewId, version, latest, onOpenLate
         </p>
       ) : null}
       {poll?.outcome === 'failed' && draftError && !drafting && <Notice>초안을 만들지 못했어요: {draftError}</Notice>}
-      {error && <Notice>{errorText(error, 'revise')}</Notice>}
+      {error && <Notice>{error.local ? error.message : errorText(error, 'revise')}</Notice>}
       <div className="form-actions">
         <button type="submit" className="btn btn-primary" aria-disabled={disabled || undefined} aria-describedby={blocked ? `${id}-lock` : undefined}>{busy ? '보내는 중…' : '의견대로 다시 쓰기'}</button>
       </div>
@@ -488,6 +490,10 @@ export function DraftPage({ reviews, accessToken, reviewId, version }) {
   const [reports, setReports] = useState({}); /* 이 화면에서 새로 읽은 다른 버전의 보고서 { 'reviewId:version': editorReport }. 읽은 것은 reportCache에도 둔다 */
   const titleRef = useRef(null);
   const requested = useRef(new Set());
+  const here = useRef(true); /* 이 버전의 화면이 열려 있는지 */
+  useEffect(() => { here.current = true; return () => { here.current = false; }; }, []);
+  const unsavedEdit = useRef(false); /* 저장하지 않은 고침이 있는지 */
+  unsavedEdit.current = editing && dirty;
   const sent = useRef(false); /* 이 화면에서 의견을 보냈는지. 다른 곳에서 시작한 생성이 끝나면 안내 없이 새 버전만 연다 */
   const selectId = useId();
   /* 고른 버전은 "열기"를 눌러야 연다. select의 change마다 옮기면 키보드 ↑·↓가 누를 때마다 화면을 바꾼다(WCAG 3.2.2) */
@@ -591,6 +597,14 @@ export function DraftPage({ reviews, accessToken, reviewId, version }) {
     setReviseBusy(true);
     setReviseError(null);
     try {
+      photoSaves.press(reviewId);
+      const held = REVISE_HELD_TEXT[await photoSaves.settled(reviewId)];
+      /* 기다리는 사이 떠났거나 초안을 고치기 시작했으면 보내지 않는다. 고침이 있으면 의견 칸이 까닭을 보인다 */
+      if (!here.current || unsavedEdit.current) return false;
+      if (held) {
+        setReviseError({ local: true, message: held });
+        return false;
+      }
       const review = await reviews.reviseDraft(reviewId, version, body);
       setEditing(false);
       setNotice('');
@@ -710,7 +724,7 @@ export function DraftPage({ reviews, accessToken, reviewId, version }) {
       </section>
       <Report report={draft.editorReport} view={view} versions={kept} />
       <PhotoPlan reviews={reviews} reviewId={reviewId} report={draft.editorReport} photos={photos} accessToken={accessToken} vlog={isVlog(review)}
-                 readOnly={reviewConfirmed} setPhotos={setPhotos} />
+                 readOnly={reviewConfirmed} setPhotos={setPhotos} starting={reviseBusy} />
       <DroppedWarning dropped={view.dropped} />
       {editing ? (
         <DraftEditor draft={draft} vlog={isVlog(review)} photos={photos} accessToken={accessToken} saving={saving} saveError={saveError}

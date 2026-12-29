@@ -11,6 +11,7 @@
  *        입력 검사, 사진 순서 바꾸기, 사진 크기별 주소, 올리기 전 검사, 초안 생성 기다리기 판단, 주소 읽기.
  */
 import { LIST_POLL_MS } from './draftStatus.js';
+import { withoutPhotos } from './readGate.js';
 import { errorText } from './messages.js';
 import { cleanMenus, menuErrors, menusFromReview, sameMenus } from './menus.js';
 import { cleanPlace, followStoreName, manualPlaceErrors, placeToSave, placeView, samePlace, settledManual, usesManualText, withoutUndo } from './place.js';
@@ -421,8 +422,14 @@ export const draftPath = (id, version) => `${reviewPath(id)}/drafts/${version}`;
  *   reloadReview  사진을 올리거나 지운 뒤: 리뷰(사진 목록)를 다시 받아 takeReview로 맞춘다. 고친 칸은 건드리지 않는다
  * read는 저장과 엇갈린 답을 null로 버린다(readGate.js)
  */
-export function createReviewLoader({ reviews, reviewId, setReview, takeReview = setReview, setForm, setDrafts, isOpen = () => false, read = (get) => get() }) {
+export function createReviewLoader({ reviews, reviewId, setReview, takeReview = setReview, setForm, setDrafts, isOpen = () => false, read = (get) => get(), turn = (send) => send(), takeMissed = () => false }) {
   const get = () => read(() => reviews.get(reviewId));
+  const reloadReview = async () => {
+    const r = await get();
+    if (r) takeReview(r);
+  };
+  /* 차례가 끝나는 동안 버린 읽기가 있으면 다시 읽는다. 실패하면 지금 화면을 둔다 */
+  const rereadMissed = () => { if (takeMissed()) reloadReview().catch(() => undefined); };
   return {
     async load() {
       const [r, d] = await Promise.all([get(), reviews.drafts(reviewId)]);
@@ -433,9 +440,28 @@ export function createReviewLoader({ reviews, reviewId, setReview, takeReview = 
       }
       setDrafts(d ?? []);
     },
-    async reloadReview() {
-      const r = await get();
-      if (r) takeReview(r);
+    reloadReview,
+    /*
+     * 초안 요청(T-128j). 이 요청보다 먼저 나갔거나 요청하는 동안 나간 읽기는 시작하기 전의 상태(draftingYn N)를 담고 있을 수 있어,
+     * 저장처럼 한 차례(turn)로 쳐서 그 답을 버리고 요청이 끝난 뒤 다시 읽는다. 요청이 실패해도 같다. before는 답을 받기 바로 전에 부른다
+     */
+    async startDraft({ before = () => {} } = {}) {
+      try {
+        const next = await turn(() => reviews.startDraft(reviewId));
+        before();
+        if (next) takeReview(withoutPhotos(next));
+        return next;
+      } finally {
+        rereadMissed();
+      }
+    },
+    /* 앞 화면이 하던 초안 요청(starting)이 끝날 때까지도 한 차례다. 그동안 읽은 답은 버리고, 끝나면 부른 쪽이 다시 읽는다 */
+    async afterStart(starting) {
+      try {
+        return await turn(() => starting);
+      } finally {
+        takeMissed();
+      }
     },
   };
 }
