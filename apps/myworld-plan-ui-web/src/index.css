@@ -926,8 +926,9 @@ span.photo-viewer-img { display: flex; background: transparent; border: none; co
 .gifticon-upload-field .form-label { margin-bottom: 2px; }
 .gifticon-upload-preview { height: 84px; object-fit: contain; }
 .gifticon-expiry-row { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; }
-/* 158px보다 좁으면 만료일 숫자가 잘려 "비우기"가 아래 줄로 내려간다 */
-.gifticon-expiry-row > :has(> .react-datepicker__input-container) { flex: 1 0 158px; min-width: 0; max-width: max-content; }
+/* 날짜 칸이 이 폭보다 좁아져야 하면 "비우기"가 아래 줄로 내려간다. 글자 100%에서는 156px이라 폭 360px(줄 222px)에서 한 줄이고,
+   글자를 키운 기기에서는 158px까지 넓혀 만료일 숫자가 잘리지 않게 한다 */
+.gifticon-expiry-row > :has(> .react-datepicker__input-container) { flex: 1 0 clamp(156px, 146px + 0.625rem, 158px); min-width: 0; max-width: max-content; }
 /* 자리 글자를 작게 그리고 조각의 틈을 빼서, 날짜 칸의 최소 폭(ui-common)보다 좁아져도 잘리지 않는다. "비우기"를 덮지 않게 줄어든다 */
 .gifticon-expiry-row .myworld-segmented-date { min-width: 0; }
 .gifticon-expiry-row .btn-ghost { flex-shrink: 0; }

@@ -21,3 +21,23 @@ test('기프티콘 만료일의 월 칸은 글자 크기를 따라 넓어진다'
   /* 자리 글자 "MM"은 0.875em 크기로 그린다 */
   assert.ok(Number(width[1]) >= 1.7 * 0.875);
 });
+
+/*
+ * 폭 360px 휴대폰에서 올리기 창의 만료일 줄은 222px이고 "비우기"는 대체 글꼴에서 62px까지 된다.
+ * 날짜 칸의 바탕 폭과 틈이 160px을 넘으면 "비우기"가 아래 줄로 내려가 창이 길어진다(#506에서 158px로 올렸다가 되돌렸다).
+ */
+test('글자 100%, 폭 360px에서 기프티콘 만료일과 "비우기"는 한 줄에 놓인다', () => {
+  const basis = /\.gifticon-expiry-row > :has\(> \.react-datepicker__input-container\) \{ flex: 1 0 ([^;]+);/.exec(css)?.[1];
+  const gap = /\.gifticon-expiry-row \{[^}]*[; ]gap: (\d+)px;/.exec(css)?.[1];
+  assert.ok(basis && gap, '만료일 줄의 바탕 폭이나 틈을 읽지 못했다');
+  const px = (rem) => {
+    const fixed = /^(\d+)px$/.exec(basis);
+    if (fixed) return Number(fixed[1]);
+    const m = /^clamp\((\d+)px, (\d+)px \+ ([\d.]+)rem, (\d+)px\)$/.exec(basis);
+    assert.ok(m, `바탕 폭을 읽지 못했다: ${basis}`);
+    return Math.min(Math.max(Number(m[1]), Number(m[2]) + Number(m[3]) * rem), Number(m[4]));
+  };
+  assert.ok(px(16) + Number(gap) <= 222 - 62, `바탕 폭 ${px(16)}px + 틈 ${gap}px`);
+  /* 글자를 키운 기기(150%부터)에서는 만료일 숫자가 잘리지 않게 158px보다 좁아지지 않는다 */
+  assert.ok(px(24) >= 158 && px(32) >= 158);
+});
