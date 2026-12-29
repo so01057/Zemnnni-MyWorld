@@ -111,16 +111,31 @@ SQL
   fi
 }
 
-# 주소의 호스트가 localhost·127.0.0.1·host.docker.internal이거나 점 없는 이름(컨테이너 이름)이면 로컬로 본다.
-# 비었거나(서비스가 운영 주소를 쓴다) 그 밖의 바깥 도메인이면 로컬이 아니다
+# 주소의 호스트가 127.0.0.1·host.docker.internal·[::1]이거나 컨테이너 이름(localhost 포함)이면 로컬로 본다.
+# 호스트는 `/`·`?`·`#` 가운데 먼저 나오는 것 앞까지다. 컨테이너 이름은 점이 없고 영문자로 시작하며 영문자·숫자·`-`·`_`만 있다.
+# 포트는 숫자만 받는다. 비었거나(서비스가 운영 주소를 쓴다) 그 밖의 모든 주소는 로컬이 아니다
 naver_api_is_local() {
-  local host=${1#*://}
+  local LC_ALL=C host=${1#*://} port=
   [ "$host" = "$1" ] && return 1
-  host=${host%%/*}; host=${host##*@}; host=${host%%:*}
-  host=$(printf '%s' "$host" | tr '[:upper:]' '[:lower:]')
+  host=${host%%[/?#]*}
+  case "$host" in *\\*) return 1 ;; esac
+  host=${host##*@}
   case "$host" in
-    ''|*.*) [ "$host" = 127.0.0.1 ] || [ "$host" = host.docker.internal ] ;;
-    *) return 0 ;;
+    \[*) port=${host#*\]}; host=${host%"$port"} ;;
+    *:*) port=:${host#*:}; host=${host%%:*} ;;
+  esac
+  case "$port" in
+    ''|:) ;;
+    :*[!0-9]*) return 1 ;;
+    :*) ;;
+    *) return 1 ;;
+  esac
+  case "$host" in
+    '[::1]'|127.0.0.1) return 0 ;;
+    *.*) [ "$(printf '%s' "$host" | tr '[:upper:]' '[:lower:]')" = host.docker.internal ] ;;
+    *[!A-Za-z0-9_-]*) return 1 ;;
+    [A-Za-z]*) return 0 ;;
+    *) return 1 ;;
   esac
 }
 

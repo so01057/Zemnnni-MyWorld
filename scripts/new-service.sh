@@ -116,6 +116,12 @@ spec:
             preStop:
               sleep:
                 seconds: 10
+          env:
+            # SIGTERM을 받으면 새 요청은 받지 않고, 처리하던 요청을 10초까지 마친 뒤 끝낸다(Spring Boot 3.2의 기본값은 바로 끄기).
+            - name: SERVER_SHUTDOWN
+              value: "graceful"
+            - name: SPRING_LIFECYCLE_TIMEOUT_PER_SHUTDOWN_PHASE
+              value: "10s"
           resources:
             requests:
               memory: "512Mi"
