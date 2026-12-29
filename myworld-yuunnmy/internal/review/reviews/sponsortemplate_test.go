@@ -66,12 +66,12 @@ func TestSponsorTemplateAndPaste(t *testing.T) {
 		"unknown template":      with(base(), `"tmpl-none"`, "", ""),
 		"template not a string": with(base(), `12`, "", ""),
 	} {
-		if _, err := e.svc.Create(ctx, owner, in); code(t, err) != "COMMON400" {
+		if _, _, err := e.svc.Create(ctx, owner, in); code(t, err) != "COMMON400" {
 			t.Fatalf("%s: err = %v, want COMMON400", name, err)
 		}
 	}
 
-	r, err := e.svc.Create(ctx, owner, with(base(), `"tmpl-1"`, "", ""))
+	r, _, err := e.svc.Create(ctx, owner, with(base(), `"tmpl-1"`, "", ""))
 	if err != nil || r.SponsorCode == nil || *r.SponsorCode != madeUpFiltered || r.SponsoredYn != "Y" || r.SponsorTemplateID == nil ||
 		*r.SponsorTemplateID != "tmpl-1" || r.SponsorCodeValue != nil ||
 		r.SponsorTemplateName == nil || *r.SponsorTemplateName != "지어낸 사이트" {
@@ -79,7 +79,7 @@ func TestSponsorTemplateAndPaste(t *testing.T) {
 	}
 	/* The old screens still send a code value: whatever it holds, it is ignored and not kept. */
 	for _, val := range []string{`"MADEUP-2"`, `"<script>"`, `12`, "null"} {
-		old, err := e.svc.Create(ctx, owner, with(base(), `"tmpl-1"`, val, ""))
+		old, _, err := e.svc.Create(ctx, owner, with(base(), `"tmpl-1"`, val, ""))
 		if err != nil || old.SponsorCode == nil || *old.SponsorCode != madeUpFiltered || old.SponsorCodeValue != nil {
 			t.Fatalf("value %s next to a template = %+v %v", val, old, err)
 		}
@@ -146,7 +146,7 @@ func TestSponsorTemplateWithPlaceholder(t *testing.T) {
 		}
 		return in
 	}
-	r, err := e.svc.Create(ctx, owner, body(madeUpCode, ""))
+	r, _, err := e.svc.Create(ctx, owner, body(madeUpCode, ""))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -162,7 +162,7 @@ func TestSponsorTemplateWithPlaceholder(t *testing.T) {
 				t.Fatalf("%s with %s = %v", what, html, err)
 			}
 		}
-		_, err := e.svc.Create(ctx, owner, body("", `"tmpl-old"`))
+		_, _, err := e.svc.Create(ctx, owner, body("", `"tmpl-old"`))
 		refused("create", err)
 		_, err = e.svc.Update(ctx, owner, r.ReviewID, Input{SponsorTemplateID: raw(`"tmpl-old"`)})
 		refused("PATCH", err)

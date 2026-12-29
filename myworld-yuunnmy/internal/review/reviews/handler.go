@@ -174,14 +174,19 @@ func reply(w http.ResponseWriter, r *http.Request) func(any, error) {
 	}
 }
 
+/* create answers 201 with a new review, 200 with the one an earlier request with the same requestKey made. */
 func (h *Handler) create(w http.ResponseWriter, r *http.Request) {
 	var in Input
 	if !readJSON(w, r, &in) {
 		return
 	}
-	out, err := h.svc.Create(r.Context(), actor(r), in)
+	out, made, err := h.svc.Create(r.Context(), actor(r), in)
 	if err != nil {
 		response.Fail(w, r, err)
+		return
+	}
+	if !made {
+		response.OK(w, out)
 		return
 	}
 	response.Created(w, out)

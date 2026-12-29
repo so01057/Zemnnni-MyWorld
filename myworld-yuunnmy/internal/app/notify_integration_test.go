@@ -70,8 +70,8 @@ func TestNotifyOutboxIntegration(t *testing.T) {
 	}
 	const id, owner, store = "01JTESTREVIEWNOTIFY0000001", "user-notify-test", "지어낸 가게"
 	on, off := reviews.NewRepository(pool).Notifying(true), reviews.NewRepository(pool)
-	if err := on.CreateReview(ctx, reviews.Review{ReviewID: id, OwnerUserID: owner, Status: reviews.StatusUploaded,
-		StoreName: store, SponsoredYn: "N"}, "it"); err != nil {
+	if _, err := on.CreateReview(ctx, reviews.Review{ReviewID: id, OwnerUserID: owner, Status: reviews.StatusUploaded,
+		StoreName: store, SponsoredYn: "N"}, nil, "it"); err != nil {
 		t.Fatal(err)
 	}
 	draft := reviews.Draft{ReviewID: id, Title: "지어낸 초안", Blocks: []blocks.Block{{Type: blocks.TypeText, HTML: "<p>지어낸 본문</p>"}},
@@ -160,8 +160,8 @@ func TestNotifyOutboxIntegration(t *testing.T) {
 
 	/* Rolled back: the review cannot become DRAFTED, so neither the version nor its row stays. */
 	const fresh = "01JTESTREVIEWNOTIFY0000002"
-	if err := on.CreateReview(ctx, reviews.Review{ReviewID: fresh, OwnerUserID: owner, Status: reviews.StatusUploaded,
-		StoreName: store, SponsoredYn: "N"}, "it"); err != nil {
+	if _, err := on.CreateReview(ctx, reviews.Review{ReviewID: fresh, OwnerUserID: owner, Status: reviews.StatusUploaded,
+		StoreName: store, SponsoredYn: "N"}, nil, "it"); err != nil {
 		t.Fatal(err)
 	}
 	for _, q := range []string{
@@ -202,8 +202,8 @@ func TestNotifyOutboxBrokenIntegration(t *testing.T) {
 	}
 	const id, owner, store, title = "01JTESTREVIEWNOTIFY0000011", "user-notify-test", "지어낸 가게", "지어낸 초안"
 	repo := reviews.NewRepository(pool).Notifying(true)
-	if err := repo.CreateReview(ctx, reviews.Review{ReviewID: id, OwnerUserID: owner, Status: reviews.StatusUploaded,
-		StoreName: store, SponsoredYn: "N"}, "it"); err != nil {
+	if _, err := repo.CreateReview(ctx, reviews.Review{ReviewID: id, OwnerUserID: owner, Status: reviews.StatusUploaded,
+		StoreName: store, SponsoredYn: "N"}, nil, "it"); err != nil {
 		t.Fatal(err)
 	}
 	draft := reviews.Draft{ReviewID: id, Title: title, Blocks: []blocks.Block{{Type: blocks.TypeText, HTML: "<p>지어낸 본문</p>"}},
@@ -345,8 +345,8 @@ func TestNotifyOutboxBrokenIntegration(t *testing.T) {
 
 	/* A store name with direction marks and control characters goes out without them, in the body. */
 	const marked = "01JTESTREVIEWNOTIFY0000012"
-	if err := repo.CreateReview(ctx, reviews.Review{ReviewID: marked, OwnerUserID: owner, Status: reviews.StatusUploaded,
-		StoreName: "\u202e지어낸\u0007 \u2067가게\u2069", SponsoredYn: "N"}, "it"); err != nil {
+	if _, err := repo.CreateReview(ctx, reviews.Review{ReviewID: marked, OwnerUserID: owner, Status: reviews.StatusUploaded,
+		StoreName: "\u202e지어낸\u0007 \u2067가게\u2069", SponsoredYn: "N"}, nil, "it"); err != nil {
 		t.Fatal(err)
 	}
 	start(marked)
@@ -360,8 +360,8 @@ func TestNotifyOutboxBrokenIntegration(t *testing.T) {
 
 	/* An event the contract refuses (an owner id with a control character) is skipped the same way. */
 	const refused = "01JTESTREVIEWNOTIFY0000013"
-	if err := repo.CreateReview(ctx, reviews.Review{ReviewID: refused, OwnerUserID: "user-notify\u0007test", Status: reviews.StatusUploaded,
-		StoreName: store, SponsoredYn: "N"}, "it"); err != nil {
+	if _, err := repo.CreateReview(ctx, reviews.Review{ReviewID: refused, OwnerUserID: "user-notify\u0007test", Status: reviews.StatusUploaded,
+		StoreName: store, SponsoredYn: "N"}, nil, "it"); err != nil {
 		t.Fatal(err)
 	}
 	logs := captureLogs(t)

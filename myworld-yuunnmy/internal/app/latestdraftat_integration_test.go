@@ -25,8 +25,8 @@ func TestIntegrationLatestDraftAt(t *testing.T) {
 	}
 	repo := reviews.NewRepository(pool)
 	const id, owner = "01JTESTREVIEWLATEST0000001", "user-test"
-	if err := repo.CreateReview(ctx, reviews.Review{ReviewID: id, OwnerUserID: owner, Status: reviews.StatusUploaded,
-		StoreName: "지어낸 가게", SponsoredYn: "N"}, "it"); err != nil {
+	if _, err := repo.CreateReview(ctx, reviews.Review{ReviewID: id, OwnerUserID: owner, Status: reviews.StatusUploaded,
+		StoreName: "지어낸 가게", SponsoredYn: "N"}, nil, "it"); err != nil {
 		t.Fatal(err)
 	}
 	latest := func(step string) *time.Time {

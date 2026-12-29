@@ -66,8 +66,8 @@ func TestIntegrationReviewDelete(t *testing.T) {
 	doc := []blocks.Block{{Type: blocks.TypeText, HTML: "<p>지어낸 본문</p>"}}
 	seed := func(id, status string) {
 		t.Helper()
-		if err := repo.CreateReview(ctx, reviews.Review{ReviewID: id, OwnerUserID: owner, Status: reviews.StatusUploaded,
-			StoreName: "지어낸 국수", SponsoredYn: "N"}, "it"); err != nil {
+		if _, err := repo.CreateReview(ctx, reviews.Review{ReviewID: id, OwnerUserID: owner, Status: reviews.StatusUploaded,
+			StoreName: "지어낸 국수", SponsoredYn: "N"}, nil, "it"); err != nil {
 			t.Fatal(err)
 		}
 		key := reviews.Prefix(id) + "01JITPHOTO" + id[len(id)-16:]
@@ -166,8 +166,8 @@ func TestIntegrationDraftDelete(t *testing.T) {
 	}
 	repo := reviews.NewRepository(pool)
 	const id, owner = "01JITDRAFTDELETE0000000001", "user-test"
-	if err := repo.CreateReview(ctx, reviews.Review{ReviewID: id, OwnerUserID: owner, Status: reviews.StatusUploaded,
-		StoreName: "지어낸 국수", SponsoredYn: "N"}, "it"); err != nil {
+	if _, err := repo.CreateReview(ctx, reviews.Review{ReviewID: id, OwnerUserID: owner, Status: reviews.StatusUploaded,
+		StoreName: "지어낸 국수", SponsoredYn: "N"}, nil, "it"); err != nil {
 		t.Fatal(err)
 	}
 	doc := []blocks.Block{{Type: blocks.TypeText, HTML: "<p>지어낸 본문</p>"}}

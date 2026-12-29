@@ -24,8 +24,8 @@ func TestDraftUsageIntegration(t *testing.T) {
 	}
 	repo := reviews.NewRepository(pool)
 	const id = "01JTESTREVIEWUSAGE00000001"
-	if err := repo.CreateReview(ctx, reviews.Review{ReviewID: id, OwnerUserID: "user-test", Status: reviews.StatusUploaded,
-		StoreName: "지어낸 가게", SponsoredYn: "N"}, "it"); err != nil {
+	if _, err := repo.CreateReview(ctx, reviews.Review{ReviewID: id, OwnerUserID: "user-test", Status: reviews.StatusUploaded,
+		StoreName: "지어낸 가게", SponsoredYn: "N"}, nil, "it"); err != nil {
 		t.Fatal(err)
 	}
 	doc := []blocks.Block{{Type: blocks.TypeText, HTML: "<p>지어낸 본문</p>"}}

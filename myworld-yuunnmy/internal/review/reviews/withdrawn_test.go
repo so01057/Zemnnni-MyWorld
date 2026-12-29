@@ -104,7 +104,7 @@ func TestReviewKeepsStoreNameWithoutDirectionMarks(t *testing.T) {
 			return err
 		},
 		"create": func() error {
-			_, err := e.svc.Create(ctx, owner, Input{StoreName: str("\u202a\u202c")})
+			_, _, err := e.svc.Create(ctx, owner, Input{StoreName: str("\u202a\u202c")})
 			return err
 		},
 	} {

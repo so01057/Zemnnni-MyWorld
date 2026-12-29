@@ -238,7 +238,10 @@ type Guide struct {
 
 // Store is the database side. Repository implements it.
 type Store interface {
-	CreateReview(ctx context.Context, r Review, actor string) error
+	/* CreateReview adds r and returns its id. When r's owner already has a review made with key, it adds nothing and returns that one's id. */
+	CreateReview(ctx context.Context, r Review, key *string, actor string) (string, error)
+	/* ReviewIDByKey is the owner's review made with key, or empty. */
+	ReviewIDByKey(ctx context.Context, owner, key string) (string, error)
 	Reviews(ctx context.Context, owner string, statuses []string) ([]Review, error)
 	Review(ctx context.Context, id string) (*Review, error)
 	UpdateReview(ctx context.Context, r Review, actor string) error
@@ -367,6 +370,8 @@ type Input struct {
 	SponsorCodeValue  json.RawMessage `json:"sponsorCodeValue"`
 	ExtraRequest      json.RawMessage `json:"extraRequest"`
 	Memo              json.RawMessage `json:"memo"`
+	/* RequestKey is POST's alone (requestKey); PATCH ignores it. */
+	RequestKey json.RawMessage `json:"requestKey"`
 }
 
 /*
@@ -590,23 +595,46 @@ func optional(s string) *string {
 	return &s
 }
 
-// Create starts a review in UPLOADED.
-func (s *Service) Create(ctx context.Context, a Actor, in Input) (Review, error) {
+/*
+Create starts a review in UPLOADED; made is true then. When the actor already has a review made with
+the same request key, that review comes back as it is now with made false, and the rest of the body
+is not looked at. A key is the actor's own: another owner's review under it is never seen. Deleting
+the review frees its key.
+*/
+func (s *Service) Create(ctx context.Context, a Actor, in Input) (out Review, made bool, err error) {
+	key, err := requestKey(in.RequestKey)
+	if err != nil {
+		return Review{}, false, err
+	}
+	if key != nil {
+		id, err := s.store.ReviewIDByKey(ctx, a.ID, *key)
+		if err != nil {
+			return Review{}, false, err
+		}
+		if id != "" {
+			out, err = s.Get(ctx, a, id)
+			return out, false, err
+		}
+	}
 	r := Review{ReviewID: ids.NewULID(), OwnerUserID: a.ID, Status: StatusUploaded, PostType: blocks.PostReview, Places: []blocks.Place{}, DraftingYn: "N"}
 	if err := in.apply(&r, true); err != nil {
-		return Review{}, err
+		return Review{}, false, err
 	}
 	if err := s.checkConcept(ctx, in, &r); err != nil {
-		return Review{}, err
+		return Review{}, false, err
 	}
 	if err := s.useTemplate(ctx, in, &r); err != nil {
-		return Review{}, err
+		return Review{}, false, err
 	}
-	if err := s.store.CreateReview(ctx, r, a.ID); err != nil {
-		return Review{}, err
+	id, err := s.store.CreateReview(ctx, r, key, a.ID)
+	if err != nil {
+		return Review{}, false, err
 	}
-	slog.InfoContext(ctx, "[Service] 리뷰 만듦", "reviewId", r.ReviewID)
-	return s.Get(ctx, a, r.ReviewID)
+	if made = id == r.ReviewID; made {
+		slog.InfoContext(ctx, "[Service] 리뷰 만듦", "reviewId", id)
+	}
+	out, err = s.Get(ctx, a, id)
+	return out, made, err
 }
 
 // List is the actor's reviews, newest first, only in the given statuses when there are any. An
