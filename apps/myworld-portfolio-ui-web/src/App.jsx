@@ -8,6 +8,7 @@ import React, { useState, useEffect, useCallback, useId, useMemo, useRef } from 
 import { AppHeader, DatePicker, LoginRequired, OnboardingGuide, IconUploader, ProgressBar, SegmentedControl, ThemeColorPicker, ThemeModeControl, useThemePreference, useMediaQuery, ApiError, decodeJwtPayload, errorMessage, redirectToLogin, useAccentColor, useAuthSession, WithdrawalDialog, darkenHex, hexToRgba, resolveAccentColor } from '@myworld/ui-common';
 import { createPortfolioApi } from './api/portfolioApi.js';
 import { logoutThenClear } from './logoutThenClear.js';
+import { cardPeriod, clearedDate, detailPeriod, portfolioRequest } from './portfolioForm.js';
 
 
 /* "YYYY-MM-DD" ↔ 로컬 Date. new Date("YYYY-MM-DD")는 UTC로 읽혀 하루가 밀릴 수 있어 직접 조립한다. */
@@ -170,7 +171,7 @@ function TechStackPicker({ selected, onChange, allStacks }) {
           onFocus={() => setOpen(true)}
           placeholder="기술 스택 검색 후 선택 (예: React, Spring Boot)"
           className="form-input"
-          style={{ paddingLeft: '38px' }}
+          style={{ paddingLeft: 'calc(16px + 1.375rem)' }}
           autoComplete="off"
         />
       </div>
@@ -233,7 +234,7 @@ function PortfolioCard({ portfolio, onEdit, onToggle, onDelete, onClick }) {
           {portfolio.subtitle && (
             <p className="card-subtitle">{portfolio.subtitle}</p>
           )}
-          <p className="card-period">{portfolio.startDt || portfolio.endDt ? `${portfolio.startDt || '—'} ~ ${portfolio.endDt || '진행 중'}` : '기간 미설정'}</p>
+          <p className="card-period">{cardPeriod(portfolio)}</p>
         </div>
       </div>
 
@@ -302,9 +303,7 @@ function PortfolioDetailModal({ portfolio, onClose, onEdit, onToggle, onDelete }
 
           <div className="detail-section">
             <div className="detail-section-header">기간</div>
-            <div className="detail-value">
-              {portfolio.startDt || '미설정'} ~ {portfolio.endDt || '진행 중'}
-            </div>
+            <div className="detail-value">{detailPeriod(portfolio)}</div>
           </div>
 
           {portfolio.projectRole && (
@@ -584,6 +583,11 @@ function PortfolioModal({ mode, initial, onClose, onSave, allStacks, linkTypeCod
     return initial.links.map(l => ({ linkType: l.linkType || '', linkLabel: l.linkLabel || '', linkUrl: l.linkUrl || '' }));
   });
 
+  const clearWhenEmptied = (setDate) => (e) => {
+    const segments = e.currentTarget.querySelectorAll('.myworld-segmented-date input');
+    if (clearedDate(Array.from(segments, input => input.value))) setDate('');
+  };
+
   const handleSubmit = (e) => {
     e.preventDefault();
     if (!name.trim()) { alert('프로젝트 이름을 입력해 주세요.'); return; }
@@ -594,16 +598,7 @@ function PortfolioModal({ mode, initial, onClose, onSave, allStacks, linkTypeCod
         const label = codeObj?.etcYn === 'Y' ? l.linkLabel.trim() : (codeObj?.codeName ?? l.linkLabel);
         return { linkType: l.linkType || 'ETC', linkLabel: label || l.linkType, linkUrl: l.linkUrl.trim(), sortOrder: i };
       });
-    onSave({
-      portfolioName: name.trim(),
-      subtitle: subtitle.trim(),
-      techStack: selectedStacks.join(', '),
-      startDt: startDt || null,
-      endDt: endDt || null,
-      projectRole: projectRole.trim(),
-      description: description.trim(),
-      links: processedLinks
-    });
+    onSave(portfolioRequest(mode, { name, subtitle, stacks: selectedStacks, startDt, endDt, projectRole, description }, processedLinks));
   };
 
   return (
@@ -630,11 +625,11 @@ function PortfolioModal({ mode, initial, onClose, onSave, allStacks, linkTypeCod
             <TechStackPicker selected={selectedStacks} onChange={setSelectedStacks} allStacks={allStacks} />
           </div>
           <div className="modal-dates" data-tour="modal-dates">
-            <div className="form-field">
+            <div className="form-field" onChange={clearWhenEmptied(setStartDt)}>
               <label className="form-label" id={startLabelId}>시작일</label>
               <DatePicker mode="date" aria-labelledby={startLabelId} selected={ymdToDate(startDt)} onChange={d => setStartDt(dateToYmd(d))} />
             </div>
-            <div className="form-field">
+            <div className="form-field" onChange={clearWhenEmptied(setEndDt)}>
               <label className="form-label" id={endLabelId}>종료일 (미입력 시 진행 중)</label>
               <DatePicker mode="date" aria-labelledby={endLabelId} selected={ymdToDate(endDt)} onChange={d => setEndDt(dateToYmd(d))} />
               {endDt && (
@@ -842,7 +837,7 @@ export default function App() {
         }
       >
         <OnboardingGuide steps={PORTFOLIO_TOUR_STEPS} />
-        <button className="btn-primary btn-create" data-tour="new-portfolio" aria-label="새 포트폴리오" onClick={() => setModal({ mode: 'create' })}>
+        <button className="btn-primary btn-create" data-tour="new-portfolio" aria-label="새 포트폴리오" title="새 포트폴리오" onClick={() => setModal({ mode: 'create' })}>
           +<span className="btn-create-text"> 새 포트폴리오</span>
         </button>
       </AppHeader>

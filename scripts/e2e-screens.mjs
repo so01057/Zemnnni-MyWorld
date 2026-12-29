@@ -1957,6 +1957,10 @@ const APPS = {
       { name: 'list', seed: true },
       { name: 'list-table', seed: true, actions: [{ css: '[data-tour="view-toggle"] button:last-child' }] },
       { name: 'new', actions: [{ css: '[data-tour="new-portfolio"]' }, { wait: 400 }] },
+      /* 글자 200%: 가장 좁은 폭(검색 칸의 돋보기)과 눕힌 폰 두 폭(머리말). 폰 변형이라 넘침은 스크린샷 폭으로 본다 */
+      { name: 'big-text-320', seed: true, only: 'mobile', width: 320, fulfill: [BIG_TEXT(200)] },
+      { name: 'big-text-667', seed: true, only: 'mobile', width: 667, fulfill: [BIG_TEXT(200)] },
+      { name: 'big-text-721', seed: true, only: 'mobile', width: 721, fulfill: [BIG_TEXT(200)] },
       { name: 'loading', mock: 'loading' },
       { name: 'error', mock: 'error' },
       { name: 'silent-login', login: 'silent' },
