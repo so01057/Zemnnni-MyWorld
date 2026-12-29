@@ -7,8 +7,8 @@ export const PHOTO_WAIT_MS = 10_000;
 
 /* settled가 'failed'·'slow'일 때의 안내. 'saved'면 없다 */
 export const DRAFT_HELD_TEXT = {
-  failed: '사진에서 바꾼 것을 저장하지 못해 초안을 만들지 않았어요. 사진을 확인한 뒤 "초안 만들기"를 다시 눌러 주세요.',
-  slow: '사진에서 바꾼 것을 아직 저장하고 있어요. 잠시 뒤 "초안 만들기"를 다시 눌러 주세요.',
+  failed: '사진에서 바꾼 것을 저장하지 못해 초안을 만들지 않았어요. 사진을 확인해 주세요.',
+  slow: '사진에서 바꾼 것을 아직 저장하고 있어요. 잠시 뒤 다시 눌러 주세요.',
 };
 
 /* 의견대로 다시 쓰기의 안내 */
@@ -56,7 +56,7 @@ export function createPhotoSaves({ waitMs = PHOTO_WAIT_MS } = {}) {
         clearTimeout(timer);
       }
     },
-    /* 초안을 시작하는 일. run은 시작하지 않았으면 그 안내 글을 돌려준다 */
+    /* 초안을 시작하는 일. run은 시작하지 않았으면 그 안내 글을, 초안 요청이 실패했으면 { error }를, 시작했거나 알릴 것이 없으면 null을 돌려준다 */
     start(reviewId, run) {
       const mine = run();
       const seen = mine.catch(() => null);

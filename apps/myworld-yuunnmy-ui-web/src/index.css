@@ -177,7 +177,7 @@ a { color: var(--mw-color-primary-text); }
 .clash-notice .notice { flex-wrap: wrap; }
 .clash-notice .notice-text { flex: 1 1 16rem; }
 .inline-warning { color: var(--mw-color-warning); margin: var(--space-xs) 0 0; font-size: 0.9rem; }
-.lock-reason { color: var(--mw-color-warning); font-size: 0.9rem; margin: var(--space-xs) 0; }
+.lock-reason { color: var(--mw-color-warning); font-size: 0.9rem; margin: var(--space-xs) 0; word-break: keep-all; overflow-wrap: anywhere; }
 .failure-list, .issue-list { margin: 0; padding-left: 1.2em; }
 .issue-list li { margin-bottom: var(--space-xs); }
 .saved { color: var(--mw-color-text-secondary); }

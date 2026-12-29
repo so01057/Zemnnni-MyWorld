@@ -16,7 +16,7 @@
  *        분석이 있으면 "종류별"로 묶어 보인다(외관·내부·메뉴판·메뉴별 음식·기타, 접고 펴기). 사진마다 종류 select·메뉴 select(T-40be와 같은 것)·
  *        점수 별·한 줄 설명, 사람이 고친 값은 "직접 고침". 종류는 바꾸면 바로 PATCH kind. "올린 순서" 보기는 예전 그대로(순서 바꾸기·캡션).
  *        vlog는 찍은 시각을 모르는 사진에만 "찍은 시각 없음"을 붙이고, 사진 안내가 그런 사진이 놓이는 자리를 말한다(T-128f, lib/vlog.js photoTimeHint).
- *        순서·종류·메뉴·캡션·지우기는 보내면서 lib/photoSaves.js에 적어 초안이 기다리게 한다(T-128j). 초안을 시작하는 동안(starting)에는 캡션 말고는 막고 이유를 보인다.
+ *        순서·종류·메뉴·캡션·지우기는 보내면서 lib/photoSaves.js에 적어 초안이 기다리게 한다(T-128j). 초안을 시작하는 동안(starting)에는 캡션 말고는 막고 이유를 보인다. 서버의 상태를 읽지 못했으면(unread) 이유가 그 말로 바뀐다(T-128k).
  */
 import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import { AuthorizedImage, ProgressBar, SegmentedControl } from '@myworld/ui-common';
@@ -133,6 +133,8 @@ function LocalPreview({ item }) {
 const PHOTO_VIEWS = [{ value: 'groups', label: '종류별' }, { value: 'order', label: '올린 순서' }];
 
 const STARTING_REASON = '초안을 시작하는 중이라 사진을 바꾸거나 지울 수 없어요. 캡션은 고칠 수 있어요.';
+/* 서버가 초안을 만드는 중인지 읽지 못했다(T-128k) */
+const UNREAD_REASON = '지금 상태를 몰라 사진을 바꾸거나 지울 수 없어요. 캡션은 고칠 수 있어요.';
 
 const STATE_TEXT = { waiting: '기다리는 중', uploading: '올리는 중', failed: '실패' };
 
@@ -161,7 +163,7 @@ function PendingTile({ item, created, onRetry, onDismiss }) {
   );
 }
 
-export function PhotoManager({ reviews, accessToken, review, queueId, setReview, reload, readOnly, menusDirty, starting = false, vlog = false }) {
+export function PhotoManager({ reviews, accessToken, review, queueId, setReview, reload, readOnly, menusDirty, starting = false, unread = false, vlog = false }) {
   const photos = review?.photos ?? [];
   const menus = review?.menus ?? [];
   const showMenus = !vlog || menus.length > 0; /* 메뉴가 없는 vlog에는 사진마다 메뉴 고르기가 없다 */
@@ -475,7 +477,7 @@ export function PhotoManager({ reviews, accessToken, review, queueId, setReview,
   const slots = remainingSlots(photos.length, queue);
   const count = photos.length + sum.waiting + sum.uploading;
   const lockReason = drafting ? '초안을 만드는 중이라 사진을 올리거나 순서를 바꾸거나 지울 수 없어요. 캡션은 고칠 수 있어요.'
-    : starting ? STARTING_REASON
+    : starting ? (unread ? UNREAD_REASON : STARTING_REASON)
     : placing ? '다시 올린 사진을 원래 자리로 옮기는 중이에요. 잠시 뒤 순서를 바꿀 수 있어요.' : '';
   const progress = sum.active && created ? `사진 올리는 중 ${uploaded}/${total}` : '';
   const anyAnalyzed = photos.some(isAnalyzed);
