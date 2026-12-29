@@ -1837,6 +1837,74 @@ const EVENT_TITLE = '[role="dialog"] input.form-input';
 /* 캘린더 설정의 별명 칸은 마지막 글 칸이다 */
 const NICKNAME = '[role="dialog"] .form-row:has-text("내 별명") input';
 const OPEN_NEW_EVENT = { css: '[data-tour="new-event"]' };
+/*
+ * 사진·음성·글로 일정 추가. 로컬 스택에는 Claude 키가 없어 이 기능이 꺼져 있으므로 답을 모두 지어낸다. 실제 일정·사진·음성이 아니고 Claude를 부르지 않는다.
+ * rows는 서버에 남은 뽑기, results는 올린 뒤 물을 때마다 차례로 덮는 값이다(다 쓰면 계속 뽑는 중). 뽑기는 화면(page)마다 따로 둔다
+ */
+const EXTRACT_CALENDARS = [{ id: 'e2e-fake-home', calendarName: '지어낸 가족', color: '#3172E0' }, { id: 'e2e-fake-work', calendarName: '지어낸 회사', color: '#2F9E44' }];
+const EXTRACT_CARD = (id, extra) => ({
+  id, status: 'OPEN', memo: null, startDt: '2027-01-15T14:00:00', endDt: '2027-01-15T15:00:00', allDayYn: 'N',
+  calendarId: 'e2e-fake-home', color: null, unsureFields: [], sourceLine: '1월 15일 오후 2시 지어낸 모임', eventId: null, ...extra,
+});
+const EXTRACT_ROW = (id, extra = {}) => ({ id, kind: 'text', status: 'PENDING', failCode: null, transcript: null, retryYn: 'N', createDt: '2027-01-04T03:00:00', items: [], ...extra });
+const EXTRACT_FOUND = {
+  status: 'READY', transcript: '1월 15일 오후 2시 지어낸 모임\n16일은 지어낸 여행이고, 병원은 다음 주쯤',
+  items: [
+    EXTRACT_CARD('a', { title: '지어낸 모임', memo: '지어낸 카페 2층' }),
+    EXTRACT_CARD('b', { title: '지어낸 여행', startDt: '2027-01-16T00:00:00', endDt: '2027-01-17T00:00:00', allDayYn: 'Y', sourceLine: '16일은 지어낸 여행이고' }),
+    EXTRACT_CARD('c', { title: '지어낸 병원 예약', startDt: '2027-01-20T10:00:00', endDt: '2027-01-20T11:00:00', calendarId: null, unsureFields: ['startDt', 'endDt'], sourceLine: '병원은 다음 주쯤' }),
+  ],
+};
+const FAKE_EXTRACT = ({ rows = [], results = [], access = { enabled: true, image: true, audio: true, text: true }, refuse } = {}) => {
+  const kept = new WeakMap();
+  const give = (route, data, status = 200) => route.fulfill({ status, contentType: 'application/json', body: JSON.stringify({ success: true, data }) });
+  return [
+    { match: /\/plan\/calendars$/, method: 'GET', data: EXTRACT_CALENDARS },
+    { match: /\/plan\/events$/, method: 'GET', data: [] },
+    {
+      match: /\/plan\/extractions(\/|$)/,
+      respond: (route) => {
+        const page = pageOf(route);
+        if (!kept.has(page)) kept.set(page, { rows: structuredClone(rows), results: structuredClone(results) });
+        const mine = kept.get(page);
+        const method = route.request().method();
+        const [id, , itemId, action] = new URL(route.request().url()).pathname.split('/extractions')[1].split('/').filter(Boolean);
+        if (id === 'access') return give(route, access);
+        if (!id && method === 'GET') return give(route, mine.rows);
+        if (!id) {
+          if (refuse) return route.fulfill({ status: refuse.status, contentType: 'application/problem+json', body: JSON.stringify(refuse) });
+          mine.rows.unshift(EXTRACT_ROW('e2e-fake-new'));
+          return give(route, mine.rows[0], 202);
+        }
+        const row = mine.rows.find((x) => x.id === id);
+        if (!itemId) {
+          if (row.status === 'PENDING') Object.assign(row, mine.results.shift());
+          return give(route, row);
+        }
+        const item = row.items.find((x) => x.id === itemId);
+        const body = route.request().postDataJSON() ?? {};
+        Object.assign(item, body, { unsureFields: item.unsureFields.filter((name) => !(name in body)) });
+        if (action !== 'save') return give(route, item);
+        Object.assign(item, { status: 'SAVED', eventId: `e2e-fake-event-${itemId}` });
+        return give(route, { id: item.eventId, title: item.title, calendarId: item.calendarId, startDt: item.startDt, endDt: item.endDt, allDayYn: item.allDayYn, assignees: [] });
+      },
+    },
+  ];
+};
+const OPEN_EXTRACT = { css: '.extract-open' };
+const EXTRACT_CARDS = EXTRACT_ROW('e2e-fake-left', EXTRACT_FOUND);
+const EXTRACT_STOPPED = EXTRACT_ROW('e2e-fake-stopped', { kind: 'audio', status: 'FAILED', failCode: 'STT_FAILED', retryYn: 'Y' });
+const SEND_TEXT = [OPEN_EXTRACT, { click: '글 붙여 넣기' }, { focusedOn: '#extract-text' }, { fill: ['#extract-text', '1월 15일 오후 2시 지어낸 모임'] }, { css: '.extract-actions .btn-primary' }];
+const EXTRACT_TALL = { mobile: true, tall: { css: '.extract-body button, .extract-file, .extract-body select, .extract-transcript summary', min: 44, widths: [320, 360, 390] } };
+/* 브라우저 실행 인자는 모든 앱이 함께 쓰므로, 마이크만 앱의 첫 스크립트 끝에서 소리 없는 가짜로 바꾼다 */
+const FAKE_MIC = {
+  match: /^\/src\/main\.jsx$/, method: 'GET',
+  respond: async (route) => {
+    const res = await route.fetch();
+    const mic = "Object.defineProperty(navigator, 'mediaDevices', { configurable: true, value: { getUserMedia: async () => new AudioContext().createMediaStreamDestination().stream } });";
+    return route.fulfill({ response: res, body: `${await res.text()}\n;${mic}\n` });
+  },
+};
 const SENT_SKIPPED = '그만두어 보내지 않을 장을 보냈습니다(e2e).';
 const sentSkipped = (route) => route.fulfill({ status: 409, contentType: 'application/problem+json', body: JSON.stringify({ status: 409, code: 'FAKE409', detail: SENT_SKIPPED }) });
 const STOP_ENDING = (ending) => [
@@ -2310,6 +2378,47 @@ const APPS = {
           { css: PLAN_OPTIONS }, { click: '공휴일 표시' }, { focus: '.toggle-row:has-text("Pink 주기 표시"):has(input:enabled:checked)' },
           { focus: '.toggle-row:has-text("공휴일 표시"):has(input:not(:checked))' }, { focus: PINK_SHOWN },
         ],
+      },
+      /* 일정 후보 뽑기. 길 셋과 어디로 보내는지가 먼저 보이고, 허용되지 않은 사용자에게는 단추가 없다 */
+      { name: 'extract-start', expectText: ['사진 고르기', '녹음하기', '음성 파일 고르기', '글 붙여 넣기', 'Claude(Anthropic)로 보내져요'], fulfill: FAKE_EXTRACT(), actions: [OPEN_EXTRACT, EXTRACT_TALL] },
+      { name: 'extract-start-big-text', only: 'mobile', width: 320, expectText: '글 붙여 넣기', fulfill: [BIG_TEXT(200), ...FAKE_EXTRACT()], actions: [OPEN_EXTRACT] },
+      { name: 'extract-off', only: 'mobile', noText: ['사진·음성으로 추가'], fulfill: FAKE_EXTRACT({ access: { enabled: false, image: false, audio: false, text: false } }), expectRequest: [/\/plan\/extractions\/access$/] },
+      /* 녹음하는 동안 뒤로 가기는 버릴지 묻고, 묻는 창을 닫으면 녹음이 이어진다. 보내기 전에는 음성이 나가지 않는다 */
+      {
+        name: 'extract-recording', expectText: ['녹음하고 있어요', '남은 시간'], noText: ['녹음한 것을 버릴까요?'], fulfill: [FAKE_MIC, ...FAKE_EXTRACT()],
+        actions: [OPEN_EXTRACT, { click: '녹음하기' }, { shown: true, css: '.extract-body [role="timer"]:has-text("2:5")' }, { back: true }, { focused: '계속하기' }, { click: '계속하기' }, EXTRACT_TALL],
+      },
+      { name: 'extract-finding', expectText: ['일정을 찾는 중이에요', '창을 닫아도 계속 찾아요'], fulfill: FAKE_EXTRACT(), actions: [...SEND_TEXT, { shown: true, css: '.extract-status:has-text("일정을 찾는 중")' }] },
+      {
+        name: 'extract-cards', expectText: ['확인할 일정이 3개 있어요', '확인 필요', '이렇게 들었어요', '모두 저장'], fulfill: FAKE_EXTRACT({ results: [EXTRACT_FOUND] }),
+        actions: [...SEND_TEXT, { shown: true, css: '[data-item="c"] .extract-unsure' }, EXTRACT_TALL],
+      },
+      { name: 'extract-cards-big-text', only: 'mobile', width: 320, expectText: '확인 필요', fulfill: [BIG_TEXT(200), ...FAKE_EXTRACT({ rows: [EXTRACT_CARDS] })], actions: [OPEN_EXTRACT, { css: '.extract-row' }] },
+      /* "모두 저장"은 확인이 필요한 카드를 건너뛴다 */
+      {
+        name: 'extract-saved', expectText: ['저장했어요', '달력에서 보기', '확인할 일정이 1개 있어요'], noText: ['모두 저장'], expectRequest: [/\/items\/a\/save$/, /\/items\/b\/save$/],
+        fulfill: FAKE_EXTRACT({ rows: [EXTRACT_CARDS] }), actions: [OPEN_EXTRACT, { css: '.extract-row' }, { click: '모두 저장' }, { shown: true, css: '[data-item="b"] .extract-saved' }, EXTRACT_TALL],
+      },
+      /* 고치던 창을 뒤로 가기로 닫아도 묻지 않고 고친 값이 카드에 남으며, 포커스가 그 카드로 돌아온다. 다시 연 창을 찍는다 */
+      {
+        name: 'extract-edit', expectText: '찾은 일정 고치기', noText: ['적던 내용을 버릴까요?'], expectRequest: [/\/items\/c$/], fulfill: FAKE_EXTRACT({ rows: [EXTRACT_CARDS] }),
+        actions: [
+          OPEN_EXTRACT, { css: '.extract-row' }, { css: '[data-item="c"] .btn-secondary' }, { fill: ['[role="dialog"]:has-text("찾은 일정 고치기") input.form-input', '지어낸 고친 예약'] }, { back: true },
+          { shown: true, css: '[data-item="c"] h3:has-text("지어낸 고친 예약")' }, { focusedOn: '[data-item="c"] .btn-secondary' }, { css: '[data-item="c"] .btn-secondary' },
+        ],
+      },
+      {
+        name: 'extract-none', expectText: ['일정을 찾지 못했어요', '다시 하기', '직접 추가'], noText: ['이렇게 들었어요'], fulfill: FAKE_EXTRACT({ results: [{ status: 'READY' }] }),
+        actions: [...SEND_TEXT, { shown: true, css: '.extract-status:has-text("일정을 찾지 못했어요")' }, EXTRACT_TALL],
+      },
+      { name: 'extract-failed', expectText: ['음성을 글로 옮기지 못했어요.', '다시 시도', '버리기'], fulfill: FAKE_EXTRACT({ rows: [EXTRACT_STOPPED] }), actions: [OPEN_EXTRACT, { css: '.extract-row' }, EXTRACT_TALL] },
+      {
+        name: 'extract-day-limit', only: 'mobile', expectText: '오늘은 더 뽑을 수 없어요. 내일 다시 해 주세요.', noText: ['다시 보내기'],
+        fulfill: FAKE_EXTRACT({ refuse: { status: 429, code: 'PLAN058', detail: '지어낸 까닭' } }), actions: SEND_TEXT,
+      },
+      {
+        name: 'extract-left', expectText: ['아직 끝나지 않은 것', '확인할 일정 3개', '찾지 못하고 멈췄어요', '새로 추가'], fulfill: FAKE_EXTRACT({ rows: [EXTRACT_CARDS, EXTRACT_STOPPED] }),
+        actions: [{ shown: true, css: '.extract-count:has-text("2")' }, OPEN_EXTRACT, EXTRACT_TALL],
       },
       /* 저장하지 못하면 알리고 스위치가 돌아온다. 패널을 연 채 안내를 닫을 수 있다. 전체 페이지로 찍으면 화면 크기가 바뀌며 toast가 나타나는 움직임이 다시 돌아 흐리게 찍히므로 보이는 화면만 찍는다 */
       {
