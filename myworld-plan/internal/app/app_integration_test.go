@@ -498,12 +498,8 @@ func TestIntegrationAPI(t *testing.T) {
 	if got := data(c.call(owner, "GET", "/api/v1/plan/push/public-key", nil, 200)); got["publicKey"] != "" {
 		t.Fatalf("public key %v", got)
 	}
-	browser, err := ecdh.P256().GenerateKey(rand.Reader)
-	if err != nil {
-		t.Fatal(err)
-	}
-	p256dh := base64.RawURLEncoding.EncodeToString(browser.PublicKey().Bytes())
-	sub := map[string]any{"endpoint": "https://fcm.googleapis.com/fcm/send/abc", "p256dh": p256dh, "auth": base64.RawURLEncoding.EncodeToString(bytes.Repeat([]byte{7}, 16))}
+	sub := browserSubscription(t)
+	p256dh := sub["p256dh"].(string)
 	c.call(owner, "POST", "/api/v1/plan/push/subscribe", sub, 200)
 	c.call(owner, "POST", "/api/v1/plan/push/subscribe", sub, 200)
 	if subs := list(c.call(owner, "GET", "/api/v1/plan/push/subscriptions", nil, 200)); len(subs) != 1 || subs[0].(map[string]any)["p256dhLen"] != float64(len(p256dh)) {
@@ -609,6 +605,18 @@ func TestIntegrationAPI(t *testing.T) {
 	}
 	c.call(member, "DELETE", "/api/v1/plan/membership/withdraw", nil, 200)
 	c.call(member, "DELETE", "/api/v1/plan/membership/withdraw", nil, 404)
+}
+
+/* browserSubscription is the push subscription of a new browser. */
+func browserSubscription(t *testing.T) map[string]any {
+	t.Helper()
+	browser, err := ecdh.P256().GenerateKey(rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return map[string]any{"endpoint": "https://fcm.googleapis.com/fcm/send/abc",
+		"p256dh": base64.RawURLEncoding.EncodeToString(browser.PublicKey().Bytes()),
+		"auth":   base64.RawURLEncoding.EncodeToString(bytes.Repeat([]byte{7}, 16))}
 }
 
 /* upload sends data as the multipart part "file", the way a browser form does. */
@@ -1535,6 +1543,51 @@ func TestIntegrationSettingsPatch(t *testing.T) {
 		}
 		if n := rows(t, none); n != 0 {
 			t.Errorf("an empty change made %d rows", n)
+		}
+	})
+
+	t.Run("the edges of the ranges are accepted", func(t *testing.T) {
+		c := client{t: t, url: srv.URL}
+		u := newUser()
+		got := data(c.call(u, "PATCH", path, map[string]any{"defaultCycleLength": 60, "historyCycleCount": 2}, 200))
+		want := with(defaults, map[string]any{"defaultCycleLength": 60.0, "historyCycleCount": 2.0})
+		if !maps.Equal(got, want) || !maps.Equal(read(t, u), want) {
+			t.Errorf("got %v, want %v", got, want)
+		}
+	})
+
+	t.Run("PATCH writes modify_dt only when it changes a field", func(t *testing.T) {
+		c := client{t: t, url: srv.URL}
+		u := newUser()
+		c.call(u, "PUT", path, full, 200)
+		old := time.Date(2000, 1, 1, 0, 0, 0, 0, time.UTC)
+		if _, err := pool.Exec(ctx, `UPDATE pl_user_settings SET modify_dt = $2 WHERE user_id = $1`, u.ID, old); err != nil {
+			t.Fatal(err)
+		}
+		modified := func() time.Time {
+			var at time.Time
+			if err := pool.QueryRow(ctx, `SELECT modify_dt FROM pl_user_settings WHERE user_id = $1`, u.ID).Scan(&at); err != nil {
+				t.Fatal(err)
+			}
+			return at
+		}
+		c.call(u, "PATCH", path, map[string]any{}, 200)
+		if at := modified(); !at.Equal(old) {
+			t.Errorf("an empty change moved modify_dt to %v", at)
+		}
+		c.call(u, "PATCH", path, map[string]any{"showPeriodYn": "Y"}, 200)
+		if at := modified(); !at.After(old) {
+			t.Errorf("a change left modify_dt at %v", at)
+		}
+	})
+
+	t.Run("PUT refuses a wrong time", func(t *testing.T) {
+		c := client{t: t, url: srv.URL}
+		u := newUser()
+		c.call(u, "PUT", path, full, 200)
+		c.code(u, "PUT", path, with(full, map[string]any{"notificationTime": "25:00"}), 400, "COMMON400")
+		if got := read(t, u); !maps.Equal(got, full) {
+			t.Errorf("after a wrong time %v, want %v", got, full)
 		}
 	})
 

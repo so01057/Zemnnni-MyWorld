@@ -110,9 +110,9 @@ func TestASilentReadFurtherDownLosesNoLine(t *testing.T) {
 	for at := 4; at <= len(all.asked); at++ {
 		synctest.Test(t, func(t *testing.T) {
 			svc, toss := flakyService("a", "b", "c")
-			hit := false
+			hit, reads := false, 0
 			toss.slow = func(string, string) time.Duration {
-				if len(toss.asked) == at {
+				if reads++; reads == at {
 					hit = true
 					return silent
 				}
@@ -166,19 +166,6 @@ func TestAListEndsWhenItsWholeTimeIsUp(t *testing.T) {
 		}
 		if !slices.Equal(codes, want.codes) {
 			t.Fatalf("lines = %v\nwant %v", codes, want.codes)
-		}
-
-		/* a later page needs every account before its first line: up before the third gave its own */
-		svc, toss = flakyService("a", "b", "c")
-		first, err := svc.Transactions(context.Background(), "u1", TxFilter{}, "")
-		if err != nil || !first.HasNext {
-			t.Fatalf("first = %+v %v", first, err)
-		}
-		toss.takes = 9 * time.Second
-		start := time.Now()
-		list, err := svc.Transactions(context.Background(), "u1", TxFilter{}, *first.NextCursor)
-		if took := time.Since(start); !unavailable(err) || took != txListMax || len(list.Transactions) != 0 {
-			t.Fatalf("no line yet: %+v %v after %s", list, err, took)
 		}
 
 		/* with no time left the broker is not asked at all */

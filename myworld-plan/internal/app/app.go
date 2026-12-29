@@ -94,7 +94,7 @@ func Build(pool *pgxpool.Pool, cfg platform.Config) *Services {
 		Push:         pushes,
 		Notification: notes,
 		Calendar:     calendar.NewService(pool, auth, files),
-		Event:        event.NewService(pool, holidays, notes),
+		Event:        event.NewService(pool, notes),
 		Holidays:     holidays,
 		Cleanup:      cleanup.NewService(pool, files),
 		DayPhoto:     photos,
