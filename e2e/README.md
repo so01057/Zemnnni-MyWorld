@@ -11,16 +11,12 @@ npm test
 
 | 스펙 | 대상 | 필요한 값 |
 |---|---|---|
-| `auth-login.spec.js` | 로그인 화면 | 로그인 성공 테스트는 `E2E_LOGIN_ID`, `E2E_LOGIN_PASSWORD`가 있을 때만 돈다. 없으면 그 테스트만 건너뛴다 |
-| `auth-oauth-flow.spec.js` | OAuth 대기 토큰 흐름 | 없음 (API 응답을 가로채서 확인) |
 | `invest-detail.spec.js` | invest 상세 화면 | 없음 |
 | `blog-draft.mjs` | blog `/manage` 초안 등록 (스펙이 아닌 스크립트, `npm test`가 돌리지 않는다) | 없음 — 주인이 열린 창에서 로그인. 아래 "운영 예외" |
 
-계정 정보는 코드나 커밋에 두지 않는다. 셸에서 넘긴다.
+로그인 화면과 소셜 로그인 흐름은 여기서 보지 않는다. 로컬 스택에서 `npm run verify:e2e`가 본다([화면 e2e](../docs/how-to/screen-e2e.md)의 "로그인 화면 앱(auth) 장면"). 운영에 로그인 요청을 보내는 스펙은 두지 않는다. 배포 뒤 운영의 로그인 화면은 verifier가 전용 프로필로 읽기만 한다.
 
-```bash
-E2E_LOGIN_ID=... E2E_LOGIN_PASSWORD=... npx playwright test auth-login.spec.js
-```
+계정 정보는 코드나 커밋에 두지 않는다.
 
 ## 운영 예외: `blog-draft.mjs`
 
