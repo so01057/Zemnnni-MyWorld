@@ -63,7 +63,7 @@ test('오류 글: 화면이 아는 코드는 화면의 글, 모르는 코드는 
   assert.equal(errorText({ status: 400, code: 'PLAN048', detail: '지어낸 까닭' }), '지어낸 까닭');
   assert.equal(saveErrorText(new TypeError('Failed to fetch')), '저장됐는지 알 수 없어요. 달력에서 확인해 주세요.');
   assert.match(sendErrorText({ status: 502 }), /^보냈는지 알 수 없어요/);
-  assert.match(sendErrorText({ status: 404, code: 'PLAN059' }), /다시 보내면 새로 찾아요/);
+  assert.match(sendErrorText({ status: 404, code: 'PLAN059' }), /다시 보내면 새로 뽑아요/);
 });
 
 test('다시 보내기는 다시 보내 볼 만할 때만, 다시 시도는 한도와 횟수를 넘으면 없앤다', () => {

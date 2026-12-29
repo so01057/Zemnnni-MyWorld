@@ -121,7 +121,7 @@ async function sendPhoto(s) {
 }
 /* 후보의 고치기 창 */
 async function openEdit(page, s, id) {
-  await s.press('수정', s.card(id));
+  await s.press('고치기', s.card(id));
   const edit = await page.mount('EventModal');
   const change = async (test, value) => { edit.find(test).props.onChange({ target: { value } }); await page.settle(); };
   return Object.assign(edit, {
@@ -151,22 +151,24 @@ test('꺼진 길은 보이지 않고, 무엇이 보내지는지는 늘 보인다
   assert.equal(s.button('녹음하기'), undefined);
 });
 
-for (const [name, kind, send] of [
+for (const [name, kind, send, heading] of [
   ['사진', 'image', sendPhoto],
-  ['음성 파일', 'audio', async (s) => { await s.pick('음성 파일 고르기', voice()); await s.press('보내기'); }],
-  ['글', 'text', async (s) => { await s.press('글 붙여 넣기'); await s.type('지어낸 안내문'); await s.press('보내기'); }],
+  ['음성 파일', 'audio', async (s) => { await s.pick('음성 파일 고르기', voice()); await s.press('보내기'); }, '이렇게 들었어요'],
+  ['글', 'text', async (s) => { await s.press('글 붙여 넣기'); await s.type('지어낸 안내문'); await s.press('보내기'); }, '붙여 넣은 글'],
 ]) {
   test(`${name}: 올리고, 2초마다 묻고, 카드를 저장하면 일정이 하나 생긴다`, async (t) => {
-    const page = await openPage(t, { results: [{}, found(candidate('a'))] });
+    const page = await openPage(t, { results: [{}, { ...found(candidate('a')), kind, transcript: heading ? '지어낸 원문 전체' : null }] });
     const s = await page.openWindow();
     await send(s);
     assert.equal(page.uploads.length, 1);
     assert.equal(page.uploads[0].kind, kind);
     assert.ok(page.uploads[0].uploadKey);
-    assert.match(s.text(), /일정을 찾는 중이에요/);
+    assert.match(s.text(), /일정을 뽑는 중이에요/);
     await page.pass(4100);
     assert.equal(page.sent.filter((x) => x === 'GET /extractions/x1').length, 2);
-    assert.match(s.text(), /확인할 일정이 1개 있어요.*이렇게 들었어요지어낸 받아쓴 글/s);
+    assert.match(s.text(), /확인할 일정이 1개 있어요/);
+    const source = s.one((e) => e.type === 'details');
+    assert.equal(source && s.text(source), heading && `${heading}지어낸 원문 전체`);
     await s.press('저장', s.card('a'));
     assert.match(s.text(), /저장했어요/);
     assert.equal(page.events.length, 1);
@@ -193,7 +195,7 @@ test('올린 결과를 모르면 같은 uploadKey로 한 번 더 보내고, 그�
   await s.press('다시 보내기');
   assert.equal(page.uploads.length, 3);
   assert.equal(new Set(page.uploads.map((u) => u.uploadKey)).size, 1);
-  assert.match(s.text(), /일정을 찾는 중이에요/);
+  assert.match(s.text(), /일정을 뽑는 중이에요/);
 });
 
 test('버린 뽑기의 uploadKey라고 하면(PLAN059) 창을 두고 새 값으로 다시 보낸다', async (t) => {
@@ -225,6 +227,44 @@ test('하루 한도(PLAN058)는 다시 보내기 없이 알린다. 다시 시도
   assert.ok(s.button('새로 올리기'));
 });
 
+/* 글을 보내고 답이 오기 전에 창을 닫은 뒤, 거절을 받는다 */
+async function refusedWhileClosed(t, status, code) {
+  let refuseNow;
+  const page = await openPage(t, { answers: { upload: () => new Promise((resolve) => { refuseNow = () => resolve(refuse(status, code)); }) } });
+  const s = await page.openWindow();
+  await s.press('글 붙여 넣기');
+  await s.type('지어낸 안내문');
+  await s.press('보내기');
+  await s.close();
+  assert.equal(page.isOpen(), false);
+  refuseNow();
+  await page.settle();
+  return page;
+}
+const typed = (s) => s.one((e) => e.type === 'textarea')?.props.value;
+
+test('보내는 중에 닫은 뒤 하루 한도로 거절되면 알림이 까닭을 말하고, 다시 연 창에 글이 그대로 있다', async (t) => {
+  const page = await refusedWhileClosed(t, 429, 'PLAN058');
+  assert.deepEqual(page.toasts, ['일정을 뽑을 자료를 보내지 못했어요. 오늘은 더 뽑을 수 없어요. 내일 다시 해 주세요.']);
+  const s = await page.openWindow();
+  assert.equal(typed(s), '지어낸 안내문');
+  assert.match(s.text(), /오늘은 더 뽑을 수 없어요/);
+  assert.equal(s.button('다시 보내기'), undefined);
+  assert.equal(await s.close(), false, '돌려받은 글도 닫기 전에 묻는다');
+  s.named('DiscardDraftDialog').onDiscard();
+  await page.settle();
+  assert.equal(typed(await page.openWindow()), undefined, '버린 글은 다시 나오지 않는다');
+});
+
+test('보내는 중에 닫은 뒤 다시 보낼 수 있게 거절되면 다시 보내라고 알리고, 돌아가도 글이 남는다', async (t) => {
+  const page = await refusedWhileClosed(t, 409, 'PLAN057');
+  assert.deepEqual(page.toasts, ['일정을 뽑을 자료를 보내지 못했어요. "사진·음성으로 추가"에서 다시 보내 주세요.']);
+  const s = await page.openWindow();
+  assert.ok(s.button('다시 보내기'));
+  await s.press('돌아가기');
+  assert.equal(typed(s), '지어낸 안내문');
+});
+
 test('음성이 꺼졌으면(PLAN064) 사진과 글만 남긴다', async (t) => {
   const page = await openPage(t, { answers: { upload: () => refuse(400, 'PLAN064') } });
   const s = await page.openWindow();
@@ -236,12 +276,12 @@ test('음성이 꺼졌으면(PLAN064) 사진과 글만 남긴다', async (t) => 
   assert.equal(s.button('녹음하기'), undefined);
 });
 
-test('0개로 끝나면 찾지 못했다고 하고, 받아쓴 글과 남은 개수는 보이지 않는다', async (t) => {
+test('0개로 끝나면 뽑을 일정이 없다고 하고, 받아쓴 글과 남은 개수는 보이지 않는다', async (t) => {
   const page = await openPage(t, { results: [{ status: 'READY', items: [] }] });
   const s = await page.openWindow();
   await sendPhoto(s);
   await page.pass(2100);
-  assert.match(s.text(), /일정을 찾지 못했어요/);
+  assert.match(s.text(), /뽑을 일정이 없어요/);
   assert.doesNotMatch(s.text(), /이렇게 들었어요/);
   assert.ok(s.button('다시 하기'));
   assert.equal(page.button().props['aria-label'], undefined);
@@ -278,7 +318,7 @@ test('2분이 지나면 묻기를 멈추고, 다시 확인을 누르면 다시 �
   assert.equal(page.sent.length, asked + 1);
 });
 
-test('수정하고 저장하면 후보 저장 API로 한 번 가고 일정은 하나다', async (t) => {
+test('고치고 저장하면 후보 저장 API로 한 번 가고 일정은 하나다', async (t) => {
   const page = await openPage(t, { rows: [extraction('x', found(candidate('a', { unsureFields: ['title'] })))] });
   const s = await page.openCards();
   assert.match(s.text(s.card('a')), /확인 필요/);
@@ -292,7 +332,7 @@ test('수정하고 저장하면 후보 저장 API로 한 번 가고 일정은 �
   assert.match(s.text(s.card('a')), /고친 지어낸 일정저장했어요/);
 });
 
-test('수정 창을 닫으면 바뀐 칸만 후보에 남고 묻지 않는다. 남기지 못하면 알리고, 그대로 다시 닫을 때 묻는다', async (t) => {
+test('고치는 창을 닫으면 바뀐 칸만 후보에 남고 묻지 않는다. 남기지 못하면 알리고, 그대로 다시 닫을 때 묻는다', async (t) => {
   let down = true;
   const bodies = [];
   const page = await openPage(t, {
@@ -395,17 +435,27 @@ test('중간에 기능이 꺼지면(404) 창과 고치기 창을 닫고 단추�
   assert.deepEqual(page.toasts, ['지금은 사진·음성으로 추가할 수 없어요.']);
 });
 
-test('마이크를 거절하면 까닭과 음성 파일 고르기만 남고, 보내기 전에는 올리지 않는다', async (t) => {
-  const getUserMedia = async () => { throw Object.assign(new Error('지어낸 거절'), { name: 'NotAllowedError' }); };
+/* 거절된 마이크. mic.allowed로 허용하고, permissions는 브라우저가 권한을 알려 주는 길이다 */
+function denyMic(t, permissions) {
+  const mic = { allowed: false };
+  const getUserMedia = async () => {
+    if (!mic.allowed) throw Object.assign(new Error('지어낸 거절'), { name: 'NotAllowedError' });
+    return { getTracks: () => [{ stop() { mic.released = true; } }] };
+  };
   /* Node 20에는 navigator가 없고 21부터는 있어서 통째로 바꿨다가 되돌린다 */
   const before = Object.getOwnPropertyDescriptor(globalThis, 'navigator');
-  Object.defineProperty(globalThis, 'navigator', { configurable: true, value: { mediaDevices: { getUserMedia } } });
+  Object.defineProperty(globalThis, 'navigator', { configurable: true, value: { mediaDevices: { getUserMedia }, permissions } });
   globalThis.MediaRecorder = class {};
   t.after(() => {
     delete globalThis.navigator;
     if (before) Object.defineProperty(globalThis, 'navigator', before);
     delete globalThis.MediaRecorder;
   });
+  return mic;
+}
+
+test('마이크를 거절하면 까닭과 음성 파일 고르기만 남고, 보내기 전에는 올리지 않는다', async (t) => {
+  denyMic(t);
   const page = await openPage(t);
   const s = await page.openWindow();
   await s.press('녹음하기');
@@ -415,6 +465,73 @@ test('마이크를 거절하면 까닭과 음성 파일 고르기만 남고, 보
   assert.ok(s.button('보내기'));
   assert.equal(page.uploads.length, 0);
 });
+
+test('마이크 권한이 허용으로 바뀌면 창을 닫지 않아도 녹음 단추가 나온다', async (t) => {
+  const status = Object.assign(new EventTarget(), { state: 'denied' });
+  denyMic(t, { query: async () => status });
+  const page = await openPage(t);
+  const s = await page.openWindow();
+  await s.press('녹음하기');
+  assert.equal(s.button('녹음하기'), undefined);
+  assert.equal(s.button('다시 확인'), undefined, '스스로 알 수 있으면 누를 것이 없다');
+  status.state = 'granted';
+  status.dispatchEvent(new Event('change'));
+  await page.settle();
+  assert.ok(s.button('녹음하기'));
+  assert.doesNotMatch(s.text(), /마이크를 쓸 수 없게/);
+});
+
+test('권한을 알려 주지 않는 브라우저면 "다시 확인"으로 녹음 단추를 되찾고, 켜 본 마이크는 놓는다', async (t) => {
+  const mic = denyMic(t);
+  const page = await openPage(t);
+  const s = await page.openWindow();
+  await s.press('녹음하기');
+  await s.press('다시 확인');
+  assert.match(s.text(), /아직 마이크를 쓸 수 없어요/);
+  mic.allowed = true;
+  await s.press('다시 확인');
+  assert.ok(s.button('녹음하기'));
+  assert.equal(mic.released, true);
+});
+
+test('처리 중인 단추는 disabled가 아니라 aria-disabled이고 눌러도 아무 일이 없다', async (t) => {
+  let answer;
+  const page = await openPage(t, {
+    rows: [extraction('x', found(candidate('a'), candidate('b'))), extraction('y', found(candidate('c')))],
+    answers: { save: () => new Promise((resolve) => { answer = () => resolve(refuse(400, 'PLAN056')); }) },
+  });
+  const s = await page.openCards();
+  await s.press('저장', s.card('a'));
+  const names = ['버리기', '고치기', '저장 중…'];
+  const buttons = [...names.map((name) => s.button(name, s.card('a'))), s.button('저장', s.card('b')), s.button('모두 저장'), s.button('남은 것 보기')];
+  for (const { props } of buttons) assert.deepEqual([props['aria-disabled'], props.disabled, props.onClick], [true, undefined, undefined]);
+  answer();
+  await page.settle();
+  assert.equal(s.button('저장', s.card('a')).props['aria-disabled'], false);
+});
+
+for (const [name, label, file, what] of [['사진', '사진 고르기', photo, 'image'], ['음성 파일', '음성 파일 고르기', voice, 'audio']]) {
+  test(`고른 ${name}이 있으면 닫기 전에 묻고, 버리면 닫힌다. 다시 고르기로 물러난 뒤에는 묻지 않는다`, async (t) => {
+    const page = await openPage(t);
+    const s = await page.openWindow();
+    const ask = () => s.named('DiscardMaterialDialog');
+    await s.pick(label, file());
+    assert.equal(await s.close(), false);
+    assert.equal(ask().what, what);
+    ask().onKeep();
+    await page.settle();
+    assert.ok(page.isOpen() && s.button('보내기'));
+    await s.close();
+    ask().onDiscard();
+    await page.settle();
+    assert.equal(page.isOpen(), false);
+    const again = await page.openWindow();
+    await again.pick(label, file());
+    await again.press('다시 고르기');
+    await again.close();
+    assert.equal(page.isOpen(), false);
+  });
+}
 
 test('붙여 넣은 글이 있으면 닫기 전에 묻고, 없으면 바로 닫힌다', async (t) => {
   const page = await openPage(t);

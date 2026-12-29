@@ -11,7 +11,7 @@
  *   onSaved(event)     후보가 일정이 됐다
  *   onUnsure()         후보 저장이 됐는지 모른다
  *   onCalendarGone()   후보의 캘린더가 없거나 멤버가 아니다
- *   onSendFailed()     보내지 못했다
+ *   onSendFailed({ message, again })  보내지 못했다. 까닭과 다시 보낼 수 있는지
  *
  * 결과(부르는 함수는 아래 actions에 있다):
  *   access      { enabled, image, audio, text }. 답을 받기 전, 실패, 허용되지 않음이면 null
@@ -167,11 +167,12 @@ export function useExtractions({ api, loggedIn, ...callbacks }) {
         if (isOff(error)) return null;
         if (error.code === 'PLAN064') setAccess((now) => now && { ...now, audio: false });
         if (error.code === 'PLAN057') refresh();
+        const failed = { message: result.message, again: Boolean(result.timedOut) || canResend(error) };
         setSending({
-          status: 'failed', message: result.message, again: Boolean(result.timedOut) || canResend(error),
+          status: 'failed', ...failed,
           material: isDiscarded(error) ? { ...material, uploadKey: newUploadKey() } : material,
         });
-        on.current.onSendFailed();
+        on.current.onSendFailed(failed);
         return null;
       },
       dropSending: () => setSending(null),

@@ -1509,7 +1509,7 @@ function CalendarSettingsModal({ calendar, myUserId, onClose, onUpdate, onDelete
 
 /*
  * ── 일정 생성/수정 모달 ──
- * candidate: 사진·음성·글에서 찾은 후보를 고칠 때 { save(본문), keep(바뀐 칸) }. 저장은 후보 저장 API로 가고(POST /events를 부르지 않는다),
+ * candidate: 사진·음성·글에서 뽑은 후보를 고칠 때 { save(본문), keep(바뀐 칸) }. 저장은 후보 저장 API로 가고(POST /events를 부르지 않는다),
  * 닫으면 고친 값이 후보에 남는다. 그 API가 받지 않는 멤버와 반복은 보이지 않는다
  */
 function EventModal({ mode, initial, candidate, calendars, myUserId, api, onClose, onSaved, onUnsure, onDeleted }) {
@@ -1715,7 +1715,7 @@ function EventModal({ mode, initial, candidate, calendars, myUserId, api, onClos
       wide
       title={(
         <>
-          {candidate ? '찾은 일정 고치기' : mode === 'create' ? '새 일정' : '일정 수정'}
+          {candidate ? '뽑은 일정 고치기' : mode === 'create' ? '새 일정' : '일정 수정'}
           {(form.recurrenceGroupId || form.recurrenceRuleId) && (
             <span style={{ marginLeft: 8, fontSize: '0.75rem', fontWeight: 600, color: 'var(--color-text-2)' }}>🔁 반복 일정</span>
           )}
@@ -2393,7 +2393,9 @@ export default function App() {
     onSaved: (event) => refreshAfterEventChange(event.calendarId),
     onUnsure: () => reloadEvents.current().catch(() => {}),
     onCalendarGone: () => loadCalendars().catch(() => {}),
-    onSendFailed: () => { if (!showExtract) showToast('일정을 찾을 자료를 보내지 못했어요. "사진·음성으로 추가"에서 다시 보내 주세요.'); },
+    onSendFailed: ({ message, again }) => {
+      if (!showExtract) showToast(`일정을 뽑을 자료를 보내지 못했어요. ${again ? '"사진·음성으로 추가"에서 다시 보내 주세요.' : message}`);
+    },
   });
   const openExtract = () => { eventReturnRef.current = null; setShowExtract(true); };
   /* 후보를 새 일정 창에 채워 연다. 고르기 창은 뒤에 그대로 둔다 */
