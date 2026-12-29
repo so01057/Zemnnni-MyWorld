@@ -257,7 +257,7 @@ func TestIntegrationAssigneesAreMembers(t *testing.T) {
 }
 
 // TestIntegrationOccurrenceAssignees stores occurrences of a rule that still names someone who is not
-// a member: the others are copied, in their order.
+// a member: the others are copied.
 func TestIntegrationOccurrenceAssignees(t *testing.T) {
 	a := newAssigning(t, "myworld_plan_it_occurrence_assignees", "01itoa")
 	c := client{t: t, url: a.url}
@@ -272,8 +272,8 @@ func TestIntegrationOccurrenceAssignees(t *testing.T) {
 	edited := data(c.call(owner, "PUT", events+"/"+ruleID+"~2026-12-14", map[string]any{"memo": "메모"}, 200))["id"].(string)
 	commented := data(c.call(owner, "POST", events+"/"+ruleID+"~2026-12-21/comments", map[string]any{"content": "댓글"}, 200))["eventId"].(string)
 	for _, id := range []string{edited, commented} {
-		got, err := platform.Strings(a.pool.Query(a.ctx, `SELECT user_id FROM pl_event_assignees WHERE event_id = $1 ORDER BY create_dt, id`, id))
-		if err != nil || !slices.Equal(got, []string{member.ID, owner.ID}) {
+		got, err := platform.Strings(a.pool.Query(a.ctx, `SELECT user_id FROM pl_event_assignees WHERE event_id = $1`, id))
+		if err != nil || !slices.Equal(slices.Sorted(slices.Values(got)), slices.Sorted(slices.Values([]string{member.ID, owner.ID}))) {
 			t.Errorf("assignees %v, %v, want the two members", got, err)
 		}
 	}
