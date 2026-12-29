@@ -108,3 +108,27 @@ test('코드 표의 줄이 아니면 code 는 그대로 가린다', () => {
   const both = scrubEvidence({ calls: [{ password: 'fake-m1x2' }, { code: 'fake-m1x2', name: '가짜', postCount: 1 }] });
   assert.equal(both.calls[1].code, MASK);
 });
+
+test('긴 입력에서도 빨리 끝난다', () => {
+  const repeated = ['a', 'A', '0', '-', '_', ' ', '"', '\\', '{', ':', '=', '%3D', '가', 'verif', 'invite', 'reset', 'login', 'token', 'cookie', 'token ', 'code:', '"a":'];
+  for (const length of [1_000, 4_000, 100_000]) {
+    for (const unit of repeated) {
+      const long = unit.repeat(Math.ceil(length / unit.length));
+      const started = performance.now();
+      scrubEvidence({ text: long, [long]: 'x', password: long });
+      const took = performance.now() - started;
+      assert.ok(took < 1_000, `${JSON.stringify(unit)} ${length}자: ${Math.round(took)}ms`);
+    }
+  }
+});
+
+test('이름과 값이 이어 붙은 글에서도 값만 가린다', () => {
+  const cases = [
+    ['a:password:fake1', `a:password:${MASK}`],
+    ['next=token=fake1&n=1', `next=token=${MASK}&n=1`],
+    ['x%3Dpassword%3Dfake1%26n%3D1', `x%3Dpassword%3D${MASK}%26n%3D1`],
+    ['{"a":"apiKey","sessionId" : "fake1","n":1}', `{"a":"apiKey","sessionId" : "${MASK}","n":1}`],
+    ['code=FAKE001&code=Zx9fake', `code=FAKE001&code=${MASK}`],
+  ];
+  for (const [given, expected] of cases) assert.equal(scrubEvidence(given), expected);
+});

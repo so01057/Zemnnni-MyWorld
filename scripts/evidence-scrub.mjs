@@ -8,17 +8,24 @@
 import { scrubTokens } from './e2e-screens.mjs';
 
 export const MASK = '<가림>';
+/*
+ * 이름은 정규식 하나로 찾지 않고, 이어진 글자([\w-]+)를 통째로 떼어 낸 뒤 secretName 으로 본다.
+ * 한 정규식에 "아무 글자나"를 여러 번 겹쳐 쓰면 긴 입력에서 되짚는 횟수가 길이의 제곱, 세제곱으로 는다.
+ */
 /* 이름 어디에 있어도 로그인 값으로 보는 낱말 */
-const PARTIAL = 'token|password|passwd|pwd|secret|cookie|authorization|credential';
-/* 이름이 이것으로 끝나야 로그인 값으로 본다 */
-const ENDING = [
-  String.raw`session[_-]?(?:id|key)`,
-  String.raw`(?:api|app|access|auth|client|private|signing|encryption)[_-]?key`,
-  String.raw`(?:invite|auth|verif\w*|reset|otp|sms|email|login|recovery)[\w-]*code`,
-  String.raw`(?:reset|magic|invite|verif\w*|login|confirm\w*)[\w-]*(?:link|url)`,
-].join('|');
-const SECRET_NAME = String.raw`(?:[\w-]*(?:${PARTIAL})[\w-]*|[\w-]*(?:${ENDING})|pw|sid|otp|jsessionid)`;
-const SECRET_KEY = new RegExp(`^${SECRET_NAME}$`, 'i');
+const PARTIAL = /token|password|passwd|pwd|secret|cookie|authorization|credential/i;
+/* 이름이 이것이거나 이것으로 끝나면 로그인 값으로 본다 */
+const EXACT = /^(?:pw|sid|otp|jsessionid)$/i;
+const KEY_END = /(?:session[_-]?(?:id|key)|(?:api|app|access|auth|client|private|signing|encryption)[_-]?key)$/i;
+/* 이름이 code, link, url 로 끝나고 그 앞에 이 낱말이 있으면 로그인 값으로 본다 */
+const CODE_WORD = /invite|auth|verif|reset|otp|sms|email|login|recovery/i;
+const LINK_WORD = /reset|magic|invite|verif|login|confirm/i;
+function secretName(name) {
+  if (!/^[\w-]+$/.test(name)) return false;
+  if (PARTIAL.test(name) || EXACT.test(name) || KEY_END.test(name)) return true;
+  const end = /(?:code|link|url)$/i.exec(name);
+  return end !== null && (/^code$/i.test(end[0]) ? CODE_WORD : LINK_WORD).test(name.slice(0, end.index));
+}
 /* 이름이 code 뿐인 칸은 오류 코드(AUTH041, NOT_FOUND, 400)가 아닐 때만 가린다 */
 const CODE_KEY = /^code$/i;
 const ERROR_CODE = /^(?:[A-Z][A-Z_]*\d{0,4}|[a-z]+(?:[_.-][a-z]+)*|\d{1,5})$/;
@@ -27,16 +34,18 @@ const ITEM_LABELS = ['name', 'title', 'codeName'];
 const ITEM_MARKS = ['postCount', 'sortOrder', 'useYn', 'etcYn', 'category', 'description'];
 const ITEM_FIELDS = new Set(['code', 'id', 'extJson', ...ITEM_LABELS, ...ITEM_MARKS]);
 const SLUG = /^(?=[\d-]*[a-z])[a-z\d]+(?:-[a-z\d]+)*$/;
-const NAMES = `(${SECRET_NAME}|code)`;
-const NAME = String.raw`(?<![\w-])${NAMES}`;
 const NOT_A_VALUE = /^(?:|null|true|false|undefined)$/i;
 
+/* 이름과 구분 글자(HEAD), 그 바로 뒤의 값(VALUE). hidePairs 가 이어서 찾는다 */
 /* JSON 으로 읽지 못한 원문에 든 "accessToken":"…", 숫자, 배열, 객체. 따옴표 앞에 \ 가 붙은 것(글 속의 JSON)도 본다 */
-const JSON_FIELD = new RegExp(String.raw`(\\?)"${NAMES}\1"(\s*:\s*)(\[[^\]]*\]?|\{[^{}]*\}?|\\"(?:(?!\\").)*(?:\\")?|"(?:[^"\\]|\\.)*"?|-?\d[\w.+-]*)`, 'gi');
+const JSON_HEAD = /(?<slash>\\?)"(?<name>[\w-]+)\k<slash>"(?<sep>\s*:\s*)/g;
+const JSON_VALUE = /\[[^\]]*\]?|\{[^{}]*\}?|\\"(?:(?!\\").)*(?:\\")?|"(?:[^"\\]|\\.)*"?|-?\d[\w.+-]*/y;
 /* 폼과 쿼리의 password=…, 주소에 맞게 바꿔 적은 password%3D… */
-const PAIR = new RegExp(String.raw`${NAME}(=|%3D)((?:(?!%26)[^&\s"'<>)\]\\;,])+)`, 'gi');
+const PAIR_HEAD = /(?<![\w-])(?<name>[\w-]+)(?<sep>=|%3D)/gi;
+const PAIR_VALUE = /(?:(?!%26)[^&\s"'<>)\]\\;,])+/iy;
 /* 머리글과 로그의 password: … */
-const LINE = new RegExp(String.raw`${NAME}(\s*:\s*)([^\s"',;&<>{}[\]\\]+)`, 'gi');
+const LINE_HEAD = /(?<![\w-])(?<name>[\w-]+)(?<sep>\s*:\s*)/g;
+const LINE_VALUE = /[^\s"',;&<>{}[\]\\]+/y;
 const COOKIE_LINE = /(?<![\w-])((?:set-)?cookie\s*:\s*)[^\r\n"]+/gi;
 const AUTH_LINE = /(?<![\w-])((?:proxy-)?authorization\s*:\s*)(?:([A-Za-z]+)\s+)?[^\s"',]+/gi;
 const BEARER = /\b(Bearer(?:\s+|%20|\+))[\w.~+/=%-]{8,}/gi;
@@ -63,7 +72,7 @@ function codeItem(row) {
 }
 /* row 는 key 칸이 든 객체다 */
 function hidden(key, value, row) {
-  if (SECRET_KEY.test(key)) return leaf(value) || container(value);
+  if (secretName(key)) return leaf(value) || container(value);
   return CODE_KEY.test(key) && leaf(value) && !keepsCode(key, value) && !codeItem(row);
 }
 
@@ -104,20 +113,42 @@ function hideEchoes(text, shapes) {
     : t.replace(new RegExp(`(?<![A-Za-z0-9])${escaped(s)}(?![A-Za-z0-9])`, 'g'), MASK)), text);
 }
 
+/* 이름이 로그인 값인 자리의 값을 가린다. 이름이 아니면 그 이름 바로 뒤부터 다시 찾는다 */
+function hidePairs(text, head, valueAt, write) {
+  let out = '';
+  let done = 0;
+  head.lastIndex = 0;
+  for (let m = head.exec(text); m; m = head.exec(text)) {
+    const { slash = '', name } = m.groups;
+    const start = m.index + m[0].length;
+    valueAt.lastIndex = start;
+    const value = secretName(name) || CODE_KEY.test(name) ? valueAt.exec(text)?.[0] : undefined;
+    if (value === undefined) {
+      head.lastIndex = start - m.groups.sep.length - (head === JSON_HEAD ? slash.length + 1 : 0);
+      continue;
+    }
+    head.lastIndex = start + value.length;
+    const masked = write(name, value, slash);
+    if (masked === null) continue;
+    out += text.slice(done, start) + masked;
+    done = head.lastIndex;
+  }
+  return out + text.slice(done);
+}
+
 /* 글 속에서 이름이나 모양으로 알 수 있는 로그인 값 */
 function hideNamed(text) {
-  return text
+  const lines = text
     .replace(BEARER, `$1${MASK}`)
     .replace(BASIC, `$1${MASK}`)
     .replace(COOKIE_LINE, `$1${MASK}`)
-    .replace(AUTH_LINE, (_, head, scheme) => `${head}${scheme ? `${scheme} ` : ''}${MASK}`)
-    .replace(JSON_FIELD, (all, slash, name, colon, value) => {
-      const bare = value.replace(/^\\?"|\\?"$/g, '');
-      if (NOT_A_VALUE.test(bare) || keepsCode(name, bare)) return all;
-      return `${slash}"${name}${slash}"${colon}${slash}"${MASK}${slash}"`;
-    })
-    .replace(PAIR, (all, name, sep, value) => (keepsCode(name, value) ? all : `${name}${sep}${MASK}`))
-    .replace(LINE, (all, name, sep, value) => (NOT_A_VALUE.test(value) || NEVER_ECHO.test(value) || keepsCode(name, value) ? all : `${name}${sep}${MASK}`));
+    .replace(AUTH_LINE, (_, head, scheme) => `${head}${scheme ? `${scheme} ` : ''}${MASK}`);
+  const fields = hidePairs(lines, JSON_HEAD, JSON_VALUE, (name, value, slash) => {
+    const bare = value.replace(/^\\?"|\\?"$/g, '');
+    return NOT_A_VALUE.test(bare) || keepsCode(name, bare) ? null : `${slash}"${MASK}${slash}"`;
+  });
+  const pairs = hidePairs(fields, PAIR_HEAD, PAIR_VALUE, (name, value) => (keepsCode(name, value) ? null : MASK));
+  return hidePairs(pairs, LINE_HEAD, LINE_VALUE, (name, value) => (NOT_A_VALUE.test(value) || NEVER_ECHO.test(value) || keepsCode(name, value) ? null : MASK));
 }
 
 export function scrubEvidence(record) {
