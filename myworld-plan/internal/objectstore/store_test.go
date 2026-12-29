@@ -6,6 +6,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -97,7 +98,49 @@ func exercise(t *testing.T, s Store) {
 	}
 }
 
-func TestLocal(t *testing.T) { exercise(t, NewLocal(t.TempDir())) }
+/* exerciseList reads keys in pages of every size, and only below the folder it names. */
+func exerciseList(t *testing.T, s Store) {
+	ctx := context.Background()
+	/* "-" comes before "/", so a walk by folder would put u1-b after u1. */
+	want := []string{"plan/extractions/u1-b/x/source", "plan/extractions/u1/x/source", "plan/extractions/u1/y/source",
+		"plan/extractions/u2/x/other", "plan/extractions/u2/x/source"}
+	for _, k := range append([]string{"plan/day-photos/c1/2026-12-14/p1/original", "plan/extractions2/u1/x/source", "plan/gifticons/c1/g1/original"}, want...) {
+		if err := s.Put(ctx, k, "text/plain", []byte("x")); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for limit := 1; limit <= len(want)+1; limit++ {
+		var got []string
+		after := ""
+		for {
+			keys, err := s.List(ctx, "plan/extractions/", after, limit)
+			if err != nil || len(keys) > limit {
+				t.Fatalf("limit %d: %d keys, %v", limit, len(keys), err)
+			}
+			got = append(got, keys...)
+			if len(keys) < limit {
+				break
+			}
+			after = keys[len(keys)-1]
+		}
+		if !slices.Equal(got, want) {
+			t.Errorf("limit %d: %v", limit, got)
+		}
+	}
+	if keys, err := s.List(ctx, "plan/nothing/", "", 10); err != nil || len(keys) != 0 {
+		t.Errorf("an empty folder: %v, %v", keys, err)
+	}
+	for _, prefix := range []string{"", "/", "plan", "plan/extractions", "../", "plan/../"} {
+		if keys, err := s.List(ctx, prefix, "", 10); err == nil {
+			t.Errorf("%q was listed: %v", prefix, keys)
+		}
+	}
+}
+
+func TestLocal(t *testing.T) {
+	exercise(t, NewLocal(t.TempDir()))
+	exerciseList(t, NewLocal(t.TempDir()))
+}
 
 /* fakeS3 is a path-style bucket that checks every request is signed and pages lists by two. */
 type fakeS3 struct {
@@ -123,7 +166,7 @@ func (f *fakeS3) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 		sort.Strings(keys)
-		start := 0
+		start := sort.Search(len(keys), func(i int) bool { return keys[i] > r.URL.Query().Get("start-after") })
 		if tok := r.URL.Query().Get("continuation-token"); tok != "" {
 			start = sort.SearchStrings(keys, tok)
 		}
@@ -160,6 +203,9 @@ func TestS3(t *testing.T) {
 	srv := httptest.NewServer(&fakeS3{objs: map[string][]byte{}})
 	defer srv.Close()
 	exercise(t, NewS3(srv.URL, "us-east-1", "bkt", "ak", "sk"))
+	other := httptest.NewServer(&fakeS3{objs: map[string][]byte{}})
+	defer other.Close()
+	exerciseList(t, NewS3(other.URL, "us-east-1", "bkt", "ak", "sk"))
 }
 
 func TestS3ReportsServerErrors(t *testing.T) {

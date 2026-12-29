@@ -2,6 +2,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
+import { scrubTokens } from './e2e-screens.mjs';
 import { MASK, scrubEvidence } from './evidence-scrub.mjs';
 
 const jwt = (c) => [`eyJ${c.repeat(12)}`, c.repeat(16), c.repeat(12)].join('.');
@@ -52,4 +53,125 @@ test('스모크는 가린 기록만 저장한다', () => {
   const smoke = readFileSync(new URL('./e2e-smoke.mjs', import.meta.url), 'utf8');
   assert.deepEqual([...smoke.matchAll(/writeFileSync\(.*/g)].map((m) => m[0]),
     ['writeFileSync(file, JSON.stringify(scrubEvidence({ gateway, loginId, failures, calls: evidence }), null, 2));']);
+});
+
+const key = ['fk', 'k'.repeat(20)].join('-');
+const session = ['fs', 's'.repeat(18)].join('-');
+const once = ['Zx9', 'q'.repeat(10), '7w'].join('');
+const spaced = ['Fake', 'pa ss', '&1'].join('/');
+const short = ['p', '4', 'q'].join('');
+const basic = Buffer.from(['fake', spaced].join(':')).toString('base64');
+const wide = {
+  calls: [
+    { path: '/a', request: { passwordConfirm: spaced, pw: short, apiKey: key, sessionId: session, inviteCode: once, resetLink: `http://localhost/reset/${once}x`, code: `${once}y` }, status: 400, response: { code: 'FAKE001', statusCode: 400, stockCode: '000001', serviceKey: 'fake', passwordRequired: false } },
+    { path: '/b', status: 200, response: { tokens: [refresh, `${key}1`], token: { value: `${session}1`, expiresIn: 60, issued: true }, 'Set-Cookie': [`sid=${session}2; Path=/`], passwords: { old: `${spaced}3`, next: null } } },
+    { path: `/c?code=${once}z&id_token=${key}2&state=s1`, request: `loginId=fake&password=${encodeURIComponent(`${spaced}4`)}&keep=1`, status: 302, response: `Authorization: Basic ${basic}` },
+    { path: '/d', status: 500, response: `next=${encodeURIComponent(`/x?access_token=${key}3&n=1`)} sent ${encodeURIComponent(`Bearer ${refresh}4`)} ${encodeURIComponent(spaced)} 값 ${short} 다름, ${session}2` },
+    { path: '/e', status: 502, response: `{\\"accessToken\\":\\"${key}5\\",\\"n\\":1} {"sessionKey":123456789012,"password":"${short}9","code":"FAKE002"} Cookie: fake=${session}6` },
+  ],
+};
+
+test('증거 가리기 범위: 칸 이름으로 아는 값과 그 아래 값이 남지 않는다', () => {
+  const { calls } = scrubEvidence(wide);
+  assert.deepEqual(calls[0].request, { passwordConfirm: MASK, pw: MASK, apiKey: MASK, sessionId: MASK, inviteCode: MASK, resetLink: MASK, code: MASK });
+  assert.deepEqual(calls[1].response, { tokens: [MASK, MASK], token: { value: MASK, expiresIn: MASK, issued: true }, 'Set-Cookie': [MASK], passwords: { old: MASK, next: null } });
+});
+
+test('증거 가리기 범위: 글 속의 값이 남지 않는다', () => {
+  const out = JSON.stringify(scrubEvidence(wide));
+  for (const secret of [key, session, once, spaced, encodeURIComponent(spaced), basic, refresh, '123456789012', `"${short}`, ` ${short} `]) assert.ok(!out.includes(secret), `${secret}: ${out}`);
+});
+
+test('증거 가리기 범위: 실패 원인을 볼 값은 남는다', () => {
+  const { calls } = scrubEvidence(wide);
+  assert.deepEqual(calls[0].response, wide.calls[0].response);
+  assert.deepEqual(calls.map((c) => [c.path.split('?')[0], c.status]), [['/a', 400], ['/b', 200], ['/c', 302], ['/d', 500], ['/e', 502]]);
+  assert.match(calls[2].path, /&state=s1$/);
+  assert.match(calls[2].request, /^loginId=fake&password=.*&keep=1$/);
+  assert.match(calls[3].response, / 값 .* 다름, /);
+  assert.match(calls[4].response, /\\"n\\":1\} .*"code":"FAKE002"\}/);
+});
+
+test('비밀이 아닌 값은 가리지 않는다: 블로그의 분류, 시리즈, 태그', () => {
+  const blog = { calls: [
+    { method: 'POST', path: '/api/v1/blog/admin/categories', request: { code: 'smoke-m1x2k3q4', name: '지어낸 분류', sortOrder: 99 }, status: 201, response: { success: true } },
+    { method: 'GET', path: '/api/v1/blog/admin/categories/smoke-m1x2k3q4', status: 200, response: { data: [{ code: 'smoke-m1x2k3q4', name: '지어낸 분류', sortOrder: 99, useYn: 'Y', postCount: 0 }] } },
+    { method: 'GET', path: '/api/v1/blog/series', status: 200, response: { data: [{ code: 'e2e', title: '지어낸 시리즈', description: '설명', useYn: 'Y', postCount: 1 }] } },
+    { method: 'GET', path: '/api/v1/blog/tags', status: 200, response: { data: [{ code: 'fake2 태그', name: 'fake2 태그', postCount: 1 }] } },
+    { method: 'GET', path: '/api/v1/blog/posts/smoke-m1x2k3q4', status: 200, response: { data: { slug: 'smoke-m1x2k3q4', categoryCode: 'smoke-m1x2k3q4', seriesCode: 'e2e', tags: ['fake2 태그', 'e2e'], body: 'npm run verify:e2e' } } },
+  ] };
+  assert.deepEqual(scrubEvidence(blog), blog);
+});
+
+test('코드 표의 줄이 아니면 code 는 그대로 가린다', () => {
+  const rows = [{ code: once }, { code: once, name: '가짜' }, { code: once, name: '가짜', postCount: 1 }, { code: 'fake-m1x2', state: 's1' }, { code: 'fake-m1x2', name: '가짜', useYn: 'Y', loginId: 'fake' }, { code: 483920, name: '가짜', sortOrder: 1 }];
+  for (const row of rows) assert.equal(scrubEvidence({ request: row }).request.code, MASK);
+  const both = scrubEvidence({ calls: [{ password: 'fake-m1x2' }, { code: 'fake-m1x2', name: '가짜', postCount: 1 }] });
+  assert.equal(both.calls[1].code, MASK);
+});
+
+test('코드 표의 줄이어도 낱말로 된 code 만 남긴다', () => {
+  const item = (code, name = '지어낸 것') => scrubEvidence({ data: [{ code, name, description: '설명', useYn: 'Y' }] }).data[0].code;
+  for (const code of ['go-study', 'work-log', 'e2e', 'k3s', 'java21', 'spring-cloud-gateway', 'review-2026', 'smoke-m1x2k3q4']) assert.equal(item(code), code);
+  for (const code of ['node.js', '지어낸 태그', 'fresh-m1x2k3q4']) assert.equal(item(code, code), code);
+  const hex = ['0a1b2c3d', '4e5f', '6a7b', '8c9d', '0e1f2a3b4c5d'];
+  for (const code of [hex.join(''), hex.join('-'), 'q7w8e9r0t1y2', 'a1b-c2d-e3f', 'fake-q7w8e9r0', '01jfakefakefakefake0000000', once, 'Zx9-Qw8', 483920]) {
+    assert.equal(item(code), MASK, String(code));
+    assert.equal(item(code, String(code)), MASK, String(code));
+  }
+});
+
+test('이름이 로그인 값인 자리의 값은 끝까지 가린다', () => {
+  const [head, tail] = ['fakehead', 'faketail'];
+  const texts = [
+    ...['token', 'access_token', 'refresh_token', 'accessToken'].flatMap((name) => [',', ';', '\\', '%26', ',;', '%26x='].map((mark) => `/x?${name}=${head}${mark}${tail}&n=1`)),
+    `{"otp":"12\n{"password":"${tail}"}`,
+    `{"sessionId":"12 {"accessToken" : "${tail}","n":1}`,
+    `{"apiKey":["12 {"password":"${tail}"}`,
+    `Bearer ${head}%26x=Bearer ${tail}`,
+    `Bearer ${head}%3Bx=Bearer ${tail}`,
+  ];
+  for (const given of texts) {
+    const out = scrubEvidence({ response: given }).response;
+    assert.ok(!out.includes(tail) && !out.includes(head), out);
+  }
+  const next = scrubEvidence({ password: head, text: `token: x${head}%26apiKey : ${tail}` }).text;
+  assert.ok(!next.includes(tail), next);
+  assert.equal(scrubEvidence(`/x?token=${head},${tail}&n=1`), `/x?token=${MASK}&n=1`);
+});
+
+test('화면 검사가 토큰 모양으로 보는 글자는 증거에서도 가린다', () => {
+  for (const given of [jwt('c'), `a-${jwt('c')}.x`, `eyJ.${jwt('c')}`, `x.eyJshort.${jwt('c')}`, `Bearer ${refresh}`, `token=${refresh},x;y`]) {
+    const visible = scrubTokens(given).split('<token>').join('');
+    assert.ok(scrubEvidence(given).replaceAll(MASK, '').length <= visible.length, given);
+    assert.notEqual(visible, given);
+  }
+});
+
+test('짝이 없는 서로게이트 글자가 든 값도 가린다', () => {
+  assert.deepEqual(scrubEvidence({ password: 'fake\ud800pass', text: 'x fake\ud800pass' }), { password: MASK, text: `x ${MASK}` });
+});
+
+test('긴 입력에서도 빨리 끝난다', () => {
+  const repeated = ['a', 'A', '0', '-', '_', ' ', '"', '\\', '{', ':', '=', '%3D', '가', 'verif', 'invite', 'reset', 'login', 'token', 'cookie', 'token ', 'code:', '"a":', '-eyJ', 'eyJaaaaaaaa.', '-eyJaaaaaaaa'];
+  for (const length of [1_000, 4_000, 100_000]) {
+    for (const unit of repeated) {
+      const long = unit.repeat(Math.ceil(length / unit.length));
+      const started = performance.now();
+      scrubEvidence({ text: long, [long]: 'x', password: long });
+      const took = performance.now() - started;
+      assert.ok(took < 1_000, `${JSON.stringify(unit)} ${length}자: ${Math.round(took)}ms`);
+    }
+  }
+});
+
+test('이름과 값이 이어 붙은 글에서도 값만 가린다', () => {
+  const cases = [
+    ['a:password:fake1', `a:password:${MASK}`],
+    ['next=token=fake1&n=1', `next=token=${MASK}&n=1`],
+    ['x%3Dpassword%3Dfake1%26n%3D1', `x%3Dpassword%3D${MASK}%26n%3D1`],
+    ['{"a":"apiKey","sessionId" : "fake1","n":1}', `{"a":"apiKey","sessionId" : "${MASK}","n":1}`],
+    ['code=FAKE001&code=Zx9fake', `code=FAKE001&code=${MASK}`],
+  ];
+  for (const [given, expected] of cases) assert.equal(scrubEvidence(given), expected);
 });

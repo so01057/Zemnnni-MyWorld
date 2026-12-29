@@ -2,9 +2,6 @@ plugins {
     id 'org.springframework.boot'
 }
 
-/* netty는 최신 4.1을 쓴다. 루트의 Spring Boot(3.5.16)가 정한 버전(4.1.135)보다 높다. Spring Boot를 올려 이보다 높아지면 이 줄을 지운다 */
-ext['netty.version'] = '4.1.142.Final'
-
 dependencies {
     implementation project(':myworld-common')
     

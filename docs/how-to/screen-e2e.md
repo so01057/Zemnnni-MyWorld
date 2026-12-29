@@ -69,6 +69,21 @@ E2E_SCREENS_BASE=<머지커밋>^1 E2E_SCREENS_HEAD=<머지커밋> node scripts/e
 
 처리 안 된 예외는 화면이 연 새 창에서 난 것까지 한 번씩 세고(`context.on('weberror')`), 일부러 오류를 만든 장면(`mock`, `mockAll`, `fulfill`)에서도 실패다. 그런 장면에서 세지 않는 것은 콘솔 오류와 실패한 요청뿐이다.
 
+## 로그인 화면 앱(auth) 장면
+
+로그인 화면과 소셜 로그인 흐름은 `APPS.auth`의 장면이 본다. `apps/myworld-auth-ui-web/`이나 이 장면이 바뀌면 돈다.
+
+| 장면 | 보는 것 | 응답 |
+|---|---|---|
+| `login`, `register`, `login-empty`, `login-error` | 로그인·가입 화면, 빈 값과 틀린 값 안내 | 로컬 스택 |
+| `login-success` | 로그인하면 주소에 토큰 없이 앱으로 돌아가고, 브라우저에 남은 쿠키로 silent 로그인이 된다 | 로컬 스택. 돌아간 앱의 화면만 지어낸다 |
+| `social-both`, `social-google-only`, `social-none` | 켜진 제공자의 버튼만 보이고, 없으면 "또는" 구분선도 없다 | 제공자 목록을 지어낸다 |
+| `social-google-start`, `social-kakao-start` | 버튼이 게이트웨이의 `/oauth2/authorization/<제공자>`로 간다 | 그 주소도 지어낸 화면으로 답해 실제 제공자에는 가지 않는다 |
+| `oauth-confirm`, `oauth-link`, `oauth-register`, `oauth-register-empty`, `oauth-expired` | 소셜 대기 화면, 닉네임 빈칸 안내, 만료 안내 | 대기 정보를 지어낸다 |
+
+- `login-success`의 계정은 `{ signIn: true }` 조작이 로컬 스택에 그때 만든다. 계정 값은 코드에도 출력에도 없다.
+- 다른 앱처럼 운영 도메인 요청이 1건이라도 나가려 하면 실패한다.
+
 ## 장면 묶음과 큐
 
 예상 장 수(장면마다 4장, `only: 'mobile'`이면 2장, `login` 장면은 1장)가 30장을 넘는 앱은 장면을 순서대로 2~3묶음으로 고르게 나눈다. 큐는 예상 장 수가 큰 순서이고 worker 3개가 하나씩 꺼낸다. 묶음 1은 앱 포트를, 나머지 묶음은 5190부터 차례로 vite 포트를 쓴다(`SPLIT_PORT_BASE`, 다른 앱 포트 5173~5180과 겹치지 않는다). 로컬 게이트웨이 CORS가 `http://localhost:*`를 허용해 어느 포트든 된다.

@@ -77,6 +77,10 @@ run_lint() {
   node scripts/k8s-local-guard.mjs --self-test || return 1
   step "lint: 검증 범위 고르기, 라벨 재실행 판정, 증거 가리기 시험 (scripts/verify-scope.test.mjs, verify-reuse.test.mjs, evidence-scrub.test.mjs)"
   node --test scripts/verify-scope.test.mjs scripts/verify-reuse.test.mjs scripts/evidence-scrub.test.mjs >/dev/null || node --test scripts/verify-scope.test.mjs scripts/verify-reuse.test.mjs scripts/evidence-scrub.test.mjs || return 1
+  # 로컬 스택, 배포, 검증 스크립트의 시험. 스택을 띄우지 않고 Docker, 네트워크를 쓰지 않는다
+  local tests=(scripts/dev-stack.test.mjs scripts/new-service.test.mjs scripts/check-built-css.test.mjs scripts/verify-node-tests.test.mjs)
+  step "lint: 스크립트 시험 (${tests[*]})"
+  node --test "${tests[@]}" >/dev/null || node --test "${tests[@]}" || return 1
   echo "✓ 통과"
 }
 
@@ -184,28 +188,52 @@ if (missing.length) { console.error(`npm ci 뒤에 없거나 버전이 다른 �
 console.log(`ok (${names.length}개)`);
 '
 
+# dir 의 *.test.js 를 node --test 로 돌리고 통과한 시험을 센다. 시험 수의 하한은 시험 파일들이 선언한 수다:
+# 주석을 뺀 소스에서 줄 첫머리의 test( 와 it( (.skip · .todo · .only 포함)을 센다.
+# 통과하거나 건너뛴(skip, todo) 시험이 그보다 적으면 실패한다: 파일 하나가 시험 전에 끝나도(process.exit) node 는 0 으로 끝난다.
+run_node_tests() {
+  local dir=$1 out tests files passed skipped declared
+  tests="$(cd "$dir" && find . -name '*.test.js' -not -path '*/node_modules/*' -not -path './dist/*' -not -path './build/*' | sort)"
+  if [ -z "$tests" ]; then echo "$dir 에 시험 파일(*.test.js)이 없다" >&2; return 1; fi
+  printf '  node --test ... '
+  # shellcheck disable=SC2086
+  if ! out="$(cd "$dir" && node --test --test-reporter=tap $tests 2>&1)"; then echo FAIL; echo "$out" >&2; return 1; fi
+  # 시험이 하나도 없는 파일은 node 가 파일 자체를 통과한 시험 하나로 센다. 그것은 뺀다
+  files="$(grep -cE '^# Subtest: .*\.test\.js$' <<<"$out" || true)"
+  passed="$(sed -n 's/^# pass \([0-9][0-9]*\)$/\1/p' <<<"$out" | tail -n 1)"
+  passed=$((${passed:-0} - files))
+  if [ "$passed" -le 0 ]; then echo FAIL; echo "$out" >&2; echo "$dir 에서 통과한 시험이 없다" >&2; return 1; fi
+  skipped="$( (grep -E '^# (skipped|todo) [0-9]+$' <<<"$out" || true) | sed 's/.* //' | paste -sd+ -)"
+  skipped=$((${skipped:-0}))
+  # shellcheck disable=SC2086
+  declared="$(cd "$dir" && node -e '
+    const { readFileSync } = require("node:fs");
+    const count = (file) => {
+      const code = readFileSync(file, "utf8").replace(/\/\*[\s\S]*?\*\//g, "").replace(/^\s*\/\/.*$/gm, "");
+      return (code.match(/^\s*(?:test|it)(?:\.(?:skip|todo|only))?\(/gm) || []).length;
+    };
+    console.log(process.argv.slice(1).reduce((n, file) => n + count(file), 0));
+  ' $tests)" || { echo FAIL; echo "$dir 의 시험 파일이 선언한 시험을 세지 못했다" >&2; return 1; }
+  if [ $((passed + skipped)) -lt "$declared" ]; then
+    echo FAIL; echo "$out" >&2
+    echo "$dir 의 시험 파일이 선언한 시험은 ${declared}개인데 ${passed}개만 통과했다(건너뜀 ${skipped}개). 시험 전에 끝난 파일이 있다" >&2
+    return 1
+  fi
+  echo "ok (시험 ${passed}개$([ "$skipped" -gt 0 ] && echo ", 건너뜀 ${skipped}개"))"
+}
+
 # 알림 Windows 앱(apps/myworld-notify-desktop). 루트 workspaces 밖이라 앱 폴더의 package-lock.json 으로 설치하고 시험을 돌린다.
 # lockfile 이 package.json 과 어긋나면 npm ci 가 실패한다. 시험은 Electron 을 띄우지 않으므로 설치 스크립트는 돌리지 않는다.
 # 설치 파일 빌드(npm run dist)는 태그를 올릴 때 notify-desktop-release.yml 이 Windows 에서 한다. lint 는 run_lint 가 저장소 전체로 본다.
 run_desktop() {
-  local app=apps/myworld-notify-desktop out tests files passed
+  local app=apps/myworld-notify-desktop out
   if [ "$SCOPE_DESKTOP" != 1 ]; then skip desktop "$app 과 그 시험이 읽는 알림 화면이 바뀌지 않았다"; return 0; fi
   step "desktop: 알림 Windows 앱 npm ci + 시험 ($app)"
   printf '  npm ci ... '
   if out="$(cd "$app" && npm ci --ignore-scripts --no-audit --no-fund 2>&1)"; then echo ok; else echo FAIL; echo "$out" >&2; return 1; fi
   printf '  설치한 패키지 ... '
   if out="$(node -e "$INSTALLED_JS" "$app" 2>&1)"; then echo "$out"; else echo FAIL; echo "$out" >&2; return 1; fi
-  tests="$(cd "$app" && find . -name '*.test.js' -not -path '*/node_modules/*' -not -path './dist/*' -not -path './build/*' | sort)"
-  if [ -z "$tests" ]; then echo "$app 에 시험 파일(*.test.js)이 없다" >&2; return 1; fi
-  printf '  node --test ... '
-  # shellcheck disable=SC2086
-  if ! out="$(cd "$app" && node --test --test-reporter=tap $tests 2>&1)"; then echo FAIL; echo "$out" >&2; return 1; fi
-  # 시험이 하나도 없는 파일은 node 가 파일 자체를 통과한 시험 하나로 센다. 그것은 뺀다
-  files="$(grep -cE '^# Subtest: .*\.test\.js$' <<<"$out" || true)"
-  passed="$(sed -n 's/^# pass \([0-9][0-9]*\)$/\1/p' <<<"$out" | tail -n 1)"
-  passed=$((${passed:-0} - files))
-  if [ "$passed" -le 0 ]; then echo FAIL; echo "$out" >&2; echo "$app 에서 통과한 시험이 없다" >&2; return 1; fi
-  echo "ok (시험 ${passed}개)"
+  run_node_tests "$app" || return 1
   echo "✓ desktop 통과"
 }
 

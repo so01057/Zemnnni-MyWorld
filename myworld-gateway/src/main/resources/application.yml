@@ -29,8 +29,8 @@ spring:
     gateway:
       server:
         webflux:
-          # 앞단(Traefik)이 적은 X-Forwarded-*를 뒤 서비스까지 넘긴다. 적지 않으면 지워져 뒤 서비스가 사용자 주소와 https를 알 수 없다.
-          # 쿠버네티스에서는 연결한 상대의 주소가 이미 X-Forwarded-For의 값이라 앞단의 주소로 가를 수 없어 모두 받는다
+          # 이 값은 전달 머리(X-Forwarded-*)를 뒤 서비스로 넘길지만 정한다. 적지 않으면 지워진다.
+          # 사용자 주소는 여기서 정하지 않는다(ClientAddress)
           trusted-proxies: '.*'
           # Forwarded는 읽는 서비스가 없어 넘기지 않는다
           forwarded:
