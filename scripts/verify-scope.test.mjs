@@ -109,6 +109,14 @@ test('k8s 만: lint 만 (k8s-local-guard 는 lint 에 들어 있다)', () => {
   assert.equal(s.k8s, true);
 });
 
+test('받아쓰기 이미지 폴더만: lint 만 (빌드와 요청 시험은 stt-image 워크플로)', () => {
+  const s = pick('myworld-stt/Dockerfile', 'myworld-stt/whisper-server.patch', 'k8s/35-stt.yaml');
+  assert.deepEqual(brief(s), NONE);
+  assert.equal(s.all, false);
+  assert.equal(classify('myworld-stt/smoke.sh', repoLayout()).unit, 'image');
+  assert.equal(classify('myworld-stt', repoLayout()).unit, 'all', '폴더가 아닌 같은 이름의 파일은 모르는 경로다');
+});
+
 test('오토 포스팅 앱만: python 만, 스택은 띄우지 않는다', () => {
   assert.deepEqual(brief(pick('apps/myworld-yuunnmy-autopost/autopost/app.py')), { ...NONE, python: true });
 });

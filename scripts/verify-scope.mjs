@@ -24,6 +24,8 @@
  *   apps/myworld-notify-desktop/           → 그 앱의 npm ci 와 시험(desktop). 화면 앱이 아니라 웹 빌드와 e2e 는 돌지 않는다.
  *                                            알림 화면(apps/myworld-notify-ui-web)이나 웹 전부를 고르면 이것도 돈다
  *   k8s/                                   → lint (k8s-local-guard 자체 검사가 lint 에 들어 있다)
+ *   myworld-stt/                           → lint 만. 우리 코드 없이 이미지만 만드는 폴더다. 이미지 빌드와 받아쓰기 요청 시험은
+ *                                            .github/workflows/stt-image.yml 이 그 폴더가 바뀐 PR에서 따로 돈다
  *   docs/, 단위 폴더 밖의 *.md             → lint 만
  *   scripts/e2e-smoke.mjs, e2e-screens.mjs → 스택·스모크·화면 (화면은 e2e-screens.mjs 가 앱을 고른다)
  *   .github/, 그 밖의 scripts/, 규칙에 없는 경로 → 전부
@@ -49,6 +51,11 @@ const DESKTOP_APP = 'myworld-notify-desktop';
 /* 데스크톱 앱의 시험이 읽는 화면 앱(제목 형식 src/lib/rooms.js). 이 앱이 돌면 데스크톱 시험도 돈다.
    공통 UI 의 색 토큰도 읽는데, 공통 UI 가 바뀌면 웹 전부라 이 앱도 골라진다 */
 const DESKTOP_READS = 'myworld-notify-ui-web';
+/*
+ * 우리 코드 없이 이미지만 만드는 폴더(받아쓰기 서비스). go.work 에도 settings.gradle 에도 없고, verify 가 돌릴 시험이 없다.
+ * 빌드와 요청 시험은 .github/workflows/stt-image.yml 이 한다. 이름으로만 정한다
+ */
+const IMAGE_FOLDERS = ['myworld-stt'];
 const ROOT_GO_FILES = ['go.work', 'go.work.sum'];
 /* setup(go mod download)이 만들고 커밋하지 않는 파일. 워크트리마다 추적 안 된 채로 있어, 세면 로컬에서는 늘 Go 전부가 된다. 추적 안 된 것만 뺀다 */
 const UNTRACKED_GENERATED = ['go.work.sum'];
@@ -96,7 +103,7 @@ export function repoLayout(dir = root) {
 
 /*
  * 파일 하나 → { unit, name?, screensAll?, why }.
- * unit: all | go | goAll | java | javaAll | web | webAll | desktop | python | k8s | docs | smoke | screens
+ * unit: all | go | goAll | java | javaAll | web | webAll | desktop | python | k8s | image | docs | smoke | screens
  */
 export function classify(file, layout) {
   const f = file.replace(/\\/g, '/');
@@ -124,6 +131,7 @@ export function classify(file, layout) {
     return all('apps/ 아래 어느 앱인지 정할 수 없는 경로');
   }
   if (top === 'k8s' && nested) return { unit: 'k8s', why: 'k8s 매니페스트는 lint(k8s-local-guard)' };
+  if (nested && IMAGE_FOLDERS.includes(top)) return { unit: 'image', why: '이미지 폴더는 lint 만 (빌드와 요청 시험은 stt-image 워크플로)' };
   if (top === 'docs' && nested) return { unit: 'docs', why: '문서는 lint 만' };
   if (f.endsWith('.md')) return { unit: 'docs', why: '문서는 lint 만' };
   return all('규칙에 없는 경로');
