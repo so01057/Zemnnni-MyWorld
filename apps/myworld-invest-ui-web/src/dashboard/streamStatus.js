@@ -35,6 +35,16 @@ export function nextStreamStatus(current, signal) {
 /* 연결은 살아 있지만 값이 멈췄다. 머리말과 폰의 안내, 알림 칸이 같은 글을 쓴다 */
 export const LATE_TEXT = '값이 늦어지고 있어요';
 
+const two = (n) => String(n).padStart(2, '0');
+
+/**
+ * @설명 : 늦음 글에 적을 시각. updatedText는 마지막으로 대시보드를 받은 시각의 글이다. 시세가 얹힌 동안(quoted)은 현재가가 그보다 새것이라,
+ *         그 시각이 잔고를 읽은 때임을 함께 적는다. 머리말이 넓어지지 않게 이때는 시:분만 적는다.
+ */
+export function lateTimeText(lastUpdated, updatedText, quoted) {
+    return quoted && lastUpdated ? `잔고 ${two(lastUpdated.getHours())}:${two(lastUpdated.getMinutes())}` : updatedText;
+}
+
 export const STREAM_ANNOUNCEMENT = Object.freeze({
     DISCONNECTED: '실시간 연결이 끊겼어요',
     RECONNECTING: '실시간으로 다시 연결하는 중이에요',
