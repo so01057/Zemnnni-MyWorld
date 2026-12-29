@@ -60,6 +60,7 @@ import { createRequire } from 'node:module';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { isProdUrl, newGuardedContext } from './e2e-prod-guard.mjs';
+import { replaceTokens } from './token-shapes.mjs';
 import { changedSince, classify, forcedAllReason, git, repoLayout } from './verify-scope.mjs';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
@@ -4773,10 +4774,7 @@ export function scrubText(text) {
 
 /* 토큰 모양 글자만 지운다. 주소의 쿼리는 남긴다 */
 export function scrubTokens(text) {
-  return String(text)
-    .replace(/\beyJ[\w-]{8,}\.[\w-]{8,}\.[\w-]*/g, '<token>')
-    .replace(/\b(Bearer\s+)[\w.~+/=-]{8,}/gi, '$1<token>')
-    .replace(/\b((?:access|refresh)_?token|token)=[^&\s"'<>)\]]+/gi, '$1=<token>');
+  return replaceTokens(String(text), () => '<token>');
 }
 
 /*

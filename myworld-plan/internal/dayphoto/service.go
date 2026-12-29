@@ -7,6 +7,8 @@ package dayphoto
 
 import (
 	"context"
+	"crypto/rand"
+	"encoding/hex"
 	"errors"
 	"log/slog"
 	"slices"
@@ -96,16 +98,33 @@ func coverOf(calendarID string, date time.Time, count int, coverID *string, vers
 	return out
 }
 
-/* Storage keys: one folder per calendar (removed whole with the calendar), per photo, per image version. */
+/* Storage keys: one folder per calendar (removed whole with the calendar), per photo (removed whole with the photo), per image. */
 func calendarPrefix(calendarID string) string { return "plan/day-photos/" + calendarID + "/" }
 
 func photoPrefix(p Photo) string {
 	return calendarPrefix(p.CalendarID) + jtime.FormatDate(p.Date) + "/" + p.ID + "/"
 }
 
-func versionPrefix(p Photo) string { return photoPrefix(p) + "v" + strconv.Itoa(p.ImageVersion) + "/" }
+/*
+ * imagePrefix is the folder of the image the row shows. A replaced image is in ImageFolder, as long as
+ * that folder is of the row's version: a server from before the column raises only the version and
+ * stores in the version's folder, as uploads do.
+ */
+func imagePrefix(p Photo) string {
+	if p.ImageFolder != nil && p.ImageFolderVersion != nil && *p.ImageFolderVersion == p.ImageVersion {
+		return photoPrefix(p) + *p.ImageFolder + "/"
+	}
+	return photoPrefix(p) + "v" + strconv.Itoa(p.ImageVersion) + "/"
+}
 
-func fileKey(p Photo, kind string) string { return versionPrefix(p) + kind }
+/* newImageFolder names the folder of one replace, so replaces that overlap never share files. */
+func newImageFolder() string {
+	b := make([]byte, 16)
+	_, _ = rand.Read(b)
+	return "r" + hex.EncodeToString(b)
+}
+
+func fileKey(p Photo, kind string) string { return imagePrefix(p) + kind }
 
 // Service holds the day photo rules.
 type Service struct {
@@ -154,7 +173,7 @@ func (s *Service) Upload(ctx context.Context, calendarID string, date time.Time,
 	p := Photo{ID: newID(), CalendarID: calendarID, Date: jtime.DateOf(date), UploaderID: userID,
 		ContentType: img.ContentType, ByteSize: int64(len(img.Data)), Width: img.Width, Height: img.Height,
 		ImageVersion: 1, CreateDt: platform.Now()}
-	err = StoreNew(ctx, s.pool, s.store, versionPrefix(p), img, func(tx platform.DB) error {
+	err = StoreNew(ctx, s.pool, s.store, imagePrefix(p), img, func(tx platform.DB) error {
 		if _, err := calendar.RequireMembership(ctx, tx, calendarID, userID); err != nil {
 			return err
 		}
@@ -199,8 +218,9 @@ func alreadyStored(ctx context.Context, p Photo) PhotoResponse {
 	return responseOf(p)
 }
 
-// Replace swaps the photo's image. The new version is stored under its own key inside the
-// transaction, so a failure leaves the old image and row as they were.
+// Replace swaps the photo's image. The new files are stored in a folder of their own before the
+// transaction begins, so a failure leaves the old image and row as they were. Of replaces that
+// overlap, the one that ends last stays, and each one raises the photo's version by one.
 func (s *Service) Replace(ctx context.Context, calendarID, photoID string, data []byte, userID string) (PhotoResponse, error) {
 	if _, err := calendar.RequireMembership(ctx, s.pool, calendarID, userID); err != nil {
 		return PhotoResponse{}, err
@@ -209,57 +229,65 @@ func (s *Service) Replace(ctx context.Context, calendarID, photoID string, data 
 	if err != nil {
 		return PhotoResponse{}, err
 	}
-	var old, p Photo
-	err = platform.InTx(ctx, s.pool, func(tx platform.DB) error {
-		if _, err := calendar.RequireMembership(ctx, tx, calendarID, userID); err != nil {
-			return err
-		}
-		found, err := findPhoto(ctx, tx, calendarID, photoID)
-		if err != nil {
-			return err
-		}
-		if err := lockDay(ctx, tx, calendarID, found.Date); err != nil {
-			return err
-		}
-		if old, err = findPhoto(ctx, tx, calendarID, photoID); err != nil {
-			return err
-		}
-		p = old
-		p.ContentType, p.ByteSize, p.Width, p.Height = img.ContentType, int64(len(img.Data)), img.Width, img.Height
-		p.ImageVersion = old.ImageVersion + 1
-		if err := putImage(ctx, s.store, versionPrefix(p), img); err != nil {
-			return err
-		}
-		/* Only now: the calendar is not held while the files are being stored. */
-		if err := calendar.Hold(ctx, tx, calendarID); err != nil {
-			return err
-		}
-		now := platform.Now()
-		if err := updateImage(ctx, tx, p, userID, now); err != nil {
-			return err
-		}
-		return insertLog(ctx, tx, p, ActionReplace, userID, now)
-	})
+	p, err := findPhoto(ctx, s.pool, calendarID, photoID)
 	if err != nil {
-		if p.ImageVersion > old.ImageVersion {
-			s.undoReplace(ctx, p)
-		}
 		return PhotoResponse{}, err
 	}
-	s.removeFiles(ctx, versionPrefix(old))
-	slog.InfoContext(ctx, "[DayPhotoService] 사진 교체", "calendarId", calendarID, "photoId", photoID, "version", p.ImageVersion, "operator", userID)
-	return responseOf(p), nil
+	p.ContentType, p.ByteSize, p.Width, p.Height = img.ContentType, int64(len(img.Data)), img.Width, img.Height
+	name := newImageFolder()
+	folder := photoPrefix(p) + name + "/"
+	var old Photo
+	recorded := false
+	err = putImage(ctx, s.store, folder, img)
+	if err == nil {
+		err = platform.InTx(ctx, s.pool, func(tx platform.DB) error {
+			if _, err := calendar.RequireMembership(ctx, tx, calendarID, userID); err != nil {
+				return err
+			}
+			if err := lockDay(ctx, tx, calendarID, p.Date); err != nil {
+				return err
+			}
+			/* Read again: the photo may have been replaced or deleted, or its cover moved, meanwhile. */
+			if old, err = findPhoto(ctx, tx, calendarID, photoID); err != nil {
+				return err
+			}
+			p.CoverYn, p.ImageVersion = old.CoverYn, old.ImageVersion+1
+			p.ImageFolder, p.ImageFolderVersion = &name, platform.Ptr(p.ImageVersion)
+			if err := calendar.Hold(ctx, tx, calendarID); err != nil {
+				return err
+			}
+			now := platform.Now()
+			if err := updateImage(ctx, tx, p, userID, now); err != nil {
+				return err
+			}
+			err := insertLog(ctx, tx, p, ActionReplace, userID, now)
+			recorded = err == nil
+			return err
+		})
+	}
+	switch {
+	case err == nil:
+		s.removeFiles(ctx, imagePrefix(old))
+		slog.InfoContext(ctx, "[DayPhotoService] 사진 교체", "calendarId", calendarID, "photoId", photoID, "version", p.ImageVersion, "operator", userID)
+		return responseOf(p), nil
+	case recorded:
+		s.undoReplace(ctx, old, p)
+	default:
+		removeUnfinished(ctx, s.store, folder)
+	}
+	return PhotoResponse{}, err
 }
 
 /*
- * undoReplace removes the files of a replace that failed. The next replace of the photo uses the same
- * version, and so the same keys, and a failed commit may have gone through after all. So it takes the
- * date's lock again, which waits for either to end, and removes the files only when the row does not
- * point at them. When it cannot find out, the files stay.
+ * undoReplace clears up after a replace whose commit failed, which may have gone through after all.
+ * It takes the date's lock again, which waits for that transaction to end, and reads the row: of the
+ * old image's folder and the new one's, those the row does not show go. When it cannot find out, all
+ * files stay.
  */
-func (s *Service) undoReplace(ctx context.Context, p Photo) {
+func (s *Service) undoReplace(ctx context.Context, old, p Photo) {
 	undo, cancel := undoContext(ctx)
 	defer cancel()
+	shown := ""
 	err := platform.InTx(undo, s.pool, func(tx platform.DB) error {
 		if err := lockDay(undo, tx, p.CalendarID, p.Date); err != nil {
 			return err
@@ -268,13 +296,19 @@ func (s *Service) undoReplace(ctx context.Context, p Photo) {
 		if err != nil {
 			return err
 		}
-		if now, err := day.Find(p.ID); err == nil && now.ImageVersion >= p.ImageVersion {
-			return nil
+		if now, err := day.Find(p.ID); err == nil {
+			shown = imagePrefix(now)
 		}
-		return s.store.DeletePrefix(undo, versionPrefix(p))
+		return nil
 	})
 	if err != nil {
-		slog.ErrorContext(ctx, "[DayPhotoService] 바꾸다 만 파일 삭제 실패", "prefix", versionPrefix(p), "error", err)
+		slog.ErrorContext(ctx, "[DayPhotoService] 바꾸다 만 사진을 다시 읽지 못해 파일을 남김", "prefix", imagePrefix(p), "error", err)
+		return
+	}
+	for _, folder := range []string{imagePrefix(old), imagePrefix(p)} {
+		if folder != shown {
+			removeUnfinished(ctx, s.store, folder)
+		}
 	}
 }
 

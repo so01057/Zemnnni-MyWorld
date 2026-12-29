@@ -9,6 +9,8 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.slf4j.LoggerFactory;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.mock.mockito.MockBean;
@@ -18,6 +20,8 @@ import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.data.redis.core.ReactiveStringRedisTemplate;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
+import org.springframework.web.reactive.resource.PathResourceResolver;
+import org.springframework.web.reactive.resource.ResourceHandlerUtils;
 import org.springframework.web.server.adapter.HttpWebHandlerAdapter;
 
 import java.io.IOException;
@@ -103,6 +107,38 @@ class FrameworkLogTest {
                 .contains("method=GET path=/api/v1/users/icon-files/{redacted} committed=200 reason=")
                 .contains("PrematureCloseException");
         assertThat(output.getAll()).doesNotContain(madeUp);
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @CsvSource({"/meta-inf/, meta-inf/{redacted}/{redacted}, WEB-INF",
+            "/x/%2e%2e/%2e%2e/, ../{redacted}/a, cleanPath",
+            "/url:/, url:/{redacted}/{redacted}, url:"})
+    @DisplayName("자원 처리 로그도 같은 규칙으로 가린다: 응답은 그대로 404이고, 같은 로거에 WARN 한 줄이 남는다")
+    void redactsResourcePath(final String prefix, final String path, final String reason, final CapturedOutput output) throws Exception {
+        String response = send("GET " + prefix + madeUp + "/a%3Fv=" + madeUp + " HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n");
+
+        assertThat(response).startsWith("HTTP/1.1 404");
+        List<ILoggingEvent> warnings = events.stream()
+                .filter(event -> event.getLoggerName().equals(ResourceHandlerUtils.class.getName())).toList();
+        assertThat(warnings).hasSize(1);
+        assertThat(warnings.get(0).getLevel()).isEqualTo(Level.WARN);
+        assertThat(warnings.get(0).getFormattedMessage())
+                .startsWith("[FrameworkLogRedactor] 자원 처리 경고 path=").contains(path).contains(reason);
+        assertThat(output.getAll()).doesNotContain(madeUp);
+    }
+
+    @Test
+    @DisplayName("정해 둔 자리 밖의 자원 경고와 모양을 모르는 자원 경고도 값을 가리고 줄은 남긴다")
+    void redactsOtherResourceWarnings() {
+        LoggerFactory.getLogger(PathResourceResolver.class).warn("\"Resource path \"a/" + madeUp
+                + "\" was successfully resolved but resource \"file [/srv/" + madeUp + "]\" is neither under the current location\"");
+        LoggerFactory.getLogger(ResourceHandlerUtils.class).warn("something new " + madeUp);
+
+        assertThat(events).extracting(ILoggingEvent::getLoggerName)
+                .containsExactly(PathResourceResolver.class.getName(), ResourceHandlerUtils.class.getName());
+        assertThat(events).extracting(ILoggingEvent::getFormattedMessage).containsExactly(
+                "[FrameworkLogRedactor] 자원 처리 경고 path=a/{redacted} reason=Resource outside allowed locations",
+                "[FrameworkLogRedactor] 자원 처리 경고 reason=-");
     }
 
     /* 연결이 닫힐 때까지 받은 것 */

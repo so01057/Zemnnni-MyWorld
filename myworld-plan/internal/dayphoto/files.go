@@ -19,7 +19,7 @@ func undoContext(ctx context.Context) (context.Context, context.CancelFunc) {
 	return context.WithTimeout(context.WithoutCancel(ctx), undoLimit)
 }
 
-/* putImage stores both files of an image version; folder ends with "/". */
+/* putImage stores both files of an image; folder ends with "/". */
 func putImage(ctx context.Context, store objectstore.Store, folder string, img Image) error {
 	if err := store.Put(ctx, folder+KindOriginal, img.ContentType, img.Data); err != nil {
 		return err
@@ -27,9 +27,9 @@ func putImage(ctx context.Context, store objectstore.Store, folder string, img I
 	return store.Put(ctx, folder+KindThumbnail, ThumbnailType, img.Thumbnail)
 }
 
-// StoreNew stores a new image's files in folder (ending with "/") and runs record, which writes its
-// rows, in one transaction. When it fails the files are removed again. Only a failed commit leaves
-// them: the rows may be there then.
+// StoreNew stores a new image's files in folder (ending with "/"), one that no other request uses,
+// and then runs record, which writes its rows, in one transaction. When it fails the files are
+// removed again. Only a failed commit leaves them: the rows may be there then.
 func StoreNew(ctx context.Context, pool *pgxpool.Pool, store objectstore.Store, folder string, img Image, record func(platform.DB) error) error {
 	recorded := false
 	err := putImage(ctx, store, folder, img)
@@ -43,10 +43,15 @@ func StoreNew(ctx context.Context, pool *pgxpool.Pool, store objectstore.Store, 
 	if err == nil || recorded {
 		return err
 	}
+	removeUnfinished(ctx, store, folder)
+	return err
+}
+
+/* removeUnfinished deletes the files of an image that no row shows. */
+func removeUnfinished(ctx context.Context, store objectstore.Store, folder string) {
 	undo, cancel := undoContext(ctx)
 	defer cancel()
-	if rmErr := store.DeletePrefix(undo, folder); rmErr != nil {
-		slog.ErrorContext(ctx, "[dayphoto] 올리다 만 파일 삭제 실패", "prefix", folder, "error", rmErr)
+	if err := store.DeletePrefix(undo, folder); err != nil {
+		slog.ErrorContext(ctx, "[dayphoto] 올리다 만 파일 삭제 실패", "prefix", folder, "error", err)
 	}
-	return err
 }
