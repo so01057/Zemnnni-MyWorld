@@ -44,16 +44,17 @@ func RequestPath(r *http.Request) string {
 	return Path(r.URL.EscapedPath())
 }
 
-// unknownRouteSegments is how much of an address Route keeps without a route: /api/v1/<service>.
-// The segment after it is a value on some routes (/api/v1/portfolios/{id}, /api/v1/codes/{groupCode}).
-const unknownRouteSegments = 3
+// serviceName is what Route accepts after /api/v1 without a route: fewer than 20 lowercase
+// letters and '-'.
+var serviceName = regexp.MustCompile(`^[a-z-]{1,19}$`)
 
 // Route returns the method and route pattern of a request, such as
 // "GET /api/v1/invest/stocks/{code}", for a log line that must not hold the values in the address.
 //
 // The route is unknown when r.Pattern is empty or covers a whole subtree (ending in '*' or '/',
-// as a mounted router leaves it until the inner router matches). Then it returns the start of
-// RequestPath, with "/*" in place of what was cut.
+// as a mounted router leaves it until the inner router matches). Then it returns no more than
+// the service: /api/v1/<service>, with "/*" if more follows; /health for that address; and "/*"
+// for any other address.
 func Route(r *http.Request) string {
 	if r == nil || r.URL == nil {
 		return ""
@@ -70,9 +71,16 @@ func Route(r *http.Request) string {
 }
 
 func pathStart(path string) string {
-	segments := strings.FieldsFunc(path, func(c rune) bool { return c == '/' })
-	if len(segments) <= unknownRouteSegments {
+	if path == "/health" {
 		return path
 	}
-	return "/" + strings.Join(segments[:unknownRouteSegments], "/") + "/*"
+	segments := strings.FieldsFunc(path, func(c rune) bool { return c == '/' })
+	if len(segments) < 3 || segments[0] != "api" || segments[1] != "v1" || !serviceName.MatchString(segments[2]) {
+		return "/*"
+	}
+	start := "/api/v1/" + segments[2]
+	if len(segments) > 3 {
+		start += "/*"
+	}
+	return start
 }
