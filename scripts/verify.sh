@@ -78,7 +78,7 @@ run_lint() {
   step "lint: 검증 범위 고르기, 라벨 재실행 판정, 증거 가리기 시험 (scripts/verify-scope.test.mjs, verify-reuse.test.mjs, evidence-scrub.test.mjs)"
   node --test scripts/verify-scope.test.mjs scripts/verify-reuse.test.mjs scripts/evidence-scrub.test.mjs >/dev/null || node --test scripts/verify-scope.test.mjs scripts/verify-reuse.test.mjs scripts/evidence-scrub.test.mjs || return 1
   # 로컬 스택, 배포, 검증 스크립트의 시험. 스택을 띄우지 않고 Docker, 네트워크를 쓰지 않는다
-  local tests=(scripts/dev-stack.test.mjs)
+  local tests=(scripts/dev-stack.test.mjs scripts/new-service.test.mjs)
   step "lint: 스크립트 시험 (${tests[*]})"
   node --test "${tests[@]}" >/dev/null || node --test "${tests[@]}" || return 1
   echo "✓ 통과"
