@@ -156,7 +156,7 @@ func candidate(e rawEvent, today time.Time, calendars []named) (Candidate, bool)
 		unsure[FieldStart], unsure[FieldEnd] = true, true
 	}
 	if e.Calendar != nil {
-		if n := *e.Calendar; n == math.Trunc(n) && n >= 1 && int(n) <= len(calendars) {
+		if n := *e.Calendar; n == math.Trunc(n) && n >= 1 && n <= float64(len(calendars)) {
 			c.CalendarID = &calendars[int(n)-1].ID
 		}
 	}

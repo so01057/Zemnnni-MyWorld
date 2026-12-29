@@ -23,19 +23,21 @@ import (
 
 // Service runs the cleanup in one transaction.
 type Service struct {
-	pool    *pgxpool.Pool
-	files   calendar.Files
-	sources UserFiles
+	pool     *pgxpool.Pool
+	files    calendar.Files
+	extracts Extractions
 }
 
-// UserFiles removes what a user alone keeps in storage (the sources of event extractions), after
-// the rows are committed away.
-type UserFiles interface {
+// Extractions is what the cleanup needs of event extractions. LockUser runs first in the
+// transaction, so the cleanup locks extractions, calendars and candidates in the order saving a
+// candidate does. RemoveUser removes the stored sources after the rows are committed away.
+type Extractions interface {
+	LockUser(ctx context.Context, tx platform.DB, userID string) error
 	RemoveUser(ctx context.Context, userID string)
 }
 
-func NewService(pool *pgxpool.Pool, files calendar.Files, sources UserFiles) *Service {
-	return &Service{pool: pool, files: files, sources: sources}
+func NewService(pool *pgxpool.Pool, files calendar.Files, extracts Extractions) *Service {
+	return &Service{pool: pool, files: files, extracts: extracts}
 }
 
 // personal lists the per-user deletes in order, with a name for the log. Assignments are
@@ -59,6 +61,9 @@ func (s *Service) RemoveUser(ctx context.Context, userID string) error {
 	var purged []string
 	var attrs []any
 	err := platform.InTxRetry(ctx, s.pool, func(tx platform.DB) error {
+		if err := s.extracts.LockUser(ctx, tx, userID); err != nil {
+			return err
+		}
 		release, err := calendar.ReleaseCalendarsOf(ctx, tx, userID)
 		purged = release.PurgedIDs
 		if err != nil {
@@ -81,6 +86,6 @@ func (s *Service) RemoveUser(ctx context.Context, userID string) error {
 	for _, id := range purged {
 		s.files.RemoveCalendar(ctx, id)
 	}
-	s.sources.RemoveUser(ctx, userID)
+	s.extracts.RemoveUser(ctx, userID)
 	return nil
 }

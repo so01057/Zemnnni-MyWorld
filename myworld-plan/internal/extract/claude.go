@@ -76,7 +76,7 @@ func newClaude(baseURL, key, model string) *claude {
 	if model == "" {
 		model = DefaultModel
 	}
-	return &claude{baseURL: strings.TrimRight(baseURL, "/"), key: key, model: model, http: &http.Client{}}
+	return &claude{baseURL: strings.TrimRight(baseURL, "/"), key: key, model: model, http: outbound()}
 }
 
 type claudeSource struct {

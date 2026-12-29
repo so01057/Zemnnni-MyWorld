@@ -31,8 +31,9 @@ func (r *removed) RemoveCalendar(_ context.Context, calendarID string) {
 	r.ids = append(r.ids, calendarID)
 }
 
-/* RemoveUser makes removed the cleanup's UserFiles too; these tests keep no per-user files. */
-func (r *removed) RemoveUser(context.Context, string) {}
+/* LockUser and RemoveUser make removed the cleanup's Extractions too; these tests have none. */
+func (r *removed) LockUser(context.Context, platform.DB, string) error { return nil }
+func (r *removed) RemoveUser(context.Context, string)                  {}
 
 /* afterRefusal runs do once, after the first commit the database refuses. */
 type afterRefusal struct {

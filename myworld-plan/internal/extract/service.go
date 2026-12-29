@@ -5,8 +5,10 @@
 // notification and only its owner sees it, until the owner saves it. Then it becomes an event
 // through the same rules as any new event.
 //
-// The stored source (the photo redrawn without its metadata, the audio, the text) goes as soon as
-// every candidate is saved or discarded, and with the rows after 30 days at the latest.
+// What is no longer needed goes at once. A discarded candidate keeps none of its fields and a saved
+// one only its title and event. When no candidate is open any more, the stored source (the photo
+// redrawn without its metadata, the audio, the text) and the transcript go. A discarded extraction
+// keeps only the row the day's limit counts. Everything left goes after 30 days.
 //
 // Logs carry the extraction id, kind, status, duration and token counts. They never carry a file
 // name, the transcript, a title, a memo, the model's answer or a key.
@@ -16,7 +18,6 @@ import (
 	"context"
 	"errors"
 	"log/slog"
-	"net/http"
 	"strings"
 	"sync"
 	"time"
@@ -61,7 +62,7 @@ const (
 const (
 	// MaxText is how many characters typed text may have.
 	MaxText = 4000
-	// DefaultDailyLimit is how many extractions one user makes in a day of Korea.
+	// DefaultDailyLimit is how many runs (first tries and retries) one user has in a day of Korea.
 	DefaultDailyLimit = 30
 	// MaxAttempts is how often one extraction is tried, the first try included.
 	MaxAttempts = 3
@@ -118,7 +119,7 @@ func NewService(pool *pgxpool.Pool, store objectstore.Store, events *event.Servi
 		s.claude = newClaude(set.BaseURL, set.APIKey, set.Model)
 	}
 	if set.STTURL != "" {
-		s.stt = &stt{url: set.STTURL, http: &http.Client{}}
+		s.stt = newSTT(set.STTURL)
 	}
 	if s.dailyLimit <= 0 {
 		s.dailyLimit = DefaultDailyLimit
@@ -178,7 +179,7 @@ func scanExtraction(r pgx.CollectableRow) (extraction, error) {
 	return x, err
 }
 
-/* item is one pl_event_extraction_items row. */
+/* item is one pl_event_extraction_items row. Only an open one has every field; see closeItem. */
 type item struct {
 	ID           string
 	ExtractionID string
@@ -191,31 +192,39 @@ const itemColumns = `id, extraction_id, status, title, memo, start_dt, end_dt, a
 
 func scanItem(r pgx.CollectableRow) (item, error) {
 	var x item
-	var allDay, unsure string
-	err := r.Scan(&x.ID, &x.ExtractionID, &x.Status, &x.Title, &x.Memo, &x.Start, &x.End, &allDay, &x.CalendarID, &x.Color,
-		&unsure, &x.Source, &x.EventID)
-	x.AllDay, x.Unsure = allDay == "Y", splitUnsure(unsure)
-	return x, err
+	var title, allDay *string
+	var start, end *time.Time
+	var unsure string
+	if err := r.Scan(&x.ID, &x.ExtractionID, &x.Status, &title, &x.Memo, &start, &end, &allDay, &x.CalendarID, &x.Color,
+		&unsure, &x.Source, &x.EventID); err != nil {
+		return x, err
+	}
+	x.Title, x.AllDay, x.Unsure = platform.Deref(title), platform.Deref(allDay) == "Y", splitUnsure(unsure)
+	if start != nil && end != nil {
+		x.Start, x.End = *start, *end
+	}
+	return x, nil
 }
 
-// ItemResponse is one candidate.
+// ItemResponse is one candidate. A saved one has only its title and eventId, a discarded one no
+// field at all: the rest is nil, as it is in the table.
 type ItemResponse struct {
-	ID           string         `json:"id"`
-	Status       string         `json:"status"`
-	Title        string         `json:"title"`
-	Memo         *string        `json:"memo"`
-	StartDt      jtime.DateTime `json:"startDt"`
-	EndDt        jtime.DateTime `json:"endDt"`
-	AllDayYn     string         `json:"allDayYn"`
-	CalendarID   *string        `json:"calendarId"`
-	Color        *string        `json:"color"`
-	UnsureFields []string       `json:"unsureFields"`
-	SourceLine   *string        `json:"sourceLine"`
-	EventID      *string        `json:"eventId"`
+	ID           string          `json:"id"`
+	Status       string          `json:"status"`
+	Title        *string         `json:"title"`
+	Memo         *string         `json:"memo"`
+	StartDt      *jtime.DateTime `json:"startDt"`
+	EndDt        *jtime.DateTime `json:"endDt"`
+	AllDayYn     *string         `json:"allDayYn"`
+	CalendarID   *string         `json:"calendarId"`
+	Color        *string         `json:"color"`
+	UnsureFields []string        `json:"unsureFields"`
+	SourceLine   *string         `json:"sourceLine"`
+	EventID      *string         `json:"eventId"`
 }
 
 // Response is one extraction with its candidates. Transcript is what was heard or typed, nil for
-// a photo. RetryYn says whether a failed one can be tried again.
+// a photo and once no candidate is open any more. RetryYn says whether a failed one can be tried again.
 type Response struct {
 	ID         string         `json:"id"`
 	Kind       string         `json:"kind"`
@@ -235,8 +244,16 @@ func yn(v bool) string {
 }
 
 func itemResponse(x item) ItemResponse {
-	return ItemResponse{ID: x.ID, Status: x.Status, Title: x.Title, Memo: x.Memo, StartDt: jtime.DateTime(x.Start), EndDt: jtime.DateTime(x.End),
-		AllDayYn: yn(x.AllDay), CalendarID: x.CalendarID, Color: x.Color, UnsureFields: platform.NonNil(x.Unsure), SourceLine: x.Source, EventID: x.EventID}
+	out := ItemResponse{ID: x.ID, Status: x.Status, Memo: x.Memo, CalendarID: x.CalendarID, Color: x.Color,
+		UnsureFields: platform.NonNil(x.Unsure), SourceLine: x.Source, EventID: x.EventID}
+	if x.Status != ItemDiscarded {
+		out.Title = &x.Title
+	}
+	if x.Status == ItemOpen {
+		start, end := jtime.DateTime(x.Start), jtime.DateTime(x.End)
+		out.StartDt, out.EndDt, out.AllDayYn = &start, &end, platform.Ptr(yn(x.AllDay))
+	}
+	return out
 }
 
 func (x extraction) retryable() bool {
@@ -370,6 +387,16 @@ func lockUser(ctx context.Context, tx platform.DB, userID string) error {
 	return err
 }
 
+// LockUser takes every lock of userID's extractions, inside the caller's transaction and before it
+// locks a calendar: the order saving a candidate keeps (extraction, calendar, candidate).
+func (s *Service) LockUser(ctx context.Context, tx platform.DB, userID string) error {
+	if err := lockUser(ctx, tx, userID); err != nil {
+		return err
+	}
+	_, err := tx.Exec(ctx, `SELECT id FROM pl_event_extractions WHERE user_id = $1 ORDER BY id FOR UPDATE`, userID)
+	return err
+}
+
 /* day returns the start and end, as stored audit times (UTC), of the day in Korea that now falls in. */
 func day(now time.Time) (time.Time, time.Time) {
 	k := now.In(seoul)
@@ -410,12 +437,56 @@ func (s *Service) source(ctx context.Context, kind string, data []byte, text str
 	return nil, "", nil, response.ErrInvalidRequest
 }
 
-// Create stores an upload as a new extraction and starts working on it. created is false when the
-// upload key names one the user already made, which is returned as it is now. It refuses a second
-// one while the user's first is being worked on (PLAN057) and one past the day's limit (PLAN058).
-func (s *Service) Create(ctx context.Context, userID, kind string, data []byte, text string, uploadKey *string) (out Response, created bool, err error) {
-	stored, err := byUploadKey(ctx, s.pool, userID, uploadKey)
+/*
+admit decides, under the user's lock, what an upload may become. It returns the extraction the
+upload key already names (PLAN059 when that one was discarded), and refuses a new one like
+requireTurn. nil and no error is a new extraction.
+*/
+func (s *Service) admit(ctx context.Context, tx platform.DB, userID string, uploadKey *string) (*extraction, error) {
+	if err := lockUser(ctx, tx, userID); err != nil {
+		return nil, err
+	}
+	stored, err := byUploadKey(ctx, tx, userID, uploadKey)
 	if err != nil {
+		return nil, err
+	}
+	if stored == nil {
+		return nil, s.requireTurn(ctx, tx, userID)
+	}
+	if stored.DiscardDt != nil {
+		return nil, planerr.New(planerr.ExtractNotFound)
+	}
+	return stored, nil
+}
+
+/*
+requireTurn refuses a run past the day's limit (PLAN058) and one while the user has another being
+worked on (PLAN057). Each run counts on its own day, first tries and retries alike, since each may
+ask the model once.
+*/
+func (s *Service) requireTurn(ctx context.Context, tx platform.DB, userID string) error {
+	from, to := day(s.now())
+	runs, err := platform.Count(ctx, tx, `SELECT count(*) FROM pl_event_extractions x CROSS JOIN LATERAL unnest(x.run_dts) AS r (run_dt)
+		WHERE x.user_id = $1 AND r.run_dt >= $2 AND r.run_dt < $3`, userID, from, to)
+	if err != nil {
+		return err
+	}
+	if runs >= int64(s.dailyLimit) {
+		return planerr.New(planerr.ExtractDailyLimit, s.dailyLimit)
+	}
+	return requireIdle(ctx, tx, userID)
+}
+
+// Create stores an upload as a new extraction and starts working on it. created is false when the
+// upload key names one the user already made, which is returned as it is now. What admit refuses is
+// refused before the upload is looked at or stored, and asked once more in the transaction that
+// writes the row, for uploads that came at the same time.
+func (s *Service) Create(ctx context.Context, userID, kind string, data []byte, text string, uploadKey *string) (out Response, created bool, err error) {
+	var stored *extraction
+	if err := platform.InTx(ctx, s.pool, func(tx platform.DB) (err error) {
+		stored, err = s.admit(ctx, tx, userID, uploadKey)
+		return err
+	}); err != nil {
 		return Response{}, false, err
 	}
 	if stored != nil {
@@ -434,29 +505,15 @@ func (s *Service) Create(ctx context.Context, userID, kind string, data []byte, 
 	}
 	recorded := false
 	err = platform.InTx(ctx, s.pool, func(tx platform.DB) error {
-		if err := lockUser(ctx, tx, userID); err != nil {
-			return err
-		}
-		if stored, err = byUploadKey(ctx, tx, userID, uploadKey); err != nil {
+		if stored, err = s.admit(ctx, tx, userID, uploadKey); err != nil {
 			return err
 		}
 		if stored != nil {
 			return errStored
 		}
-		from, to := day(s.now())
-		made, err := platform.Count(ctx, tx, `SELECT count(*) FROM pl_event_extractions WHERE user_id = $1 AND create_dt >= $2 AND create_dt < $3`, userID, from, to)
-		if err != nil {
-			return err
-		}
-		if made >= int64(s.dailyLimit) {
-			return planerr.New(planerr.ExtractDailyLimit, s.dailyLimit)
-		}
-		if err := requireIdle(ctx, tx, userID); err != nil {
-			return err
-		}
 		_, err = tx.Exec(ctx, `INSERT INTO pl_event_extractions (id, user_id, kind, status, upload_key, transcript, content_type, byte_size,
-			source_yn, attempt_count, started_dt, creator, create_dt, modifier, modify_dt)
-			VALUES ($1, $2, $3, 'PENDING', $4, $5, $6, $7, 'Y', 1, $8, $2, $8, $2, $8)`,
+			source_yn, attempt_count, run_dts, started_dt, creator, create_dt, modifier, modify_dt)
+			VALUES ($1, $2, $3, 'PENDING', $4, $5, $6, $7, 'Y', 1, ARRAY[$8::timestamp], $8, $2, $8, $2, $8)`,
 			x.ID, userID, kind, uploadKey, transcript, contentType, len(body), now)
 		recorded = err == nil
 		return err
@@ -500,7 +557,7 @@ func (s *Service) RemoveUser(ctx context.Context, userID string) {
 }
 
 // Retry works on a failed extraction again. Only one that failed, still has its source and has
-// tries left can be retried (PLAN065), and not while another of the user's is being worked on.
+// tries left can be retried (PLAN065), and a retry is a run like a first try (requireTurn).
 func (s *Service) Retry(ctx context.Context, id, userID string) (Response, error) {
 	var out Response
 	err := platform.InTx(ctx, s.pool, func(tx platform.DB) error {
@@ -514,12 +571,12 @@ func (s *Service) Retry(ctx context.Context, id, userID string) (Response, error
 		if !x.retryable() || (x.Kind == KindAudio && s.stt == nil) {
 			return planerr.New(planerr.ExtractNotRetryable)
 		}
-		if err := requireIdle(ctx, tx, userID); err != nil {
+		if err := s.requireTurn(ctx, tx, userID); err != nil {
 			return err
 		}
 		now := platform.Now()
 		if _, err := tx.Exec(ctx, `UPDATE pl_event_extractions SET status = 'PENDING', fail_code = NULL, attempt_count = attempt_count + 1,
-			started_dt = $2, modifier = $3, modify_dt = $2 WHERE id = $1`, id, now, userID); err != nil {
+			run_dts = array_append(run_dts, $2::timestamp), started_dt = $2, modifier = $3, modify_dt = $2 WHERE id = $1`, id, now, userID); err != nil {
 			return err
 		}
 		x.Status, x.FailCode, x.Attempts, x.StartedDt = StatusPending, nil, x.Attempts+1, now
@@ -614,11 +671,22 @@ func (p Patch) apply(c Candidate) (Candidate, error) {
 	return c, nil
 }
 
-/* writeItem stores the candidate's fields and status. */
+/* writeItem stores the fields of an open candidate. */
 func writeItem(ctx context.Context, tx platform.DB, x item, userID string) error {
-	_, err := tx.Exec(ctx, `UPDATE pl_event_extraction_items SET status = $2, title = $3, memo = $4, start_dt = $5, end_dt = $6, all_day_yn = $7,
-		calendar_id = $8, color = $9, unsure_fields = $10, event_id = $11, modifier = $12, modify_dt = $13 WHERE id = $1`,
-		x.ID, x.Status, x.Title, x.Memo, x.Start, x.End, yn(x.AllDay), x.CalendarID, x.Color, joinUnsure(x.Unsure), x.EventID, userID, platform.Now())
+	_, err := tx.Exec(ctx, `UPDATE pl_event_extraction_items SET title = $2, memo = $3, start_dt = $4, end_dt = $5, all_day_yn = $6,
+		calendar_id = $7, color = $8, unsure_fields = $9, modifier = $10, modify_dt = $11 WHERE id = $1`,
+		x.ID, x.Title, x.Memo, x.Start, x.End, yn(x.AllDay), x.CalendarID, x.Color, joinUnsure(x.Unsure), userID, platform.Now())
+	return err
+}
+
+/*
+closeItem makes an open candidate SAVED or DISCARDED and clears what it said. A saved one keeps the
+title and event the "saved" card shows; a discarded one is given neither.
+*/
+func closeItem(ctx context.Context, tx platform.DB, itemID, status string, title, eventID *string, userID string) error {
+	_, err := tx.Exec(ctx, `UPDATE pl_event_extraction_items SET status = $2, title = $3, event_id = $4, memo = NULL, start_dt = NULL, end_dt = NULL,
+		all_day_yn = NULL, calendar_id = NULL, color = NULL, unsure_fields = '', source_line = NULL, modifier = $5, modify_dt = $6 WHERE id = $1`,
+		itemID, status, title, eventID, userID, platform.Now())
 	return err
 }
 
@@ -667,9 +735,9 @@ func (s *Service) PatchItem(ctx context.Context, id, itemID, userID string, p Pa
 	return itemResponse(out), err
 }
 
-/* settle marks the source as gone when the extraction has no open candidate left, and reports whether it did. */
+/* settle drops the text and marks the source as gone when the extraction has no open candidate left, and reports whether it did. */
 func settle(ctx context.Context, tx platform.DB, id string) (bool, error) {
-	n, err := platform.Affected(ctx, tx, `UPDATE pl_event_extractions x SET source_yn = 'N', modify_dt = $2
+	n, err := platform.Affected(ctx, tx, `UPDATE pl_event_extractions x SET source_yn = 'N', transcript = NULL, modify_dt = $2
 		WHERE x.id = $1 AND x.source_yn = 'Y' AND x.status = 'READY'
 		AND NOT EXISTS (SELECT 1 FROM pl_event_extraction_items i WHERE i.extraction_id = x.id AND i.status = 'OPEN')`, id, platform.Now())
 	return n > 0, err
@@ -713,8 +781,7 @@ func (s *Service) SaveItem(ctx context.Context, id, itemID, userID string, p Pat
 		if err != nil {
 			return err
 		}
-		x.Status, x.EventID = ItemSaved, &out.ID
-		if err := writeItem(ctx, tx, x, userID); err != nil {
+		if err := closeItem(ctx, tx, itemID, ItemSaved, &x.Title, &out.ID, userID); err != nil {
 			return err
 		}
 		settled, err = settle(ctx, tx, id)
@@ -751,8 +818,7 @@ func (s *Service) DiscardItem(ctx context.Context, id, itemID, userID string) er
 		case ItemDiscarded:
 			return nil
 		}
-		if _, err := tx.Exec(ctx, `UPDATE pl_event_extraction_items SET status = 'DISCARDED', modifier = $2, modify_dt = $3 WHERE id = $1`,
-			itemID, userID, platform.Now()); err != nil {
+		if err := closeItem(ctx, tx, itemID, ItemDiscarded, nil, nil, userID); err != nil {
 			return err
 		}
 		settled, err = settle(ctx, tx, id)
@@ -764,32 +830,25 @@ func (s *Service) DiscardItem(ctx context.Context, id, itemID, userID string) er
 	return err
 }
 
-// Discard drops a whole extraction: its open candidates are discarded, its source is deleted and
-// it is not listed or found any more. Events made from it stay. The row stays for the day's count.
+// Discard drops a whole extraction: its candidates, text and source are deleted at once, also while
+// it is being worked on, and it is not listed or found any more. Events made from it stay. Its row
+// stays, with nothing of the material, for the day's count and for its upload key.
 func (s *Service) Discard(ctx context.Context, id, userID string) error {
-	pending := false
 	err := platform.InTx(ctx, s.pool, func(tx platform.DB) error {
-		x, err := owned(ctx, tx, id, userID, true)
-		if err != nil {
+		if _, err := owned(ctx, tx, id, userID, true); err != nil {
 			return err
 		}
-		now := platform.Now()
-		pending = x.Status == StatusPending
-		if _, err := tx.Exec(ctx, `UPDATE pl_event_extraction_items SET status = 'DISCARDED', modifier = $2, modify_dt = $3
-			WHERE extraction_id = $1 AND status = 'OPEN'`, id, userID, now); err != nil {
+		if _, err := tx.Exec(ctx, `DELETE FROM pl_event_extraction_items WHERE extraction_id = $1`, id); err != nil {
 			return err
 		}
-		/* One being worked on keeps its source until the work ends; finish deletes it then. */
-		_, err = tx.Exec(ctx, `UPDATE pl_event_extractions SET discard_dt = $2, source_yn = CASE WHEN status = 'PENDING' THEN source_yn ELSE 'N' END,
-			modifier = $3, modify_dt = $2 WHERE id = $1`, id, now, userID)
+		_, err := tx.Exec(ctx, `UPDATE pl_event_extractions SET discard_dt = $2, source_yn = 'N', transcript = NULL,
+			modifier = $3, modify_dt = $2 WHERE id = $1`, id, platform.Now(), userID)
 		return err
 	})
 	if err != nil {
 		return err
 	}
-	if !pending {
-		s.removeSource(ctx, userID, id)
-	}
+	s.removeSource(ctx, userID, id)
 	slog.InfoContext(ctx, "[ExtractService] 뽑기 버림", "id", id)
 	return nil
 }

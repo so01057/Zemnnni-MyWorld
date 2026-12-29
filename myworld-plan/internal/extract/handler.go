@@ -6,6 +6,7 @@ import (
 	"io"
 	"net/http"
 	"strings"
+	"time"
 
 	"github.com/go-chi/chi/v5"
 	"github.com/so01057/Zemnnni-MyWorld/go-common/authheader"
@@ -33,6 +34,8 @@ const (
 	fieldKind = "kind"
 	fieldText = "text"
 	textBytes = MaxText * 4
+	/* uploadWait is how long an upload waits for its turn, so one sent several times at once gets the same extraction each time. */
+	uploadWait = 30 * time.Second
 )
 
 // Routes mounts the routes. Everyone signed in may ask /access; the rest answers COMMON404 to
@@ -104,7 +107,7 @@ func accepted(w http.ResponseWriter, out any) {
 /* create reads the multipart upload: kind, then file (photo, voice memo) or text, and an optional uploadKey. */
 func (h *Handler) create(w http.ResponseWriter, r *http.Request) {
 	isNew := false
-	form := dayphoto.Form{Fields: []string{fieldKind, fieldText, dayphoto.UploadKeyField}, FieldBytes: textBytes, NoFile: true}
+	form := dayphoto.Form{Fields: []string{fieldKind, fieldText, dayphoto.UploadKeyField}, FieldBytes: textBytes, NoFile: true, Wait: uploadWait}
 	out, err := h.uploads.Receive(w, r, form, func(data []byte, values map[string]string) (any, error) {
 		key, err := dayphoto.UploadKey(values)
 		if err != nil {

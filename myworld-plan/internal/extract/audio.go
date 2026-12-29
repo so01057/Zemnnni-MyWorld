@@ -6,6 +6,7 @@ import (
 	"encoding/binary"
 	"encoding/json"
 	"io"
+	"math"
 	"mime/multipart"
 	"net/http"
 	"net/textproto"
@@ -94,6 +95,18 @@ func audioLength(contentType string, data []byte) (time.Duration, bool) {
 	return 0, false
 }
 
+/* longest is the most lasting answers: far past MaxAudio, and far from what a Duration can hold. */
+const longest = 24 * time.Hour
+
+/* lasting is how long units take at perSecond (more than zero), at most longest, whatever number a header claims. */
+func lasting(units, perSecond float64) time.Duration {
+	seconds := units / perSecond
+	if seconds >= longest.Seconds() {
+		return longest
+	}
+	return time.Duration(seconds * float64(time.Second))
+}
+
 func wavLength(data []byte) (time.Duration, bool) {
 	var byteRate uint32
 	for i := 12; i+8 <= len(data); {
@@ -113,7 +126,7 @@ func wavLength(data []byte) (time.Duration, bool) {
 			if size <= 0 || body+size > len(data) {
 				size = len(data) - body
 			}
-			return time.Duration(float64(size) / float64(byteRate) * float64(time.Second)), true
+			return lasting(float64(size), float64(byteRate)), true
 		}
 		if size < 0 {
 			return 0, false
@@ -134,18 +147,21 @@ func mp4Length(data []byte) (time.Duration, bool) {
 		return 0, false
 	}
 	var scale, length uint64
+	/* A duration of all ones says the writer did not know it. */
+	unknown := uint64(math.MaxUint32)
 	if mvhd[0] == 1 {
 		if len(mvhd) < 32 {
 			return 0, false
 		}
 		scale, length = uint64(binary.BigEndian.Uint32(mvhd[20:])), binary.BigEndian.Uint64(mvhd[24:])
+		unknown = math.MaxUint64
 	} else {
 		scale, length = uint64(binary.BigEndian.Uint32(mvhd[12:])), uint64(binary.BigEndian.Uint32(mvhd[16:]))
 	}
-	if scale == 0 || length > 1<<40 {
+	if scale == 0 || length == unknown {
 		return 0, false
 	}
-	return time.Duration(float64(length) / float64(scale) * float64(time.Second)), true
+	return lasting(float64(length), float64(scale)), true
 }
 
 /* mp4Box returns the body of the first box named name among the boxes laid end to end in data. */
@@ -189,10 +205,11 @@ func oggLength(data []byte) (time.Duration, bool) {
 		return 0, false
 	}
 	granule := binary.LittleEndian.Uint64(data[last+6:])
-	if granule > 1<<50 {
+	/* All ones: no packet ends on this page, so it has no position. */
+	if granule == math.MaxUint64 {
 		return 0, false
 	}
-	return time.Duration(float64(granule) / rate * float64(time.Second)), true
+	return lasting(float64(granule), rate), true
 }
 
 /*
@@ -205,6 +222,8 @@ type stt struct {
 	url  string
 	http *http.Client
 }
+
+func newSTT(url string) *stt { return &stt{url: url, http: outbound()} }
 
 /*
 transcribe returns the text and how long the service says the audio runs (0 when it does not say).
@@ -254,13 +273,17 @@ func (s *stt) transcribe(ctx context.Context, limit time.Duration, data []byte, 
 		return "", 0, failure(FailSTT)
 	}
 	length := time.Duration(0)
-	if out.Duration > 0 && out.Duration < 1e6 {
-		length = time.Duration(out.Duration * float64(time.Second))
+	if out.Duration > 0 {
+		length = lasting(out.Duration, 1)
 	}
 	return cleanTranscript(*out.Text), length, nil
 }
 
-/* cleanTranscript makes the service's text storable and bounded: valid UTF-8, no control characters but line breaks, at most maxTranscript characters. */
+/*
+cleanTranscript makes the service's text storable and bounded: valid UTF-8, no control characters
+but line breaks, at most maxTranscript characters. The service ends every segment with a line break
+and may start it with a space, so each line is trimmed and blank ones go; only blanks is "".
+*/
 func cleanTranscript(s string) string {
 	s = strings.Map(func(r rune) rune {
 		if unicode.IsControl(r) && r != '\n' {
@@ -268,7 +291,13 @@ func cleanTranscript(s string) string {
 		}
 		return r
 	}, strings.ToValidUTF8(s, ""))
-	s = strings.TrimSpace(s)
+	var lines []string
+	for line := range strings.SplitSeq(s, "\n") {
+		if line = strings.TrimSpace(line); line != "" {
+			lines = append(lines, line)
+		}
+	}
+	s = strings.Join(lines, "\n")
 	if r := []rune(s); len(r) > maxTranscript {
 		s = string(r[:maxTranscript])
 	}

@@ -2,6 +2,7 @@ package extract
 
 import (
 	"fmt"
+	"regexp"
 	"strings"
 	"time"
 )
@@ -88,7 +89,7 @@ func userText(kind string, now time.Time, calendars []named, text string) string
 	} else {
 		b.WriteString("calendars:\n")
 		for i, c := range calendars {
-			fmt.Fprintf(&b, "%d. %s\n", i+1, oneLine(c.Name))
+			fmt.Fprintf(&b, "%d. %s\n", i+1, unmarked(oneLine(c.Name)))
 		}
 	}
 	b.WriteString("</context>\n")
@@ -97,15 +98,24 @@ func userText(kind string, now time.Time, calendars []named, text string) string
 		b.WriteString("The material is the attached photo.")
 	case KindAudio:
 		b.WriteString("The material is this transcript of a voice memo. Speech recognition may have misheard words.\n<material>\n")
-		b.WriteString(text)
+		b.WriteString(unmarked(text))
 		b.WriteString("\n</material>")
 	default:
 		b.WriteString("The material is this text the user typed or pasted.\n<material>\n")
-		b.WriteString(text)
+		b.WriteString(unmarked(text))
 		b.WriteString("\n</material>")
 	}
 	return b.String()
 }
+
+/* marks finds the tags userText wraps its parts in, opening or closing, however they are spaced or cased. */
+var marks = regexp.MustCompile(`(?i)<(\s*/?\s*(?:material|context)\b)`)
+
+/*
+unmarked keeps what a person wrote from opening or closing the parts of userText: the "<" of such
+a tag becomes "‹", and the words stay readable.
+*/
+func unmarked(s string) string { return marks.ReplaceAllString(s, "‹$1") }
 
 /* oneLine keeps a calendar name on its own line of the list. */
 func oneLine(s string) string {

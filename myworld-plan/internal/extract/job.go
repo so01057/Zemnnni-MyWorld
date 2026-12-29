@@ -3,7 +3,9 @@ package extract
 import (
 	"context"
 	"errors"
+	"fmt"
 	"log/slog"
+	"runtime/debug"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -12,10 +14,26 @@ import (
 	"github.com/so01057/Zemnnni-MyWorld/myworld-plan/internal/platform"
 )
 
-/* start works on the extraction in the background. The work outlives the request that asked for it. */
+/*
+start works on the extraction in the background. The work outlives the request that asked for it.
+A panic ends this work only: in the calls it is a failure like any other (tried), elsewhere the
+row stays PENDING until FailStale fails it.
+*/
 func (s *Service) start(ctx context.Context, id string) {
 	ctx = context.WithoutCancel(ctx)
-	s.jobs.Go(func() { s.work(ctx, id) })
+	s.jobs.Go(func() {
+		defer func() {
+			if p := recover(); p != nil {
+				logPanic(ctx, id, p)
+			}
+		}()
+		s.work(ctx, id)
+	})
+}
+
+/* logPanic logs where the work broke. The panic's own text is left out: it may quote the material. */
+func logPanic(ctx context.Context, id string, p any) {
+	slog.ErrorContext(ctx, "[ExtractService] 뽑는 중 예상하지 못한 오류", "id", id, "type", fmt.Sprintf("%T", p), "stack", string(debug.Stack()))
 }
 
 /* outcome is what one try came to, for the log: counts and codes only. */
@@ -51,7 +69,7 @@ func (s *Service) work(ctx context.Context, id string) {
 		}
 		return
 	}
-	out, err := s.extract(ctx, x)
+	out, err := s.tried(ctx, x)
 	status, code := StatusReady, ""
 	if err != nil {
 		status, code = StatusFailed, failCode(err, FailClaude)
@@ -70,6 +88,22 @@ func (s *Service) work(ctx context.Context, id string) {
 	slog.InfoContext(ctx, "[ExtractService] 뽑기 끝", "id", id, "kind", x.Kind, "status", status, "failCode", code,
 		"durationMs", time.Since(began).Milliseconds(), "items", len(out.items), "dropped", out.dropped,
 		"inputTokens", out.inputTokens, "outputTokens", out.outputTokens, "attempt", x.Attempts)
+}
+
+/* tried is extract, with a panic turned into a failure like any other. */
+func (s *Service) tried(ctx context.Context, x extraction) (out outcome, err error) {
+	defer func() {
+		if p := recover(); p != nil {
+			logPanic(ctx, x.ID, p)
+			err = failure(FailClaude)
+		}
+	}()
+	return s.extract(ctx, x)
+}
+
+/* kept reports whether the extraction is still there and not discarded. */
+func (s *Service) kept(ctx context.Context, id string) (bool, error) {
+	return platform.Exists(ctx, s.pool, `SELECT 1 FROM pl_event_extractions WHERE id = $1 AND discard_dt IS NULL`, id)
 }
 
 /* extract does the calls of one try. What it returns with an error is what was reached before it. */
@@ -113,6 +147,12 @@ func (s *Service) extract(ctx context.Context, x extraction) (outcome, error) {
 	if err != nil {
 		return out, err
 	}
+	/* Transcribing takes a while: what was discarded meanwhile is not sent on. */
+	if ok, err := s.kept(ctx, x.ID); err != nil {
+		return out, err
+	} else if !ok {
+		return out, failure(FailSource)
+	}
 	now := s.now()
 	a, err := s.claude.ask(ctx, s.claudeLimit, systemPrompt, jpeg, userText(x.Kind, now, calendars, text))
 	out.inputTokens, out.outputTokens = a.InputTokens, a.OutputTokens
@@ -153,7 +193,7 @@ func mine(ctx context.Context, tx platform.DB, id string, started time.Time) (ex
 /*
 finish stores the candidates and READY. Candidates of an earlier try are not kept: a try starts
 from a failed extraction, which has none. An extraction with no candidate, or discarded while it
-was worked on, needs its source no longer.
+was worked on, needs neither its source nor its text any longer.
 */
 func (s *Service) finish(ctx context.Context, x extraction, started time.Time, out outcome) error {
 	gone := false
@@ -177,8 +217,8 @@ func (s *Service) finish(ctx context.Context, x extraction, started time.Time, o
 			}
 		}
 		gone = len(items) == 0
-		_, err = tx.Exec(ctx, `UPDATE pl_event_extractions SET status = 'READY', fail_code = NULL, transcript = COALESCE($2, transcript),
-			source_yn = $3, modifier = $4, modify_dt = $5 WHERE id = $1`, x.ID, out.transcript, yn(!gone), platform.SystemAuditor, at)
+		_, err = tx.Exec(ctx, `UPDATE pl_event_extractions SET status = 'READY', fail_code = NULL,
+			transcript = CASE WHEN $3 = 'Y' THEN COALESCE($2, transcript) END, source_yn = $3, modifier = $4, modify_dt = $5 WHERE id = $1`, x.ID, out.transcript, yn(!gone), platform.SystemAuditor, at)
 		return err
 	})
 	if err == nil && gone {
@@ -187,7 +227,7 @@ func (s *Service) finish(ctx context.Context, x extraction, started time.Time, o
 	return err
 }
 
-/* fail stores FAILED with its code, and the transcript when the try got that far. A discarded one loses its source. */
+/* fail stores FAILED with its code, and the transcript when the try got that far. A discarded one keeps neither text nor source. */
 func (s *Service) fail(ctx context.Context, x extraction, started time.Time, code string, transcript *string) error {
 	gone := false
 	err := platform.InTx(ctx, s.pool, func(tx platform.DB) error {
@@ -196,8 +236,8 @@ func (s *Service) fail(ctx context.Context, x extraction, started time.Time, cod
 			return err
 		}
 		gone = now.DiscardDt != nil
-		_, err = tx.Exec(ctx, `UPDATE pl_event_extractions SET status = 'FAILED', fail_code = $2, transcript = COALESCE($3, transcript),
-			source_yn = $4, modifier = $5, modify_dt = $6 WHERE id = $1`, x.ID, code, transcript, yn(!gone), platform.SystemAuditor, platform.Now())
+		_, err = tx.Exec(ctx, `UPDATE pl_event_extractions SET status = 'FAILED', fail_code = $2,
+			transcript = CASE WHEN $4 = 'Y' THEN COALESCE($3, transcript) END, source_yn = $4, modifier = $5, modify_dt = $6 WHERE id = $1`, x.ID, code, transcript, yn(!gone), platform.SystemAuditor, platform.Now())
 		return err
 	})
 	if err == nil && gone {

@@ -284,3 +284,39 @@ func TestUploadsOneByOne(t *testing.T) {
 		}
 	}
 }
+
+/* 기다리겠다고 한 올리기는 자리가 나면 들어가고, 그때까지 자리가 없으면 PLAN055다. */
+func TestUploadsWaitForASlot(t *testing.T) {
+	u := NewUploads()
+	for range MaxUserUploads {
+		if !u.enter("a") {
+			t.Fatal("a free slot was refused")
+		}
+	}
+	if u.enterWithin(t.Context(), "a", 0) || u.enterWithin(t.Context(), "a", 30*time.Millisecond) {
+		t.Fatal("got a slot that nobody gave back")
+	}
+	const waiting = 5
+	in := make(chan bool, waiting)
+	for range waiting {
+		go func() { in <- u.enterWithin(t.Context(), "a", 10*time.Second) }()
+	}
+	for i := range waiting {
+		u.leave("a")
+		if !<-in {
+			t.Fatalf("upload %d did not get the slot that became free", i+1)
+		}
+	}
+	ctx, cancel := context.WithCancel(t.Context())
+	go func() { in <- u.enterWithin(ctx, "a", 10*time.Second) }()
+	cancel()
+	if <-in {
+		t.Fatal("a request that ended got a slot")
+	}
+	for range MaxUserUploads {
+		u.leave("a")
+	}
+	if u.all != 0 || len(u.byUser) != 0 {
+		t.Fatalf("%d slots, %d users left", u.all, len(u.byUser))
+	}
+}

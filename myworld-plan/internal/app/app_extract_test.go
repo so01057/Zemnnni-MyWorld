@@ -551,8 +551,8 @@ func TestIntegrationExtractions(t *testing.T) {
 		c.code(owner, "GET", path(id), nil, 404, "PLAN059")
 		c.code(owner, "DELETE", path(id), nil, 404, "PLAN059")
 		if exists(sourceOf(owner, id)) || len(inCalendar(owner, homeID)) != 2 ||
-			count(`SELECT count(*) FROM pl_event_extraction_items WHERE extraction_id = $1 AND status = 'DISCARDED'`, id) != 1 {
-			t.Error("discarding the extraction: the source goes, the open candidate is discarded, the event stays")
+			count(`SELECT count(*) FROM pl_event_extraction_items WHERE extraction_id = $1`, id) != 0 {
+			t.Error("discarding the extraction: the source and the candidates go, the event stays")
 		}
 
 		/* What may be uploaded. */
@@ -747,7 +747,7 @@ func TestIntegrationExtractions(t *testing.T) {
 			t.Errorf("past the limit: %v", out)
 		}
 		/* Yesterday's do not count. The day is the day in Korea. */
-		if _, err := pool.Exec(ctx, `UPDATE pl_event_extractions SET create_dt = create_dt - interval '1 day' WHERE id = $1`, ids[0]); err != nil {
+		if _, err := pool.Exec(ctx, `UPDATE pl_event_extractions SET run_dts[1] = run_dts[1] - interval '1 day' WHERE id = $1`, ids[0]); err != nil {
 			t.Fatal(err)
 		}
 		c.settled(capped, data(c.submit(capped, "text", nil, "하루 한도", "", 202))["id"].(string))
@@ -776,7 +776,7 @@ func TestIntegrationExtractions(t *testing.T) {
 		claude.answer(200, claudeSays(found(body{"title": "지워질 캘린더", "calendar": 2}), found(body{"title": "남는 캘린더", "calendar": 1})))
 		mine := c.settled(owner, data(c.submit(owner, "text", nil, "주인의 글", "", 202))["id"].(string))
 		kept := itemsOf(mine)
-		savedInWork := data(c.call(owner, "POST", path(mine["id"].(string), "items", kept[0]["id"].(string), "save"), nil, 200))
+		c.call(owner, "POST", path(mine["id"].(string), "items", kept[0]["id"].(string), "save"), nil, 200)
 		claude.answer(200, claudeSays(found(body{"title": "지워질 캘린더의 열린 후보", "calendar": 2})))
 		open := itemsOf(c.settled(owner, data(c.submit(owner, "text", nil, "주인의 글 둘", "", 202))["id"].(string)))
 
@@ -785,11 +785,10 @@ func TestIntegrationExtractions(t *testing.T) {
 			t.Error("leaving a calendar clears it from the member's open candidates only")
 		}
 		c.call(owner, "DELETE", calendars+"/"+workID, nil, 200)
-		if calendarOf(open[0]["id"].(string)) != nil || calendarOf(kept[0]["id"].(string)) != workID || calendarOf(kept[1]["id"].(string)) != homeID {
-			t.Error("deleting a calendar clears it from open candidates, not from saved ones")
+		if calendarOf(open[0]["id"].(string)) != nil || calendarOf(kept[0]["id"].(string)) != nil || calendarOf(kept[1]["id"].(string)) != homeID {
+			t.Error("deleting a calendar clears it from open candidates; a saved one keeps none anyway")
 		}
 		c.code(owner, "POST", path(mine["id"].(string), "items", kept[0]["id"].(string), "save"), nil, 404, "PLAN009")
-		_ = savedInWork
 	})
 
 	t.Run("thirty days and withdrawal", func(t *testing.T) {
@@ -901,6 +900,12 @@ func TestIntegrationExtractionMigration(t *testing.T) {
 		"a second pending extraction of one user": `INSERT INTO pl_event_extractions (id, user_id, kind, status, byte_size, started_dt, create_dt)
 			SELECT '01exdup000000000000000000' || n, '01exusr0000000000000000001', 'text', 'PENDING', 1, now(), now() FROM generate_series(1, 2) n`,
 		"an unknown kind": `INSERT INTO pl_event_extractions (id, user_id, kind, status, byte_size, started_dt, create_dt) VALUES ('01exbad0000000000000000000', 'u', 'video', 'READY', 1, now(), now())`,
+		"an open candidate without a title": `INSERT INTO pl_event_extraction_items (id, extraction_id, seq, start_dt, end_dt, all_day_yn, create_dt)
+			VALUES ('01exnot0000000000000000000', '01exmig0000000000000000000', 2, now(), now(), 'N', now())`,
+		"a discarded candidate with a title": `INSERT INTO pl_event_extraction_items (id, extraction_id, seq, status, title, create_dt)
+			VALUES ('01exdis0000000000000000000', '01exmig0000000000000000000', 2, 'DISCARDED', 'x', now())`,
+		"a saved candidate with a memo": `INSERT INTO pl_event_extraction_items (id, extraction_id, seq, status, title, event_id, memo, create_dt)
+			VALUES ('01exsav0000000000000000000', '01exmig0000000000000000000', 2, 'SAVED', 'x', '01exevt0000000000000000000', 'x', now())`,
 		"a candidate without its extraction": `INSERT INTO pl_event_extraction_items (id, extraction_id, seq, title, start_dt, end_dt, all_day_yn, create_dt)
 			VALUES ('01exorp0000000000000000000', '01exnone000000000000000000', 1, 'x', now(), now(), 'N', now())`,
 	} {

@@ -119,11 +119,13 @@ func (h *Handler) image(kind string) http.HandlerFunc {
 const maxFieldBytes = 4 << 10
 
 // Form says what an upload may carry next to its file: the text parts named in Fields, each at
-// most FieldBytes long (0: maxFieldBytes), and whether it may come without a file.
+// most FieldBytes long (0: maxFieldBytes), whether it may come without a file, and how long it waits
+// for a slot when all are taken (0: not at all).
 type Form struct {
 	Fields     []string
 	FieldBytes int
 	NoFile     bool
+	Wait       time.Duration
 }
 
 // readForm reads a multipart upload: the part named "file", at most one byte past MaxBytes so the
