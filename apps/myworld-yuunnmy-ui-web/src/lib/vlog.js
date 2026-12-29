@@ -20,15 +20,15 @@ export const DAY_WHAT = '그날 있었던 일';
 export const NO_TIME_TEXT = '찍은 시각 없음';
 export const hasNoTime = (photo) => photo?.takenAt === null;
 
-const BY_TIME_TEXT = '초안에는 찍은 시간 순서로 들어가요.';
-/* vlog 사진 안내. 올라간 사진만 센다 */
+const BY_TIME_TEXT = '초안에는 찍은 시각 순서로 들어가요.';
+/* vlog 사진 안내. 올라간 사진 가운데 주인이 초안에서 뺀 것(use 'OUT')은 빼고 본다. 서버가 고르는 규칙을 따라 장 수를 세지는 않는다 */
 export function photoTimeHint(photos) {
-  const list = photos ?? [];
-  if (list.some((p) => p.takenAt === undefined)) return `${BY_TIME_TEXT} 여기서 바꾼 순서는 찍은 시간이 없는 사진에만 쓰여요.`;
+  const list = (photos ?? []).filter((p) => p.use !== 'OUT');
+  if (list.some((p) => p.takenAt === undefined)) return `${BY_TIME_TEXT} 여기서 바꾼 순서는 찍은 시각이 없는 사진에만 쓰여요.`;
   const missing = list.filter(hasNoTime).length;
   if (missing === 0) return BY_TIME_TEXT;
-  if (missing === list.length) return '찍은 시각이 없어 올린 순서대로 들어가요. 순서를 바꿀 수 있어요.';
-  return `${BY_TIME_TEXT} 찍은 시각이 없는 사진 ${missing}장은 이야기에 맞는 자리에 놓아요. 언제 찍었는지 포인트에 적으면 더 잘 맞아요.`;
+  if (missing === list.length) return `찍은 시각이 없어 올린 순서대로 들어가요.${list.length > 1 ? ' 순서를 바꿀 수 있어요.' : ''}`;
+  return `${BY_TIME_TEXT} 찍은 시각이 없는 사진은 이야기에 맞는 자리에 놓아요. 언제 찍었는지 "${DAY_WHAT}"에 적으면 더 잘 맞아요.`;
 }
 
 export const isVlog = (it) => it?.postType === POST_VLOG;
