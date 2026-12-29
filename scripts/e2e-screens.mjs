@@ -4773,6 +4773,23 @@ const fontsSettled = (page) => page.evaluate((ms) => Promise.race([
   new Promise((done) => { setTimeout(done, ms); }),
 ]), FONT_TIMEOUT).catch(() => {});
 
+/*
+ * 보낸 요청이 모두 답을 받고 quiet ms 동안 새 통신이 없을 때까지 기다린다(길어도 limit ms). page.goto 앞에서 부른다.
+ * networkidle 은 앱이 본문을 읽지 않은 no-store 응답을 끝나지 않은 요청으로 세어 늘 제한 시간까지 간다(로그인 전의 silent 401)
+ */
+function watchAnswers(page) {
+  const open = new Set();
+  let last = Date.now();
+  const settle = (request) => { if (open.delete(request)) last = Date.now(); };
+  page.on('request', (request) => { open.add(request); last = Date.now(); });
+  page.on('response', (response) => settle(response.request()));
+  page.on('requestfailed', settle);
+  return async (quiet, limit) => {
+    const until = Date.now() + limit;
+    while (Date.now() < until && (open.size || Date.now() - last < quiet)) await page.waitForTimeout(50);
+  };
+}
+
 async function runApp(browser, job, outDir, onlyPath, summary) {
   const { app, port } = job;
   const conf = APPS[app];
@@ -4917,6 +4934,7 @@ async function runApp(browser, job, outDir, onlyPath, summary) {
             if (r.status() >= 500 && isLocalHost(r.url())) pageError(`${r.status()} ${where}`);
           });
           /* load는 응답 없는 외부 리소스(폰트, CDN)에 묶여 CI에서 가끔 30초를 넘긴다. 첫 화면은 DOMContentLoaded까지만 필수로 기다리고, 한 번 다시 시도한다 */
+          const answered = conf.ready ? watchAnswers(page) : null;
           let loaded = false;
           for (let attempt = 1; attempt <= 2 && !loaded; attempt++) {
             try {
@@ -4937,8 +4955,8 @@ async function runApp(browser, job, outDir, onlyPath, summary) {
               await page.waitForLoadState('load', { timeout: 15000 }).catch(() => {});
               /* 조건이 끝내 맞지 않으면 뒤의 조작과 글 확인이 실패를 알린다 */
               if (conf.ready) await page.waitForFunction(conf.ready, null, { timeout: 15000 }).catch(() => {});
-              /* 개발 모드는 첫 요청을 두 번 보낸다. 늦은 답이 조작한 화면을 되돌리지 않게 조건이 있는 앱은 더 오래 기다린다 */
-              await page.waitForLoadState('networkidle', { timeout: conf.ready ? 10000 : 4000 }).catch(() => {});
+              /* 개발 모드는 첫 요청을 두 번 보낸다. 늦은 답이 조작한 화면을 되돌리지 않게 답이 모두 올 때까지 기다린다 */
+              await (answered ? answered(500, 10000) : page.waitForLoadState('networkidle', { timeout: 4000 }).catch(() => {}));
               if (conf.sharedFonts) await fontsSettled(page);
               await page.waitForTimeout(600);
             }
