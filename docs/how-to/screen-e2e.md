@@ -83,6 +83,7 @@ E2E_SCREENS_BASE=<머지커밋>^1 E2E_SCREENS_HEAD=<머지커밋> node scripts/e
 | `oauth-confirm`, `oauth-link`, `oauth-register`, `oauth-register-empty`, `oauth-expired` | 소셜 대기 화면, 닉네임 빈칸 안내, 만료 안내 | 대기 정보를 지어낸다 |
 
 - 캡처에서 값이 든 아이디 칸은 회색으로 가려 찍는다(`APPS.auth.mask`).
+- 바깥 글꼴을 제한 시간(6초씩 두 번) 안에 받지 못하면 한 줄 알리고 기본 글꼴로 이어 찍는다.
 - `login-success`의 계정은 `{ signIn: true }` 조작이 로컬 스택에 그때 만든다. 계정 값은 코드에도 출력에도 없다.
 - 다른 앱처럼 운영 도메인 요청이 1건이라도 나가려 하면 실패한다.
 
