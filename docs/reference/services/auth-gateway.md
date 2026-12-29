@@ -442,7 +442,7 @@ auth와 gateway가 로그아웃 시각(`auth:logout:{userId}`, TTL은 토큰 최
 
 ## 이력
 
-- 2026-12-29 T-120: Spring Boot를 지원되는 버전으로 올림(3.2.5 → 3.5.16, Spring Cloud 2023.0.1 → 2025.0.3). gateway 설정 이름이 `spring.cloud.gateway.server.webflux` 아래로 옮겨 감. Flyway의 PostgreSQL 지원이 따로 나뉘어 auth에 `flyway-database-postgresql`을 더함. API와 마이그레이션은 그대로. 테스트: `ForwardedHeadersTest`, `LongPasswordEncoderTest`.
+- 2026-12-29 T-120: Spring Boot를 공개된 마지막 3.5(3.5.16)로 올림(3.2.5 → 3.5.16, Spring Cloud 2023.0.1 → 2025.0.3). gateway 설정 이름이 `spring.cloud.gateway.server.webflux` 아래로 옮겨 감. Flyway의 PostgreSQL 지원이 따로 나뉘어 auth에 `flyway-database-postgresql`을 더함. API와 마이그레이션은 그대로. 테스트: `ForwardedHeadersTest`, `LongPasswordEncoderTest`.
 - 2026-12-28 T-130: gateway의 CPU 상한을 300m에서 1500m으로 올림(`k8s/03-gateway.yaml`). 배포 직후 첫 요청이 느린 것을 줄임. `requests`, 메모리, 코드는 그대로.
 - 2026-12-28 T-142: 관리자 API로 자기 계정은 바꿀 수 없고(409 `AUTH051`), 마지막 관리자는 바꿀 수 없음(409 `AUTH052`, 본인 탈퇴 포함). 역할과 사용 여부를 바꾸면 바로 적용됨. 잠금 대기 제한은 기다린 시간의 합으로 잼. 마이그레이션, gateway, `application*.yml`, 화면은 그대로. 테스트: `AdminChangePostgresTest`, `UserServiceAdminChangeTest`.
 - 2026-12-27 T-137: 이미 가진 역할로 바꿔도 200으로 답함. 개인 설정 수정과 빈 강조색 채우기도 사용자 행을 먼저 잠가 차례로 처리하고, 탈퇴한 사용자는 404 `AUTH009`. 마이그레이션과 API 모양은 그대로. 테스트: `UserChangeOverlapPostgresTest`, `UserPreferenceServiceTest`.
