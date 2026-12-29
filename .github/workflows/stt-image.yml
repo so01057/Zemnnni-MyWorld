@@ -10,9 +10,14 @@ name: stt-image
 #      plan 의 설정 자리(02-configmaps, 21-plan-backend, 01-secrets.example)는 API 서버의 검사(--dry-run=server)만 한다.
 # 사람의 음성을 쓰지 않는다. 시험 음성은 실행 중에 만든 신호음이다.
 # 읽기 권한뿐이고 비밀값을 쓰지 않는다. 외부 액션은 커밋 SHA 로 고정한다.
-# workflow_dispatch 는 다른 모델로 빌드해 볼 때 쓴다(이름과 sha256 은 myworld-stt/MODELS.md). 이미지를 어디에도 올리지 않는다.
+# workflow_dispatch 는 다른 모델로 빌드해 볼 때 쓴다(이름과 sha256 은 myworld-stt/MODELS.md).
+# 이미지는 레지스트리에 올리지 않는다. 운영 서버에서 재 볼 때만 실행의 artifact 로 하루 동안 둔다:
+#   PR에 'stt-image-artifact' 라벨이 있을 때, 또는 workflow_dispatch 의 upload_image 가 true 일 때.
+#   받는 쪽은 stt-image.tar.zst.sha256 으로 파일을 확인한 뒤 쓴다. artifact 는 PR의 코드로 만든 것이다.
+# 라벨 이벤트는 그 라벨이 붙을 때만 job 이 돈다(다른 라벨은 건너뛴다). 라벨 이벤트는 도는 실행을 취소하지 않고 기다린다.
 on:
   pull_request:
+    types: [opened, synchronize, reopened, labeled]
     paths:
       - 'myworld-stt/**'
       - 'k8s/35-stt.yaml'
@@ -27,16 +32,22 @@ on:
         description: 'MODEL_SHA256 (myworld-stt/MODELS.md). model_name 을 주면 함께 준다'
         required: false
         default: ''
+      upload_image:
+        description: '빌드한 이미지를 artifact 로 하루 동안 둔다'
+        type: boolean
+        required: false
+        default: false
 
 permissions:
   contents: read
 
 concurrency:
   group: stt-image-${{ github.event.pull_request.number || github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.event.action != 'labeled' }}
 
 jobs:
   build-and-smoke:
+    if: github.event.action != 'labeled' || github.event.label.name == 'stt-image-artifact'
     runs-on: ubuntu-latest
     timeout-minutes: 60
     env:
@@ -89,3 +100,24 @@ jobs:
         run: bash myworld-stt/smoke.sh "$IMAGE"
       - name: Cluster check (kind)
         run: bash myworld-stt/cluster-check.sh "$IMAGE"
+      - name: Save image
+        # 스모크와 클러스터 확인을 통과한 이미지만 둔다
+        if: contains(github.event.pull_request.labels.*.name, 'stt-image-artifact') || inputs.upload_image
+        run: |
+          set -euo pipefail
+          mkdir "$RUNNER_TEMP/stt-image"
+          cd "$RUNNER_TEMP/stt-image"
+          docker save "$IMAGE" | zstd -T0 -3 -q -o stt-image.tar.zst
+          sha256sum stt-image.tar.zst > stt-image.tar.zst.sha256
+          docker image inspect "$IMAGE" --format '{{.Id}}' > image-id.txt
+          ls -l
+          cat stt-image.tar.zst.sha256 image-id.txt
+      - name: Upload image
+        if: contains(github.event.pull_request.labels.*.name, 'stt-image-artifact') || inputs.upload_image
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: stt-image
+          path: ${{ runner.temp }}/stt-image/
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 1

@@ -3,6 +3,7 @@
 # 빌드 컨텍스트는 저장소 루트다 (k8s/deploy.sh 가 모든 이미지를 그렇게 빌드한다).
 #   docker build -f myworld-stt/Dockerfile -t myworld-stt .
 #   모델을 바꿔 빌드: --build-arg MODEL_NAME=<이름> --build-arg MODEL_SHA256=<sha256>   (값은 myworld-stt/MODELS.md 의 표)
+#   메모리가 적은 기계에서: --build-arg BUILD_JOBS=<동시에 돌릴 컴파일 수>   (기본은 CPU 수)
 # 규격, 남기지 않는 것, 모델을 바꾸는 법은 docs/reference/services/stt.md.
 #
 # 고정한 것. 바꿀 때는 값과 해시를 함께 바꾼다.
@@ -26,6 +27,7 @@ RUN apt-get update \
 FROM toolchain AS ffmpeg
 ARG FFMPEG_VERSION=8.1.4
 ARG FFMPEG_SHA256=8155bdaf6640bfcec206d543a152832d1737a225eb64edf7d9e4f912f0f04bac
+ARG BUILD_JOBS=
 WORKDIR /src
 RUN curl -fsSL --retry 3 -o /tmp/ffmpeg.tar.xz "https://ffmpeg.org/releases/ffmpeg-${FFMPEG_VERSION}.tar.xz" \
     && echo "${FFMPEG_SHA256}  /tmp/ffmpeg.tar.xz" | sha256sum -c - \
@@ -41,7 +43,7 @@ RUN ./configure --prefix=/opt/ffmpeg \
       --enable-decoder=opus,vorbis,aac,mp3,mp3float,flac,pcm_s16le,pcm_s24le,pcm_s32le,pcm_f32le,pcm_u8,pcm_alaw,pcm_mulaw \
       --enable-muxer=wav --enable-encoder=pcm_s16le \
       --enable-filter=aresample,aformat,anull,atrim \
-    && make -j"$(nproc)" \
+    && make -j"${BUILD_JOBS:-$(nproc)}" \
     && make install \
     && /opt/ffmpeg/bin/ffmpeg -hide_banner -protocols | tee /tmp/protocols.txt \
     && ! grep -Eq '^ *(http|https|tcp|udp|tls|rtmp|ftp|concat|pipe)$' /tmp/protocols.txt
@@ -50,6 +52,7 @@ RUN ./configure --prefix=/opt/ffmpeg \
 FROM toolchain AS whisper
 ARG WHISPER_TAG=v1.9.6
 ARG WHISPER_COMMIT=96ec4d9823e9d0211944172da35f9f29134af990
+ARG BUILD_JOBS=
 WORKDIR /src
 RUN git init -q . \
     && git remote add origin https://github.com/ggml-org/whisper.cpp.git \
@@ -73,7 +76,7 @@ RUN cmake -B build \
       -DWHISPER_BUILD_EXAMPLES=ON \
       -DWHISPER_BUILD_SERVER=ON \
       -DWHISPER_SDL2=OFF \
-    && cmake --build build --target whisper-server -j"$(nproc)" \
+    && cmake --build build --target whisper-server -j"${BUILD_JOBS:-$(nproc)}" \
     && strip build/bin/whisper-server
 
 # ---- 모델 ----
