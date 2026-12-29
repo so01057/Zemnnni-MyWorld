@@ -6,11 +6,12 @@
 # 보는 것
 #   - k8s 와 같은 조건(root 아님, 읽기 전용 루트, 권한 없음, 메모리에 둔 /tmp)에서 뜨고 /health 가 200 이다
 #   - webm, mp4, mp3, ogg(opus, vorbis), wav 를 받아 200 과 정해진 모양(text, duration, language)을 돌려준다
-#   - 요청이 language 를 주면 그대로 쓴다
+#   - plan 이 쓰지 않는 요청 칸은 보내도 답과 로그가 달라지지 않는다
+#   - POST /load 는 404 이고, 그 뒤에도 서버가 그대로 돈다
 #   - 길이 상한(STT_MAX_AUDIO_SECONDS, 기본 200초)보다 긴 음성은 상한에서 끊긴다
 #   - 오류 때의 답: file 이 없으면 400, 음성이 아니면 500
 #   - 요청이 끝나면(실패해도) /tmp 에 아무것도 남지 않는다
-#   - 로그에 올린 파일 이름과 파일 안의 태그가 없다
+#   - 로그에 올린 파일 이름, 파일 안의 태그, 고정한 칸에 보낸 글이 없다
 set -euo pipefail
 
 IMAGE="${1:?사용법: bash myworld-stt/smoke.sh <이미지 이름>}"
@@ -20,6 +21,7 @@ WORK="$(mktemp -d)"
 # 로그에 나오면 안 되는 표시. 파일 이름과 파일 안의 제목 태그에 넣는다.
 NAME_MARK="mwsttname7391"
 TAG_MARK="mwstttag5824"
+FIELD_MARK="mwsttfield6043"
 SECONDS_LONG=2
 # 길이 상한 시험: 상한(이미지 기본값)보다 긴 신호음을 보낸다
 MAX_SECONDS=200
@@ -99,10 +101,40 @@ code="$(post -F "file=@$WORK/${NAME_MARK}.wav")"
 jq -e '(.text | type == "string") and (has("duration") | not)' "$WORK/body" >/dev/null || fail "기본 형식(json)의 답이 {\"text\": ...} 가 아니다"
 echo "✓ response_format 없이 → 200, text 만"
 
+# plan 이 쓰지 않는 칸은 서버가 읽지 않는다. 숫자 칸에 글자를 넣어, 하나라도 읽으면 200 이 되지 않게 한다(원래 서버는 500).
+# 참거짓 칸은 답이나 로그의 처리 줄이 달라지는 값으로 보낸다. 답 전체가 plan 이 보내는 요청의 답과 같아야 한다.
+extra=()
+for f in offset_t offset_n duration max_context max_len best_of beam_size audio_ctx word_thold entropy_thold logprob_thold \
+  no_speech_thold temperature temperature_inc vad_threshold vad_min_speech_duration_ms vad_min_silence_duration_ms \
+  vad_max_speech_duration_s vad_speech_pad_ms vad_samples_overlap language prompt model; do
+  extra+=(-F "$f=$FIELD_MARK")
+done
+for f in debug_mode translate diarize tinydiarize split_on_word no_timestamps token_timestamps detect_language \
+  carry_initial_prompt suppress_non_speech suppress_nst vad; do
+  extra+=(-F "$f=true")
+done
+extra+=(-F no_language_probabilities=false)
+code="$(post -F "file=@$WORK/${NAME_MARK}.wav" -F response_format=verbose_json)"
+[ "$code" = "200" ] || fail "견줄 요청: 상태 코드 $code"
+jq -S . "$WORK/body" > "$WORK/plain.json"
+code="$(post -F "file=@$WORK/${NAME_MARK}.wav" -F response_format=verbose_json "${extra[@]}")"
+[ "$code" = "200" ] || fail "쓰지 않는 칸을 보낸 요청: 상태 코드 $code ($(head -c 300 "$WORK/body"))"
+jq -S . "$WORK/body" > "$WORK/extra.json"
+diff "$WORK/plain.json" "$WORK/extra.json" >&2 || fail "쓰지 않는 칸을 보냈더니 답이 달라졌다"
+tmp_is_empty || fail "쓰지 않는 칸: 요청이 끝났는데 /tmp 에 파일이 남았다"
+# 알맞은 값을 준 language 도 쓰지 않는다
 code="$(post -F "file=@$WORK/${NAME_MARK}.wav" -F response_format=verbose_json -F language=en)"
 [ "$code" = "200" ] || fail "language=en: 상태 코드 $code"
-jq -e '.language == "english"' "$WORK/body" >/dev/null || fail "요청의 language 를 쓰지 않았다 ($(jq -c .language "$WORK/body"))"
-echo "✓ language=en → 200, language english"
+jq -e '.language == "korean"' "$WORK/body" >/dev/null || fail "요청의 language 를 썼다 ($(jq -c .language "$WORK/body"))"
+echo "✓ 쓰지 않는 칸 $((${#extra[@]} / 2))개를 보내도 → 200, 답이 같음. language=en 도 korean"
+
+# 있는 모델 경로, 없는 경로, 칸 없음. 원래 서버는 셋째에서 준비 안 됨(503)으로 남는다
+for f in model=/models/ggml-model.bin model=/models/none.bin other=1; do
+  code="$(curl -s -o /dev/null -w '%{http_code}' --max-time 60 -F "$f" "$base/load")"
+  [ "$code" = "404" ] || fail "POST /load ($f): 404 가 아니라 $code"
+done
+[ "$(curl -s "$base/health")" = '{"status":"ok"}' ] || fail "POST /load 뒤 /health 의 답이 다르다"
+echo "✓ POST /load → 404, /health 그대로"
 
 code="$(post -F "file=@$WORK/${NAME_MARK}-long.webm" -F response_format=verbose_json)"
 [ "$code" = "200" ] || fail "긴 음성: 상태 코드 $code ($(head -c 300 "$WORK/body"))"
@@ -124,8 +156,12 @@ echo "✓ 음성이 아닌 파일 → 500 ($(head -c 120 "$WORK/body")), /tmp �
 [ "$(curl -s -o /dev/null -w '%{http_code}' "$base/health")" = "200" ] || fail "요청 뒤 /health 가 200 이 아니다"
 
 docker logs "$NAME" > "$WORK/logs" 2>&1
-if grep -q -e "$NAME_MARK" -e "$TAG_MARK" "$WORK/logs"; then fail "로그에 올린 파일 이름이나 파일 안의 태그가 있다"; fi
-echo "✓ 로그에 파일 이름·태그 없음 ($(wc -l < "$WORK/logs") 줄)"
+if grep -q -e "$NAME_MARK" -e "$TAG_MARK" -e "$FIELD_MARK" "$WORK/logs"; then fail "로그에 올린 파일 이름, 파일 안의 태그, 고정한 칸에 보낸 글이 있다"; fi
+echo "✓ 로그에 파일 이름·태그·고정한 칸의 글 없음 ($(wc -l < "$WORK/logs") 줄)"
+# 받아쓰기마다 찍는 처리 줄의 설정이 모두 같아야 한다(언어, 할 일, 화자 표시, 시각)
+grep "processing 'upload'" "$WORK/logs" > "$WORK/runs" || fail "로그에 처리 줄이 없다"
+if grep -v ' lang = ko, task = transcribe, timestamps = 1 ' "$WORK/runs" >&2; then fail "요청 칸이 받아쓰기 설정을 바꿨다"; fi
+echo "✓ 받아쓰기 $(wc -l < "$WORK/runs")번이 모두 같은 설정으로 돎"
 echo "---- 컨테이너 로그 끝 20줄 (지어낸 신호음의 기록이다) ----"
 tail -n 20 "$WORK/logs"
 echo "✓ myworld-stt 스모크 통과"
