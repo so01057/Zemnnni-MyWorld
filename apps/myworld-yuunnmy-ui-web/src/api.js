@@ -38,11 +38,12 @@ export const reviewApi = (api) => ({
   places: (query) => api.get(`${REVIEW}/places?query=${id(query)}`),
   /* 주소 검색 [{ address, roadAddress, building, mapx, mapy }] 5개까지. 지도 키가 없으면 503 REVIEW048(가게 검색 키와 서로 독립) */
   placesByAddress: (query) => api.get(`${REVIEW}/places/address?query=${id(query)}`),
-  list: () => api.get(BASE),
+  list: (options) => api.get(BASE, options),
+  /* options는 요청을 끊을 { signal }(선택, lib/draftStart.js withDeadlines) */
   /* 사진이 없으면 서버가 photos를 빼고 주므로 빈 배열로 채운다(PATCH 응답처럼 사진이 없는 응답과 가르기 위해) */
-  get: (reviewId) => api.get(`${BASE}/${id(reviewId)}`).then((r) => r && { ...r, photos: r.photos ?? [] }),
-  create: (body) => api.post(BASE, body),
-  update: (reviewId, body) => api.patch(`${BASE}/${id(reviewId)}`, body),
+  get: (reviewId, options) => api.get(`${BASE}/${id(reviewId)}`, options).then((r) => r && { ...r, photos: r.photos ?? [] }),
+  create: (body, options) => api.post(BASE, body, options),
+  update: (reviewId, body, options) => api.patch(`${BASE}/${id(reviewId)}`, body, options),
   /* 리뷰 지우기(T-40cy): 사진·초안까지 모두. 200 { reviewId, filesRemovedYn, warning }. 만드는 중이면 409 REVIEW017 */
   deleteReview: (reviewId) => api.delete(`${BASE}/${id(reviewId)}`),
   uploadPhoto: (reviewId, file) => {
@@ -59,8 +60,8 @@ export const reviewApi = (api) => ({
   /* 사진 분석 다시(T-40bk): 분석을 지우고 백그라운드로 다시 읽는다. 응답은 사진 목록(분석 null) */
   analyzePhotos: (reviewId) => api.post(`${BASE}/${id(reviewId)}/photos/analyze`),
   deletePhoto: (reviewId, photoId) => api.delete(`${BASE}/${id(reviewId)}/photos/${id(photoId)}`),
-  startDraft: (reviewId) => api.post(`${BASE}/${id(reviewId)}/drafts`),
-  drafts: (reviewId) => api.get(`${BASE}/${id(reviewId)}/drafts`),
+  startDraft: (reviewId, options) => api.post(`${BASE}/${id(reviewId)}/drafts`, undefined, options),
+  drafts: (reviewId, options) => api.get(`${BASE}/${id(reviewId)}/drafts`, options),
   draft: (reviewId, version) => api.get(`${BASE}/${id(reviewId)}/drafts/${version}`),
   saveDraft: (reviewId, version, body) => api.put(`${BASE}/${id(reviewId)}/drafts/${version}`, body),
   confirmDraft: (reviewId, version) => api.post(`${BASE}/${id(reviewId)}/drafts/${version}/confirm`),
