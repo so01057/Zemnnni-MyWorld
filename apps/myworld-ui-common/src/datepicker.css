@@ -8,6 +8,9 @@
   display: inline-flex;
   align-items: center;
   width: 100%;
+  /* 조각과 달력 버튼이 다 들어가는 폭보다 좁아지지 않는다. withPortal인 react-datepicker는 바깥 상자에 클래스를 주지 않아
+     우리가 그리는 이 상자에 건다 */
+  min-width: max-content;
   border: 1px solid var(--color-border);
   border-radius: var(--radius-sm);
   background: var(--color-bg-base);
@@ -54,11 +57,6 @@
 
 .myworld-seg--year {
   width: max(42px, calc(2.6em + 2px));
-}
-
-/* 앱이 날짜 칸 바깥 상자에 max-width를 줘도 조각과 달력 버튼이 다 들어가게 한다 */
-.react-datepicker-wrapper:has(.myworld-segmented-date) {
-  min-width: max-content;
 }
 
 .myworld-seg:focus {
@@ -394,6 +392,11 @@
     width: max(50px, calc(2.6em + 4px));
   }
 
+  /* 여기서는 숫자가 16px로 고정이라, 글자를 키운 기기에서 구분 기호만 따라 커지지 않게 한다 */
+  .myworld-seg-sep {
+    font-size: min(0.85rem, 14px);
+  }
+
   .myworld-seg-calendar-btn {
     width: 40px;
     height: 40px;
@@ -437,5 +440,16 @@
   .myworld-datepicker .react-datepicker__time-list-item {
     height: 44px !important;
     font-size: 0.9rem;
+  }
+}
+
+/* ── 320px 폭 휴대폰: 날짜와 시각이 함께 있는 칸이 대화상자(안쪽 폭 252px)에 들어가게 여백만 줄인다 ── */
+@media (max-width: 330px) {
+  .myworld-segmented-date:has(.myworld-seg-sep--wide) {
+    padding: 0 1px 0 5px;
+  }
+
+  .myworld-seg-sep--wide {
+    width: 4px;
   }
 }

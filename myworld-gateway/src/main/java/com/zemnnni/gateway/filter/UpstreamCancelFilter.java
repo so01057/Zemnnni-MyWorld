@@ -51,7 +51,7 @@ public class UpstreamCancelFilter implements GlobalFilter, Ordered, HttpClientCu
 
     @Override
     public int getOrder() {
-        /* 위조 헤더 세척(HeaderSanitizerFilter)과 추적 ID(TraceIdFilter) 뒤, 인증(JwtAuthorizationFilter) 앞 */
-        return Ordered.HIGHEST_PRECEDENCE + 2;
+        /* 위조 헤더 세척(HeaderSanitizerFilter)과 추적 ID(TraceIdFilter), ClientDisconnectFilter 뒤, 인증(JwtAuthorizationFilter) 앞 */
+        return Ordered.HIGHEST_PRECEDENCE + 3;
     }
 }

@@ -142,6 +142,18 @@ class PublicAuthRateLimitFilterTest {
     }
 
     @Test
+    @DisplayName("silent의 429가 싣는 Retry-After는 20초 이하다")
+    void silentRetryAfterIsAtMost20Seconds() {
+        MockServerWebExchange last = null;
+        for (int i = 0; i < 121; i++) {
+            last = run(request("POST", "/api/v1/auth/silent", CLIENT));
+        }
+
+        assertThat(last.getResponse().getStatusCode()).isEqualTo(HttpStatus.TOO_MANY_REQUESTS);
+        assertThat(Long.parseLong(last.getResponse().getHeaders().getFirst("Retry-After"))).isBetween(1L, 20L);
+    }
+
+    @Test
     @DisplayName("1보다 작은 한도는 받지 않는다")
     void rejectsLimitsBelowOne() {
         assertThatThrownBy(() -> new AuthRateLimitProperties(0, 120, 30, 120, 1000)).isInstanceOf(IllegalArgumentException.class);

@@ -104,6 +104,16 @@ body {
   white-space: nowrap;
 }
 
+/* 글자를 키우면 640px보다 넓어도 한 줄에 탭 자리가 남지 않는다(폭 721, 200%에서 53px). 공통 헤더가 640px 이하에서 하는 두 줄 배치를
+   글자 크기를 따르는 폭으로도 건다: 글자 100%에서 40em은 640px이라 공통 규칙과 같은 폭이다 */
+.app-header { container-type: inline-size; }
+@container (max-width: 40em) {
+  .header-inner:has(.header-nav-tabs) { flex-wrap: wrap; height: auto; min-height: 60px; row-gap: 0; padding-bottom: 8px; }
+  .header-inner:has(.header-nav-tabs) > .header-left,
+  .header-inner:has(.header-nav-tabs) > .header-controls { height: 60px; }
+  .header-inner:has(.header-nav-tabs) > .header-center { order: 3; flex: 1 0 100%; }
+}
+
 /* 폰 폭에서는 헤더 한 줄에 로고·도움말·더보기만 남긴다. 배지가 자리를 차지해 제목이 잘렸다(D11) */
 @media (max-width: 720px) {
   .header-badge { display: none; }

@@ -4,6 +4,7 @@
  *        메뉴판 칸에는 서버가 옮긴 메뉴·가격 목록과 "못 읽은 메뉴 n개"(틀린 글자는 초안 고치기로 고친다), 서버가 바로잡은 것.
  *        그 아래 접힌 "이번 글에 안 넣은 사진 n장"(점수·이유)과 사진마다 넣기/빼기(use: IN·OUT·자동) select. 바꾸면 바로 PATCH하고
  *        "초안을 다시 만들면 반영돼요"를 보인다. 계획이 없으면 이유(planNote) 한 줄. 확정 뒤 상태에서는 넣기/빼기를 글로만 보인다.
+ *        넣기/빼기는 보내면서 lib/photoSaves.js에 적어 초안과 의견이 기다리게 하고, 의견을 보내는 동안(starting)에는 막는다(T-128j).
  *        썸네일은 ?size=thumb(긴 변 640px)라 사진이 많아도 가볍다.
  */
 import { useRef, useState } from 'react';
@@ -12,6 +13,7 @@ import { absolute } from '../api.js';
 import { errorText } from '../lib/messages.js';
 import { photoUseBody } from '../lib/photoGroups.js';
 import { USE_CHANGED_TEXT, USE_OPTIONS, photoPlanSummary, photoPlanView, pickedUse } from '../lib/photoPlan.js';
+import { photoSaves } from '../lib/photoSaves.js';
 import { photoUrl } from '../lib/review.js';
 import { createSerial } from '../lib/serial.js';
 import { Notice } from './Notice.jsx';
@@ -39,7 +41,7 @@ function MenuBoardList({ board }) {
   );
 }
 
-export function PhotoPlan({ reviews, reviewId, report, photos, accessToken, readOnly, setPhotos, vlog = false }) {
+export function PhotoPlan({ reviews, reviewId, report, photos, accessToken, readOnly, setPhotos, starting = false, vlog = false }) {
   const view = photoPlanView(report, photos, { vlog });
   const [pending, setPending] = useState({}); /* photoId → 저장 중 값 */
   const [error, setError] = useState(null);
@@ -57,7 +59,7 @@ export function PhotoPlan({ reviews, reviewId, report, photos, accessToken, read
     setError(null);
     setPending((m) => ({ ...m, [id]: value }));
     try {
-      const next = await patchQueue(`${reviewId}:${id}:use`, () => reviews.updatePhoto(reviewId, id, photoUseBody(value)));
+      const next = await photoSaves.track(reviewId, patchQueue(`${reviewId}:${id}:use`, () => reviews.updatePhoto(reviewId, id, photoUseBody(value))));
       if (!latest()) return;
       const use = next && typeof next === 'object' && 'use' in next ? next.use : photoUseBody(value).use;
       setPhotos((list) => list.map((p) => (p.photoId === id ? { ...p, use } : p)));
@@ -97,6 +99,7 @@ export function PhotoPlan({ reviews, reviewId, report, photos, accessToken, read
       {view.unused.length > 0 && (
         <details className="plan-unused">
           <summary>이번 글에 안 넣은 사진 {view.unused.length}장</summary>
+          {starting && <p className="lock-reason" id="plan-lock">의견을 보내는 중이라 사진 배치를 바꿀 수 없어요.</p>}
           <ul className="plan-unused-list">
             {view.unused.map((u) => (
               <li key={u.file} className="plan-unused-item">
@@ -114,6 +117,7 @@ export function PhotoPlan({ reviews, reviewId, report, photos, accessToken, read
                       <label className="photo-menu">
                         <span className="photo-menu-label" aria-hidden="true">넣기</span>
                         <select className="input photo-menu-select" value={pending[u.photo.photoId] ?? pickedUse(u.photo)}
+                                disabled={starting} aria-describedby={starting ? 'plan-lock' : undefined}
                                 aria-busy={pending[u.photo.photoId] !== undefined} aria-label={`${u.file} 넣기·빼기`}
                                 onChange={(e) => saveUse(u.photo, e.target.value)}>
                           {USE_OPTIONS.map((o) => <option key={o.value || 'auto'} value={o.value}>{o.label}</option>)}

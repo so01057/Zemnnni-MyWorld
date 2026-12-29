@@ -35,6 +35,8 @@
 - 기준: 폭 320~412에서 문서가 가로로 밀리지 않는다(`scrollWidth`가 `clientWidth` 이하). 표는 `TableWrap` 안에서만 가로로 밀린다. `overflow-x: hidden`으로 덮지 않는다.
 - `auto-fit`·`auto-fill` 격자의 최소 폭은 `minmax(min(360px, 100%), 1fr)`처럼 `min(값, 100%)`로 쓴다. 값만 쓰면 그보다 좁은 화면에서 칸이 그 폭으로 남아 화면 밖으로 나간다. admin은 `src/layout.test.js`가 확인한다.
 - `verify:e2e` 화면은 폰 폭을 390 하나로, `scrollWidth - window.innerWidth`로 잰다. 그래서 390보다 좁을 때만 넘치는 것(admin의 360px 칸은 왼쪽 여백 24px를 더해 384px라 390에서는 오른쪽 여백만 먹고 넘침 0)과 세로 스크롤 막대가 자리를 차지하는 브라우저의 넘침(창 390, `clientWidth` 375)은 못 잡는다. 넘침은 경고로만 찍히고 실패는 아니다. 화면을 고치면 320·360에서도 열어 본다.
+- 글자를 키운 기기(200%)에서도 문서가 가로로 밀리지 않고 모든 단추를 누를 수 있어야 한다. 폭과 글자 크기의 조합마다 예외를 두지 않고, 남은 자리로 모양이 바뀌게 한다: 줄바꿈(`flex-wrap`, `auto-fit`)이나 글자 크기를 따르는 `@container (max-width: …em)`. `@media`의 `em`은 앱의 글자 크기가 아니라 브라우저 기본값을 따른다. admin 헤더의 탭 줄(`40em`)과 portfolio 헤더의 새 포트폴리오 버튼(자리가 없으면 "+"만 남고 이름은 `aria-label`)이 이 방법이다.
+- 날짜 칸(`.myworld-segmented-date`)은 조각과 달력 버튼이 다 들어가는 폭보다 좁아지지 않는다(`min-width: max-content`). 날짜 칸을 나란히 놓는 줄은 `flex-wrap: wrap`으로 두고 칸에 `min-width: 0`을 주지 않는다. 그러면 자리가 모자랄 때 위아래로 놓인다. react-datepicker는 `withPortal`일 때 바깥 상자에 `.react-datepicker-wrapper` 클래스를 주지 않으므로 그 이름으로 고르지 않는다. `datePickerWidth.test.js`가 확인한다.
 
 ## 서비스 워커 (`public/sw.js`)
 
