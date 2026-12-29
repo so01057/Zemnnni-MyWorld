@@ -325,10 +325,7 @@ func (s *Service) Create(ctx context.Context, in CreateRequest, userID string) (
 	var out Response
 	var pending notification.Pending
 	err := platform.InTx(ctx, s.pool, func(tx platform.DB) error {
-		if _, err := calendar.RequireMembership(ctx, tx, platform.Deref(in.CalendarID), userID); err != nil {
-			return err
-		}
-		if err := calendar.Hold(ctx, tx, *in.CalendarID); err != nil {
+		if err := calendar.HoldAsMember(ctx, tx, platform.Deref(in.CalendarID), userID); err != nil {
 			return err
 		}
 		start, end := in.StartDt.Value(), in.EndDt.Value()
@@ -372,10 +369,7 @@ func (s *Service) CreateRule(ctx context.Context, in RuleRequest, userID string)
 	var out RuleResponse
 	var pending notification.Pending
 	err := platform.InTx(ctx, s.pool, func(tx platform.DB) error {
-		if _, err := calendar.RequireMembership(ctx, tx, platform.Deref(in.CalendarID), userID); err != nil {
-			return err
-		}
-		if err := calendar.Hold(ctx, tx, *in.CalendarID); err != nil {
+		if err := calendar.HoldAsMember(ctx, tx, platform.Deref(in.CalendarID), userID); err != nil {
 			return err
 		}
 		start, end := in.StartDt.Value(), in.EndDt.Value()
@@ -532,10 +526,7 @@ func (s *Service) Resolve(ctx context.Context, db platform.DB, id, userID string
 		if err != nil {
 			return Event{}, err
 		}
-		if _, err := calendar.RequireMembership(ctx, db, e.CalendarID, userID); err != nil {
-			return Event{}, err
-		}
-		return e, calendar.Hold(ctx, db, e.CalendarID)
+		return e, calendar.HoldAsMember(ctx, db, e.CalendarID, userID)
 	}
 	ruleID, date, ok := ParseVirtualID(id)
 	if !ok {
@@ -545,10 +536,7 @@ func (s *Service) Resolve(ctx context.Context, db platform.DB, id, userID string
 	if err != nil {
 		return Event{}, err
 	}
-	if _, err := calendar.RequireMembership(ctx, db, x.CalendarID, userID); err != nil {
-		return Event{}, err
-	}
-	if err := calendar.Hold(ctx, db, x.CalendarID); err != nil {
+	if err := calendar.HoldAsMember(ctx, db, x.CalendarID, userID); err != nil {
 		return Event{}, err
 	}
 	e, found, err := findOccurrence(ctx, db, ruleID, date)
@@ -617,7 +605,10 @@ func (s *Service) materialize(ctx context.Context, db platform.DB, x Rule, date 
 		}
 		return stored, err
 	}
-	users, err := platform.Strings(db.Query(ctx, `SELECT user_id FROM pl_recurrence_rule_assignees WHERE rule_id = $1 ORDER BY create_dt, id`, x.ID))
+	/* Only those who are members now: the rule may still name someone who left. */
+	users, err := platform.Strings(db.Query(ctx, `SELECT a.user_id FROM pl_recurrence_rule_assignees a
+		JOIN pl_calendar_members m ON m.calendar_id = $2 AND m.user_id = a.user_id
+		WHERE a.rule_id = $1 ORDER BY a.create_dt, a.id`, x.ID, x.CalendarID))
 	if err != nil {
 		return Event{}, err
 	}

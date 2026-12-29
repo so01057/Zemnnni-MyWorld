@@ -62,6 +62,7 @@ type Note struct {
 // Store is what the reminders read and write.
 type Store interface {
 	EventsStartingOn(ctx context.Context, day time.Time) ([]Event, error)
+	// EventAssignees are the assignees who are members of the event's calendar now.
 	EventAssignees(ctx context.Context, eventID string) ([]string, error)
 	CalendarMembers(ctx context.Context, calendarID string) ([]string, error)
 	Prefs(ctx context.Context, userID string) (*Prefs, error)
@@ -108,7 +109,7 @@ func (c *prefCache) get(ctx context.Context, userID string) (*Prefs, error) {
 }
 
 // TomorrowEvents sends "tomorrow's event" for events starting tomorrow: to the assignees, or
-// to every calendar member when the event has none.
+// to every calendar member when the event has none who is still a member.
 func (s *Scheduler) TomorrowEvents(ctx context.Context) (sent int, err error) {
 	today, now := s.clock()
 	events, err := s.store.EventsStartingOn(ctx, today.AddDate(0, 0, 1))
