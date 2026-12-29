@@ -29,7 +29,10 @@ import { useHeldEscape } from './useHeldEscape.js';
 import { usePlanSettings } from './usePlanSettings.js';
 import { finishedWithin, limited } from './settingsLeave.js';
 import { createLatestRead } from './latestRead.js';
-import { isUnsure } from './unsure.js';
+import { isUnsure, SAVE_UNSURE } from './unsure.js';
+import ExtractWindow from './ExtractWindow.jsx';
+import { candidateBody, candidateChanges, draftOf, isCalendarNeeded, isCardStale, isDiscarded, isOff, saveErrorText, errorText as candidateErrorText } from './extraction.js';
+import { useExtractions } from './useExtractions.js';
 import { handleMenuEscape } from './menuEscape.js';
 import { createOutsidePress } from './outsidePress.js';
 import AlbumWarning from './AlbumWarning.jsx';
@@ -1504,8 +1507,12 @@ function CalendarSettingsModal({ calendar, myUserId, onClose, onUpdate, onDelete
   );
 }
 
-/* ── 일정 생성/수정 모달 ── */
-function EventModal({ mode, initial, calendars, myUserId, api, onClose, onSaved, onUnsure, onDeleted }) {
+/*
+ * ── 일정 생성/수정 모달 ──
+ * candidate: 사진·음성·글에서 찾은 후보를 고칠 때 { save(본문), keep(바뀐 칸) }. 저장은 후보 저장 API로 가고(POST /events를 부르지 않는다),
+ * 닫으면 고친 값이 후보에 남는다. 그 API가 받지 않는 멤버와 반복은 보이지 않는다
+ */
+function EventModal({ mode, initial, candidate, calendars, myUserId, api, onClose, onSaved, onUnsure, onDeleted }) {
   const [form, setForm] = useState(initial);
   const [comments, setComments] = useState([]);
   const [commentText, setCommentText] = useState('');
@@ -1520,8 +1527,33 @@ function EventModal({ mode, initial, calendars, myUserId, api, onClose, onSaved,
   /* 꾹 누른 Escape에 묻는 창이 열렸다 닫혔다 하지 않게 한다 */
   useHeldEscape();
 
-  /* ✕, 바탕 누름, Escape, 뒤로 가기. "취소"와 저장·삭제가 끝난 뒤는 묻지 않고 onClose를 바로 부른다 */
+  /* 후보가 이미 저장됐거나 버려졌거나 기능이 꺼졌으면 고칠 것이 없다. 카드가 까닭을 보인다 */
+  const isCandidateGone = (e) => isCardStale(e) || isDiscarded(e) || isOff(e);
+  const keepFailed = useRef(null); /* 남기지 못한 값. 그대로 다시 닫으면 버릴지 묻는다 */
+  const keepCandidate = async (changed) => {
+    setSaving(true);
+    setError('');
+    try {
+      await candidate.keep(changed);
+      onClose();
+    } catch (e) {
+      if (isCandidateGone(e)) return onClose();
+      keepFailed.current = JSON.stringify(changed);
+      setError(isUnsure(e) ? '고친 값을 남기지 못했어요. 잠시 뒤 다시 닫아 주세요.' : `고친 값을 남기지 못했어요. ${candidateErrorText(e)}`);
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  /* ✕, 바탕 누름, Escape, 뒤로 가기. "취소"와 저장·삭제가 끝난 뒤는 묻지 않고 onClose를 바로 부른다. 후보의 "닫기"는 이것을 부른다 */
   const requestClose = () => {
+    if (candidate) {
+      const changed = candidateChanges(initial, form);
+      if (!changed) return onClose();
+      if (keepFailed.current === JSON.stringify(changed)) setAsking(true);
+      else keepCandidate(changed);
+      return false;
+    }
     if (commentText === '' && !isDraftChanged(initial, form)) return onClose();
     setAsking(true);
     return false;
@@ -1566,7 +1598,26 @@ function EventModal({ mode, initial, calendars, myUserId, api, onClose, onSaved,
     });
   };
 
+  const saveCandidate = async () => {
+    if (!form.title.trim()) { setError('제목을 적어 주세요.'); return; }
+    if (!form.calendarId) { setError('일정을 넣을 캘린더를 골라 주세요.'); return; }
+    setSaving(true);
+    setError('');
+    try {
+      await candidate.save(candidateBody(form));
+      onClose();
+    } catch (e) {
+      if (isCandidateGone(e)) return onClose();
+      if (isCalendarNeeded(e)) set('calendarId', '');
+      if (isUnsure(e)) setUnsure(true);
+      setError(saveErrorText(e));
+    } finally {
+      setSaving(false);
+    }
+  };
+
   const submit = async () => {
+    if (candidate) return saveCandidate();
     if (!form.title?.trim() || !form.calendarId) return;
     if (isRecurring && !form.noEndDate && !form.recurrenceUntil) { setError('반복 종료일을 지정하거나 "끝없이 반복"을 선택해 주세요.'); return; }
     setSaving(true);
@@ -1617,7 +1668,7 @@ function EventModal({ mode, initial, calendars, myUserId, api, onClose, onSaved,
     } catch (e) {
       if (isUnsure(e)) {
         setUnsure(true);
-        setError('저장됐는지 알 수 없어요. 달력에서 확인해 주세요.');
+        setError(SAVE_UNSURE);
         onUnsure();
       } else {
         setError(e.message);
@@ -1664,7 +1715,7 @@ function EventModal({ mode, initial, calendars, myUserId, api, onClose, onSaved,
       wide
       title={(
         <>
-          {mode === 'create' ? '새 일정' : '일정 수정'}
+          {candidate ? '찾은 일정 고치기' : mode === 'create' ? '새 일정' : '일정 수정'}
           {(form.recurrenceGroupId || form.recurrenceRuleId) && (
             <span style={{ marginLeft: 8, fontSize: '0.75rem', fontWeight: 600, color: 'var(--color-text-2)' }}>🔁 반복 일정</span>
           )}
@@ -1682,6 +1733,7 @@ function EventModal({ mode, initial, calendars, myUserId, api, onClose, onSaved,
             <>
               <label className="form-label">캘린더</label>
               <select className="form-select" value={form.calendarId} onChange={(e) => set('calendarId', e.target.value)}>
+                {candidate && !form.calendarId && <option value="">캘린더 고르기</option>}
                 {calendars.map((c) => <option key={c.id} value={c.id}>{c.calendarName}</option>)}
               </select>
             </>
@@ -1714,7 +1766,7 @@ function EventModal({ mode, initial, calendars, myUserId, api, onClose, onSaved,
           </div>
         </div>
 
-        <div className="form-row">
+        {!candidate && <div className="form-row">
           <label className="form-label">멤버</label>
           {members.length === 0 ? (
             <p className="form-assignee-empty">캘린더 멤버가 없습니다.</p>
@@ -1731,7 +1783,7 @@ function EventModal({ mode, initial, calendars, myUserId, api, onClose, onSaved,
               })}
             </div>
           )}
-        </div>
+        </div>}
 
         <div className="form-row">
           <label className="form-check">
@@ -1770,7 +1822,7 @@ function EventModal({ mode, initial, calendars, myUserId, api, onClose, onSaved,
           <textarea className="form-textarea" value={form.memo ?? ''} onChange={(e) => set('memo', e.target.value)} placeholder="자세한 내용을 적어보세요" />
         </div>
 
-        {mode === 'create' && (
+        {mode === 'create' && !candidate && (
           <div className="form-row">
             <label className="form-label">반복</label>
             <select className="form-select" value={form.recurrenceType ?? ''} onChange={(e) => setRecurrenceType(e.target.value)}>
@@ -1930,7 +1982,9 @@ function EventModal({ mode, initial, calendars, myUserId, api, onClose, onSaved,
             )
           ) : <span />}
           <div style={{ display: 'flex', gap: 8 }}>
-            <button type="button" className="btn-secondary" aria-disabled={saving} onClick={() => closeUnlessBusy(onClose, saving)?.()}>취소</button>
+            {candidate
+              ? <button type="button" className="btn-secondary" aria-disabled={saving} onClick={() => closeUnlessBusy(requestClose, saving)?.()}>닫기</button>
+              : <button type="button" className="btn-secondary" aria-disabled={saving} onClick={() => closeUnlessBusy(onClose, saving)?.()}>취소</button>}
             <button type="button" className="btn-primary" onClick={submit} disabled={saving}>{saving ? '저장 중...' : '저장'}</button>
           </div>
         </div>
@@ -2327,6 +2381,44 @@ export default function App() {
     setPhotoSheetDay(day);
   };
 
+  /* ── 사진·음성·글로 일정 추가 ── */
+  const [showExtract, setShowExtract] = useState(false);
+  const extractions = useExtractions({
+    api, loggedIn: !!accessToken,
+    onOff: () => {
+      setEventModal((now) => (now?.candidate ? null : now));
+      if (showExtract) showToast('지금은 사진·음성으로 추가할 수 없어요.');
+      setShowExtract(false);
+    },
+    onSaved: (event) => refreshAfterEventChange(event.calendarId),
+    onUnsure: () => reloadEvents.current().catch(() => {}),
+    onCalendarGone: () => loadCalendars().catch(() => {}),
+    onSendFailed: () => { if (!showExtract) showToast('일정을 찾을 자료를 보내지 못했어요. "사진·음성으로 추가"에서 다시 보내 주세요.'); },
+  });
+  const openExtract = () => { eventReturnRef.current = null; setShowExtract(true); };
+  /* 후보를 새 일정 창에 채워 연다. 고르기 창은 뒤에 그대로 둔다 */
+  const editCandidate = (id, item, calendarId) => setEventModal({
+    mode: 'create', initial: draftOf(item, calendarId),
+    candidate: { save: (body) => extractions.saveItem(id, item.id, body), keep: (changed) => extractions.patchItem(id, item.id, changed) },
+  });
+  /* 창을 닫고 그 일정이 있는 날을 연다. 달력에서 숨긴 캘린더면 다시 보이게 한다 */
+  const showSavedEvent = async (eventId) => {
+    const { calendarId, startDt } = await api(`/events/${eventId}`);
+    const dayKey = startDt.slice(0, 10);
+    const day = stringToDate(dayKey);
+    flushSync(() => {
+      setShowExtract(false);
+      setCursor(day);
+      setSelectedDay(day);
+      setVisibleIds((ids) => (ids.includes(calendarId) ? ids : [...ids, calendarId]));
+    });
+    eventReturnTarget(document, eventId, dayKey, FOCUSABLE)?.focus();
+  };
+  const addManually = () => {
+    flushSync(() => setShowExtract(false));
+    openCreateEvent(new Date());
+  };
+
   /* 푸시 알림 클릭(?eventId=...) 딥링크 - 로그인 완료 후 한 번만 해당 일정을 열어준다 */
   useEffect(() => {
     if (!accessToken) return;
@@ -2388,6 +2480,16 @@ export default function App() {
     <SegmentedControl className="calendar-view-switch" label="달력 보기" options={CALENDAR_VIEWS} value={calendarView} onChange={setCalendarView} />
   );
 
+  /* 넓은 화면은 달력 이동 줄 오른쪽, 휴대폰은 그 줄에 자리가 없어 아래 줄에 둔다 */
+  const extractButton = extractions.access && (
+    <button
+      type="button" className="btn-secondary extract-open" onClick={openExtract}
+      aria-label={extractions.count > 0 ? `사진·음성으로 추가, 남은 것 ${extractions.count}개` : undefined}
+    >
+      사진·음성으로 추가{extractions.count > 0 && <span className="extract-count">{extractions.count}</span>}
+    </button>
+  );
+
   return (
     <div
       className="app-layout"
@@ -2439,6 +2541,7 @@ export default function App() {
                 <button type="button" className="btn-ghost" onClick={() => setCursor(new Date())}>오늘</button>
               </div>
               <div className="plan-toolbar-right">
+                {!compact && extractButton}
                 {!compact && viewSwitch}
                 <PlanOptionsMenu
                   calendars={calendars}
@@ -2467,6 +2570,7 @@ export default function App() {
                 )}
               </div>
             </div>
+            {compact && extractButton}
 
             {calendarsFailed && calendars.length === 0 && !loading ? (
               <div className="empty-state" role="alert">
@@ -2669,10 +2773,23 @@ export default function App() {
           onChanged={(calendarId) => refreshDayCover(calendarId, photoSheetDay)}
         />
       )}
+      {showExtract && extractions.access && (
+        <ExtractWindow
+          extractions={extractions}
+          calendars={calendars}
+          visibleIds={visibleIds}
+          editing={!!eventModal}
+          onEdit={editCandidate}
+          onShowEvent={showSavedEvent}
+          onAddManually={addManually}
+          onClose={() => setShowExtract(false)}
+        />
+      )}
       {eventModal && (
         <EventModal
           mode={eventModal.mode}
           initial={eventModal.initial}
+          candidate={eventModal.candidate}
           calendars={calendars}
           myUserId={myUserId}
           api={api}

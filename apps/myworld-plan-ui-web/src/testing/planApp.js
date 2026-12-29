@@ -75,7 +75,7 @@ export async function openApp(t, { reads = [OK], save, record = () => reply(200,
   const page = { saves: [], records: 0, asked: 0, toasts: globalThis.__planTestToasts, firstWindow };
   t.mock.method(globalThis, 'fetch', async (url, options = {}) => {
     const method = options.method ?? 'GET';
-    const answer = on({ method, path: url.split('/plan').at(-1), body: options.body && JSON.parse(options.body), options });
+    const answer = on({ method, path: url.split('/plan').at(-1), body: typeof options.body === 'string' ? JSON.parse(options.body) : options.body, options });
     if (answer) return answer;
     if (url.endsWith('/plan/settings') && method === 'GET') return (reads.length > 1 ? reads.shift() : reads[0])(options);
     if (url.endsWith('/plan/settings')) {
@@ -96,7 +96,13 @@ export async function openApp(t, { reads = [OK], save, record = () => reply(200,
   const part = (view, name) => elementsIn(view.result).find((element) => element.type?.name === name);
   await app.settle();
   page.options = () => part(app, 'PlanOptionsMenu').props;
-  page.settle = async () => { await app.settle(); await page.dialog?.settle(); };
+  /* 창이 겹쳐 있으면(후보 카드 위의 고치기 창) 모두 돌린다 */
+  const windows = [];
+  page.settle = async () => {
+    await app.settle();
+    for (const view of new Set([...windows, page.dialog])) await view?.settle();
+    if (windows.length > 1) await app.settle();
+  };
   page.pass = async (ms) => {
     for (let left = ms; left > 0; left -= 100) { t.mock.timers.tick(100); await page.settle(); }
   };
@@ -113,9 +119,11 @@ export async function openApp(t, { reads = [OK], save, record = () => reply(200,
     let last = props;
     const view = mountHooks(React, () => { last = part(app, name)?.props ?? last; return Window(last); });
     page.dialog = view;
+    windows.push(view);
     await page.settle();
     return {
       press: (text) => press(view, text),
+      view,
       find: (test) => elementsIn(view.result).find((element) => element.props && test(element)),
       text: () => elementsIn(view.result).filter((element) => element.type === 'p' || element.type?.name === 'AlbumWarning').map(textOf).join('\n'),
     };
