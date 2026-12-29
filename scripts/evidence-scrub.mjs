@@ -5,12 +5,17 @@
  * 가린 칸의 값이 다른 글에 섞여 있으면(주소에 맞게 바꿔 적은 모양 포함) 거기서도 가린다.
  * 단계, 주소, 상태, 오류 코드, 코드 표의 code, 나머지 응답은 그대로 두어 실패 원인을 볼 수 있다. 빈 값과 null, 참·거짓도 그대로 둔다(값이 오지 않은 것을 알 수 있다).
  */
+import { replaceTokens } from './token-shapes.mjs';
+
 export const MASK = '<가림>';
 /*
  * 가리는 동안에는 글자마다 이 글자로 바꿔 자리를 그대로 두고, 끝에서 이어진 것을 MASK 하나로 적는다.
- * 자리가 그대로라 규칙 묶음 둘(hideStrict, hideNamed)을 원래 글에 따로 대고 어느 쪽이든 가린 글자를 모두 가릴 수 있다.
+ * 자리가 그대로라 규칙 묶음(hideStrict, hideNamed, hideWide, hideUserinfo)을 원래 글에 따로 대고 어느 쪽이든 가린 글자를 모두 가릴 수 있다.
+ * 묶음끼리 서로의 결과를 보지 않으므로, 규칙을 hideWide 에 더해도 앞의 묶음이 가리던 것은 그대로 가려진다.
  */
 const FILL = '\uE000';
+/* 원래 글에 든 FILL 은 가린 자리로 잘못 읽히므로, 다른 글자로 바꾼 글에도 규칙을 댄다 */
+const withoutFill = (s) => s.replaceAll(FILL, '\uFFFD');
 const fill = (s) => FILL.repeat(s.length);
 const filled = (_, head, value) => head + fill(value);
 /*
@@ -31,6 +36,9 @@ function secretName(name) {
   const end = /(?:code|link|url)$/i.exec(name);
   return end !== null && (/^code$/i.test(end[0]) ? CODE_WORD : LINK_WORD).test(name.slice(0, end.index));
 }
+/* secretName 에 더해 로그인 값으로 보는 이름. _ 와 - 를 빼고 소문자로 바꿔 견준다. 비밀이 아닌 값이 흔한 이름은 일부러 넣지 않았다 */
+const WIDE_NAME = /^(?:session|pin|ticket|bearer|salt|p256dh)$|(?:pincode|devicecode|usercode|signature|nonce|verifier|passphrase|passcode|jwt|dsn|webhookurl|databaseurl)$|csrf|xsrf|비밀번호|인증번호|인증코드/;
+const wideName = (name) => secretName(name) || WIDE_NAME.test(name.replace(/[_-]/g, '').toLowerCase());
 /* 이름이 code 뿐인 칸은 오류 코드(AUTH041, NOT_FOUND, 400)가 아닐 때만 가린다 */
 const CODE_KEY = /^code$/i;
 const ERROR_CODE = /^(?:[A-Z][A-Z_]*\d{0,4}|[a-z]+(?:[_.-][a-z]+)*|\d{1,5})$/;
@@ -70,16 +78,10 @@ const BASIC = /\b(Basic(?:\s+|%20|\+))(?=[A-Za-z0-9+/%]*[0-9+/=%])([A-Za-z0-9+/=
 
 /*
  * hideStrict 의 규칙. 이름이 이 낱말로 끝나는 칸과 토큰 모양 글자만 보되, 값이 끝나는 자리를 넓게 잡는다.
- * 토큰 모양은 scripts/e2e-screens.mjs 의 scrubTokens 와 같다. 달라지지 않는지 시험이 본다.
+ * 토큰 모양은 token-shapes.mjs 에 있다.
  */
 const STRICT_KEY = /^[\w-]*(?:token|password|passwd|secret|cookie|authorization)$/i;
 const STRICT_FIELD = /("[\w-]*(?:token|password|passwd|secret|cookie|authorization)"\s*:\s*")((?:[^"\\]|\\.)+)/gi;
-const STRICT_BEARER = /\b(Bearer\s+)([\w.~+/=-]{8,})/gi;
-const STRICT_PAIR = /\b((?:(?:access|refresh)_?token|token)=)([^&\s"'<>)\]\uE000]+)/gi;
-/* 점 셋으로 나뉜 토큰의 첫 조각이 될 수 있는 자리와 나머지. 이어진 글자의 처음에서만 찾아 긴 글에서도 한 번만 훑는다 */
-const JWT_FIRST = /(?<![\w-])[\w-]+(?=\.[\w-]{8,}\.)/g;
-const JWT_START = /\beyJ[\w-]{8,}$/;
-const JWT_REST = /\.[\w-]{8,}\.[\w-]*/y;
 
 /* 이보다 짧은 값은 다른 글의 한가운데에서는 찾아 가리지 않는다. 상관없는 글자까지 지워진다 */
 const MIN_ECHO = 6;
@@ -99,9 +101,14 @@ function codeItem(row) {
   const labels = ITEM_LABELS.map((k) => row[k]).filter((v) => typeof v === 'string' && v !== '');
   return labels.length > 0 && keys.every((k) => ITEM_FIELDS.has(k)) && keys.some((k) => ITEM_MARKS.includes(k)) && wordy(row.code);
 }
-/* row 는 key 칸이 든 객체다 */
-function hidden(key, value, row) {
-  if (secretName(key)) return leaf(value) || container(value);
+/* 이름과 값을 나눠 적은 머리글: { name: 이름, value: 값 } 의 값 칸과, [[이름, 값], …] */
+const NAME_KEY = /^(?:name|key|header)$/i;
+const VALUE_KEY = /^values?$/i;
+const namedValue = (key, row) => VALUE_KEY.test(key) && Object.entries(row).some(([k, v]) => NAME_KEY.test(k) && typeof v === 'string' && wideName(v));
+const headerPairs = (value) => Array.isArray(value) && value.length > 0 && value.every((pair) => Array.isArray(pair) && pair.length === 2 && typeof pair[0] === 'string');
+/* row 는 key 칸이 든 객체다. wide 가 아니면 hideNamed 가 보는 이름만 본다 */
+function hidden(key, value, row, wide = true) {
+  if (wide ? wideName(key) || namedValue(key, row) : secretName(key)) return leaf(value) || container(value);
   return CODE_KEY.test(key) && leaf(value) && !keepsCode(key, value) && !codeItem(row);
 }
 
@@ -111,11 +118,16 @@ function leavesIn(value, found) {
   return found;
 }
 
-function secretsIn(value, found = new Set()) {
-  if (container(value)) {
+function secretsIn(value, wide, found = new Set()) {
+  if (wide && headerPairs(value)) {
+    for (const [name, v] of value) {
+      if (wideName(name)) leavesIn(v, found);
+      else secretsIn(v, wide, found);
+    }
+  } else if (container(value)) {
     for (const [key, v] of Object.entries(value)) {
-      if (hidden(key, v, value)) leavesIn(v, found);
-      else secretsIn(v, found);
+      if (hidden(key, v, value, wide)) leavesIn(v, found);
+      else secretsIn(v, wide, found);
     }
   }
   return found;
@@ -152,23 +164,8 @@ function strictSecretsIn(value, found = new Set()) {
   return found;
 }
 
-function hideJwt(text) {
-  let out = '';
-  let done = 0;
-  for (const m of text.matchAll(JWT_FIRST)) {
-    const at = m[0].search(/\beyJ/);
-    if (at < 0 || !JWT_START.test(m[0].slice(at))) continue;
-    JWT_REST.lastIndex = m.index + m[0].length;
-    const end = JWT_REST.lastIndex + JWT_REST.exec(text)[0].length;
-    const from = Math.max(done, m.index + at);
-    out += text.slice(done, from) + FILL.repeat(end - from);
-    done = end;
-  }
-  return out + text.slice(done);
-}
-
 /* 이름과 상관없이 토큰 모양인 글자 */
-const hideTokens = (text) => hideJwt(text).replace(STRICT_BEARER, filled).replace(STRICT_PAIR, filled);
+const hideTokens = (text) => replaceTokens(text, fill, { overlap: true });
 
 function hideStrict(text, secrets) {
   return hideTokens(secrets.reduce((t, s) => t.replaceAll(s, fill(s)), text).replace(STRICT_FIELD, filled));
@@ -212,24 +209,119 @@ function hideNamed(text) {
   return hideTokens(hidePairs(pairs, LINE_HEAD, LINE_VALUE, (name, value) => (NOT_A_VALUE.test(value) || NEVER_ECHO.test(value) || keepsCode(name, value) ? null : fill(value))));
 }
 
-/* 길이가 같은 두 글에서 어느 쪽이든 가려진 글자를 모두 가리고, 이어진 것을 MASK 하나로 적는다 */
-function merged(a, b) {
+/*
+ * hideWide 의 규칙. 이름은 한글도 보고, 이름과 값이 작은따옴표로 싸였거나 따옴표가 없어도, 구분 글자 앞뒤가 비어도 찾는다.
+ * 따옴표가 없는 값은 빈칸, 쉼표, 세미콜론을 넘어 다음 칸(이름과 구분 글자)이나 줄 끝까지로 본다.
+ */
+const WIDE_HEAD = /(?<![\p{L}\w-])(?<name>[\p{L}\w-]+)(?:\\*["'])?(?<sep>\s*(?:[:=]+|%3D|%3A)\s*)/giu;
+const QUOTED = /(?<open>\\?["'])(?<body>(?:(?!\k<open>)(?:\\[^\r\n]|[^\\\r\n]))*)/uy;
+const GROUP = /\[[^\]]*\]?|\{[^{}]*\}?/uy;
+/* 한 줄이 모두 값인 머리글. 값 안의 이름="…" 은 넘어가고, 그 밖의 큰따옴표에서 끝난다 */
+const WHOLE_LINE = /(?:authorization|cookie)$/i;
+const LINE_REST = /(?:=\\?"[^"\r\n]*"?|(?!\\[nr"'])[^\r\n"])+/uy;
+const SCHEME = /(?:basic|bearer|digest|token|apikey|negotiate)[^\S\r\n]+/iuy;
+/* 따옴표가 없는 값의 이어진 글자(이미 가린 MASK 포함). 따옴표와 괄호는 바로 뒤가 글자일 때만 값의 일부로 본다 */
+const BARE = /(?:<가림>|[^\s,;&"'<>(){}[\]\\]|['(){}[\]](?=[\p{L}\w])|<(?![a-z/!])|\\(?![nr"']))+/iuy;
+const BARE_ENCODED = /(?:(?!%26)[^\s,;&"'<>(){}[\]\\])+/iuy;
+const GAP = /(?:[^\S\r\n]|[,;])+/uy;
+/* 머리글과 로그의 값에서는 & 도 값의 일부일 수 있다 */
+const GAP_AMP = /(?:[^\S\r\n]|[,;&])+/uy;
+/* 빈칸 뒤에서 값이 끝난 것으로 보는 자리: 다음 칸의 이름, 새 묶음의 시작 */
+const NEXT_FIELD = /[{[]|\\?["']?[\p{L}_][\p{L}\w-]*\\?["']?[^\S\r\n]*(?::|=(?![=\s,;&]|$))/uy;
+const INNER_QUOTE = /"(?=[\p{L}\w])/uy;
+
+const endOf = (rule, text, at) => {
+  rule.lastIndex = at;
+  return rule.test(text) ? rule.lastIndex : at;
+};
+
+function bareEnd(text, start, sep) {
+  if (sep.includes('%')) return endOf(BARE_ENCODED, text, start);
+  let end = endOf(BARE, text, start);
+  if (NOT_A_VALUE.test(text.slice(start, end))) return start;
+  for (;;) {
+    const next = endOf(sep.includes('=') ? GAP : GAP_AMP, text, end);
+    if (next === end || endOf(NEXT_FIELD, text, next) > next) return end;
+    const more = endOf(BARE, text, endOf(INNER_QUOTE, text, next));
+    if (more === next) return end;
+    end = more;
+  }
+}
+
+/* 이름 바로 뒤, start 에서 시작하는 값의 [처음, 끝] */
+function wideValue(text, start, name, sep) {
+  QUOTED.lastIndex = start;
+  const quoted = QUOTED.exec(text);
+  if (quoted) {
+    const { open, body } = quoted.groups;
+    const from = start + open.length;
+    return [from, NOT_A_VALUE.test(body) ? from : from + body.length];
+  }
+  if (/[\r\n]/.test(sep)) return [start, start];
+  if (WHOLE_LINE.test(name) && sep.includes(':')) {
+    const from = endOf(SCHEME, text, start);
+    return [from, endOf(LINE_REST, text, from)];
+  }
+  const group = endOf(GROUP, text, start);
+  return [start, group > start ? group : bareEnd(text, start, sep)];
+}
+
+/* %26 의 26 과 줄바꿈을 적은 \n 의 n 은 뒤의 이름에 붙어 있어도 이름이 아니다 */
+function bareName(text, at, name) {
+  if (text[at - 1] === '%') return name.replace(/^[\da-f]{2}/i, '');
+  return text[at - 1] === '\\' ? name.replace(/^[nrt]/, '') : name;
+}
+
+function hideWide(text) {
+  let out = '';
+  let done = 0;
+  WIDE_HEAD.lastIndex = 0;
+  for (let m = WIDE_HEAD.exec(text); m; m = WIDE_HEAD.exec(text)) {
+    const { name, sep } = m.groups;
+    WIDE_HEAD.lastIndex = m.index + name.length;
+    if (!wideName(name) && !wideName(bareName(text, m.index, name))) continue;
+    /* 주소의 쿼리에서 = 바로 뒤가 빈칸이면 빈 값이다 */
+    if (/[?&]/.test(text[m.index - 1] ?? '') && /^=\s/.test(sep)) continue;
+    const [from, to] = wideValue(text, m.index + m[0].length, name, sep);
+    if (to === from) continue;
+    out += text.slice(done, from) + fill(text.slice(from, to));
+    done = to;
+    WIDE_HEAD.lastIndex = to;
+  }
+  return out + text.slice(done);
+}
+
+/* 주소의 이름:비밀번호@ 에서 비밀번호. 쌍점이 없으면 @ 앞을 모두 가린다 */
+const USERINFO = /(?<=:\/\/)([^\s/?#"'<>:@]*:)?([^\s/?#"'<>]+)(?=@)/g;
+const hideUserinfo = (text) => text.replace(USERINFO, (_, user = '', value) => user + fill(value));
+
+/* 길이가 같은 글들에서 한 곳이라도 가려진 글자를 모두 가리고, 이어진 것을 MASK 하나로 적는다 */
+function merged(texts) {
+  const [first] = texts;
+  const hiddenAt = (i) => texts.some((t) => t[i] === FILL);
   let out = '';
   let from = 0;
-  while (from < a.length) {
-    const hiddenRun = a[from] === FILL || b[from] === FILL;
+  while (from < first.length) {
+    const hiddenRun = hiddenAt(from);
     let to = from + 1;
-    while (to < a.length && (a[to] === FILL || b[to] === FILL) === hiddenRun) to++;
-    out += hiddenRun ? MASK : a.slice(from, to);
+    while (to < first.length && hiddenAt(to) === hiddenRun) to++;
+    out += hiddenRun ? MASK : first.slice(from, to);
     from = to;
   }
   return out;
 }
 
 export function scrubEvidence(record) {
-  const shapes = echoes(secretsIn(record));
+  const shapes = echoes(secretsIn(record, false));
+  const known = new Set(shapes);
+  const wideShapes = echoes(secretsIn(record, true)).filter((s) => !known.has(s));
   const strict = [...strictSecretsIn(record)].filter((s) => s.length >= MIN_ECHO && s !== MASK).sort((a, b) => b.length - a.length);
-  const text = (s) => merged(hideStrict(s, strict), hideNamed(hideEchoes(s, shapes)));
+  const text = (raw) => {
+    const s = withoutFill(raw);
+    const narrow = [hideStrict(raw, strict), hideNamed(hideEchoes(raw, shapes))];
+    if (s !== raw) narrow.push(hideStrict(s, strict.map(withoutFill)), hideNamed(hideEchoes(s, shapes.map(withoutFill))));
+    return merged([...narrow, hideEchoes(s, wideShapes.map(withoutFill)), hideWide(s), hideUserinfo(s)]);
+  };
   const mask = (value) => {
     if (leaf(value)) return MASK;
     if (Array.isArray(value)) return value.map(mask);
@@ -238,6 +330,7 @@ export function scrubEvidence(record) {
   };
   const walk = (value) => {
     if (typeof value === 'string') return text(value);
+    if (headerPairs(value)) return value.map(([name, v]) => [text(name), wideName(name) ? mask(v) : walk(v)]);
     if (Array.isArray(value)) return value.map(walk);
     if (container(value)) return Object.fromEntries(Object.entries(value).map(([key, v]) => [text(key), hidden(key, v, value) ? mask(v) : walk(v)]));
     return value;
