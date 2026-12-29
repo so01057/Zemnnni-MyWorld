@@ -1898,6 +1898,36 @@ const BLOG_FAKE_DRAFT = {
 const BLOG_TOC_ON = (id) => ({ focus: `.toc li.active > a[href="#${id}"]` });
 
 /*
+ * 로그인 화면(auth)의 소셜 흐름. 제공자 목록과 대기 정보는 지어낸 답이고, 소셜 버튼이 여는 게이트웨이 주소도 여기서 답해 실제 제공자에는 가지 않는다.
+ * 값은 모두 지어낸 것이다
+ */
+const authStub = (route, body) => route.fulfill({ status: 200, contentType: 'text/html; charset=utf-8', body: `<!doctype html><meta name="viewport" content="width=device-width"><link rel="icon" href="data:,"><title>지어낸 화면</title><main>${body}</main>` });
+const socialProviders = (...names) => ({ match: /\/oauth2\/providers$/, method: 'GET', data: names });
+const SOCIAL_START = { match: /\/oauth2\/authorization\/[a-z]+$/, method: 'GET', respond: (route) => authStub(route, `지어낸 소셜 시작 화면 ${new URL(route.request().url()).pathname}`) };
+const AUTH_PENDING = /\/api\/v1\/auth\/oauth\/pending\/[^/]+$/;
+const pendingAnswer = (status, provider, extra = {}) => ({ match: AUTH_PENDING, method: 'GET', data: { status, provider, email: 'ma***@example.com', nickname: '', ...extra } });
+const PENDING_PATH = (status) => `/?oauth_pending=made-up-pending&status=${status}`;
+/*
+ * 로그인한 뒤 돌아가는 앱(redirect_uri 가 없으면 관리자 화면)의 자리. 그 앱은 이 묶음에 떠 있지 않을 수 있어 화면만 지어낸다.
+ * 브라우저에 남은 로그인 쿠키로 진짜 게이트웨이에 silent 로그인을 해 보고, 돌아온 주소와 결과를 글로 적는다. 주소의 쿼리 값은 적지 않는다.
+ * 요청은 이 화면이 아니라 컨텍스트가 보낸다. Chromium 은 지어낸 화면이 localhost 로 보내는 요청을 막는다
+ */
+const LOGIN_LANDING = {
+  match: /^\/$/, method: 'GET',
+  respond: async (route) => {
+    const url = route.request().url();
+    if (new URL(url).origin !== 'http://localhost:5178') return route.fallback();
+    const res = await pageOf(route).context().request.post(`${gateway}/api/v1/auth/silent`);
+    const token = res.ok() ? (await res.json()).data?.accessToken : null;
+    const { origin, pathname, search } = new URL(url);
+    return authStub(route, `<p>돌아온 주소 [${origin}${pathname}${search ? ' 쿼리 있음' : ''}]</p><p>${token ? '로그인됨' : `로그인 안 됨 (${res.status()})`}</p>`);
+  },
+};
+
+/* 없는 아이디는 실행마다 새로 짓는다. auth 는 틀린 로그인을 아이디별로 세므로 같은 스택에서 여러 번 돌려도 쌓이지 않는다 */
+const UNKNOWN_LOGIN_ID = `nobody-${Date.now().toString(36)}`;
+
+/*
  * 화면 목록. 화면 하나는 { name, path?, actions?, mock?, seed?, anonymous? }.
  *   actions: 순서대로 실행한다. { click: '텍스트' } | { css: '선택자' } | { fill: ['선택자', '값'] } | { press: '키' } | { wait: ms }
  *            | { files: ['선택자', [{ name, mimeType, buffer }]] } (파일 고르기 칸에 지어낸 파일을 넣는다)
@@ -1907,6 +1937,7 @@ const BLOG_TOC_ON = (id) => ({ focus: `.toc li.active > a[href="#${id}"]` });
  *            | { scroll: 'bottom' | px } (창을 내린다. 이 조작이 있으면 전체 페이지가 아니라 보이는 화면만 찍어, 떠 있는 공통 머리가 본문 위에 놓인 모습을 남긴다)
  *            | { headerOpaque: true } (공통 머리 .app-header가 화면 맨 위에 붙어 있고 바탕이 불투명해 아래 본문 글을 가리는지 본다)
  *            | { twice: '선택자' } (같은 자리를 빠르게 두 번 누른다) | { hold: '키' } (키를 꾹 눌러 repeat를 보낸다)
+ *            | { signIn: true } (로컬 스택에 새 사용자를 만들고, 열린 로그인 화면의 아이디·비밀번호 칸에 그 값을 넣어 "로그인"을 누른다)
  *            | { tall: { css, min, widths } } (폭마다 찾은 요소의 높이가 모두 min 이상인지 본다)
  *            | { back: true } (브라우저의 뒤로 가기) | { pinch: '선택자' } (그 요소 위에서 두 손가락을 벌린 뒤 한 손가락으로 왼쪽으로 민다. 휴대폰 화면만)
  *   mock: 'error' 면 DATA 요청에 500, 'loading' 이면 응답을 보류한 채 찍는다.
@@ -1922,7 +1953,7 @@ const BLOG_TOC_ON = (id) => ({ focus: `.toc li.active > a[href="#${id}"]` });
  *   user: '이름' 이면 앱의 users[이름]()이 만든 사용자로 연다(정회원 가입 전 상태 같은 화면).
  *   noRequest: 정규식이면 그 경로로 나간 요청을 페이지 오류로 센다(관리자 아닌 사용자의 관리자 API 같은 것).
  *   expectRequest: 정규식 목록이면 경로+쿼리가 각각에 맞는 요청이 한 번 이상 나가야 한다(사진 크기 같은 것).
- *   expectText: 화면 글에 있어야 하는 말. noText: 화면 글과 문서 제목에 없어야 하는 말 목록.
+ *   expectText: 화면 글에 있어야 하는 말(여럿이면 목록). noText: 화면 글과 문서 제목에 없어야 하는 말 목록.
  * 앱의 join 은 사용자를 만들 때 부르는 가입 API, enroll(token) 은 가입이 승인을 거쳐야 하는 앱의 가입 절차다.
  */
 const APPS = {
@@ -1930,9 +1961,21 @@ const APPS = {
     port: 5173,
     anonymousOnly: true,
     scenes: [
-      { name: 'login' },
-      { name: 'register', actions: [{ click: '회원가입' }] },
-      { name: 'login-error', actions: [{ fill: ['input[placeholder="아이디"]', 'nobody-here'] }, { fill: ['input[type="password"]', 'Wrong-pass-1!'] }, { css: 'form button:not([type="button"])' }, { wait: 1200 }] },
+      { name: 'login', expectText: ['myworld 통합 계정으로 로그인하세요.', '회원가입'] },
+      { name: 'register', actions: [{ click: '회원가입' }, { focus: 'input[placeholder="표시 이름"]' }], expectText: 'myworld 통합 계정을 만드세요.' },
+      { name: 'login-error', actions: [{ fill: ['input[placeholder="아이디"]', UNKNOWN_LOGIN_ID] }, { fill: ['input[type="password"]', 'Wrong-pass-1!'] }, { css: 'form button:not([type="button"])' }, { wait: 1200 }], expectText: '아이디 또는 비밀번호가 맞지 않아요.' },
+      { name: 'login-empty', actions: [{ css: 'form button:text-is("로그인")' }], expectText: '아이디와 비밀번호를 입력해 주세요.' },
+      { name: 'login-success', only: 'mobile', fulfill: [LOGIN_LANDING], actions: [{ signIn: true }, { focus: 'main:has-text("돌아온 주소")' }], expectText: ['돌아온 주소 [http://localhost:5178/]', '로그인됨'] },
+      { name: 'social-both', fulfill: [socialProviders('google', 'kakao')], expectText: ['또는', 'Google로 계속', '카카오로 계속'] },
+      { name: 'social-google-only', fulfill: [socialProviders('google')], expectText: ['또는', 'Google로 계속'], noText: ['카카오로 계속'] },
+      { name: 'social-none', fulfill: [socialProviders()], expectText: '회원가입', noText: ['또는', 'Google로 계속', '카카오로 계속'] },
+      { name: 'social-google-start', only: 'mobile', fulfill: [socialProviders('google', 'kakao'), SOCIAL_START], actions: [{ click: 'Google로 계속' }], expectText: '지어낸 소셜 시작 화면 /oauth2/authorization/google' },
+      { name: 'social-kakao-start', only: 'mobile', fulfill: [socialProviders('google', 'kakao'), SOCIAL_START], actions: [{ click: '카카오로 계속' }], expectText: '지어낸 소셜 시작 화면 /oauth2/authorization/kakao' },
+      { name: 'oauth-confirm', path: PENDING_PATH('existing'), fulfill: [pendingAnswer('existing', 'KAKAO', { nickname: '지어낸이' })], expectText: ['연동된 계정이 있어요', '지어낸이', '이 계정으로 로그인', '다른 방법으로 로그인'] },
+      { name: 'oauth-link', path: PENDING_PATH('link'), fulfill: [pendingAnswer('link', 'GOOGLE')], expectText: ['같은 이메일의 계정이 있어요', '이 계정에 잇기', '잇지 않고 돌아가기'] },
+      { name: 'oauth-register', path: PENDING_PATH('new'), fulfill: [pendingAnswer('new', 'GOOGLE')], actions: [{ focus: 'input[placeholder="표시 이름을 입력해 주세요"]' }], expectText: ['Google로 가입', '처음 오셨군요', '가입 완료'] },
+      { name: 'oauth-register-empty', path: PENDING_PATH('new'), fulfill: [pendingAnswer('new', 'GOOGLE')], actions: [{ click: '가입 완료' }], expectText: '닉네임을 입력해 주세요.' },
+      { name: 'oauth-expired', path: PENDING_PATH('existing'), fulfill: [{ match: AUTH_PENDING, method: 'GET', status: 410, problem: { code: 'AUTH018' } }], expectText: ['인증 세션이 만료됐어요.', 'myworld 통합 계정으로 로그인하세요.'] },
       { name: 'server-down', mockAll: 'error', actions: [{ fill: ['input[placeholder="아이디"]', 'nobody-here'] }, { fill: ['input[type="password"]', 'Wrong-pass-1!'] }, { css: 'form button:not([type="button"])' }, { wait: 800 }] },
     ],
   },
@@ -4530,11 +4573,20 @@ async function checkScroll(page, how) {
   if (Math.abs(now - want) > 1) throw new Error(`스크롤 자리가 다르다: ${now} != ${want}`);
 }
 
+/* 새 사용자로 로그인 화면에서 직접 로그인한다. 요청과 응답은 진짜다. 만든 값은 어디에도 찍지 않는다 */
+async function signIn(page) {
+  const { loginId, password } = loginOf.get(await newUser('auth'));
+  await page.locator('#auth-login-id').fill(loginId, { timeout: 5000 });
+  await page.locator('#auth-login-password').fill(password, { timeout: 5000 });
+  await page.locator('form button:text-is("로그인")').click({ timeout: 5000 });
+}
+
 async function act(page, a, variant) {
   if (a.mobile && !variant.mobile) return undefined;
   if (a.wait) return page.waitForTimeout(a.wait);
   if (a.press) return page.keyboard.press(a.press);
   if (a.hold) return holdKey(page, a.hold);
+  if (a.signIn) return signIn(page);
   if (a.twice) return clickTwice(page, a.twice);
   if (a.back) {
     await page.evaluate(() => window.history.back());
@@ -4853,7 +4905,9 @@ async function runApp(browser, job, outDir, onlyPath, summary) {
             if (scene.expectText || scene.noText) {
               const text = await page.locator('body').innerText().catch(() => '');
               const title = await page.title().catch(() => '');
-              if (scene.expectText && !text.includes(scene.expectText)) fail.push(`[${app} ${tag}] 보여야 할 글이 없다: ${scene.expectText}`);
+              for (const want of [scene.expectText ?? []].flat()) {
+                if (!text.includes(want)) fail.push(`[${app} ${tag}] 보여야 할 글이 없다: ${want}`);
+              }
               for (const no of scene.noText ?? []) {
                 if (text.includes(no) || title.includes(no)) fail.push(`[${app} ${tag}] 보이면 안 되는 글: ${no}`);
               }

@@ -1,7 +1,7 @@
 /* 훅 순서 검사(scripts/lint-hooks.mjs)의 시험. eslint 가 있어야 해서 bash scripts/verify.sh lint 의 훅 검사 단계가 돌린다. */
 import assert from 'node:assert/strict';
-import { execFileSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { execFileSync, spawnSync } from 'node:child_process';
+import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, unlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { test } from 'node:test';
@@ -28,8 +28,29 @@ async function run(files, config = CONFIG) {
   }
 }
 
-test('설정의 플러그인 주소를 바꿔 넣었다', () => {
-  assert.ok(CONFIG.includes(pathToFileURL(join(here, '..', 'node_modules')).href), CONFIG);
+const PLUGIN_TEST = '설정의 플러그인 주소를 바꿔 넣었다';
+/* node_modules 가 다른 checkout 에 이어져 있으면 플러그인 주소는 이어진 곳을 가리킨다 */
+test(PLUGIN_TEST, () => {
+  assert.ok(CONFIG.includes(pathToFileURL(realpathSync(join(here, '..', 'node_modules'))).href), CONFIG);
+});
+
+test('node_modules 를 다른 checkout 에 이은 폴더에서도 그 시험이 통과한다', () => {
+  const root = mkdtempSync(join(tmpdir(), 'lint-hooks-linked-'));
+  const link = join(root, 'node_modules');
+  try {
+    mkdirSync(join(root, 'scripts'));
+    for (const file of ['scripts/lint-hooks.mjs', 'scripts/lint-hooks.test.mjs', 'eslint.config.mjs']) copyFileSync(join(here, '..', file), join(root, file));
+    symlinkSync(realpathSync(join(here, '..', 'node_modules')), link, 'junction');
+    const env = { ...process.env };
+    delete env.NODE_TEST_CONTEXT;
+    const run = spawnSync(process.execPath, ['--test', '--test-name-pattern', `^${PLUGIN_TEST}$`, join(root, 'scripts', 'lint-hooks.test.mjs')], { encoding: 'utf8', env });
+    assert.equal(run.status, 0, `${run.stdout}${run.stderr}`);
+    assert.match(run.stdout, /^# pass 1$/m, run.stdout);
+  } finally {
+    /* 이은 것만 먼저 끊는다. 이어진 node_modules 안은 지우지 않는다 */
+    try { unlinkSync(link); } catch (e) { if (e.code !== 'ENOENT') throw e; }
+    rmSync(root, { recursive: true, force: true });
+  }
 });
 
 test('맞는 코드는 통과하고, 빌드 결과(apps/<앱>/dist)는 보지 않는다', async () => {

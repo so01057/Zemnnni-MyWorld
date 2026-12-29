@@ -120,6 +120,36 @@ func TestIntegrationAPI(t *testing.T) {
 	call(user, "PUT", "/api/v1/portfolios/"+id, map[string]any{"subtitle": strings.Repeat("가", 201)}, 400)
 	call(user, "GET", "/api/v1/portfolios/no-such-id", nil, 404)
 
+	/* A blank optional field is cleared to NULL, null keeps the value, a blank name is refused. */
+	optional := []string{"subtitle", "description", "techStack", "startDt", "endDt", "projectRole"}
+	filled, blanks, nulls := map[string]any{}, map[string]any{}, map[string]any{}
+	for _, f := range optional {
+		filled[f], blanks[f], nulls[f] = "2026-01-02", "", nil
+	}
+	expectAll := func(step string, want any) {
+		t.Helper()
+		one := call(user, "GET", "/api/v1/portfolios/"+id, nil, 200)["data"].(map[string]any)
+		listed := call(user, "GET", "/api/v1/portfolios", nil, 200)["data"].([]any)[0].(map[string]any)
+		for _, f := range optional {
+			if one[f] != want || listed[f] != want {
+				t.Fatalf("%s: %s = %v (get), %v (list), want %v", step, f, one[f], listed[f], want)
+			}
+		}
+	}
+	call(user, "PUT", "/api/v1/portfolios/"+id, filled, 200)
+	call(user, "PUT", "/api/v1/portfolios/"+id, nulls, 200)
+	expectAll("after null", "2026-01-02")
+	call(user, "PUT", "/api/v1/portfolios/"+id, blanks, 200)
+	expectAll("after blank", nil)
+	var nullRows int
+	if err := pool.QueryRow(ctx, `SELECT count(*) FROM pf_portfolios WHERE id = $1 AND num_nulls(subtitle, description,
+		tech_stack, start_dt, end_dt, project_role) = 6`, id).Scan(&nullRows); err != nil || nullRows != 1 {
+		t.Fatalf("cleared columns must be NULL: %d %v", nullRows, err)
+	}
+	if code := call(user, "PUT", "/api/v1/portfolios/"+id, map[string]any{"portfolioName": " "}, 400)["code"]; code != "COMMON400" {
+		t.Fatalf("blank name on update: code %v", code)
+	}
+
 	/* Admin API: users are refused before any policy, grades in use cannot be deleted. */
 	if code := call(user, "GET", "/api/v1/portfolio/admin/grades", nil, 403)["code"]; code != "COMMON106" {
 		t.Fatalf("user on admin path: %v", code)

@@ -281,6 +281,27 @@ const PAIRS = IN_URL.flatMap(([urlName, uris, fromUrl]) => STORED.map(([storedNa
   name: `주소창 ${urlName} / 저장 ${storedName}`, uris, stored, target: fromUrl ?? fromStored ?? ADMIN, replaced: fromUrl ? null : fromStored,
 })));
 
+test('저장해 둔 주소를 주소창으로 옮길 때 다른 쿼리는 그대로 두고, "돌아가기"도 그 주소로 간다', async () => {
+  const tab = await openTab({ search: `?made=up&redirect_uri=${encodeURIComponent(OUTSIDE)}&other=1`, stored: kept() });
+  assert.deepEqual([...new URLSearchParams(tab.location.search)], [['made', 'up'], ['redirect_uri', APP], ['other', '1']]);
+  await tab.click('돌아가기');
+  assert.deepEqual(tab.went, [APP]);
+});
+
+test('소셜 로그인에서 돌아오면 주소창에 redirect_uri만 남기고, 그만두면 저장해 둔 주소를 옮겨 "돌아가기"도 그리로 간다', async () => {
+  const both = await openTab({ search: `?oauth_pending=made-up-pending&status=link&made=up&redirect_uri=${encodeURIComponent(OTHER_APP)}` });
+  assert.deepEqual([...new URLSearchParams(both.location.search)], [['redirect_uri', OTHER_APP]]);
+
+  for (const screen of [...SCREENS, RETRY]) {
+    const tab = await openScreen(screen);
+    assert.equal(tab.location.search, '', screen.title);
+    await tab.click(screen.leave);
+    assert.deepEqual([...new URLSearchParams(tab.location.search)], [['redirect_uri', APP]], screen.title);
+    await tab.click('돌아가기');
+    assert.deepEqual(tab.went, [APP], screen.title);
+  }
+});
+
 /* 짝 하나로 화면을 연다. extra: redirect_uri 앞에 붙일 다른 쿼리 */
 function openPair({ uris, stored }, { extra = [], silent = false } = {}) {
   const params = new URLSearchParams([...extra, ...uris.map((uri) => ['redirect_uri', uri])]);
