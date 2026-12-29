@@ -18,6 +18,7 @@ import (
 	"mime/multipart"
 	"net/http"
 	"net/http/httptest"
+	"net/http/httptrace"
 	"os"
 	"path/filepath"
 	"slices"
@@ -2403,20 +2404,34 @@ func TestIntegrationUnfinishedUploads(t *testing.T) {
 		t.Errorf("replace after the failures: %d %v", resp.StatusCode, replaced)
 	}
 
-	/* One user's three slots, taken by all three kinds of upload with unfinished bodies. */
+	/*
+	 * One user's three slots, taken by all three kinds of upload with unfinished bodies. Each waits to be
+	 * asked for its body, which the server does once the upload has its slot and reads the form.
+	 */
 	var rest []*io.PipeWriter
 	for _, u := range [][2]string{{"POST", day}, {"PUT", photoPath}, {"POST", base + "/gifticons"}} {
 		pr, pw := io.Pipe()
 		rest = append(rest, pw)
-		req, _ := http.NewRequest(u[0], c.url+u[1], pr)
+		asked, ended := make(chan struct{}), make(chan struct{})
+		trace := &httptrace.ClientTrace{Got100Continue: func() { close(asked) }}
+		req, _ := http.NewRequestWithContext(httptrace.WithClientTrace(ctx, trace), u[0], c.url+u[1], pr)
+		req.Header.Set("Expect", "100-continue")
 		req.Header.Set("Content-Type", contentType)
 		req.Header.Set(authheader.HeaderUserID, owner.ID)
 		req.Header.Set(authheader.HeaderUserRole, owner.Role)
 		go func() {
+			defer close(ended)
 			if res, err := http.DefaultClient.Do(req); err == nil {
 				_ = res.Body.Close()
 			}
 		}()
+		select {
+		case <-asked:
+		case <-ended:
+			t.Fatalf("%s %s ended before its body was read", u[0], u[1])
+		case <-time.After(10 * time.Second):
+			t.Fatalf("%s %s: nobody asked for the body", u[0], u[1])
+		}
 	}
 	/* A form without a file is PLAN046 while a slot is free. */
 	try := func(method, path string) (int, string) {
@@ -2435,8 +2450,7 @@ func TestIntegrationUnfinishedUploads(t *testing.T) {
 		}
 		return res.StatusCode, string(raw)
 	}
-	waitFor(t, func() bool { s, _ := try("POST", day); return s == 503 }, "three slots taken")
-	for _, u := range [][2]string{{"PUT", photoPath}, {"POST", base + "/gifticons"}} {
+	for _, u := range [][2]string{{"POST", day}, {"PUT", photoPath}, {"POST", base + "/gifticons"}} {
 		if s, raw := try(u[0], u[1]); s != 503 {
 			t.Errorf("%s %s with no slot free: %d %s", u[0], u[1], s, raw)
 		}
