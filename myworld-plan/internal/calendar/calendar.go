@@ -496,9 +496,16 @@ func lockMembership(ctx context.Context, db platform.DB, m Member) (*Member, err
 	return findMember(ctx, db, m.CalendarID, m.UserID)
 }
 
-/* The member row and the member's assignments in that calendar. */
+/*
+ * The member row, the member's assignments in that calendar, and the calendar of the member's open
+ * event candidates (internal/extract), which they can no longer save into.
+ */
 func leave(ctx context.Context, db platform.DB, calendarID, userID string) (events, rules int64, err error) {
 	if _, err = db.Exec(ctx, `DELETE FROM pl_calendar_members WHERE calendar_id = $1 AND user_id = $2`, calendarID, userID); err != nil {
+		return 0, 0, err
+	}
+	if _, err = db.Exec(ctx, `UPDATE pl_event_extraction_items i SET calendar_id = NULL WHERE i.calendar_id = $1 AND i.status = 'OPEN'
+		AND i.extraction_id IN (SELECT x.id FROM pl_event_extractions x WHERE x.user_id = $2)`, calendarID, userID); err != nil {
 		return 0, 0, err
 	}
 	if events, err = platform.Affected(ctx, db, `DELETE FROM pl_event_assignees a WHERE a.user_id = $2
@@ -511,7 +518,8 @@ func leave(ctx context.Context, db platform.DB, calendarID, userID string) (even
 }
 
 // Purge deletes the calendar with its events, comments, assignees, rules, exclusions,
-// day photo rows and their history, gifticons, and members. The stored files go through Files
+// day photo rows and their history, gifticons, and members, and clears the calendar of open event
+// candidates that pointed at it. The stored files go through Files
 // after the commit. It locks the calendar row before anything else, the order Hold keeps too, and returns
 // false when another transaction has already deleted the calendar.
 func Purge(ctx context.Context, db platform.DB, calendarID string) (bool, error) {
@@ -529,6 +537,7 @@ func Purge(ctx context.Context, db platform.DB, calendarID string) (bool, error)
 		`DELETE FROM pl_day_photo_logs WHERE calendar_id = $1`,
 		`DELETE FROM pl_day_photos WHERE calendar_id = $1`,
 		`DELETE FROM pl_gifticons WHERE calendar_id = $1`,
+		`UPDATE pl_event_extraction_items SET calendar_id = NULL WHERE calendar_id = $1 AND status = 'OPEN'`,
 		`DELETE FROM pl_calendar_members WHERE calendar_id = $1`,
 		`DELETE FROM pl_calendars WHERE id = $1`,
 	} {

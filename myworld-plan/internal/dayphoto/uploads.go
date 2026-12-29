@@ -1,6 +1,7 @@
 package dayphoto
 
 import (
+	"context"
 	"errors"
 	"io"
 	"log/slog"
@@ -32,10 +33,12 @@ type Uploads struct {
 	mu        sync.Mutex
 	all       int
 	byUser    map[string]int
+	/* left is closed, and replaced, each time a slot becomes free. */
+	left chan struct{}
 }
 
 func NewUploads() *Uploads {
-	return &Uploads{readLimit: uploadReadLimit, byUser: map[string]int{}}
+	return &Uploads{readLimit: uploadReadLimit, byUser: map[string]int{}, left: make(chan struct{})}
 }
 
 // Serve answers one upload: it takes a slot, reads the form (readForm, with the text parts named in
@@ -43,13 +46,16 @@ func NewUploads() *Uploads {
 // The slot is free again before the answer goes out, so uploads sent one after another never wait
 // for each other.
 func (u *Uploads) Serve(w http.ResponseWriter, r *http.Request, fields []string, save func(data []byte, form map[string]string) (any, error)) {
-	out, err := u.run(w, r, fields, save)
+	out, err := u.Receive(w, r, Form{Fields: fields}, save)
 	web.Reply(w, r, out, err)
 }
 
-func (u *Uploads) run(w http.ResponseWriter, r *http.Request, fields []string, save func([]byte, map[string]string) (any, error)) (any, error) {
+// Receive is Serve without the answer, for a route that writes its own: it takes a slot, reads the
+// form and runs save. data is nil when the form may come without a file and did. Without a free slot
+// it waits up to form.Wait for one, with the body unread, before it answers PLAN055.
+func (u *Uploads) Receive(w http.ResponseWriter, r *http.Request, form Form, save func(data []byte, values map[string]string) (any, error)) (any, error) {
 	userID := web.UserID(r)
-	if !u.enter(userID) {
+	if !u.enterWithin(r.Context(), userID, form.Wait) {
 		/* Without this net/http waits for some of the body before it sends the answer. */
 		w.Header().Set("Connection", "close")
 		w.Header().Set("Retry-After", strconv.Itoa(uploadRetrySecond))
@@ -59,7 +65,7 @@ func (u *Uploads) run(w http.ResponseWriter, r *http.Request, fields []string, s
 	setReadDeadline(w, r, time.Now().Add(u.readLimit))
 	body := &timedBody{ReadCloser: r.Body}
 	r.Body = body
-	data, form, err := readForm(w, r, fields...)
+	data, values, err := readForm(w, r, form)
 	if body.timedOut {
 		err = errReadTimeout
 	}
@@ -68,7 +74,7 @@ func (u *Uploads) run(w http.ResponseWriter, r *http.Request, fields []string, s
 		return nil, err
 	}
 	setReadDeadline(w, r, time.Time{})
-	return save(data, form)
+	return save(data, values)
 }
 
 /* errReadTimeout answers a client that did not send its whole body in time. */
@@ -91,6 +97,25 @@ func (b *timedBody) Read(p []byte) (int, error) {
 	return n, err
 }
 
+/* enterWithin takes a slot, waiting for one up to wait. */
+func (u *Uploads) enterWithin(ctx context.Context, userID string, wait time.Duration) bool {
+	ctx, cancel := context.WithTimeout(ctx, wait)
+	defer cancel()
+	for {
+		u.mu.Lock()
+		left := u.left
+		u.mu.Unlock()
+		if u.enter(userID) {
+			return true
+		}
+		select {
+		case <-left:
+		case <-ctx.Done():
+			return false
+		}
+	}
+}
+
 func (u *Uploads) enter(userID string) bool {
 	u.mu.Lock()
 	defer u.mu.Unlock()
@@ -109,6 +134,8 @@ func (u *Uploads) leave(userID string) {
 	if u.byUser[userID]--; u.byUser[userID] == 0 {
 		delete(u.byUser, userID)
 	}
+	close(u.left)
+	u.left = make(chan struct{})
 }
 
 func setReadDeadline(w http.ResponseWriter, r *http.Request, t time.Time) {

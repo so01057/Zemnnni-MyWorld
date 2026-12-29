@@ -60,7 +60,7 @@ func Check(ctx context.Context, data []byte) (Image, error) {
 	if err != nil {
 		return Image{}, err
 	}
-	thumb, err := decodeThumbnail(ctx, data, cost)
+	thumb, err := decodeShrunk(ctx, data, cost, ThumbnailSide)
 	if err != nil {
 		return Image{}, err
 	}
@@ -79,8 +79,30 @@ func Check(ctx context.Context, data []byte) (Image, error) {
 	return Image{Data: data, ContentType: ct, Width: w, Height: h, Thumbnail: out.Bytes()}, nil
 }
 
-/* decodeThumbnail holds decodeSlot while it decodes; the full bitmap does not outlive the call. */
-func decodeThumbnail(ctx context.Context, data []byte, cost int64) (*image.RGBA, error) {
+// Redrawn makes the checks of Check and returns the picture as a new JPEG, upright and with its
+// longest side at most side. Only the pixels are carried over: whatever else the file held (EXIF
+// with the place and time it was taken, comments, profiles) stays behind.
+func Redrawn(ctx context.Context, data []byte, side, quality int) ([]byte, error) {
+	ct, _, cost, err := inspect(data)
+	if err != nil {
+		return nil, err
+	}
+	m, err := decodeShrunk(ctx, data, cost, side)
+	if err != nil {
+		return nil, err
+	}
+	if ct == "image/jpeg" {
+		m = orient(m, orientation(data))
+	}
+	var out bytes.Buffer
+	if err := jpeg.Encode(&out, m, &jpeg.Options{Quality: quality}); err != nil {
+		return nil, err
+	}
+	return out.Bytes(), nil
+}
+
+/* decodeShrunk holds decodeSlot while it decodes; the full bitmap does not outlive the call. */
+func decodeShrunk(ctx context.Context, data []byte, cost int64, side int) (*image.RGBA, error) {
 	select {
 	case decodeSlot <- struct{}{}:
 	case <-ctx.Done():
@@ -98,7 +120,7 @@ func decodeThumbnail(ctx context.Context, data []byte, cost int64) (*image.RGBA,
 	if err != nil {
 		return nil, planerr.New(planerr.DayPhotoUnreadable)
 	}
-	return shrink(src, ThumbnailSide), nil
+	return shrink(src, side), nil
 }
 
 /*

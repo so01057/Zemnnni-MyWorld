@@ -325,42 +325,51 @@ func (s *Service) Create(ctx context.Context, in CreateRequest, userID string) (
 	var out Response
 	var pending notification.Pending
 	err := platform.InTx(ctx, s.pool, func(tx platform.DB) error {
-		if err := calendar.HoldAsMember(ctx, tx, platform.Deref(in.CalendarID), userID); err != nil {
-			return err
-		}
-		start, end := in.StartDt.Value(), in.EndDt.Value()
-		if err := validateRange(start, end); err != nil {
-			return err
-		}
-		users := normalizeAssignees(in.AssigneeUserIDs)
-		if err := validateAssignees(ctx, tx, *in.CalendarID, users); err != nil {
-			return err
-		}
-		now := platform.Now()
-		e := Event{ID: platform.NewID(), CalendarID: *in.CalendarID, Memo: in.Memo, StartDt: *start, EndDt: *end,
-			AllDayYn: allDay(in.AllDayYn), Color: in.Color, Creator: &userID, CreateDt: &now}
-		if _, err := tx.Exec(ctx, `INSERT INTO pl_events (id, calendar_id, title, memo, start_dt, end_dt, all_day_yn, color,
-			creator, create_dt, modifier, modify_dt) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $9, $10)`,
-			e.ID, e.CalendarID, in.Title, e.Memo, e.StartDt, e.EndDt, e.AllDayYn, e.Color, userID, now); err != nil {
-			return err
-		}
-		e.Title = platform.Deref(in.Title)
-		if err := insertAssignees(ctx, tx, "pl_event_assignees", "event_id", e.ID, users, userID); err != nil {
-			return err
-		}
-		slog.InfoContext(ctx, "[EventService] 일정 생성 완료", "id", e.ID, "calendarId", e.CalendarID, "user", userID)
-		if err := s.notifyOthers(ctx, tx, e.CalendarID, userID, e.ID, e.Title, &pending); err != nil {
-			return err
-		}
 		var err error
-		out, err = s.response(ctx, tx, e)
+		out, err = s.CreateIn(ctx, tx, in, userID, &pending)
 		return err
 	})
 	if err != nil {
 		return Response{}, err
 	}
-	s.notifier.Flush(pending)
+	s.Flush(pending)
 	return out, nil
+}
+
+// Flush sends the pushes of notifications CreateIn stored, once its transaction is committed.
+func (s *Service) Flush(pending notification.Pending) { s.notifier.Flush(pending) }
+
+// CreateIn is Create inside the caller's transaction, for a change that must commit together with
+// the new event. The caller calls Flush with pending after the commit.
+func (s *Service) CreateIn(ctx context.Context, tx platform.DB, in CreateRequest, userID string, pending *notification.Pending) (Response, error) {
+	if err := calendar.HoldAsMember(ctx, tx, platform.Deref(in.CalendarID), userID); err != nil {
+		return Response{}, err
+	}
+	start, end := in.StartDt.Value(), in.EndDt.Value()
+	if err := validateRange(start, end); err != nil {
+		return Response{}, err
+	}
+	users := normalizeAssignees(in.AssigneeUserIDs)
+	if err := validateAssignees(ctx, tx, *in.CalendarID, users); err != nil {
+		return Response{}, err
+	}
+	now := platform.Now()
+	e := Event{ID: platform.NewID(), CalendarID: *in.CalendarID, Memo: in.Memo, StartDt: *start, EndDt: *end,
+		AllDayYn: allDay(in.AllDayYn), Color: in.Color, Creator: &userID, CreateDt: &now}
+	if _, err := tx.Exec(ctx, `INSERT INTO pl_events (id, calendar_id, title, memo, start_dt, end_dt, all_day_yn, color,
+		creator, create_dt, modifier, modify_dt) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $9, $10)`,
+		e.ID, e.CalendarID, in.Title, e.Memo, e.StartDt, e.EndDt, e.AllDayYn, e.Color, userID, now); err != nil {
+		return Response{}, err
+	}
+	e.Title = platform.Deref(in.Title)
+	if err := insertAssignees(ctx, tx, "pl_event_assignees", "event_id", e.ID, users, userID); err != nil {
+		return Response{}, err
+	}
+	slog.InfoContext(ctx, "[EventService] 일정 생성 완료", "id", e.ID, "calendarId", e.CalendarID, "user", userID)
+	if err := s.notifyOthers(ctx, tx, e.CalendarID, userID, e.ID, e.Title, pending); err != nil {
+		return Response{}, err
+	}
+	return s.response(ctx, tx, e)
 }
 
 // CreateRule stores a weekly, monthly or yearly rule (and its assignee template). No

@@ -5,6 +5,8 @@
 // membership) is deleted. Events and comments in shared calendars stay; auth shows their author
 // as a withdrawn member, and so do day photos and gifticons in shared calendars (uploader stays in
 // the rows and history). A calendar deleted here loses its stored files once the transaction commits.
+// The user's event extractions, their candidates and their stored sources are deleted; events
+// already made from them are events like any other.
 //
 // Java counterpart: com.zemnnni.plan.domain.membership.service.UserWithdrawalCleanupService.
 package cleanup
@@ -21,12 +23,21 @@ import (
 
 // Service runs the cleanup in one transaction.
 type Service struct {
-	pool  *pgxpool.Pool
-	files calendar.Files
+	pool     *pgxpool.Pool
+	files    calendar.Files
+	extracts Extractions
 }
 
-func NewService(pool *pgxpool.Pool, files calendar.Files) *Service {
-	return &Service{pool: pool, files: files}
+// Extractions is what the cleanup needs of event extractions. LockUser runs first in the
+// transaction, so the cleanup locks extractions, calendars and candidates in the order saving a
+// candidate does. RemoveUser removes the stored sources after the rows are committed away.
+type Extractions interface {
+	LockUser(ctx context.Context, tx platform.DB, userID string) error
+	RemoveUser(ctx context.Context, userID string)
+}
+
+func NewService(pool *pgxpool.Pool, files calendar.Files, extracts Extractions) *Service {
+	return &Service{pool: pool, files: files, extracts: extracts}
 }
 
 // personal lists the per-user deletes in order, with a name for the log. Assignments are
@@ -40,6 +51,8 @@ var personal = []struct{ name, sql string }{
 	{"settings", `DELETE FROM pl_user_settings WHERE user_id = $1`},
 	{"markers", `DELETE FROM pl_period_markers WHERE user_id = $1`},
 	{"shares", `DELETE FROM pl_period_shares WHERE owner_id = $1 OR viewer_id = $1`},
+	{"extractionItems", `DELETE FROM pl_event_extraction_items WHERE extraction_id IN (SELECT id FROM pl_event_extractions WHERE user_id = $1)`},
+	{"extractions", `DELETE FROM pl_event_extractions WHERE user_id = $1`},
 	{"members", `DELETE FROM pl_service_member WHERE user_id = $1`},
 }
 
@@ -48,6 +61,9 @@ func (s *Service) RemoveUser(ctx context.Context, userID string) error {
 	var purged []string
 	var attrs []any
 	err := platform.InTxRetry(ctx, s.pool, func(tx platform.DB) error {
+		if err := s.extracts.LockUser(ctx, tx, userID); err != nil {
+			return err
+		}
 		release, err := calendar.ReleaseCalendarsOf(ctx, tx, userID)
 		purged = release.PurgedIDs
 		if err != nil {
@@ -70,5 +86,6 @@ func (s *Service) RemoveUser(ctx context.Context, userID string) error {
 	for _, id := range purged {
 		s.files.RemoveCalendar(ctx, id)
 	}
+	s.extracts.RemoveUser(ctx, userID)
 	return nil
 }
