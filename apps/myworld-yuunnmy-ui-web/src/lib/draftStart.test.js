@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { ANSWER_WAIT_MS, NOT_STARTED_TEXT, SLOW_ASK_MS, draftBlockText, isStartUnsure, refusedStart, startResult, tellWhenSlow, withDeadline, withDeadlines } from './draftStart.js';
+import { errorText } from './messages.js';
 import { createPhotoSaves } from './photoSaves.js';
 import { createReadGate } from './readGate.js';
 import { createReviewLoader } from './review.js';
@@ -125,6 +126,12 @@ test('답이 오면 시계를 남기지 않고, 끊기지 않는 요청이어도
 test('초안 요청의 오류: 409 REVIEW017이 아닌 4xx만 시작하지 않은 것이 확실하다', () => {
   assert.deepEqual([{ status: 409, code: 'REVIEW016' }, { status: 429 }, { status: 401 }].map(isStartUnsure), [false, false, false]);
   assert.deepEqual([{ status: 409, code: 'REVIEW017' }, { status: 500 }, { status: 503, code: 'LLM002' }, new TypeError('끊김')].map(isStartUnsure), [true, true, true, true]);
+});
+
+test('사진이 없다는 서버의 거절은 시작하지 않은 것이 확실하고, 초안의 안내로 보인다', async () => {
+  const { loader, calls } = openLoader({ gets: [IDLE], startDraft: fails(400, 'REVIEW021') });
+  const error = await loader.startDraft().catch((e) => e);
+  assert.deepEqual([calls.start, isStartUnsure(error), errorText(error, 'draft')], [1, false, '사진을 한 장 이상 올린 뒤 초안을 만들어 주세요.']);
 });
 
 test('다시 읽은 리뷰로 결과를 정한다', () => {
