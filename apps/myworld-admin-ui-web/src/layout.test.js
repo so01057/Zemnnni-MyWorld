@@ -25,3 +25,13 @@ test('패널 줄(이름 + 상태·버튼)은 좁으면 줄을 바꾼다', () => 
     assert.match(css.slice(at, css.indexOf('}', at)), /flex-wrap:\s*wrap/, selector);
   }
 });
+
+test('글자를 키우면 헤더의 탭 줄이 둘째 줄로 내려가고, 글자 100%의 경계는 공통 헤더와 같은 640px이다', () => {
+  const at = css.indexOf('@container (max-width: 40em)');
+  assert.ok(at >= 0, '@container 규칙이 없다');
+  assert.match(css, /\.app-header \{ container-type: inline-size; \}/);
+  assert.match(css.slice(at, at + 700), /> \.header-center \{ order: 3; flex: 1 0 100%; \}/);
+  const shared = readFileSync(new URL('../../myworld-ui-common/src/header.css', import.meta.url), 'utf8');
+  const phone = shared.slice(shared.indexOf('@media (max-width: 640px)'));
+  assert.match(phone.slice(0, phone.indexOf('.nav-tab {')), /> \.header-center \{\s*order: 3;\s*flex: 1 0 100%;/);
+});

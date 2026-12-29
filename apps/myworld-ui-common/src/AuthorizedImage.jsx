@@ -19,6 +19,8 @@ import { useAuthorizedImage } from './useAuthorizedImage.js';
 import './themeTokens.css';
 import './authorizedImage.css';
 
+const PLACEHOLDER = 'myworld-authorized-image myworld-photo-placeholder';
+
 export default function AuthorizedImage({ url, accessToken, alt, className = '', placeholder = 'text' }) {
   const { src, type, failed } = useAuthorizedImage(url, accessToken);
   const [decodeFailed, setDecodeFailed] = useState(false);
@@ -29,14 +31,14 @@ export default function AuthorizedImage({ url, accessToken, alt, className = '',
     return <img className={className} src={src} alt={alt} draggable={false} onError={() => setDecodeFailed(true)} />;
   }
   if (placeholder === 'blank') {
-    return <span className={`myworld-photo-placeholder ${className}`} aria-hidden="true" />;
+    return <span className={`${PLACEHOLDER} ${className}`} aria-hidden="true" />;
   }
   if (state === 'loading') {
-    return <span className={`myworld-photo-placeholder ${className}`} role="img" aria-label={loadingLabel(alt)} />;
+    return <span className={`${PLACEHOLDER} ${className}`} role="img" aria-label={loadingLabel(alt)} />;
   }
   const text = PREVIEW_TEXT[state];
   return (
-    <span className={`myworld-photo-placeholder myworld-photo-placeholder-${state} ${className}`} role="img" aria-label={placeholderLabel(alt, text.long)} title={text.long}>
+    <span className={`${PLACEHOLDER} myworld-photo-placeholder-${state} ${className}`} role="img" aria-label={placeholderLabel(alt, text.long)} title={text.long}>
       <span className="myworld-photo-placeholder-short" aria-hidden="true">{text.short}</span>
       <span className="myworld-photo-placeholder-long" aria-hidden="true">{text.long}</span>
     </span>

@@ -629,8 +629,7 @@ function PortfolioModal({ mode, initial, onClose, onSave, allStacks, linkTypeCod
             <label className="form-label">기술 스택</label>
             <TechStackPicker selected={selectedStacks} onChange={setSelectedStacks} allStacks={allStacks} />
           </div>
-          {/* 1fr 1fr 로 고정하면 휴대폰 폭에서 날짜 입력의 최소 폭 때문에 둘째 칸이 대화상자 밖으로 밀려났다. 좁으면 한 줄에 하나 */}
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(160px, 1fr))', gap: '16px' }} data-tour="modal-dates">
+          <div className="modal-dates" data-tour="modal-dates">
             <div className="form-field">
               <label className="form-label" id={startLabelId}>시작일</label>
               <DatePicker mode="date" aria-labelledby={startLabelId} selected={ymdToDate(startDt)} onChange={d => setStartDt(dateToYmd(d))} />
@@ -843,8 +842,8 @@ export default function App() {
         }
       >
         <OnboardingGuide steps={PORTFOLIO_TOUR_STEPS} />
-        <button className="btn-primary btn-create" data-tour="new-portfolio" onClick={() => setModal({ mode: 'create' })}>
-          + 새 포트폴리오
+        <button className="btn-primary btn-create" data-tour="new-portfolio" aria-label="새 포트폴리오" onClick={() => setModal({ mode: 'create' })}>
+          +<span className="btn-create-text"> 새 포트폴리오</span>
         </button>
       </AppHeader>
       {showWithdrawal && (
