@@ -217,33 +217,41 @@ const nameKept = (manual, storeName) => !manual.linkName || nameKey(manual.linkN
 const spaced = (text) => String(text ?? '').trim().replace(/\s+/g, ' ');
 
 /*
- * 공유 글의 지도 링크를 둘지 볼 때 쓰는, 담은 주소가 끝난 자리. 빈칸을 두어도 "-1", "번길 5", "9길 5", 괄호 밖의 다른 길 번호가 이어지면 다른 주소다("- 2층"은 층이다).
- * 링크는 이름까지 같을 때만 두고 카드에서 눌러 볼 수 있어, 좌표(isAddressDetail)보다 느슨하다
+ * 공유 글의 지도 링크를 둘지 볼 때 쓰는, 담은 주소가 끝난 자리. 빈칸을 두어도 "-1", "번길 5", "9길 5", 다른 길의 번호가 이어지면 다른 주소다.
+ * 적은 그대로와 괄호를 지운 글이 모두 통과해야 한다("110 (새빛동)-1"은 110-1이다).
+ * 링크는 이름까지 같을 때만 두고 카드에서 눌러 볼 수 있어, 좌표(isAddressDetail)보다 느슨하다.
+ * 그중 두 꼴만 같은 건물의 덧말로 남긴다(헷갈리면 뺀다): 괄호 하나 안에 길 이름과 번호만(SAME_ROAD_NOTE), " - " 뒤가 모두 층·호·동 말(dashUnits)
  */
-const AFTER_ADDRESS = /^(?=$|[\s,(])(?![\s,]*[-‐-―−]\s*\d+(?!\d|\s*층))(?!\s*번길)(?!.*(?:로|길) ?\d+(?:-\d+)?(?=$|[\s,()]))/;
+const AFTER_ADDRESS = /^(?=$|[\s,(])(?![\s,]*[-‐-―−]\s*\d)(?!\s*번길)(?!.*(?:로|길) ?\d+(?:-\d+)?(?=$|[\s,()]))/;
+const SAME_ROAD_NOTE = /^ ?\([가-힣][가-힣\d·]*(?:로|길) ?\d+(?:-\d+)?\)$/;
+const dashUnits = (rest) => rest.startsWith(' - ') && rest.slice(3).split(' ').every((word) => UNIT.test(word));
 
 /* 담은 주소로 시작하는 동안만(층·호를 이어 적은 때) 같은 주소로 본다 */
 function startsWithAddress(address, base) {
   const from = spaced(base);
   const now = spaced(address);
-  /* 괄호 안의 다른 길 번호("110 (가상로 5)")는 같은 건물의 덧말이다 */
-  return Boolean(from) && now.startsWith(from) && AFTER_ADDRESS.test(now.slice(from.length).replace(/\([^()]*\)/g, ' '));
+  if (!from || !now.startsWith(from)) return false;
+  const rest = now.slice(from.length);
+  return [rest, rest.replace(/\([^()]*\)/g, ' ')].every((text) => AFTER_ADDRESS.test(text)) || SAME_ROAD_NOTE.test(rest) || dashUnits(rest);
 }
 
 const addressKept = (manual) => startsWithAddress(manual.address, manual.linkFor);
 
 /*
  * 좌표를 둔 채 주소의 번호 뒤에 이어 적을 수 있는 말만 정해 둔다. 여기 없는 꼴은 모두 다른 주소로 본다(헷갈리면 좌표를 비운다).
- *   UNIT: 단위가 붙은 숫자(2층, 지하1층, B1층, 201호, 101동)와 가동·A동·상가동, 영문 층 표기(2F, B1, B1F. 대소문자 무관). 붙여 적어도 된다(101동202호)
- *   건물 이름: 숫자가 없는 두 글자 이상의 말. 한 글자(의, 산, 및)와 주소를 잇는 말(번지, 다시, 에서), 옆·뒤편·부근·일대처럼 다른 자리를 가리키는 말, 다른 동네나 길로 끝나는 말은 아니다
+ *   UNIT: 단위가 붙은 숫자(2층, 지하1층, B1층, 201호, 101동)와 가동·A동·상가동. 붙여 적어도 된다(101동202호).
+ *        영문 층 표기(2F, B1, B1F. 대소문자 무관)는 홀로 적은 것만(B112F, 1F2F, B1B2는 아니다)
+ *   건물 이름: 숫자가 없는 두 글자 이상의 말. 한 글자(의, 산, 및)와 주소를 잇는 말(번지, 다시, 에서), 옆·뒤편·부근·일대처럼 다른 자리를 가리키는 말,
+ *        낱말 전체가 앞건물·건너·주변 같은 말(NEARBY_WORD), 다른 동네나 길로 끝나는 말은 아니다
  *   DONG_NAME: 괄호 안의 동 이름. 괄호 안에서만 이름에 숫자가 있을 수 있다(나래로1가, 새빛1동)
  */
-const UNIT = /^(?:(?:지하|지상|[A-Za-z])?제?\d+(?:층|호실?)|제?\d+동|(?:[가나다라마바사아자차카타파하A-Za-z]|상가)동|[Bb][1-9][Ff]?|[1-9]\d?[Ff])+$/;
+const UNIT = /^(?:(?:(?:지하|지상|[A-Za-z])?제?\d+(?:층|호실?)|제?\d+동|(?:[가나다라마바사아자차카타파하A-Za-z]|상가)동)+|[Bb][1-9][Ff]?|[1-9]\d?[Ff])$/;
 const BUILDING_WORD = /^[가-힣A-Za-z][가-힣A-Za-z&·]+$/;
 const LINKING_WORD = /번지|번길|번째|필지|블록|블럭|다시|대시|에서|부터|까지|그리고|또는|혹은|근처|인근|건너편|맞은편|옆|뒤편|뒷편|부근|일대(?:에|$)|(?:시|군|구|읍|면|동|리|로|길)$/;
+const NEARBY_WORD = /^(?:앞건물|뒷건물|앞집|옆집|뒷집|건너|반대편|주변|앞쪽|뒤쪽|옆쪽)$/;
 const DONG_NAME = /^[가-힣]+(?:\d+가|\d*동|리)$/;
 
-const isDetailWord = (word) => UNIT.test(word) || (BUILDING_WORD.test(word) && !LINKING_WORD.test(word));
+const isDetailWord = (word) => UNIT.test(word) || (BUILDING_WORD.test(word) && !LINKING_WORD.test(word) && !NEARBY_WORD.test(word));
 const wordsOf = (text) => text.split(/[\s,]+/).filter(Boolean);
 
 /* 번호 뒤의 글이 층·호·동, 괄호 안 동 이름, 건물 이름뿐인가. 빈 글이면 참 */
@@ -277,8 +285,10 @@ function sameSpot(address, from) {
 }
 const foundKept = ({ found, address }) => Boolean(found) && [found.roadAddress, found.address].filter(Boolean).some((from) => sameSpot(address, from));
 
-export const SPOT_DROPPING_TEXT = '주소가 바뀌어 지도 위치가 빠져요. 지도에 넣으려면 주소로 다시 찾아 주세요.';
-export const SPOT_LOST_TEXT = '지도 위치가 빠졌어요. 지도에 넣으려면 주소로 다시 찾아 주세요.';
+/* 좌표가 빠진다는(빠졌다는) 안내. 보이는 글과 읽어 주는 글이 같다. addressOff는 주소 검색을 쓸 수 없어 다시 찾을 길이 없는 때 */
+const spotText = (first, addressOff) => `${first} 블로그에 지도 대신 주소만 들어갈 수 있어요. ${addressOff ? '지금은 주소로 찾을 수 없어요.' : '지도를 넣으려면 주소로 다시 찾아 주세요.'}`;
+export const spotDroppingText = (addressOff) => spotText('주소가 바뀌어 지도 위치가 빠져요.', addressOff);
+export const spotLostText = (addressOff) => spotText('지도 위치가 빠졌어요.', addressOff);
 
 /* 주소로 찾은 장소의 주소를 고쳐, 이대로 넣으면 좌표가 비는가. 주소를 비운 동안은 "주소를 적어 주세요"가 먼저라 아니다 */
 export const dropsSpot = (manual) => Boolean(manual.found) && Boolean(spaced(manual.address)) && !foundKept(manual);
@@ -333,9 +343,16 @@ export function usesManualText({ place, manualPlace }, mode) {
   return mode === 'manual' || (!place && !manualPlace.dropped);
 }
 
+/* "고치기"로 연 칸의 이름이나 주소가 그 장소와 달라졌는가 */
+function editedPlace(place, manual, storeName) {
+  const view = placeView(place);
+  return Boolean(view && manual?.editing)
+    && (spaced(manual.address) !== spaced(view.address) || (manual.name !== null && spaced(manualPlaceName(manual, storeName)) !== spaced(view.name)));
+}
+
 /*
  * 저장하면 어느 장소가 들어가는지 알리는 한 줄. 화면만 보고 알 수 있으면 빈 글자.
- *   검색 길: 고른 장소 없이 직접 넣기 글이 저장될 때 그 글을 보인다
+ *   검색 길: 고른 장소 없이 직접 넣기 글이 저장될 때 그 글을 보인다. "고치기"로 고치던 장소를 두고 온 때는 위 장소가 들어간다고 알린다
  *   직접 넣기 길: 카드와 칸이 함께 보일 때 어느 쪽인지 말한다
  */
 export function placeSaveNotice({ place, manualPlace, storeName }, mode) {
@@ -346,18 +363,18 @@ export function placeSaveNotice({ place, manualPlace, storeName }, mode) {
     if (!uses) return '저장하면 위 장소가 들어가요. 아래에 주소를 적으면 그 주소로 바뀌어요.';
     return invalid ? '위 장소 대신 아래 글을 저장해요. 먼저 칸을 바르게 채워 주세요.' : '저장하면 위 장소 대신 아래에 적은 주소가 들어가요.';
   }
-  if (!uses) return '';
+  if (!uses) return place && editedPlace(place, manualPlace, storeName) ? '저장하면 위 장소가 들어가요. 고치던 내용은 저장되지 않아요.' : '';
   if (invalid) return '직접 넣기에 적다 만 글이 있어요. 저장하려면 마저 적거나 비워 주세요.';
   const { name, roadAddress, link } = manualPlaceValue(manualPlace, storeName);
   return `저장하면 직접 넣기에 적은 장소가 들어가요: ${name}, ${roadAddress}${link ? ' (지도 링크 포함)' : ''}`;
 }
 
 /*
- * 장소를 새로 고르거나 지운 뒤의 칸: "고치기"를 연 채 지우면 비우고, 그 밖에는 적은 글을 남긴다.
+ * 장소를 새로 고르거나 지운 뒤의 칸: "고치기"를 연 채면 비우고(고치던 이름과 주소는 그 장소를 고치는 동안에만 쓴다), 그 밖에는 적은 글을 남긴다.
  * 검색 길에서 지웠으면 남긴 글을 저장에 쓰지 않게 표시한다
  */
 export function manualAfterPlaceChange(manual, { cleared, mode }) {
-  if (cleared && manual.editing) return emptyManualPlace();
+  if (manual.editing) return emptyManualPlace();
   const next = { ...manual, editing: false, undo: null };
   return cleared && mode === 'search' && hasManualText(next) ? { ...next, dropped: true } : next;
 }

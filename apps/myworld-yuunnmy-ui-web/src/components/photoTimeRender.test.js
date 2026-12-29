@@ -55,11 +55,11 @@ async function draw(photos, { vlog = true, queueId = 'r1' } = {}) {
   return { html, marks: html.split('찍은 시각 없음').length - 1 };
 }
 
-test('섞였으면 시각이 없는 사진에만 표시하고 그 수를 말한다', async () => {
+test('섞였으면 시각이 없는 사진에만 표시하고 놓이는 자리를 말한다', async () => {
   const { html, marks } = await draw([photo(1, { takenAt: AT }), photo(2, { takenAt: null }), photo(3, { takenAt: AT })]);
   assert.equal(marks, 1);
   assert.match(html, /02_fake\.png<\/p><p class="photo-no-time">찍은 시각 없음<\/p>/);
-  assert.match(html, /찍은 시각이 없는 사진 1장은 이야기에 맞는 자리에 놓아요/);
+  assert.match(html, /찍은 시각이 없는 사진은 이야기에 맞는 자리에 놓아요/);
 });
 
 test('종류별 보기에도 같은 표시가 붙는다', async () => {
@@ -71,7 +71,7 @@ test('종류별 보기에도 같은 표시가 붙는다', async () => {
 test('모두 있으면 표시가 없고, 모두 없으면 모두에 붙는다', async () => {
   const all = await draw([photo(1, { takenAt: AT }), photo(2, { takenAt: AT })]);
   assert.equal(all.marks, 0);
-  assert.match(all.html, /초안에는 찍은 시간 순서로 들어가요\.<\/p>/);
+  assert.match(all.html, /초안에는 찍은 시각 순서로 들어가요\.<\/p>/);
   const none = await draw([photo(1, { takenAt: null }), photo(2, { takenAt: null })]);
   assert.equal(none.marks, 2);
   assert.match(none.html, /찍은 시각이 없어 올린 순서대로 들어가요\. 순서를 바꿀 수 있어요\.<\/p>/);
@@ -86,7 +86,7 @@ test('맛집 리뷰에는 표시도 찍은 시각 안내도 없다', async () =>
 test('takenAt 칸이 없는 옛 답이면 표시가 없고 안내는 예전 그대로다', async () => {
   const { html, marks } = await draw([photo(1), photo(2)]);
   assert.equal(marks, 0);
-  assert.match(html, /여기서 바꾼 순서는 찍은 시간이 없는 사진에만 쓰여요/);
+  assert.match(html, /여기서 바꾼 순서는 찍은 시각이 없는 사진에만 쓰여요/);
 });
 
 test('올리는 중인 사진에는 붙이지도 세지도 않는다', async () => {
@@ -95,5 +95,5 @@ test('올리는 중인 사진에는 붙이지도 세지도 않는다', async () 
   const { html, marks } = await draw([photo(1, { takenAt: AT })], { queueId: 'q-pending' });
   assert.match(html, /09_waiting\.png/);
   assert.equal(marks, 0);
-  assert.match(html, /초안에는 찍은 시간 순서로 들어가요\.<\/p>/);
+  assert.match(html, /초안에는 찍은 시각 순서로 들어가요\.<\/p>/);
 });

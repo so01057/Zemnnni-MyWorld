@@ -47,9 +47,13 @@ type Repository struct{ pool *pgxpool.Pool }
 
 func NewRepository(pool *pgxpool.Pool) *Repository { return &Repository{pool: pool} }
 
-// IsHoliday reports whether date is a day off (recurrence.Holidays).
-func (r *Repository) IsHoliday(ctx context.Context, date time.Time) (bool, error) {
-	return platform.Exists(ctx, r.pool, `SELECT 1 FROM pl_holidays WHERE locdate = $1 AND is_holiday = 'Y' AND use_yn = 'Y'`, date)
+// Days answers whether a date is a day off (recurrence.Holidays), reading through DB. In a
+// transaction, DB is that transaction.
+type Days struct{ DB platform.DB }
+
+// IsHoliday reports whether date is a day off.
+func (d Days) IsHoliday(ctx context.Context, date time.Time) (bool, error) {
+	return platform.Exists(ctx, d.DB, `SELECT 1 FROM pl_holidays WHERE locdate = $1 AND is_holiday = 'Y' AND use_yn = 'Y'`, date)
 }
 
 // InRange lists the special days in [from, to] in date order.

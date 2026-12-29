@@ -11,7 +11,7 @@ import { LATE_TEXT, STREAM_ANNOUNCEMENT, STREAM_STATUS } from './streamStatus.js
 
 export const RECONNECT_NOTICE_MS = 5000;
 
-/* updatedText는 마지막으로 대시보드를 받은 시각의 글(머리말과 같은 꼴) */
+/* updatedText는 마지막으로 대시보드를 받은 시각의 글(머리말의 늦음 글과 같다. lateTimeText) */
 export default function PhoneStreamNotice({ status, updatedText }) {
   const reconnecting = status === STREAM_STATUS.RECONNECTING;
   const [lasting, setLasting] = useState(false);

@@ -3,7 +3,8 @@
  * @파일명 : WithdrawalDialog
  * @작성일 : 2026-12-07
  * @설명 : 회원 본인 탈퇴 창. 무엇이 사라지는지, 비밀번호가 필요한지, 확인 문구는 서버(GET /api/v1/users/me/withdrawal)가 정하고
- *        이 창은 그대로 보여 준 뒤 POST로 탈퇴한다. 성공하면 onWithdrawn을 부른다(앱은 토큰을 비우고 로그인 화면으로 보낸다).
+ *        이 창은 그대로 보여 준 뒤 POST로 탈퇴한다. 성공하면 이 주소의 브라우저 저장소에서 그 사용자의 값을 지우고(clearUserStorage)
+ *        onWithdrawn을 부른다(앱은 토큰을 비우고 로그인 화면으로 보낸다).
  *        document.body에 포털로 그리고, 열린 동안 body의 다른 자식(앱 루트 등)을 inert·aria-hidden으로 막는다.
  *        포커스는 열 때 대화상자 안으로(안내를 받으면 첫 입력칸), Tab은 안에서 돌고, 닫으면 연 자리로 돌아간다.
  *        처리 중에는 입력·버튼이 disabled가 되므로 제출 직전 포커스를 대화상자 자체로 옮겨 둔다(실패하면 입력칸으로 돌아온다).
@@ -18,6 +19,7 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { errorMessage } from './api/client.js';
+import { clearUserStorage } from './auth/userStorage.js';
 import { withdrawalFailure } from './withdrawalFailure.js';
 import { focusableIn, createBackdropPress, focusAfterFailure, handleModalEscape, holdFocusOnDialog, inertSiblings, initialFocusIndex, returnFocusTarget, trapTabIndex } from './modalFocus.js';
 import { hostToastIn } from './toastElement.js';
@@ -119,8 +121,11 @@ export default function WithdrawalDialog({ api, onClose, onWithdrawn }) {
     setSubmitting(true);
     setError('');
     setInvalid(false);
+    /* 성공한 뒤에는 토큰이 비었거나 바뀌었을 수 있어 보내기 전에 읽어 둔다 */
+    const userId = api.userId();
     try {
       await api.post('/api/v1/users/me/withdrawal', { password: info.passwordRequired ? password : null, confirmText }, { credentials: 'include' });
+      clearUserStorage(userId);
       onWithdrawn();
     } catch (err) {
       const failure = withdrawalFailure(err);

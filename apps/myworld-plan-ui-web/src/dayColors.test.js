@@ -1,31 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
-
-const read = (path) => readFileSync(new URL(path, import.meta.url), 'utf8').replace(/\r\n/g, '\n');
-const css = read('./index.css');
-const tokens = read('../../myworld-ui-common/src/themeTokens.css');
-const datepicker = read('../../myworld-ui-common/src/datepicker.css');
-
-const rgb = (hex) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
-
-function contrast(a, b) {
-  const luminance = (color) => {
-    const [r, g, bl] = color.map((v) => v / 255).map((c) => (c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4));
-    return 0.2126 * r + 0.7152 * g + 0.0722 * bl;
-  };
-  const [hi, lo] = [luminance(a), luminance(b)].sort((x, y) => y - x);
-  return (hi + 0.05) / (lo + 0.05);
-}
-
-function block(source, selector) {
-  const escaped = selector.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-  const found = new RegExp(`(?:^|\\n)[ \\t]*${escaped}\\s*\\{([^{}]*)\\}`).exec(source);
-  assert.ok(found, `${selector} 규칙이 없다`);
-  return found[1];
-}
-
-const value = (body, name) => new RegExp(`(?:^|[;{\\s])${name}:\\s*([^;]+);`).exec(body)?.[1].trim();
+import { block, contrast, css, datepicker, over, rgb, tokens, value } from './testing/cssColors.js';
 
 const THEMES = {
   light: {
@@ -46,10 +21,7 @@ const THEMES = {
 };
 
 /* 옅게 칠한 칸(생리 기간, 가임기)은 달력의 바탕(surface) 위에 겹친다 */
-function tinted(selector, surface) {
-  const [r, g, b, a] = /rgba\(([^)]+)\)/.exec(block(css, selector))[1].split(',').map(Number);
-  return rgb(surface).map((v, i) => [r, g, b][i] * a + v * (1 - a));
-}
+const tinted = (selector, surface) => over(block(css, selector), rgb(surface));
 
 for (const [name, theme] of Object.entries(THEMES)) {
   const [base, surface, raised] = theme.names.map((token) => value(theme.calendar, token));

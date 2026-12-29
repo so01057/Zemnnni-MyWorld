@@ -17,7 +17,7 @@
 
   --color-text-1: #1A1D21;
   --color-text-2: #495057;
-  --color-text-3: #868E96;
+  --color-text-3: var(--mw-color-text-muted);
 
   --color-today: #E03131;
 
@@ -41,6 +41,7 @@
   --viewer-bg: #0B0D10;
   --viewer-surface: #1C2128;
   --viewer-text: #E6EDF3;
+  --viewer-text-muted: #8B949E;
   --viewer-warning: #E3B341;
   --viewer-danger: #FF7B72;
   /* 기프티콘 크게 보기는 바코드를 찍을 수 있게 테마와 상관없이 밝다 */
@@ -49,6 +50,7 @@
   --bright-border: #C8CDD3;
   --bright-text: #1A1D21;
   --bright-text-2: #495057;
+  --bright-text-muted: #59636E;
   --bright-warning: #8A5C00;
   --bright-danger: #C92A2A;
 }
@@ -64,7 +66,6 @@
 
   --color-text-1: var(--mw-color-text-primary, #e6edf3);
   --color-text-2: var(--mw-color-text-secondary, #adbac7);
-  --color-text-3: #768390;
 
   --shadow-card: 0 1px 3px rgba(0,0,0,0.3), 0 1px 2px rgba(0,0,0,0.2);
   --shadow-modal: 0 20px 60px rgba(0,0,0,0.5);
@@ -703,9 +704,7 @@ span.day-photo-original { aspect-ratio: 4 / 3; }
 /* 좁은 화면에서는 고르기 칸을 줄이지 않고 단추를 다음 줄로 넘긴다 */
 .day-photo-upload .day-photo-upload-target { flex: 1 1 140px; min-width: 0; width: auto; }
 .day-photo-upload .btn-primary { flex-shrink: 0; }
-.day-photo-sheet button[aria-disabled="true"], .day-photo-sheet select[aria-disabled="true"] { opacity: 0.55; cursor: not-allowed; }
-/* 처리 중인 사진 창의 ✕. PlanModal(ui-common Dialog)은 공통 CSS가 같은 모양으로 칠한다 */
-.modal-overlay button[aria-disabled="true"] { opacity: 0.55; cursor: not-allowed; }
+.day-photo-sheet select[aria-disabled="true"] { opacity: 0.55; cursor: not-allowed; }
 .day-photo-upload-status { margin: -4px 0 12px; }
 /* 안내가 없을 때도 aria-live 자리는 남겨 두되 틈을 만들지 않는다 */
 .day-photo-upload-status:empty { margin: 0; }
@@ -758,9 +757,6 @@ span.day-photo-original { aspect-ratio: 4 / 3; }
 .album-toolbar { display: flex; align-items: center; gap: 8px; min-height: 44px; }
 .album-toolbar > :first-child { margin: 0 auto 0 0; min-width: 0; }
 .album-toolbar > button { flex-shrink: 0; min-height: 40px; }
-.album-toolbar button[aria-disabled="true"], .gifticon-expiry-row button[aria-disabled="true"], .photo-viewer button[aria-disabled="true"], .myworld-dialog-actions button[aria-disabled="true"] { opacity: 0.45; cursor: not-allowed; }
-/* 처리 중인 단추는 포커스를 가진 채라 흐리게 하지 않는다 */
-.myworld-dialog-actions button.btn-primary[aria-busy="true"], .myworld-dialog-actions button.btn-danger[aria-busy="true"] { opacity: 1; cursor: progress; }
 .album-calendar { width: auto; max-width: 100%; min-height: 40px; }
 .album-calendar-name, .album-selected-count { font-size: 1.05rem; font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .album-months { display: flex; gap: 6px; overflow-x: auto; padding: 6px 0; }
@@ -879,6 +875,7 @@ span.photo-viewer-img { display: flex; background: transparent; border: none; co
 .photo-viewer-img .myworld-photo-placeholder-short { display: none; }
 .photo-viewer-img .myworld-photo-placeholder-long { display: inline; }
 .photo-viewer-prev, .photo-viewer-next { position: absolute; top: 50%; margin-top: -22px; }
+.photo-viewer-btn[aria-disabled="true"] { opacity: 0.45; cursor: not-allowed; }
 .photo-viewer-prev { left: 8px; }
 .photo-viewer-next { right: 8px; }
 .photo-viewer-message { margin: 0; min-height: 36px; padding: 8px 16px; font-size: 0.88rem; text-align: center; }
@@ -895,6 +892,7 @@ span.photo-viewer-img { display: flex; background: transparent; border: none; co
 }
 .photo-viewer-menu-list button:hover { background: var(--viewer-bg); }
 .photo-viewer-menu-list button.danger { color: var(--viewer-danger); }
+.photo-viewer-menu-list button[aria-disabled="true"], .photo-viewer-menu-list button[aria-disabled="true"]:hover { background: transparent; color: var(--viewer-text-muted); cursor: not-allowed; }
 
 /* ── 앨범 탭의 기프티콘 보관함 ── */
 .album-kind, .gifticon-filter { align-self: flex-start; }
@@ -939,7 +937,8 @@ span.photo-viewer-img { display: flex; background: transparent; border: none; co
 /* 기프티콘 크게 보기: 사진 크게 보기의 자리에 밝은 색을 넣는다 */
 .gifticon-viewer {
   --viewer-bg: var(--bright-bg); --viewer-surface: var(--bright-surface); --viewer-text: var(--bright-text);
-  --viewer-warning: var(--bright-warning); --viewer-danger: var(--bright-danger); --mw-color-warning: var(--bright-warning);
+  --viewer-text-muted: var(--bright-text-muted); --viewer-warning: var(--bright-warning); --viewer-danger: var(--bright-danger); --mw-color-warning: var(--bright-warning);
+  --mw-color-bg-raised: var(--bright-surface); --mw-color-border: var(--bright-border); --mw-color-text-muted: var(--bright-text-muted);
   --photo-badge-bg: var(--bright-surface);
   --color-bg-alt: var(--bright-surface); --color-border: var(--bright-border); --color-text-1: var(--bright-text); --color-text-2: var(--bright-text-2);
   color-scheme: light;
@@ -962,7 +961,6 @@ span.photo-viewer-img { display: flex; background: transparent; border: none; co
 .gifticon-viewer-use { width: min(100%, 420px); min-height: 52px; font-size: 1.05rem; }
 .gifticon-viewer-actions { display: flex; gap: 8px; width: min(100%, 420px); }
 .gifticon-viewer-actions button { flex: 1; min-height: 48px; }
-.gifticon-viewer-actions button[aria-busy="true"] { opacity: 1; cursor: progress; }
 
 /* ── 좁은 화면에서 날짜를 누르면 아래에서 올라오는 그날 창 ── */
 .modal-overlay.day-sheet-overlay { align-items: flex-end; padding: 0; }
@@ -1074,10 +1072,22 @@ span.photo-viewer-img { display: flex; background: transparent; border: none; co
 .btn-primary:hover { background: var(--color-primary-hover); }
 .btn-secondary { background: var(--color-bg-alt); color: var(--color-text-1); border: 1px solid var(--color-border); }
 .btn-secondary:hover { background: var(--color-border); }
-.btn-danger { background: #fff0f0; color: #E03131; border: 1px solid #ffc9c9; }
+.btn-danger { background: #fff0f0; color: var(--mw-color-danger); border: 1px solid #ffc9c9; }
 [data-theme="dark"] .btn-danger { background: rgba(224,49,49,0.14); border-color: rgba(224,49,49,0.3); }
 .btn-ghost { background: transparent; color: var(--color-text-2); padding: 6px 10px; }
 .btn-ghost:hover { background: var(--color-bg-alt); }
+
+/*
+ * 꺼졌거나 처리 중인 글자 단추. 흐리게(opacity) 하지 않고 색으로 알려 글자가 4.5:1 이상으로 읽힌다. 마우스를 올려도 그대로다.
+ * :root는 공통 dialog.css의 opacity(.myworld-dialog-overlay button[aria-disabled])를 이기려고 붙인다.
+ * 주 단추는 테두리가 없어, 크기가 바뀌지 않게 안쪽 그림자로 그린다
+ */
+:root :is(.btn-primary, .btn-secondary, .btn-danger, .btn-ghost, .modal-tab, .modal-close, .myworld-dialog-close):is(:disabled, [aria-disabled="true"]) {
+  opacity: 1; color: var(--mw-color-text-muted); cursor: not-allowed;
+}
+:root :is(.btn-primary, .btn-secondary, .btn-danger):is(:disabled, [aria-disabled="true"]) { background: var(--mw-color-bg-raised); border-color: var(--mw-color-border); }
+:root .btn-primary:is(:disabled, [aria-disabled="true"]) { box-shadow: inset 0 0 0 1px var(--mw-color-border); }
+:root :is(.btn-ghost, .modal-close, .myworld-dialog-close):is(:disabled, [aria-disabled="true"]) { background: transparent; }
 
 /* stroke="currentColor"로 그리는 선 아이콘(달력 이전/다음 달 화살표, 알림 종, 옵션 톱니)들은
    테두리만 있고 배경색이 없어서 포인트 컬러를 적용해도 안 보이던 부분 - 아이콘 자체 색을
@@ -1363,7 +1373,6 @@ span.photo-viewer-img { display: flex; background: transparent; border: none; co
 .invite-code-value { min-width: 0; overflow-wrap: anywhere; font-family: monospace; letter-spacing: 0.08em; }
 .invite-code-actions { display: flex; flex-wrap: wrap; gap: 6px; margin-left: auto; }
 .invite-code-actions button { white-space: nowrap; }
-.invite-code-actions button:disabled { opacity: 0.6; cursor: progress; }
 /* 공유 실패 안내: 공통 경고색(앰버)과 ! 아이콘 */
 .invite-share-warning {
   display: flex; align-items: flex-start; gap: 6px;
@@ -1442,7 +1451,7 @@ span.photo-viewer-img { display: flex; background: transparent; border: none; co
   .plan-view-tab { margin-right: 10px; white-space: nowrap; }
   .calendar-view-switch { margin: 0 0 3px auto; padding: 0; }
   .album-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 3px; }
-  .album-toolbar > button, .album-calendar, .album-month-btn, .album-upload-row button.btn-secondary, .day-photo-upload-failures button, .upload-stop, .upload-actions button, .upload-unread button, .day-photo-upload-again button, .gifticon-expiry-row .btn-ghost { min-height: 44px; }
+  .album-toolbar > button, .album-calendar, .album-month-btn, .album-upload-row button.btn-secondary, .day-photo-upload-failures button, .upload-stop, .upload-actions button, .upload-unread button, .day-photo-upload-again button, .gifticon-expiry-row .btn-ghost, .myworld-dialog-actions button { min-height: 44px; }
   .gifticon-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
   .album-month-btn { border-radius: 22px; }
   .calendar-view-switch .mw-segmented-option { min-width: 44px; padding: 0 8px; }

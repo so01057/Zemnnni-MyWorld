@@ -27,7 +27,7 @@ func captureLog(t *testing.T) *bytes.Buffer {
 	return &buf
 }
 
-func TestFailLogsRedactedPathAndKeepsTheBody(t *testing.T) {
+func TestFailLogsNoAddressAndKeepsTheBody(t *testing.T) {
 	buf := captureLog(t)
 	target := "/pending/" + fakeValue + "/boom"
 	r := httptest.NewRequest(http.MethodGet, target+"?code="+fakeValue+"&page=3", nil)
@@ -39,7 +39,7 @@ func TestFailLogsRedactedPathAndKeepsTheBody(t *testing.T) {
 	if err := json.Unmarshal(buf.Bytes(), &rec); err != nil {
 		t.Fatalf("log line: %v: %s", err, buf.String())
 	}
-	if rec["route"] != "GET /pending/{redacted}/boom" || rec["msg"] != "[response] unhandled error" || rec["error"] != "boom" {
+	if rec["route"] != "GET /*" || rec["msg"] != "[response] unhandled error" || rec["error"] != "boom" {
 		t.Errorf("log = %v", rec)
 	}
 	if s := buf.String(); strings.Contains(s, fakeValue) || strings.Contains(s, "page=3") {
@@ -55,7 +55,7 @@ func TestFailLogsRedactedPathAndKeepsTheBody(t *testing.T) {
 	}
 }
 
-func TestFailKeepsShortPathsAndDoesNotLogKnownErrors(t *testing.T) {
+func TestFailCutsAfterTheServiceAndDoesNotLogKnownErrors(t *testing.T) {
 	buf := captureLog(t)
 	r := httptest.NewRequest(http.MethodGet, "/api/v1/items/42", nil)
 

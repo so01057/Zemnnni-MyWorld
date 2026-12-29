@@ -34,8 +34,12 @@ func (r *ReminderStore) EventsStartingOn(ctx context.Context, day time.Time) ([]
 	})
 }
 
+// EventAssignees leaves out assignees who are no longer members of the event's calendar.
 func (r *ReminderStore) EventAssignees(ctx context.Context, eventID string) ([]string, error) {
-	return platform.Strings(r.svc.pool.Query(ctx, `SELECT user_id FROM pl_event_assignees WHERE event_id = $1 ORDER BY create_dt, id`, eventID))
+	return platform.Strings(r.svc.pool.Query(ctx, `SELECT a.user_id FROM pl_event_assignees a
+		JOIN pl_events e ON e.id = a.event_id
+		JOIN pl_calendar_members m ON m.calendar_id = e.calendar_id AND m.user_id = a.user_id
+		WHERE a.event_id = $1 ORDER BY a.create_dt, a.id`, eventID))
 }
 
 func (r *ReminderStore) CalendarMembers(ctx context.Context, calendarID string) ([]string, error) {

@@ -13,12 +13,17 @@ import ConfirmDialog from '../common/ConfirmDialog.jsx';
 import Field from '../common/Field.jsx';
 import {
   EMPTY_HOLDING_FORM, HOLDINGS_EMPTY_NOTE, INVEST_BASIS_NOTE, LABEL_MAX,
-  avgPriceLabel, avgPriceText, groupByLabel, holdingFormOf, labelsOf, quantityText, saveFailure,
+  avgPriceLabel, avgPriceText, dividendLabel, groupByLabel, holdingFormOf, holdingPatch, labelsOf, pickStock, quantityText, saveFailure,
   searchStatusText, stockOfSearchItem, validateHolding,
 } from './manualHolding.js';
+import { oldDividendNote } from './oldDividend.js';
 import { SEARCH_QUERY_MAX } from '../api/investApi.js';
+import { holdingRename } from '../dashboard/detailHolding.js';
 import { focusAfterRemoval, usePendingFocus } from '../common/focusAfter.js';
 import '../dialogs.css';
+
+/* 창을 연 뒤에 다른 곳에서 그 줄의 종목이 바뀌었다 */
+const STOCK_MOVED = 'INV028';
 
 function Alert({ children }) {
   return (
@@ -173,10 +178,12 @@ export function StockPicker({ investApi, stock, error, onPick }) {
   );
 }
 
-function HoldingForm({ investApi, initial, editing, labels, saving, errors, message, onSubmit, onCancel }) {
+/* dividendNote는 연 줄의 옛 배당금 안내다. 다른 종목을 고르면 그 종목의 것이 아니라 숨긴다 */
+function HoldingForm({ investApi, initial, editing, dividendNote, labels, saving, errors, message, onSubmit, onCancel }) {
   const [form, setForm] = useState(initial);
   const labelListId = useId();
   const set = (key) => (e) => setForm((f) => ({ ...f, [key]: e.target.value }));
+  const otherStock = Boolean(form.stock) && form.stock.stockCode !== initial.stock?.stockCode;
 
   return (
     <form className="dlg-form" noValidate onSubmit={(e) => { e.preventDefault(); onSubmit(form); }}>
@@ -193,7 +200,7 @@ function HoldingForm({ investApi, initial, editing, labels, saving, errors, mess
       </Field>
 
       <StockPicker investApi={investApi} stock={form.stock} error={errors.stockCode}
-        onPick={(stock) => setForm((f) => ({ ...f, stock }))} />
+        onPick={(stock) => setForm((f) => pickStock(f, stock))} />
 
       <div className="dlg-field-pair">
         <Field label="수량 (주)" error={errors.quantity}>
@@ -211,6 +218,15 @@ function HoldingForm({ investApi, initial, editing, labels, saving, errors, mess
         </Field>
       </div>
 
+      <Field label={dividendLabel(form.stock)} error={errors.dividendPerShare}
+        hint="한 주가 한 해에 주는 배당금(세전)입니다. 비우면 알려진 배당금으로 예상 배당을 냅니다."
+        note={otherStock ? '' : dividendNote}>
+        {(field) => (
+          <input {...field} type="text" inputMode="decimal" className="dlg-input" autoComplete="off"
+            value={form.dividendPerShare} onChange={set('dividendPerShare')} />
+        )}
+      </Field>
+
       <Field label="메모 (선택)" error={errors.memo}>
         {(field) => <textarea {...field} className="dlg-input dlg-textarea" rows={2} value={form.memo} onChange={set('memo')} />}
       </Field>
@@ -227,7 +243,11 @@ function HoldingForm({ investApi, initial, editing, labels, saving, errors, mess
   );
 }
 
-export default function ManualHoldingsDialog({ investApi, onClose, onChanged }) {
+/*
+ * onChanged는 저장하거나 지운 뒤에 부른다. 묶음 이름만 바꿨으면 그 바뀜(holdingRename)을 넘긴다.
+ * oldDividendKey는 이 사용자가 "배당 계획"에 적은 값의 저장소 키다. 읽기만 한다
+ */
+export default function ManualHoldingsDialog({ investApi, oldDividendKey, onClose, onChanged }) {
   const [rows, setRows] = useState(null);
   const [loadError, setLoadError] = useState('');
   const [editing, setEditing] = useState(null); /* null = 목록, 'new' = 새 줄, 그 밖 = 고칠 줄 */
@@ -256,17 +276,21 @@ export default function ManualHoldingsDialog({ investApi, onClose, onChanged }) 
   const submit = async (form) => {
     const checked = validateHolding(form);
     if (!checked.body) { setErrors(checked.errors); setMessage(''); return; }
+    const patch = editing === 'new' ? null : holdingPatch(editing, checked.body);
+    if (editing !== 'new' && !patch) { setEditing(null); return; }
     setSaving(true); setErrors({}); setMessage('');
     try {
       if (editing === 'new') await investApi.createManualHolding(checked.body);
-      else await investApi.updateManualHolding(editing.id, checked.body);
+      else await investApi.patchManualHolding(editing.id, patch);
       await load();
       setEditing(null);
-      onChanged?.();
+      onChanged?.(editing === 'new' ? null : holdingRename(editing, checked.body));
     } catch (err) {
       const failure = saveFailure(err?.fields, errorMessage(err, '저장하지 못했습니다.'));
       setErrors(failure.fields);
       setMessage(failure.message);
+      /* 목록만 새로 읽는다. 폼은 열 때의 줄(editing)에 매여 있어 적던 값이 남는다 */
+      if (err?.code === STOCK_MOVED) await load();
     } finally {
       setSaving(false);
     }
@@ -284,7 +308,7 @@ export default function ManualHoldingsDialog({ investApi, onClose, onChanged }) 
       ));
       setDeleteTarget(null);
       await load();
-      onChanged?.();
+      onChanged?.(null);
     } catch (err) {
       setDeleteError(errorMessage(err, '지우지 못했습니다.'));
     } finally {
@@ -313,6 +337,7 @@ export default function ManualHoldingsDialog({ investApi, onClose, onChanged }) 
             investApi={investApi}
             initial={editing === 'new' ? EMPTY_HOLDING_FORM : holdingFormOf(editing)}
             editing={editing !== 'new'}
+            dividendNote={editing === 'new' ? '' : oldDividendNote(oldDividendKey, editing)}
             labels={labelsOf(rows)}
             saving={saving}
             errors={errors}

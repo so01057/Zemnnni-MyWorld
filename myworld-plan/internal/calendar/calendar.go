@@ -294,32 +294,61 @@ func (s *Service) Join(ctx context.Context, code *string, userID string) (Respon
 // RemoveMember lets a member leave, or the owner remove a member. The owner cannot leave. The
 // member is also taken off every assignment in the calendar, so reminders stop.
 func (s *Service) RemoveMember(ctx context.Context, calendarID, targetID, requesterID string) error {
-	return platform.InTx(ctx, s.pool, func(tx platform.DB) error {
+	var events, rules int64
+	err := platform.InTxRetry(ctx, s.pool, func(tx platform.DB) error {
 		if _, err := activeCalendar(ctx, tx, calendarID); err != nil {
 			return err
 		}
-		target, err := findMember(ctx, tx, calendarID, targetID)
+		if err := requireRemovable(ctx, tx, calendarID, targetID, requesterID); err != nil {
+			return err
+		}
+		found, err := lockCalendar(ctx, tx, calendarID, forChange)
 		if err != nil {
 			return err
 		}
-		if target == nil {
-			return planerr.New(planerr.CalendarMemberNotFound)
+		if !found {
+			return planerr.New(planerr.CalendarNotFound)
 		}
-		if requesterID != targetID {
-			if err := requireOwner(ctx, tx, calendarID, requesterID); err != nil {
-				return err
-			}
+		/* Again: the member may have gone or become the owner before the calendar was locked. */
+		if err := requireRemovable(ctx, tx, calendarID, targetID, requesterID); err != nil {
+			return err
 		}
-		if target.Role == RoleOwner {
-			return planerr.New(planerr.CalendarOwnerCannotLeave)
-		}
-		events, rules, err := leave(ctx, tx, calendarID, targetID)
-		if err == nil {
-			slog.InfoContext(ctx, "[CalendarService] 캘린더 멤버 제거 완료", "calendarId", calendarID, "target", targetID,
-				"requester", requesterID, "eventAssignees", events, "ruleAssignees", rules)
-		}
+		events, rules, err = leave(ctx, tx, calendarID, targetID)
 		return err
 	})
+	if err == nil {
+		slog.InfoContext(ctx, "[CalendarService] 캘린더 멤버 제거 완료", "calendarId", calendarID, "target", targetID,
+			"requester", requesterID, "eventAssignees", events, "ruleAssignees", rules)
+	}
+	return err
+}
+
+/*
+ * requireRemovable checks that the target is a member but not the owner, and that the requester is the
+ * target or the owner. A requester from outside gets PLAN002 whoever the target is.
+ */
+func requireRemovable(ctx context.Context, db platform.DB, calendarID, targetID, requesterID string) error {
+	if requesterID != targetID {
+		if _, err := RequireMembership(ctx, db, calendarID, requesterID); err != nil {
+			return err
+		}
+	}
+	target, err := findMember(ctx, db, calendarID, targetID)
+	if err != nil {
+		return err
+	}
+	if target == nil {
+		return planerr.New(planerr.CalendarMemberNotFound)
+	}
+	if requesterID != targetID {
+		if err := requireOwner(ctx, db, calendarID, requesterID); err != nil {
+			return err
+		}
+	}
+	if target.Role == RoleOwner {
+		return planerr.New(planerr.CalendarOwnerCannotLeave)
+	}
+	return nil
 }
 
 // NicknameRequest sets the user's own nickname in one calendar.
@@ -395,10 +424,11 @@ type Release struct {
 // ReleaseCalendarsOf takes a withdrawn user out of every calendar; running it twice changes
 // nothing more. An owned calendar goes to the member who joined first, or is deleted with
 // everything in it when the user was alone. Events and comments the user wrote in shared
-// calendars stay: they are shared records.
+// calendars stay: they are shared records. Each calendar is locked before it is changed, in id
+// order.
 func ReleaseCalendarsOf(ctx context.Context, db platform.DB, userID string) (Release, error) {
 	var out Release
-	rows, err := db.Query(ctx, `SELECT `+memberColumns+` FROM pl_calendar_members WHERE user_id = $1 ORDER BY create_dt, id`, userID)
+	rows, err := db.Query(ctx, `SELECT `+memberColumns+` FROM pl_calendar_members WHERE user_id = $1 ORDER BY calendar_id`, userID)
 	if err != nil {
 		return out, err
 	}
@@ -406,7 +436,14 @@ func ReleaseCalendarsOf(ctx context.Context, db platform.DB, userID string) (Rel
 	if err != nil {
 		return out, err
 	}
-	for _, m := range mine {
+	for _, listed := range mine {
+		m, err := lockMembership(ctx, db, listed)
+		if err != nil {
+			return out, err
+		}
+		if m == nil {
+			continue
+		}
 		if m.Role == RoleOwner {
 			var successor string
 			err := db.QueryRow(ctx, `SELECT user_id FROM pl_calendar_members WHERE calendar_id = $1 AND user_id <> $2
@@ -447,6 +484,18 @@ func ReleaseCalendarsOf(ctx context.Context, db platform.DB, userID string) (Rel
 	return out, nil
 }
 
+/*
+ * lockMembership locks the calendar of a membership read before, for the user to be taken out of it,
+ * and reads the membership again: nil when it or the calendar has gone.
+ */
+func lockMembership(ctx context.Context, db platform.DB, m Member) (*Member, error) {
+	found, err := lockCalendar(ctx, db, m.CalendarID, forChange)
+	if err != nil || !found {
+		return nil, err
+	}
+	return findMember(ctx, db, m.CalendarID, m.UserID)
+}
+
 /* The member row and the member's assignments in that calendar. */
 func leave(ctx context.Context, db platform.DB, calendarID, userID string) (events, rules int64, err error) {
 	if _, err = db.Exec(ctx, `DELETE FROM pl_calendar_members WHERE calendar_id = $1 AND user_id = $2`, calendarID, userID); err != nil {
@@ -466,7 +515,7 @@ func leave(ctx context.Context, db platform.DB, calendarID, userID string) (even
 // after the commit. It locks the calendar row before anything else, the order Hold keeps too, and returns
 // false when another transaction has already deleted the calendar.
 func Purge(ctx context.Context, db platform.DB, calendarID string) (bool, error) {
-	found, err := lockCalendar(ctx, db, calendarID, "FOR UPDATE")
+	found, err := lockCalendar(ctx, db, calendarID, forChange)
 	if err != nil || !found {
 		return false, err
 	}
@@ -490,18 +539,40 @@ func Purge(ctx context.Context, db platform.DB, calendarID string) (bool, error)
 	return true, nil
 }
 
-// Hold keeps the calendar from being deleted until the transaction ends; PLAN001 when it is
-// already gone. Whatever adds rows that belong to the calendar, directly or through an event or a
-// rule, calls it before it writes, or the rows could outlive the calendar: most tables have no
-// foreign key to it. The membership check comes first, so an outsider is never told whether a
-// calendar exists. Holders do not block each other.
+// Hold keeps the calendar from being deleted, and its members from being taken out, until the
+// transaction ends; PLAN001 when it is already gone. Whatever adds rows that belong to the
+// calendar, directly or through an event or a rule, calls it before it writes, or the rows could
+// outlive the calendar: most tables have no foreign key to it. The membership check comes first,
+// so an outsider is never told whether a calendar exists. Holders do not block each other.
 func Hold(ctx context.Context, db platform.DB, calendarID string) error {
-	found, err := lockCalendar(ctx, db, calendarID, "FOR KEY SHARE")
+	found, err := lockCalendar(ctx, db, calendarID, toAdd)
 	if err == nil && !found {
 		return planerr.New(planerr.CalendarNotFound)
 	}
 	return err
 }
+
+// HoldAsMember is Hold for a user of the calendar: PLAN002 when they are not a member, before the
+// calendar is held or once it is. Members read after it stay members until the transaction ends.
+func HoldAsMember(ctx context.Context, db platform.DB, calendarID, userID string) error {
+	if _, err := RequireMembership(ctx, db, calendarID, userID); err != nil {
+		return err
+	}
+	if err := Hold(ctx, db, calendarID); err != nil {
+		return err
+	}
+	_, err := RequireMembership(ctx, db, calendarID, userID)
+	return err
+}
+
+/*
+ * How a calendar row is locked: toAdd by those who add rows to the calendar (they do not block each
+ * other), forChange by those who delete it or take a member out (they wait for everybody).
+ */
+const (
+	toAdd     = "FOR KEY SHARE"
+	forChange = "FOR UPDATE"
+)
 
 func lockCalendar(ctx context.Context, db platform.DB, calendarID, strength string) (bool, error) {
 	n, err := platform.Affected(ctx, db, `SELECT id FROM pl_calendars WHERE id = $1 `+strength, calendarID)

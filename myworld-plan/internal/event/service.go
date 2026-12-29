@@ -12,6 +12,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/so01057/Zemnnni-MyWorld/myworld-plan/internal/calendar"
+	"github.com/so01057/Zemnnni-MyWorld/myworld-plan/internal/holiday"
 	"github.com/so01057/Zemnnni-MyWorld/myworld-plan/internal/jtime"
 	"github.com/so01057/Zemnnni-MyWorld/myworld-plan/internal/notification"
 	"github.com/so01057/Zemnnni-MyWorld/myworld-plan/internal/planerr"
@@ -24,12 +25,11 @@ import (
 // Service holds the event and rule rules.
 type Service struct {
 	pool     *pgxpool.Pool
-	holidays recurrence.Holidays
 	notifier *notification.Service
 }
 
-func NewService(pool *pgxpool.Pool, holidays recurrence.Holidays, notifier *notification.Service) *Service {
-	return &Service{pool: pool, holidays: holidays, notifier: notifier}
+func NewService(pool *pgxpool.Pool, notifier *notification.Service) *Service {
+	return &Service{pool: pool, notifier: notifier}
 }
 
 /* Holiday answers for one request: the same date is asked many times while expanding rules. */
@@ -50,7 +50,7 @@ func (h *holidayCache) IsHoliday(ctx context.Context, d time.Time) (bool, error)
 }
 
 func (s *Service) cachedHolidays() *holidayCache {
-	return &holidayCache{inner: s.holidays, seen: map[time.Time]bool{}}
+	return &holidayCache{inner: holiday.Days{DB: s.pool}, seen: map[time.Time]bool{}}
 }
 
 // InRange lists the events overlapping [from, to]: stored rows (single events, legacy series,
@@ -325,10 +325,7 @@ func (s *Service) Create(ctx context.Context, in CreateRequest, userID string) (
 	var out Response
 	var pending notification.Pending
 	err := platform.InTx(ctx, s.pool, func(tx platform.DB) error {
-		if _, err := calendar.RequireMembership(ctx, tx, platform.Deref(in.CalendarID), userID); err != nil {
-			return err
-		}
-		if err := calendar.Hold(ctx, tx, *in.CalendarID); err != nil {
+		if err := calendar.HoldAsMember(ctx, tx, platform.Deref(in.CalendarID), userID); err != nil {
 			return err
 		}
 		start, end := in.StartDt.Value(), in.EndDt.Value()
@@ -372,10 +369,7 @@ func (s *Service) CreateRule(ctx context.Context, in RuleRequest, userID string)
 	var out RuleResponse
 	var pending notification.Pending
 	err := platform.InTx(ctx, s.pool, func(tx platform.DB) error {
-		if _, err := calendar.RequireMembership(ctx, tx, platform.Deref(in.CalendarID), userID); err != nil {
-			return err
-		}
-		if err := calendar.Hold(ctx, tx, *in.CalendarID); err != nil {
+		if err := calendar.HoldAsMember(ctx, tx, platform.Deref(in.CalendarID), userID); err != nil {
 			return err
 		}
 		start, end := in.StartDt.Value(), in.EndDt.Value()
@@ -532,10 +526,7 @@ func (s *Service) Resolve(ctx context.Context, db platform.DB, id, userID string
 		if err != nil {
 			return Event{}, err
 		}
-		if _, err := calendar.RequireMembership(ctx, db, e.CalendarID, userID); err != nil {
-			return Event{}, err
-		}
-		return e, calendar.Hold(ctx, db, e.CalendarID)
+		return e, calendar.HoldAsMember(ctx, db, e.CalendarID, userID)
 	}
 	ruleID, date, ok := ParseVirtualID(id)
 	if !ok {
@@ -545,10 +536,7 @@ func (s *Service) Resolve(ctx context.Context, db platform.DB, id, userID string
 	if err != nil {
 		return Event{}, err
 	}
-	if _, err := calendar.RequireMembership(ctx, db, x.CalendarID, userID); err != nil {
-		return Event{}, err
-	}
-	if err := calendar.Hold(ctx, db, x.CalendarID); err != nil {
+	if err := calendar.HoldAsMember(ctx, db, x.CalendarID, userID); err != nil {
 		return Event{}, err
 	}
 	e, found, err := findOccurrence(ctx, db, ruleID, date)
@@ -590,7 +578,7 @@ func (s *Service) FindStored(ctx context.Context, db platform.DB, id, userID str
 }
 
 func (s *Service) materialize(ctx context.Context, db platform.DB, x Rule, date time.Time, userID string) (Event, error) {
-	shifted, err := recurrence.Shift(ctx, date, x.pattern(), s.holidays)
+	shifted, err := recurrence.Shift(ctx, date, x.pattern(), holiday.Days{DB: db})
 	if err != nil {
 		return Event{}, err
 	}
@@ -617,7 +605,10 @@ func (s *Service) materialize(ctx context.Context, db platform.DB, x Rule, date 
 		}
 		return stored, err
 	}
-	users, err := platform.Strings(db.Query(ctx, `SELECT user_id FROM pl_recurrence_rule_assignees WHERE rule_id = $1 ORDER BY create_dt, id`, x.ID))
+	/* Only those who are members now: the rule may still name someone who left. */
+	users, err := platform.Strings(db.Query(ctx, `SELECT a.user_id FROM pl_recurrence_rule_assignees a
+		JOIN pl_calendar_members m ON m.calendar_id = $2 AND m.user_id = a.user_id
+		WHERE a.rule_id = $1 ORDER BY a.create_dt, a.id`, x.ID, x.CalendarID))
 	if err != nil {
 		return Event{}, err
 	}
@@ -804,15 +795,15 @@ func (s *Service) ReconcileHolidayChanges(ctx context.Context, changed []time.Ti
 	}
 	updated := 0
 	for _, e := range candidates {
-		weekend, holiday := deref(e.AvoidWeekendYn) == "Y", deref(e.AvoidHolidayYn) == "Y"
-		if !weekend && !holiday {
+		avoidWeekend, avoidHoliday := deref(e.AvoidWeekendYn) == "Y", deref(e.AvoidHolidayYn) == "Y"
+		if !avoidWeekend && !avoidHoliday {
 			continue
 		}
 		direction := deref(e.AdjustDirection)
 		if direction != recurrence.Before && direction != recurrence.After {
 			continue
 		}
-		moved, err := recurrence.ShiftDate(ctx, *e.OriginalLocdate, weekend, holiday, direction, s.holidays)
+		moved, err := recurrence.ShiftDate(ctx, *e.OriginalLocdate, avoidWeekend, avoidHoliday, direction, holiday.Days{DB: s.pool})
 		if err != nil {
 			return updated, err
 		}
