@@ -222,3 +222,73 @@ test('별명 저장이 실패하면 다음에 닫을 때 다시 보낸다', asyn
   await page.settle();
   assert.deepEqual(page.sent, [RENAME, RENAME]);
 });
+
+test('별명을 적고 "닫기" 단추로 닫으면 칸을 떠난 적이 없어도 한 번 저장한다', async (t) => {
+  const { page, view } = await openSettings(t);
+  NICKNAME(view).onChange({ target: { value: '지어낸 새 별명' } });
+  await page.settle();
+  await view.press('닫기');
+  assert.equal(page.shown('CalendarSettingsModal'), undefined);
+  assert.equal(page.sent.filter((line) => line === RENAME).length, 1);
+  assert.deepEqual(page.toasts, []);
+});
+
+for (const [name, rename] of [['거절(400)', () => reply(400, {})], ['끊김', LOST]]) {
+  test(`닫으며 보낸 별명 저장이 ${name}이면 창이 없어도 알린다`, async (t) => {
+    const { page, view } = await openSettings(t, { rename });
+    NICKNAME(view).onChange({ target: { value: '지어낸 새 별명' } });
+    await page.settle();
+    windowOf(view).onClose();
+    await page.settle();
+    assert.equal(page.shown('CalendarSettingsModal'), undefined);
+    assert.deepEqual(page.toasts, ['별명을 저장하지 못했어요. 잠시 뒤 다시 시도해 주세요.']);
+  });
+}
+
+test('닫은 캘린더의 늦은 정보는 그 뒤에 연 다른 캘린더의 설정 창에 뜨지 않는다', async (t) => {
+  const calendars = [FAKE_CALENDAR, { ...FAKE_CALENDAR, id: 'fake-b', calendarName: '지어낸 둘째 캘린더' }];
+  const answers = {};
+  const page = await openApp(t, {
+    on: ({ path }) => {
+      if (path === '/calendars') return reply(200, { data: calendars });
+      const calendar = calendars.find((c) => path === `/calendars/${c.id}`);
+      return calendar && new Promise((resolve) => { answers[calendar.id] = () => resolve(reply(200, { data: { ...calendar, inviteCode: '', members: [] } })); });
+    },
+  });
+  const opened = () => page.shown('CalendarSettingsModal')?.calendar.id;
+  page.options().onSelectSettings('fake-a');
+  await page.settle();
+  page.options().onSelectSettings('fake-b');
+  await page.settle();
+  answers['fake-a']();
+  await page.settle();
+  assert.equal(opened(), undefined, '둘째의 정보가 오기 전에 첫째 것으로 열리지 않는다');
+  answers['fake-b']();
+  await page.settle();
+  assert.equal(opened(), 'fake-b');
+});
+
+for (const [name, path, item, shown] of [
+  ['일정', '/events?', (id) => ({ ...FAKE_EVENT, id }), (page) => Object.values(page.shown('CalendarGrid').eventsByDay).flat().map((ev) => ev.id)],
+  ['예정일', '/period/predictions?', (id) => ({ date: '2026-12-28', nickname: id }), (page) => Object.values(page.shown('CalendarGrid').periodByDay).flat().map((day) => day.nickname)],
+]) {
+  test(`달을 옮긴 뒤 앞 달의 ${name}이 늦게 와도 새로 읽은 것을 덮지 않는다`, async (t) => {
+    const held = [];
+    const page = await openApp(t, {
+      on: (request) => {
+        if (request.path === '/calendars') return reply(200, { data: [FAKE_CALENDAR] });
+        return request.path.startsWith(path) ? new Promise((resolve) => { held.push((id) => resolve(reply(200, { data: [item(id)] }))); }) : undefined;
+      },
+    });
+    const before = held.length;
+    page.shown('CalendarGrid').onOutsideDayClick(new Date(2027, 1, 1));
+    await page.settle();
+    assert.deepEqual([before, held.length], [1, 2]);
+    held[1]('새것');
+    await page.settle();
+    assert.deepEqual(shown(page), ['새것']);
+    held[0]('옛것');
+    await page.settle();
+    assert.deepEqual(shown(page), ['새것']);
+  });
+}

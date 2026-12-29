@@ -1042,11 +1042,18 @@ function PeriodMarkerModal({ markers, settingsKnown, settingsUnread, periodDaysL
   }, [defaultCycleLength]);
   useEffect(() => { setHistoryInput(historyCycleCount != null ? String(historyCycleCount) : ''); }, [historyCycleCount]);
 
-  /* 칸이나 방식을 바꾸면 앞 저장의 안내는 맞지 않는다. 예정일을 다시 받으라는 안내는 그대로 맞아 둔다 */
+  /* 칸이나 방식을 바꾸면 앞 저장의 안내는 맞지 않는다. 예정일을 다시 받으라는 안내는 예정일이 올 때까지 맞다 */
   const editCycle = (set) => (value) => {
     set(value);
-    setCycleNote((now) => (now === CYCLE_DAYS_LATE ? now : ''));
+    setCycleNote((now) => (now === CYCLE_DAYS_LATE && periodDaysLate ? now : ''));
   };
+
+  /* 칸이나 방식이 저장된 값과 다르다. 비운 칸은 저장된 값이 없는 것과 같다 */
+  const isCycleEdited = cycleMode !== (defaultCycleLength != null ? 'FIXED' : 'AVERAGE')
+    || (cycleMode === 'FIXED' && Number(cycleInput) !== (defaultCycleLength ?? 0))
+    || Number(historyInput) !== (historyCycleCount ?? 0);
+  /* 예정일이 왔으면 다시 누르라고 하지 않는다. 그사이 고친 것이 있으면 저장했다고도 하지 않는다 */
+  const shownCycleNote = cycleNote === CYCLE_DAYS_LATE && !periodDaysLate ? (isCycleEdited ? '' : CYCLE_SAVED) : cycleNote;
 
   /* 저장된 값을 모르는 동안에는 어느 방식도 고른 것으로 보이지 않게 한다 */
   const isAverage = settingsKnown && cycleMode === 'AVERAGE';
@@ -1085,7 +1092,8 @@ function PeriodMarkerModal({ markers, settingsKnown, settingsUnread, periodDaysL
 
     setCycleSaving(true);
     try {
-      setCycleNote(await onSaveCycleSettings(changed) ? CYCLE_SAVED : CYCLE_DAYS_LATE);
+      await onSaveCycleSettings(changed);
+      setCycleNote(CYCLE_DAYS_LATE);
     } catch (e) {
       setCycleError(errorMessage(e));
     } finally {
@@ -1124,8 +1132,6 @@ function PeriodMarkerModal({ markers, settingsKnown, settingsUnread, periodDaysL
   };
 
   const isBusy = saving || deleting || cycleSaving;
-  /* 늦게라도 예정일이 왔으면 다시 누르라고 하지 않는다 */
-  const shownCycleNote = cycleNote === CYCLE_DAYS_LATE && !periodDaysLate ? CYCLE_SAVED : cycleNote;
 
   return (
     <PlanModal title={editingId ? 'Pink 기록 수정' : 'Pink 기록'} onClose={onClose} busy={isBusy}>
@@ -1562,7 +1568,7 @@ function EventModal({ mode, initial, calendars, myUserId, api, onClose, onSaved,
 
   const submit = async () => {
     if (!form.title?.trim() || !form.calendarId) return;
-    if (isRecurring && !form.noEndDate && !form.recurrenceUntil) { setError('반복 종료일을 지정하거나 "끝없이 반복"을 선택해주세요.'); return; }
+    if (isRecurring && !form.noEndDate && !form.recurrenceUntil) { setError('반복 종료일을 지정하거나 "끝없이 반복"을 선택해 주세요.'); return; }
     setSaving(true);
     setError('');
     try {
@@ -2071,7 +2077,7 @@ export default function App() {
   /* 계산 방식은 저장됐는데 예정일을 아직 새로 받지 못했다 */
   const [periodDaysLate, setPeriodDaysLate] = useState(false);
   const cycleSaves = useRef(0);
-  /* 저장하지 못하면 던진다. 저장한 뒤 예정일까지 제때 받았으면 true */
+  /* 저장하지 못하면 던진다. 저장한 뒤에는 예정일을 5초까지만 기다린다. 받았는지는 periodDaysLate가 안다 */
   const saveCycleSettings = async (changed) => {
     if (Object.keys(changed).length > 0) {
       await saveSettings(changed);
@@ -2079,7 +2085,7 @@ export default function App() {
       setPeriodDaysLate(true);
     }
     const mine = cycleSaves.current;
-    return finishedWithin([loadPeriodDays().then(() => { if (mine === cycleSaves.current) setPeriodDaysLate(false); })]);
+    await finishedWithin([loadPeriodDays().then(() => { if (mine === cycleSaves.current) setPeriodDaysLate(false); })]);
   };
 
   const [readPeriodMarkers] = useState(createLatestRead);

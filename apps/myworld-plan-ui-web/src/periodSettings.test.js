@@ -189,3 +189,100 @@ test('저장은 됐는데 예정일을 받지 못하면, 저장을 다시 누를
   assert.deepEqual([page.saves.length, page.asked], [1, 4]);
   assert.match(page.text(), /바뀐 것이 없어요/);
 });
+
+/* 예정일의 답을 붙잡은 채 평균 개수 6을 저장하고 5초를 넘긴다. arrive()로 답을 보낸다. asked는 그때까지 예정일을 읽은 횟수다 */
+async function openLate(t) {
+  let days = () => reply(200, { data: [] });
+  const page = await openApp(t, { days: () => days() });
+  await page.openDialog();
+  let send;
+  days = () => new Promise((resolve) => { send = () => resolve(reply(200, { data: [] })); });
+  await page.type(HISTORY, '6');
+  await page.press('저장');
+  await page.pass(5500);
+  assert.match(page.text(), /저장했어요\. 예정일은 아직/);
+  assert.deepEqual([page.saves, page.asked], [[{ historyCycleCount: 6 }], 2]);
+  days = () => reply(200, { data: [] });
+  return { page, arrive: async () => { send(); await page.settle(); } };
+}
+const cycleTab = (page) => elementsIn(page.cells()).find((element) => element.props?.['aria-current']);
+/* 고친 모습: 평균 개수, 고정 주기, 방식. 고정 주기 칸은 "평균으로 계산"이면 없다 */
+const cycleShown = (page) => [page.field(HISTORY).value, page.field(FIXED)?.value, textOf(cycleTab(page))];
+
+const LATE_EDITS = [
+  ['평균 개수를 고치면', (page) => page.type(HISTORY, '9'), ['9', '30', '고정값 사용'], { historyCycleCount: 9 }],
+  ['고정 주기를 고치면', (page) => page.type(FIXED, '28'), ['6', '28', '고정값 사용'], { defaultCycleLength: 28 }],
+  ['고정 주기를 비우면', (page) => page.type(FIXED, ''), ['6', '', '고정값 사용'], null],
+  ['방식을 바꾸면', (page) => page.press('평균으로 계산'), ['6', undefined, '평균으로 계산'], { defaultCycleLength: null }],
+];
+for (const [name, edit, shown, body] of LATE_EDITS) {
+  for (const isBefore of [false, true]) {
+    test(`늦은 예정일이 ${isBefore ? '오기 전에' : '온 뒤에'} ${name}, 저장하지 않은 값 곁에 "저장했어요."가 남지 않는다`, async (t) => {
+      const { page, arrive } = await openLate(t);
+      if (isBefore) {
+        await edit(page);
+        assert.match(page.text(), /저장했어요\. 예정일은 아직/, '예정일이 오기 전에는 다시 누르라는 글이 맞다');
+        await arrive();
+      } else {
+        await arrive();
+        assert.match(page.text(), /저장했어요\.$/m);
+        await edit(page);
+      }
+      assert.doesNotMatch(page.text(), /저장했어요/);
+      assert.deepEqual(cycleShown(page), shown, '고친 값은 남는다');
+      assert.deepEqual([page.saves.length, page.asked], [1, 2], '고치기만으로는 보내지 않는다');
+
+      await page.press('저장');
+      assert.deepEqual(page.saves.slice(1), body ? [body] : []);
+      assert.match(page.text(), body ? /저장했어요\.$/m : /15~60일 사이로/);
+    });
+  }
+}
+
+test('늦은 예정일이 오기 전에 고쳤다가 저장된 값으로 되돌렸으면 "저장했어요."로 바뀐다', async (t) => {
+  const { page, arrive } = await openLate(t);
+  await page.type(HISTORY, '9');
+  await page.type(HISTORY, '6');
+  await arrive();
+  assert.match(page.text(), /저장했어요\.$/m);
+  await page.type(HISTORY, '9');
+  await page.type(HISTORY, '6');
+  assert.doesNotMatch(page.text(), /저장했어요/, '한 번 지운 글은 다시 나오지 않는다');
+});
+
+test('예정일을 기다리는 5초 안에 고친 값도 저장했다고 하지 않는다', async (t) => {
+  let send;
+  let days = () => reply(200, { data: [] });
+  const page = await openApp(t, { days: () => days() });
+  await page.openDialog();
+  days = () => new Promise((resolve) => { send = () => resolve(reply(200, { data: [] })); });
+  await page.type(HISTORY, '6');
+  await page.press('저장');
+  await page.pass(1000);
+  assert.equal(page.busy(), true);
+  await page.type(HISTORY, '9');
+  send();
+  await page.settle();
+  assert.equal(page.busy(), false);
+  assert.equal(page.field(HISTORY).value, '9');
+  assert.doesNotMatch(page.text(), /저장했어요/);
+  assert.deepEqual(page.saves, [{ historyCycleCount: 6 }]);
+});
+
+/* ✕, 바탕, Escape, 뒤로 가기는 모두 PlanModal의 onClose 하나로 온다(onBack을 넘기지 않는다) */
+test('저장하지 않은 주기 값이 있어도 묻지 않고 닫히고 보내지 않으며, 다시 열면 저장된 값이다', async (t) => {
+  const { page, arrive } = await openLate(t);
+  await arrive();
+  await page.type(HISTORY, '9');
+  assert.doesNotMatch(page.text(), /저장했어요/, '닫기 전에 저장된 줄 알게 하지 않는다');
+  const { onClose, onBack } = page.dialog.result.props;
+  assert.equal(onBack, undefined);
+  assert.notEqual(onClose(), false);
+  await page.app.settle();
+  assert.equal(page.shown('PeriodMarkerModal'), undefined);
+  page.dialog = undefined;
+  assert.deepEqual(page.saves, [{ historyCycleCount: 6 }]);
+  await page.openDialog();
+  assert.deepEqual(cycleShown(page), ['6', '30', '고정값 사용']);
+  assert.doesNotMatch(page.text(), /저장했어요/);
+});

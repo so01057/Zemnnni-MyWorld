@@ -2,7 +2,7 @@
  * @작성자 : zemnnni
  * @파일명 : planApp
  * @작성일 : 2026-12-29
- * @설명 : 시험에서만 쓴다(앱이 가져오지 않는다). 실제 App을 esbuild로 묶어 DOM 없이 돌리고, 로그인 훅과 fetch만 지어낸다.
+ * @설명 : 시험에서만 쓴다(앱이 가져오지 않는다). 실제 App을 esbuild로 묶어 DOM 없이 돌리고, 로그인 훅, toast, fetch만 지어낸다.
  */
 import { afterEach, beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
@@ -16,10 +16,12 @@ import { elementsIn, mountHooks, textOf } from '../../../myworld-ui-common/src/t
 
 const here = join(dirname(fileURLToPath(import.meta.url)), '..');
 const reactDir = dirname(createRequire(import.meta.url).resolve('react/package.json'));
-const fakeSession = {
-  name: 'fake-session',
+const fakeParts = {
+  name: 'fake-parts',
   setup(b) {
     b.onLoad({ filter: /[\\/]auth[\\/]useAuthSession\.js$/ }, () => ({ contents: 'export const useAuthSession = () => globalThis.__planTestSession;', loader: 'js' }));
+    /* 공통 toast는 진짜 DOM에 그린다. 시험에서는 띄운 글만 모은다 */
+    b.onLoad({ filter: /[\\/]myworld-ui-common[\\/]src[\\/]toast\.js$/ }, () => ({ contents: 'export const TOAST_DURATION_MS = 8000; export const dismissToast = () => {}; export const showToast = (text) => { globalThis.__planTestToasts.push(text); };', loader: 'js' }));
   },
 };
 
@@ -31,7 +33,7 @@ const load = () => (loaded ??= (async () => {
       resolveDir: here, loader: 'jsx',
     },
     bundle: true, write: false, format: 'esm', platform: 'browser', jsx: 'automatic', logLevel: 'silent',
-    plugins: [fakeSession], alias: { react: reactDir },
+    plugins: [fakeParts], alias: { react: reactDir },
     loader: { '.js': 'jsx', '.css': 'empty', '.svg': 'empty', '.png': 'empty' },
     define: { 'import.meta.env': '{}', 'process.env.NODE_ENV': '"production"' },
   });
@@ -49,11 +51,12 @@ const load = () => (loaded ??= (async () => {
   }
 })());
 
-const GLOBALS = ['window', 'document', 'localStorage', '__planTestSession'];
+const GLOBALS = ['window', 'document', 'localStorage', '__planTestSession', '__planTestToasts'];
 beforeEach(() => {
   const page = new EventTarget();
   globalThis.window = Object.assign(page, { location: { search: '', pathname: '/', origin: 'http://localhost:5176' }, history: { state: null, replaceState() {}, pushState() {} }, setTimeout: (...args) => setTimeout(...args), clearTimeout: (id) => clearTimeout(id), confirm: () => true });
   globalThis.document = Object.assign(new EventTarget(), { documentElement: { style: {}, setAttribute() {}, removeAttribute() {} }, querySelector: () => null, body: {}, activeElement: null });
+  globalThis.__planTestToasts = [];
   globalThis.localStorage = { getItem: () => null, setItem() {}, removeItem() {} };
 });
 afterEach(() => { GLOBALS.forEach((name) => { delete globalThis[name]; }); });
@@ -65,11 +68,11 @@ export const DOWN = () => reply(503, {});
 export const LOST = () => Promise.reject(new TypeError('지어낸 끊김'));
 export const HANGS = ({ signal }) => new Promise((_, reject) => { signal?.addEventListener('abort', () => reject(signal.reason)); });
 
-/* 로그인한 화면. on(요청)이 답을 주면 그것을 쓴다(요청: { method, path, body, options }). reads는 설정 읽기의 답(다 쓰면 마지막 것), save, record, days는 설정 저장, 날짜 기록, 예정일의 답이다. page.saves에는 저장 본문이 쌓인다 */
+/* 로그인한 화면. on(요청)이 답을 주면 그것을 쓴다(요청: { method, path, body, options }). reads는 설정 읽기의 답(다 쓰면 마지막 것), save, record, days는 설정 저장, 날짜 기록, 예정일의 답이다. page.saves에는 저장 본문이, page.toasts에는 띄운 안내의 글이 쌓인다 */
 export async function openApp(t, { reads = [OK], save, record = () => reply(200, { data: null }), days = () => reply(200, { data: [] }), on = () => undefined } = {}) {
   t.mock.timers.enable({ apis: ['setTimeout'] });
   const { React, App, createApiClient, firstWindow } = await load();
-  const page = { saves: [], records: 0, asked: 0, firstWindow };
+  const page = { saves: [], records: 0, asked: 0, toasts: globalThis.__planTestToasts, firstWindow };
   t.mock.method(globalThis, 'fetch', async (url, options = {}) => {
     const method = options.method ?? 'GET';
     const answer = on({ method, path: url.split('/plan').at(-1), body: options.body && JSON.parse(options.body), options });
