@@ -53,3 +53,40 @@ test('스모크는 가린 기록만 저장한다', () => {
   assert.deepEqual([...smoke.matchAll(/writeFileSync\(.*/g)].map((m) => m[0]),
     ['writeFileSync(file, JSON.stringify(scrubEvidence({ gateway, loginId, failures, calls: evidence }), null, 2));']);
 });
+
+const key = ['fk', 'k'.repeat(20)].join('-');
+const session = ['fs', 's'.repeat(18)].join('-');
+const once = ['Zx9', 'q'.repeat(10), '7w'].join('');
+const spaced = ['Fake', 'pa ss', '&1'].join('/');
+const short = ['p', '4', 'q'].join('');
+const basic = Buffer.from(['fake', spaced].join(':')).toString('base64');
+const wide = {
+  calls: [
+    { path: '/a', request: { passwordConfirm: spaced, pw: short, apiKey: key, sessionId: session, inviteCode: once, resetLink: `http://localhost/reset/${once}x`, code: `${once}y` }, status: 400, response: { code: 'FAKE001', statusCode: 400, stockCode: '000001', serviceKey: 'fake', passwordRequired: false } },
+    { path: '/b', status: 200, response: { tokens: [refresh, `${key}1`], token: { value: `${session}1`, expiresIn: 60, issued: true }, 'Set-Cookie': [`sid=${session}2; Path=/`], passwords: { old: `${spaced}3`, next: null } } },
+    { path: `/c?code=${once}z&id_token=${key}2&state=s1`, request: `loginId=fake&password=${encodeURIComponent(`${spaced}4`)}&keep=1`, status: 302, response: `Authorization: Basic ${basic}` },
+    { path: '/d', status: 500, response: `next=${encodeURIComponent(`/x?access_token=${key}3&n=1`)} sent ${encodeURIComponent(`Bearer ${refresh}4`)} ${encodeURIComponent(spaced)} 값 ${short} 다름, ${session}2` },
+    { path: '/e', status: 502, response: `{\\"accessToken\\":\\"${key}5\\",\\"n\\":1} {"sessionKey":123456789012,"password":"${short}9","code":"FAKE002"} Cookie: fake=${session}6` },
+  ],
+};
+
+test('증거 가리기 범위: 칸 이름으로 아는 값과 그 아래 값이 남지 않는다', () => {
+  const { calls } = scrubEvidence(wide);
+  assert.deepEqual(calls[0].request, { passwordConfirm: MASK, pw: MASK, apiKey: MASK, sessionId: MASK, inviteCode: MASK, resetLink: MASK, code: MASK });
+  assert.deepEqual(calls[1].response, { tokens: [MASK, MASK], token: { value: MASK, expiresIn: MASK, issued: true }, 'Set-Cookie': [MASK], passwords: { old: MASK, next: null } });
+});
+
+test('증거 가리기 범위: 글 속의 값이 남지 않는다', () => {
+  const out = JSON.stringify(scrubEvidence(wide));
+  for (const secret of [key, session, once, spaced, encodeURIComponent(spaced), basic, refresh, '123456789012', `"${short}`, ` ${short} `]) assert.ok(!out.includes(secret), `${secret}: ${out}`);
+});
+
+test('증거 가리기 범위: 실패 원인을 볼 값은 남는다', () => {
+  const { calls } = scrubEvidence(wide);
+  assert.deepEqual(calls[0].response, wide.calls[0].response);
+  assert.deepEqual(calls.map((c) => [c.path.split('?')[0], c.status]), [['/a', 400], ['/b', 200], ['/c', 302], ['/d', 500], ['/e', 502]]);
+  assert.match(calls[2].path, /&state=s1$/);
+  assert.match(calls[2].request, /^loginId=fake&password=.*&keep=1$/);
+  assert.match(calls[3].response, / 값 .* 다름, /);
+  assert.match(calls[4].response, /\\"n\\":1\} .*"code":"FAKE002"\}/);
+});
