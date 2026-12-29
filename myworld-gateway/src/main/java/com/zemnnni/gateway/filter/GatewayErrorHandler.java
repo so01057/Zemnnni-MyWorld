@@ -39,6 +39,7 @@ public class GatewayErrorHandler implements ErrorWebExceptionHandler {
             + "<p>주소를 다시 확인하거나 잠시 뒤에 다시 시도해 주세요.</p>"
             + "</body></html>").getBytes(StandardCharsets.UTF_8);
 
+    private static final String DISCONNECT_LOGGED_ATTR = GatewayErrorHandler.class.getName() + ".disconnectLogged";
     private static final int MAX_CAUSES = 5;
     private static final int MAX_FRAMES = 30;
 
@@ -73,11 +74,19 @@ public class GatewayErrorHandler implements ErrorWebExceptionHandler {
         if (!status.is5xxServerError()) {
             log.info("[GatewayErrorHandler] 요청 거절 status={} path={} reason={}", status.value(), path, reason);
         } else if (ClientDisconnectFilter.causedByClient(exchange, ex)) {
-            log.info("[GatewayErrorHandler] 사용자가 끊은 요청 path={} reason={}", path, reason);
+            logClientDisconnect(exchange, reason);
         } else if (ex instanceof ResponseStatusException) {
             log.warn("[GatewayErrorHandler] 서버 오류 status={} path={} reason={}", status.value(), path, reason);
         } else {
             log.error("[GatewayErrorHandler] 서버 오류 status={} path={} reason={} trace={}", status.value(), path, reason, describe(ex));
+        }
+    }
+
+    /* 사용자가 보내다 끊은 요청의 한 줄. 요청이 오류로 끝나든 취소로 끝나든 한 번만 남긴다 */
+    static void logClientDisconnect(final ServerWebExchange exchange, final String reason) {
+        if (exchange.getAttributes().putIfAbsent(DISCONNECT_LOGGED_ATTR, Boolean.TRUE) == null) {
+            log.info("[GatewayErrorHandler] 사용자가 끊은 요청 path={} reason={}",
+                    GatewayLogPaths.redact(exchange.getRequest().getURI().getRawPath()), reason);
         }
     }
 

@@ -1,17 +1,17 @@
 plugins {
-    id 'org.springframework.boot' version '3.2.5' apply false
-    id 'io.spring.dependency-management' version '1.1.4' apply false
+    id 'org.springframework.boot' version '3.5.16' apply false
+    id 'io.spring.dependency-management' version '1.1.7' apply false
     id 'java'
 }
 
 ext {
     // 라이브러리 전역 버전 통합 관리
-    springBootVersion = '3.2.5'
-    postgresqlVersion = '42.7.3'
-    lombokVersion = '1.18.32'
+    springBootVersion = '3.5.16'
+    postgresqlVersion = '42.7.11'
+    lombokVersion = '1.18.46'
     ulidCreatorVersion = '5.2.3'
     querydslVersion = '5.1.0'
-    springCloudVersion = '2023.0.1'
+    springCloudVersion = '2025.0.3'
     awsSdkVersion = '2.25.60'
 }
 
@@ -60,6 +60,11 @@ subprojects {
         /* JwtUtils 는 JWT_SECRET 없이는 뜨지 않는다. 테스트 전용 값이다. */
         environment 'JWT_SECRET', 'test-only-jwt-secret-not-for-production-0123456789'
         finalizedBy 'jacocoTestReport'
+        /* verify는 -q로 돈다. 실패한 시험의 이름과 까닭은 그때도 찍는다 */
+        testLogging.quiet {
+            events 'failed'
+            exceptionFormat 'full'
+        }
     }
 
     /* 테스트 커버리지(JaCoCo). 리포트는 테스트 뒤 자동 생성(build/reports/jacoco).

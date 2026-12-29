@@ -37,7 +37,7 @@ class YuunnmyRouteConfigurationTest {
     }
 
     private RouteDefinition route(final String id) throws Exception {
-        GatewayProperties props = binder("application.yml").bind("spring.cloud.gateway", GatewayProperties.class).get();
+        GatewayProperties props = binder("application.yml").bind("spring.cloud.gateway.server.webflux", GatewayProperties.class).get();
         return props.getRoutes().stream().filter(r -> id.equals(r.getId())).findFirst().orElseThrow();
     }
 

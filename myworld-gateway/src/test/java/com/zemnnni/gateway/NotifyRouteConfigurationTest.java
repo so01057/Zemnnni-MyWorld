@@ -38,7 +38,7 @@ class NotifyRouteConfigurationTest {
     }
 
     private RouteDefinition route(final String id) throws Exception {
-        GatewayProperties props = binder("application.yml").bind("spring.cloud.gateway", GatewayProperties.class).get();
+        GatewayProperties props = binder("application.yml").bind("spring.cloud.gateway.server.webflux", GatewayProperties.class).get();
         return props.getRoutes().stream().filter(r -> id.equals(r.getId())).findFirst().orElseThrow();
     }
 
@@ -71,8 +71,8 @@ class NotifyRouteConfigurationTest {
     @DisplayName("게이트웨이에 응답 시간 제한이 없다(오래 열린 SSE 연결을 게이트웨이가 끊지 않는다)")
     void noResponseTimeoutIsConfigured() throws Exception {
         for (Binder binder : List.of(binder("application.yml"), binder("application.yml", "application-local.yml"))) {
-            assertThat(binder.bind("spring.cloud.gateway.httpclient.response-timeout", Duration.class).isBound()).isFalse();
-            assertThat(binder.bind("spring.cloud.gateway.httpclient.pool.max-life-time", Duration.class).isBound()).isFalse();
+            assertThat(binder.bind("spring.cloud.gateway.server.webflux.httpclient.response-timeout", Duration.class).isBound()).isFalse();
+            assertThat(binder.bind("spring.cloud.gateway.server.webflux.httpclient.pool.max-life-time", Duration.class).isBound()).isFalse();
         }
     }
 }

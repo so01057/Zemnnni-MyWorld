@@ -35,6 +35,9 @@ class GatewayRedisConfigTest {
 
     private static final int DNS_HEADER = 12;
     private static final int TYPE_A = 1;
+    private static final int TYPE_CNAME = 5;
+    /* 답의 이름 자리에 질문의 이름을 가리키는 값 */
+    private static final int QUESTION_NAME = 0xC000 | DNS_HEADER;
 
     private final GatewayRedisConfig config = new GatewayRedisConfig();
 
@@ -87,13 +90,23 @@ class GatewayRedisConfigTest {
     @Test
     @DisplayName("찾은 주소를 기억하지 않는다")
     void resolvesAgain() throws Exception {
+        assertResolvesAgain(GatewayRedisConfigTest::addressReply);
+    }
+
+    @Test
+    @DisplayName("별칭(CNAME)으로 찾은 이름도 기억하지 않는다")
+    void resolvesAliasAgain() throws Exception {
+        assertResolvesAgain(GatewayRedisConfigTest::aliasReply);
+    }
+
+    private static void assertResolvesAgain(final DnsReply reply) throws Exception {
         EventLoopGroup loops = Transports.eventLoopGroupClass() == EpollEventLoopGroup.class
                 ? new EpollEventLoopGroup(1) : new NioEventLoopGroup(1);
         try (DatagramSocket dns = new DatagramSocket(0, InetAddress.getLoopbackAddress());
              DnsAddressResolverGroup resolvers = new DnsAddressResolverGroup(GatewayRedisConfig.uncachedDns()
                      .nameServerProvider(new SingletonDnsServerAddressStreamProvider(
                              new InetSocketAddress(InetAddress.getLoopbackAddress(), dns.getLocalPort()))))) {
-            Thread.ofVirtual().start(() -> answer(dns));
+            Thread.ofVirtual().start(() -> answer(dns, reply));
 
             assertThat(resolve(resolvers, loops)).isEqualTo("127.0.0.1");
             assertThat(resolve(resolvers, loops)).isEqualTo("127.0.0.2");
@@ -116,9 +129,14 @@ class GatewayRedisConfigTest {
         return found.getAddress().getHostAddress();
     }
 
-    /* A 질문마다 끝자리가 하나씩 커지는 주소를 TTL 600초로 답하고, 다른 질문에는 빈 답을 준다 */
-    private static void answer(final DatagramSocket dns) {
-        byte lastOctet = 0;
+    /* A 질문에 대한 답(레코드 수와 내용). count는 처음 이름을 물은 횟수다 */
+    private interface DnsReply {
+        void write(ByteBuffer reply, byte[] query, byte count);
+    }
+
+    /* A 질문마다 reply가 정한 답을 주고, 다른 질문에는 빈 답을 준다 */
+    private static void answer(final DatagramSocket dns, final DnsReply reply) {
+        byte count = 0;
         byte[] buffer = new byte[512];
         while (!dns.isClosed()) {
             try {
@@ -128,20 +146,57 @@ class GatewayRedisConfigTest {
                 while (buffer[end] != 0) {
                     end += buffer[end] + 1;
                 }
-                boolean isA = ByteBuffer.wrap(buffer).getShort(end + 1) == TYPE_A;
                 int questionEnd = end + 5;
-                ByteBuffer reply = ByteBuffer.allocate(512);
-                reply.put(buffer, 0, 2).putShort((short) 0x8180).putShort((short) 1).putShort((short) (isA ? 1 : 0)).putInt(0);
-                reply.put(buffer, DNS_HEADER, questionEnd - DNS_HEADER);
-                if (isA) {
-                    lastOctet++;
-                    reply.putShort((short) 0xC00C).putShort((short) TYPE_A).putShort((short) 1).putInt(600).putShort((short) 4)
-                            .put(new byte[]{127, 0, 0, lastOctet});
+                ByteBuffer out = ByteBuffer.allocate(512);
+                out.put(buffer, 0, 2).putShort((short) 0x8180).putShort((short) 1).putShort((short) 0).putInt(0);
+                out.put(buffer, DNS_HEADER, questionEnd - DNS_HEADER);
+                if (ByteBuffer.wrap(buffer).getShort(end + 1) == TYPE_A) {
+                    if (!isAlias(buffer)) {
+                        count++;
+                    }
+                    reply.write(out, buffer, count);
                 }
-                dns.send(new DatagramPacket(reply.array(), reply.position(), query.getSocketAddress()));
+                dns.send(new DatagramPacket(out.array(), out.position(), query.getSocketAddress()));
             } catch (IOException e) {
                 dns.close();
             }
         }
+    }
+
+    /* 물을 때마다 끝자리가 하나씩 커지는 주소를 TTL 600초로 답한다 */
+    private static void addressReply(final ByteBuffer reply, final byte[] query, final byte count) {
+        answerCount(reply, 1);
+        address(reply, QUESTION_NAME, count);
+    }
+
+    /* 물을 때마다 다른 별칭(a1, a2, …)과 그 주소를 TTL 600초로 답한다. 별칭을 바로 물으면 그 별칭의 주소를 준다 */
+    private static void aliasReply(final ByteBuffer reply, final byte[] query, final byte count) {
+        if (isAlias(query)) {
+            answerCount(reply, 1);
+            address(reply, QUESTION_NAME, (byte) (query[DNS_HEADER + 2] - '0'));
+            return;
+        }
+        answerCount(reply, 2);
+        record(reply, QUESTION_NAME, TYPE_CNAME, 9);
+        int aliasName = 0xC000 | reply.position();
+        reply.put(new byte[]{2, 'a', (byte) ('0' + count), 4, 't', 'e', 's', 't', 0});
+        address(reply, aliasName, count);
+    }
+
+    private static boolean isAlias(final byte[] query) {
+        return query[DNS_HEADER] == 2 && query[DNS_HEADER + 1] == 'a';
+    }
+
+    private static void answerCount(final ByteBuffer reply, final int answers) {
+        reply.putShort(6, (short) answers);
+    }
+
+    private static void address(final ByteBuffer reply, final int name, final byte lastOctet) {
+        record(reply, name, TYPE_A, 4);
+        reply.put(new byte[]{127, 0, 0, lastOctet});
+    }
+
+    private static void record(final ByteBuffer reply, final int name, final int type, final int length) {
+        reply.putShort((short) name).putShort((short) type).putShort((short) 1).putInt(600).putShort((short) length);
     }
 }
