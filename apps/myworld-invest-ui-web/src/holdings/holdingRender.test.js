@@ -171,25 +171,74 @@ test('직접 입력의 종목 검색 칸은 150자까지만 받는다', async ()
 });
 
 /* 고치기 창 하나를 열고, 폼이 넘기는 값(onSubmit)으로 저장한다 */
-async function openEditor(answer = async () => null) {
+async function openEditor(answer = async () => null, { over, oldDividendKey } = {}) {
   const { React, ManualHoldingsDialog } = await loadComponents();
-  const row = { id: 'ROW1', accountLabel: '키움 일반', stockCode: '000001', stockName: '지어낸전자', market: 'KOSPI', currency: 'KRW', quantity: 3, quantityText: '3', avgPrice: 100, avgPriceText: '100', memo: '메모', dividendPerShare: null, dividendPerShareText: null };
+  const row = { id: 'ROW1', accountLabel: '키움 일반', stockCode: '000001', stockName: '지어낸전자', market: 'KOSPI', currency: 'KRW', quantity: 3, quantityText: '3', avgPrice: 100, avgPriceText: '100', memo: '메모', dividendPerShare: null, dividendPerShareText: null, ...over };
   const calls = [];
   const changed = [];
   const investApi = {
     listManualHoldings: async () => { calls.push('목록'); return [row]; },
     patchManualHolding: async (id, body) => { calls.push([id, body]); return answer(); },
   };
-  const view = mountHooks(React, () => ManualHoldingsDialog({ investApi, onClose() {}, onChanged: (rename) => changed.push(rename) }));
+  const view = mountHooks(React, () => ManualHoldingsDialog({ investApi, oldDividendKey, onClose() {}, onChanged: (rename) => changed.push(rename) }));
   await view.settle();
   const shown = (name) => elementsIn(view.result).find((el) => el.type?.name === name);
   shown('HoldingList').props.onEdit(row);
   await view.settle();
   calls.length = 0;
-  return { calls, changed, form: () => shown('HoldingForm')?.props, save: async (change) => { await shown('HoldingForm').props.onSubmit({ ...holdingFormOf(row), ...change }); await view.settle(); } };
+  const add = async () => { shown('HoldingForm').props.onCancel(); await view.settle(); elementsIn(view.result).find((el) => el.props?.['data-holding-add'] === '').props.onClick(); await view.settle(); };
+  return { calls, changed, add, element: () => shown('HoldingForm'), form: () => shown('HoldingForm')?.props, save: async (change) => { await shown('HoldingForm').props.onSubmit({ ...holdingFormOf(row), ...change }); await view.settle(); } };
 }
 
-test('고치기 창: 옮기기 전에 연 창에서 메모만 고치면 메모만 보내고, 고친 것이 없으면 요청 없이 닫는다', async () => {
+/* 이 브라우저에 남은 옛 배당 계획. 쓰거나 지우면 실패한다 */
+function leaveOldDividends(t, data) {
+  const refuse = () => assert.fail('옛 값은 읽기만 한다');
+  globalThis.window = { localStorage: { getItem: (key) => data[key] ?? null, setItem: refuse, removeItem: refuse } };
+  t.after(() => { delete globalThis.window; });
+}
+const OLD_DIVIDENDS = { 'investDividend:user-a': JSON.stringify({ '000001_MANUAL:키움 일반': { dps: '400', frequency: 'QUARTERLY' } }) };
+const OLD_NOTE = '예전에 이 브라우저에 적은 배당금은 한 해 1,600원이에요. 필요하면 다시 적어 주세요.';
+
+test('고치기 창: 옛 배당금은 칸과 이어 읽히는 안내로만 보이고, 칸은 비어 있으며, 저장하지 않으면 아무 요청도 없다', async (t) => {
+  leaveOldDividends(t, OLD_DIVIDENDS);
+  const { createElement: h, renderToStaticMarkup: render } = await loadComponents();
+  const mine = await openEditor(undefined, { oldDividendKey: 'investDividend:user-a' });
+  const { type, props } = mine.element();
+  const html = render(h(type, props));
+  const id = html.match(new RegExp(`<p class="dlg-hint" id="([^"]+)">${OLD_NOTE}</p>`))?.[1];
+  assert.ok(id, html);
+  const input = html.match(/<label class="dlg-label" for="([^"]+)">주당 배당금 \(원, 선택\)<\/label>(<input[^>]*>)/)[2];
+  assert.ok(input.match(/aria-describedby="([^"]+)"/)[1].split(' ').includes(id));
+  assert.match(input, / value=""/);
+  /* 새로 넣는 창에는 없다 */
+  await mine.add();
+  assert.equal(mine.form().editing, false);
+  assert.equal(mine.form().dividendNote, '');
+  assert.deepEqual([mine.calls, mine.changed], [[], []]);
+  for (const options of [{ oldDividendKey: 'investDividend:user-b' }, { oldDividendKey: 'investDividend:user-a', over: { dividendPerShare: 0, dividendPerShareText: '0' } }]) {
+    assert.equal((await openEditor(undefined, options)).form().dividendNote, '');
+  }
+});
+
+test('고치기 창: 다른 종목을 고르면 옛 배당금 안내를 숨기고, 처음 종목으로 돌아오면 다시 보인다', async (t) => {
+  leaveOldDividends(t, OLD_DIVIDENDS);
+  const { React } = await loadComponents();
+  const { type, props } = (await openEditor(undefined, { oldDividendKey: 'investDividend:user-a' })).element();
+  const slot = React.__SECRET_INTERNALS_DO_NOT_USE_OR_YOU_WILL_BE_FIRED.ReactCurrentDispatcher;
+  const form = mountHooks(React, () => { slot.current.useId ??= () => ':지어낸:'; return type(props); });
+  await form.settle();
+  const named = (name) => elementsIn(form.result).filter((el) => el.type?.name === name);
+  const note = () => named('Field').find((el) => el.props.label.startsWith('주당 배당금')).props.note;
+  const pick = async (stock) => { named('StockPicker')[0].props.onPick(stock); await form.settle(); };
+  assert.equal(note(), OLD_NOTE);
+  await pick(null);
+  await pick({ stockCode: '000002', name: '다른전자', market: 'KOSPI', currency: 'KRW' });
+  assert.equal(note(), '');
+  await pick(props.initial.stock);
+  assert.equal(note(), OLD_NOTE);
+});
+
+test('고치기 창: 메모만 고치면 메모만 보내고, 고친 것이 없으면 요청 없이 닫는다', async () => {
   const edited = await openEditor();
   await edited.save({ memo: '새 메모' });
   assert.deepEqual(edited.calls, [['ROW1', { expectedStockCode: '000001', memo: '새 메모' }], '목록']);

@@ -231,6 +231,14 @@ export function avgPriceText(avgPrice, currency) {
   return `$${n.whole}.${n.fraction.padEnd(2, '0')}`;
 }
 
+/* 한 해의 주당 배당금을 말하는 문장의 끝. 통화는 칸의 이름(dividendLabel)과 같게 적는다 */
+export function dividendText(value, currency) {
+  const n = grouped(value);
+  if (!n) return '-';
+  const amount = [n.whole, n.fraction].filter(Boolean).join('.');
+  return currency === 'KRW' ? `${amount}원이에요` : `${amount} USD예요`;
+}
+
 /* 같은 묶음끼리 모아 묶음 이름순으로 보인다. 묶음 안은 받은 순서 그대로 */
 export function groupByLabel(rows) {
   const groups = new Map();

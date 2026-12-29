@@ -323,22 +323,34 @@ test('종목검색 창의 검색 칸은 150자까지만 받는다', async () => 
   assert.equal(input.props.maxLength, 150);
 });
 
-test('로그인하면 옛 배당 계획의 값을 서버로 옮기고, 옮긴 것이 있으면 대시보드를 새로 읽는다', async () => {
-  const stored = { 'investDividend:user-b': JSON.stringify({ 'A_MANUAL:지어낸 묶음': { dps: '10', frequency: 'ANNUAL' } }) };
-  globalThis.window.localStorage = { getItem: (key) => stored[key] ?? null, setItem: (key, value) => { stored[key] = value; }, removeItem: (key) => { delete stored[key]; } };
+test('옛 배당 계획의 값이 남아 있어도 화면을 열고 탭과 직접 입력 창을 보는 것만으로는 아무것도 쓰지 않는다', async () => {
+  const entry = JSON.stringify({ 'A_MANUAL:지어낸 묶음': { dps: '10', frequency: 'ANNUAL' }, A_K1: { dps: '1', frequency: 'ANNUAL' } });
+  const stored = { 'investDividend:user-b': entry, investDividend: entry };
+  const touched = [];
+  globalThis.window.localStorage = {
+    getItem: (key) => stored[key] ?? null,
+    setItem: (key) => { touched.push(key); }, removeItem: (key) => { touched.push(key); },
+  };
   const asked = [];
-  const session = globalThis.__investTestSession;
+  const wrote = [];
+  const { fetch } = globalThis;
+  globalThis.fetch = (url, init) => { if ((init?.method ?? 'GET') !== 'GET') wrote.push(`${init.method} ${url}`); return fetch(url, init); };
+  const write = (method) => async (path) => { wrote.push(`${method} ${path}`); return null; };
   const accessToken = `header.${Buffer.from(JSON.stringify({ sub: 'user-b' })).toString('base64url')}.signature`;
-  globalThis.__investTestSession = { ...session, accessToken, api: {
-    ...session.api,
-    get: async (path) => { asked.push(path.split('/').at(-1)); return path.endsWith('/manual-holdings') ? [{ id: 'ROW1', stockCode: 'A', accountLabel: '지어낸 묶음', dividendPerShare: null }] : null; },
-    patch: async (path, body) => { asked.push([path.split('/').at(-1), body]); },
+  globalThis.__investTestSession = { ...globalThis.__investTestSession, accessToken, api: {
+    get: async (path) => { asked.push(path); return path.endsWith('/manual-holdings') ? [{ id: 'ROW1', stockCode: 'A', accountLabel: '지어낸 묶음', dividendPerShare: null }] : null; },
+    post: write('POST'), put: write('PUT'), patch: write('PATCH'), delete: write('DELETE'),
   } };
   await drawn();
-  const patched = asked.findIndex(Array.isArray);
-  assert.deepEqual(asked[patched], ['ROW1', { expectedStockCode: 'A', dividendPerShare: '10', dividendOnlyIfEmpty: true }]);
-  assert.ok(asked.slice(patched).includes('dashboard'));
-  assert.equal(stored['investDividendMoved:user-b'], 'Y');
+  await send('dashboard', { ...DASHBOARD, hasManual: true });
+  for (const name of ['배당', '거래내역', '보유 종목']) { classed('tab').find((el) => textOf(el).startsWith(name)).props.onClick(); await drawn(); }
+  const menu = elementsIn(view.result).flatMap((el) => Object.values(el.props ?? {})).filter(Array.isArray).flat();
+  menu.find((item) => item?.key === 'manual-holdings').onClick();
+  await drawn();
+  assert.equal(shown('ManualHoldingsDialog').props.oldDividendKey, 'investDividend:user-b');
+  assert.ok(asked.length > 0);
+  assert.deepEqual(wrote, []);
+  assert.deepEqual(touched.filter((key) => key.startsWith('investDividend')), []);
 });
 
 test('시장이나 계좌를 골라 둔 동안만 거래내역과 배당 탭에 전체가 보인다고 적고, 보유 종목 탭에는 없다', async () => {

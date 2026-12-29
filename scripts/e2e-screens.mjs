@@ -428,6 +428,20 @@ const INVEST_MANUAL_DIVIDEND = [
     data: [{ id: 'FAKE-ROW', accountLabel: '지어낸 연금', stockCode: 'FAKE', stockName: 'Made Up Holdings', market: 'NASDAQ', currency: 'USD', quantity: 12.5, quantityText: '12.5', avgPrice: 272.5, avgPriceText: '272.5', dividendPerShare: 1.25, dividendPerShareText: '1.25', memo: null }],
   },
 ];
+/* 없어진 "배당 계획"의 값이 이 브라우저에 남아 있고 서버에는 배당금이 없다. 사용자 id를 모르므로 그 키를 읽을 때 지어낸 값을 준다 */
+const OLD_DIVIDEND_LEFT = `<script>{
+  const { getItem } = Storage.prototype;
+  Storage.prototype.getItem = function (key) {
+    return String(key).startsWith('investDividend:') ? '{"FAKE_MANUAL:지어낸 연금":{"dps":"0.35","frequency":"QUARTERLY"}}' : getItem.call(this, key);
+  };
+}</script>`;
+const investOldDividend = (css = '') => [
+  { ...LARGE_TEXT_PAGE, respond: async (route) => route.fulfill({ status: 200, contentType: 'text/html; charset=utf-8', body: (await (await route.fetch()).text()).replace('<head>', `<head><style>${css}</style>${OLD_DIVIDEND_LEFT}`) }) },
+  ...INVEST_MANUAL_DIVIDEND.slice(0, -1),
+  { ...INVEST_MANUAL_DIVIDEND.at(-1), data: INVEST_MANUAL_DIVIDEND.at(-1).data.map((row) => ({ ...row, dividendPerShare: null, dividendPerShareText: null })) },
+];
+const OPEN_MANUAL_ROW = [{ css: '.header-more-btn' }, { click: '보유 종목 직접 입력' }, { css: '[aria-label="Made Up Holdings 고치기"]' }, { focus: '.dlg-input' }];
+const OLD_DIVIDEND_TEXT = '예전에 이 브라우저에 적은 배당금은 한 해 1.4 USD예요';
 const investTab = (name) => ({ css: `.tab:has-text("${name}")` });
 const FOREIGN_ONLY = { css: '.filter-bar .filter-chip:has-text("해외")' };
 const FILTER_SCOPE_TEXT = '위의 시장·계좌 고르기는 보유 종목에만 적용돼요';
@@ -1937,9 +1951,11 @@ const APPS = {
       { name: 'detail-1024-large-text', only: 'mobile', width: 1024, expectText: '1,080,900원', noText: ['NaN', 'undefined'], fulfill: [LARGE_TEXT_PAGE, ...investDividendDetail(false)], actions: [OPEN_FIRST_HOLDING, { focus: '.stock-dividend-list' }] },
       { name: 'detail-gone', expectText: '지금 대시보드에 이 종목이 없어요', noText: ['NaN', 'undefined'], fulfill: INVEST_DETAIL_GONE, actions: [OPEN_FIRST_HOLDING, { wait: 5000 }, { focus: '.stock-pos-gone' }] },
       {
-        name: 'manual-dividend', expectText: '주당 배당금 (USD, 선택)', noText: ['NaN', 'undefined'], fulfill: INVEST_MANUAL_DIVIDEND,
-        actions: [{ css: '.header-more-btn' }, { click: '보유 종목 직접 입력' }, { css: '[aria-label="Made Up Holdings 고치기"]' }, { focus: '.dlg-input' }],
+        name: 'manual-dividend', expectText: '주당 배당금 (USD, 선택)', noText: ['예전에 이 브라우저에', 'NaN', 'undefined'], fulfill: INVEST_MANUAL_DIVIDEND,
+        actions: OPEN_MANUAL_ROW,
       },
+      { name: 'manual-dividend-old', expectText: OLD_DIVIDEND_TEXT, noText: ['NaN', 'undefined'], fulfill: investOldDividend(), actions: OPEN_MANUAL_ROW },
+      { name: 'manual-dividend-old-320-large-text', only: 'mobile', width: 320, expectText: OLD_DIVIDEND_TEXT, noText: ['NaN', 'undefined'], fulfill: investOldDividend(LARGE_TEXT), actions: [...OPEN_MANUAL_ROW, { focus: '.dlg-hint:has-text("예전에 이 브라우저에")' }] },
       { name: 'loading', mock: 'loading' },
       { name: 'error', mock: 'error' },
       { name: 'silent-login', login: 'silent' },

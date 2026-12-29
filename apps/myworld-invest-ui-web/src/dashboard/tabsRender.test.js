@@ -122,6 +122,34 @@ test('거래가 없으면 없다고, 첫 쪽부터 실패하면 오류와 다시
   assert.equal(failed.rows(), 1);
 });
 
+test('서버가 줄 없는 쪽을 이어서 주면 몇 쪽만 읽고 멈춰 "더 보기"로 이어 가고, 자리는 늘 앞으로 간다', async () => {
+  const api = pagesApi([page(0, 'c1'), page(0, 'c2'), page(0, 'c3'), page(0, 'c4'), page(2, 'c5'), page(0, 'c6'), page(0, 'c7'), page(0, 'c8'), page(0, null)]);
+  const pages = await mountPages(api);
+  assert.deepEqual([api.asked.length, pages.rows(), pages.buttons()], [3, 0, ['더 보기']]);
+  assert.match(pages.text(), /아직 찾은 거래가 없어요/);
+  assert.doesNotMatch(pages.text(), /거래내역이 없어요|모두 불러왔어요/);
+  await pages.press();
+  assert.deepEqual([api.asked.length, pages.rows(), pages.buttons()], [5, 2, ['더 보기']]);
+  /* 줄이 있는 뒤의 빈 쪽: 있던 줄을 두고 버튼이 남는다 */
+  await pages.press();
+  assert.deepEqual([api.asked.length, pages.rows(), pages.buttons()], [8, 2, ['더 보기']]);
+  await pages.press();
+  assert.deepEqual([pages.rows(), pages.buttons()], [2, []]);
+  assert.match(pages.text(), /모두 불러왔어요/);
+  assert.deepEqual(api.asked, [{ types: undefined }, ...['c1', 'c2', 'c3', 'c4', 'c5', 'c6', 'c7', 'c8'].map((cursor) => ({ cursor }))]);
+});
+
+test('빈 쪽을 이어 읽다가 실패하면(INV023) 멈추고 오류를 보이며, 다시 시도하면 이어 간다', async () => {
+  const down = Object.assign(new Error('지어낸 증권사 실패'), { status: 503, code: 'INV023' });
+  const api = pagesApi([page(2, 'c1'), page(0, 'c2'), down, page(0, 'c2'), page(1, null)]);
+  const pages = await mountPages(api);
+  await pages.press();
+  assert.deepEqual([api.asked.length, pages.rows(), pages.buttons()], [3, 2, ['다시 시도']]);
+  assert.match(pages.text(), /지어낸 증권사 실패/);
+  await pages.press();
+  assert.deepEqual([api.asked.length, pages.rows(), pages.buttons()], [5, 3, []]);
+});
+
 const DOWN = [{ keyId: 'K2', accountNickname: '지어낸 둘째 계좌', brokerCode: 'TOSS', reason: 'API_FAILED', message: '지어낸 실패 안내' }];
 const partly = (count, nextCursor) => ({ ...page(count, nextCursor), failedBrokers: DOWN });
 

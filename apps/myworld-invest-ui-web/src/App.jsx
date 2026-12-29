@@ -36,7 +36,7 @@ import StockDividends from './dashboard/StockDividends.jsx';
 import Transactions from './dashboard/Transactions.jsx';
 import BrokerKeyDialog from './keys/BrokerKeyDialog.jsx';
 import ManualHoldingsDialog from './holdings/ManualHoldingsDialog.jsx';
-import { DIVIDEND_KEY, DIVIDEND_MOVED_KEY, moveDividends } from './holdings/moveDividends.js';
+import { DIVIDEND_KEY } from './holdings/oldDividend.js';
 import { focusWhenShown, followOpener, usePendingFocus } from './common/focusAfter.js';
 import { useEscape } from './common/useEscape.js';
 import { INVEST_TOUR_STEPS } from './tour/tourSteps.js';
@@ -1395,8 +1395,7 @@ export default function App() {
     /* 이 브라우저에 남기는 값은 사용자마다 나눈다. 사용자를 모르면(로그인 확인 중, 로그아웃) 키가 null이다 */
     const intervalKey = userStorageKey(INTERVAL_KEY, accessToken);
     const stealthKey  = userStorageKey(STEALTH_KEY, accessToken);
-    const dividendKey = userStorageKey(DIVIDEND_KEY, accessToken);
-    const dividendMovedKey = userStorageKey(DIVIDEND_MOVED_KEY, accessToken);
+    const oldDividendKey = userStorageKey(DIVIDEND_KEY, accessToken);
     const [prefsOwner, setPrefsOwner] = useState(intervalKey);
     const [refreshInterval, setRefreshInterval] = useState(() => loadInterval(intervalKey));
     const [dashboard, setDashboard]       = useState(null);
@@ -1544,16 +1543,6 @@ export default function App() {
             setChartKey(k => k + 1);
         } catch { /* ignore */ } finally { setLoading(false); }
     }, [accessToken, investApi]);
-
-    /* 없어진 "배당 계획"이 이 브라우저에 남긴 값을 한 번 서버로 옮긴다. 끝까지 못 했으면 다음에 열 때 이어서 한다.
-       사용자가 바뀌면 끊는다: 앞 사람의 줄을 뒷사람의 토큰으로 보내면 404라, 옮기지 않고도 끝난 것이 된다 */
-    useEffect(() => {
-        const controller = new AbortController();
-        moveDividends({ valuesKey: dividendKey, movedKey: dividendMovedKey }, investApi, { signal: controller.signal })
-            .then(moved => { if (moved > 0) fetchDashboard(); })
-            .catch(() => {});
-        return () => controller.abort();
-    }, [dividendKey, investApi]);
 
     /* ── SSE 실시간 스트림 연결 ──
        fetch로 읽고 토큰은 Authorization 헤더로만 보낸다(주소에 싣지 않는다).
@@ -1954,6 +1943,7 @@ export default function App() {
             {showManual && (
                 <ManualHoldingsDialog
                     investApi={investApi}
+                    oldDividendKey={oldDividendKey}
                     onClose={() => setShowManual(false)}
                     onChanged={reloadAfterManual}
                 />
