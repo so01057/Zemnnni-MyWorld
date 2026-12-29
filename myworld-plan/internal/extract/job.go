@@ -13,6 +13,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/oklog/ulid/v2"
 
+	"github.com/so01057/Zemnnni-MyWorld/myworld-plan/internal/calendar"
 	"github.com/so01057/Zemnnni-MyWorld/myworld-plan/internal/objectstore"
 	"github.com/so01057/Zemnnni-MyWorld/myworld-plan/internal/platform"
 )
@@ -273,8 +274,7 @@ func (s *Service) FailStale(ctx context.Context) (int64, error) {
 const purgeBatch = 200
 
 // Purge deletes the extractions made more than KeepDays ago, with their candidates and stored
-// sources. Events made from them stay. Like Discard it deletes candidates a calendar may be
-// clearing, so a round runs again after a deadlock.
+// sources. Events made from them stay. It locks the candidates as Discard does.
 func (s *Service) Purge(ctx context.Context) (int, error) {
 	before := platform.Now().AddDate(0, 0, -KeepDays)
 	total := 0
@@ -297,6 +297,9 @@ func (s *Service) Purge(ctx context.Context) (int, error) {
 			ids := make([]string, len(batch))
 			for i, o := range batch {
 				ids[i] = o.id
+			}
+			if _, err := calendar.LockCandidates(ctx, tx, `extraction_id = ANY($1)`, ids); err != nil {
+				return err
 			}
 			if _, err := tx.Exec(ctx, `DELETE FROM pl_event_extraction_items WHERE extraction_id = ANY($1)`, ids); err != nil {
 				return err

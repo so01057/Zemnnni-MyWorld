@@ -6,20 +6,25 @@ import (
 	"encoding/base64"
 	"encoding/binary"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"image"
 	"image/color"
 	"image/jpeg"
 	"io"
 	"math"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"slices"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"testing"
+	"testing/synctest"
 	"time"
 
+	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/oklog/ulid/v2"
 
 	"github.com/so01057/Zemnnni-MyWorld/myworld-plan/internal/objectstore"
@@ -664,21 +669,75 @@ func TestUploadOf(t *testing.T) {
 		t.Errorf("an old source: %q, %q, %v", user, got, ok)
 	}
 	for name, key := range map[string]string{
-		"less than a day old": sourceKey("u1", id(before.Add(time.Second))),
-		"from the future":     sourceKey("u1", id(now.Add(time.Hour))),
-		"not an id":           sourceKey("u1", "2026-12-01"),
-		"upper case":          sourceKey("u1", strings.ToUpper(old)),
-		"no user":             allSources + "/" + old + "/source",
-		"no file":             allSources + "u1/" + old + "/",
-		"no folder":           allSources + "u1/" + old,
-		"deeper":              allSources + "u1/x/" + old + "/source",
-		"a day photo":         "plan/day-photos/u1/" + old + "/source",
-		"a gifticon":          "plan/gifticons/u1/" + old + "/source",
+		"less than a day old":  sourceKey("u1", id(before.Add(time.Second))),
+		"from the future":      sourceKey("u1", id(now.Add(time.Hour))),
+		"not an id":            sourceKey("u1", "2026-12-01"),
+		"upper case":           sourceKey("u1", strings.ToUpper(old)),
+		"no user":              allSources + "/" + old + "/source",
+		"no file":              allSources + "u1/" + old + "/",
+		"no folder":            allSources + "u1/" + old,
+		"deeper":               allSources + "u1/x/" + old + "/source",
+		"deeper in its folder": allSources + "u1/" + old + "/x/source",
+		"a day photo":          "plan/day-photos/u1/" + old + "/source",
+		"a gifticon":           "plan/gifticons/u1/" + old + "/source",
 	} {
 		if user, got, ok := uploadOf(key, before); ok {
 			t.Errorf("%s: %q, %q", name, user, got)
 		}
 	}
+}
+
+/*
+Run looks for abandoned extractions at once and every minute, and reads the stored sources at once
+and every day. The database refuses every connection, which is enough to see when it was asked.
+*/
+func TestRunKeepsItsTimes(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		cfg, err := pgxpool.ParseConfig("postgres://nobody@127.0.0.1:1/none?sslmode=disable")
+		if err != nil {
+			t.Fatal(err)
+		}
+		begin := time.Now()
+		var mu sync.Mutex
+		var asked []time.Duration
+		cfg.ConnConfig.DialFunc = func(context.Context, string, string) (net.Conn, error) {
+			mu.Lock()
+			defer mu.Unlock()
+			if at := time.Since(begin); !slices.Contains(asked, at) {
+				asked = append(asked, at)
+			}
+			return nil, errors.New("refused")
+		}
+		pool, err := pgxpool.NewWithConfig(t.Context(), cfg)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer pool.Close()
+		store := &fullStore{}
+		ctx, stop := context.WithCancel(t.Context())
+		done := make(chan struct{})
+		go func() {
+			defer close(done)
+			NewService(pool, store, nil, Settings{}).Run(ctx)
+		}()
+		time.Sleep(3*time.Minute + time.Second)
+		synctest.Wait()
+		mu.Lock()
+		if want := []time.Duration{0, time.Minute, 2 * time.Minute, 3 * time.Minute}; !slices.Equal(asked, want) {
+			t.Errorf("looked for abandoned ones at %v, want %v", asked, want)
+		}
+		mu.Unlock()
+		if len(store.after) != 1 {
+			t.Errorf("read the sources %d times when it started", len(store.after))
+		}
+		time.Sleep(24 * time.Hour)
+		synctest.Wait()
+		if len(store.after) != 2 {
+			t.Errorf("read the sources %d times in a day", len(store.after))
+		}
+		stop()
+		<-done
+	})
 }
 
 /* fullStore lists as many keys as it is asked for, none of them an upload, and keeps what it was asked. */

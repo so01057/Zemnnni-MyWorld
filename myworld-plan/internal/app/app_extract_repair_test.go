@@ -16,6 +16,7 @@ import (
 	"github.com/so01057/Zemnnni-MyWorld/go-common/authheader"
 
 	"github.com/so01057/Zemnnni-MyWorld/myworld-plan/internal/extract"
+	"github.com/so01057/Zemnnni-MyWorld/myworld-plan/internal/platform"
 )
 
 /* status sends a request without a body and returns its status, 0 when there was no answer. It may run beside the test. */
@@ -32,40 +33,36 @@ func (w *extractWorld) status(u authheader.User, method, path string) int {
 	return resp.StatusCode
 }
 
-/*
-meetInItems makes the two sides that touch several candidates lock them in opposite orders, slowly
-enough to meet: a DELETE from the first, an UPDATE from the last. Which order a statement really
-takes is the planner's choice. The DELETE looks for a deadlock long before the UPDATE does, so it
-is always the one Postgres ends.
-*/
-const meetInItems = `
-CREATE FUNCTION it_meet() RETURNS trigger LANGUAGE plpgsql AS $$
-DECLARE r record;
+/* lockedFirst refuses a statement that changes or deletes candidates while an open one is not locked by its transaction. */
+const lockedFirst = `
+CREATE FUNCTION it_locked_first() RETURNS trigger LANGUAGE plpgsql AS $$
 BEGIN
-	PERFORM set_config('deadlock_timeout', CASE TG_OP WHEN 'DELETE' THEN '150ms' ELSE '10s' END, true);
-	FOR r IN SELECT id FROM pl_event_extraction_items WHERE status = 'OPEN'
-		ORDER BY CASE TG_OP WHEN 'DELETE' THEN seq ELSE -seq END LOOP
-		PERFORM 1 FROM pl_event_extraction_items WHERE id = r.id FOR UPDATE;
-		PERFORM pg_sleep(0.05);
-	END LOOP;
+	IF EXISTS (SELECT 1 FROM pl_event_extraction_items WHERE status = 'OPEN' AND xmax <> pg_current_xact_id()::xid) THEN
+		RAISE EXCEPTION 'candidates are not locked first';
+	END IF;
 	RETURN NULL;
 END $$;
-CREATE TRIGGER it_meet BEFORE UPDATE OR DELETE ON pl_event_extraction_items FOR EACH STATEMENT EXECUTE FUNCTION it_meet()`
+CREATE TRIGGER it_locked_first BEFORE UPDATE OR DELETE ON pl_event_extraction_items FOR EACH STATEMENT EXECUTE FUNCTION it_locked_first()`
 
 // TestIntegrationExtractionMeetsCalendar: discarding an extraction, or deleting an old one, at the
-// moment its calendar is deleted or left. Both end as if they had come one after the other.
+// moment its calendar is deleted or left. Both lock the candidates by id before they touch them, so
+// they end as if they had come one after the other, and neither has to run again.
 func TestIntegrationExtractionMeetsCalendar(t *testing.T) {
 	w := newExtractWorld(t, "myworld_plan_it_extract_meets", nil)
 	friend := authheader.User{ID: "01itxwfr000000000000000000", Role: authheader.RoleUser}
 	w.call(friend, "POST", "/api/v1/plan/membership/join", nil, 200)
-	w.exec(meetInItems)
+	w.exec(lockedFirst)
 	logs := &logBuffer{}
 	before := slog.Default()
 	slog.SetDefault(slog.New(slog.NewJSONHandler(logs, nil)))
 	defer slog.SetDefault(before)
 
 	const calendars = "/api/v1/plan/calendars"
-	/* round makes an extraction whose two candidates are in a new calendar of by, runs both sides at once and returns their statuses. */
+	/*
+		round makes an extraction whose three candidates are in a new calendar of by, holds the one with
+		the lowest id until both sides wait for it, and returns their statuses. That one is neither the
+		first by seq nor the first stored, so a side that goes by either has locked another by then.
+	*/
 	round := func(t *testing.T, by authheader.User, discard func(id string) int, leave func(calID string) int) (string, int, int) {
 		t.Helper()
 		w := w.in(t)
@@ -74,17 +71,45 @@ func TestIntegrationExtractionMeetsCalendar(t *testing.T) {
 		if by.ID != w.owner.ID {
 			w.call(w.owner, "POST", calendars+"/join", map[string]any{"inviteCode": cal["inviteCode"]}, 200)
 		}
-		w.claude.answer(200, claudeSays(found(map[string]any{"title": "하나", "calendar": 2}), found(map[string]any{"title": "둘", "calendar": 2})))
+		w.claude.answer(200, claudeSays(found(map[string]any{"title": "하나", "calendar": 2}), found(map[string]any{"title": "둘", "calendar": 2}),
+			found(map[string]any{"title": "셋", "calendar": 2})))
 		id := w.text()
 		for _, i := range itemsOf(w.settled(w.owner, id)) {
 			if i["calendarId"] != calID {
 				t.Fatalf("candidate %v is not in the new calendar", i)
 			}
 		}
+		lowest := "00" + platform.NewID()[2:]
+		if err := platform.InTx(w.ctx, w.pool, func(tx platform.DB) error {
+			if _, err := tx.Exec(w.ctx, `SELECT id FROM pl_event_extraction_items WHERE extraction_id = $1 FOR UPDATE`, id); err != nil {
+				return err
+			}
+			_, err := tx.Exec(w.ctx, `UPDATE pl_event_extraction_items SET id = $2 WHERE extraction_id = $1 AND seq = 2`, id, lowest)
+			return err
+		}); err != nil {
+			t.Fatal(err)
+		}
+		hold, err := w.pool.Begin(w.ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer func() { _ = hold.Rollback(w.ctx) }()
+		if _, err := hold.Exec(w.ctx, `SELECT id FROM pl_event_extraction_items WHERE id = $1 FOR UPDATE`, lowest); err != nil {
+			t.Fatal(err)
+		}
 		var one, two int
 		var wg sync.WaitGroup
 		wg.Go(func() { one = discard(id) })
 		wg.Go(func() { two = leave(calID) })
+		waitFor(t, func() bool { return lockWaiters(w.ctx, w.pool) == 2 }, "both sides wait for the candidate")
+		free, err := platform.Strings(hold.Query(w.ctx, `SELECT id FROM pl_event_extraction_items
+			WHERE extraction_id = $1 AND id <> $2 FOR UPDATE SKIP LOCKED`, id, lowest))
+		if err != nil || len(free) != 2 {
+			t.Errorf("a side locked another candidate first: %d are free, %v", len(free), err)
+		}
+		if err := hold.Commit(w.ctx); err != nil {
+			t.Fatal(err)
+		}
 		wg.Wait()
 		return id, one, two
 	}
@@ -115,7 +140,7 @@ func TestIntegrationExtractionMeetsCalendar(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			w := w.in(t)
-			met := strings.Count(logs.String(), "deadlock")
+			again := strings.Count(logs.String(), "deadlock")
 			for i := range tc.rounds {
 				id, one, two := round(t, tc.by, tc.discard, tc.leave)
 				if one != 200 || two != 200 {
@@ -125,8 +150,8 @@ func TestIntegrationExtractionMeetsCalendar(t *testing.T) {
 					t.Fatalf("round %d: candidates or the source stay", i)
 				}
 			}
-			if strings.Count(logs.String(), "deadlock") == met {
-				t.Error("the two never met, so this shows nothing")
+			if n := strings.Count(logs.String(), "deadlock") - again; n != 0 {
+				t.Errorf("%d transactions ran again", n)
 			}
 		})
 	}

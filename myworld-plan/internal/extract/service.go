@@ -842,11 +842,13 @@ func (s *Service) DiscardItem(ctx context.Context, id, itemID, userID string) er
 // it is being worked on, and it is not listed or found any more. Events made from it stay. Its row
 // stays, with nothing of the material, for the day's count and for its upload key.
 //
-// It deletes several candidates while a calendar that is deleted or left may be clearing the same
-// ones in another order, so it runs again when that ends in a deadlock.
+// It locks the candidates the way a calendar that is deleted or left does (calendar.LockCandidates).
 func (s *Service) Discard(ctx context.Context, id, userID string) error {
 	err := platform.InTxRetry(ctx, s.pool, func(tx platform.DB) error {
 		if _, err := owned(ctx, tx, id, userID, true); err != nil {
+			return err
+		}
+		if _, err := calendar.LockCandidates(ctx, tx, `extraction_id = $1`, id); err != nil {
 			return err
 		}
 		if _, err := tx.Exec(ctx, `DELETE FROM pl_event_extraction_items WHERE extraction_id = $1`, id); err != nil {
