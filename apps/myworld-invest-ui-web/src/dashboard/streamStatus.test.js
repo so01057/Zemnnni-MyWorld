@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
     IDLE_MIN_MS, IDLE_TICK_MS, IDLE_VERDICT, LATE_MIN_MS, STREAM_ANNOUNCEMENT, STREAM_SIGNAL, STREAM_STATUS,
-    heldMarketOpen, idleVerdict, nextStreamAnnouncement, nextStreamStatus, streamIdleTimeoutMs, streamLateAfterMs,
+    heldMarketOpen, idleVerdict, lateTimeText, nextStreamAnnouncement, nextStreamStatus, streamIdleTimeoutMs, streamLateAfterMs,
 } from './streamStatus.js';
 
 const { CONNECTED, LATE, RECONNECTING, DISCONNECTED } = STREAM_STATUS;
@@ -108,6 +108,13 @@ test('가진 종목이 있는 시장이 하나라도 열려 있어야 열린 것
     assert.equal(heldMarketOpen(held(['KRW', 'JPY'], '지어낸 값', 'OPEN')), false);
     for (const marketState of [undefined, null, {}]) assert.equal(heldMarketOpen({ positions: [{ currency: 'KRW' }], marketState }), false);
     assert.equal(heldMarketOpen(null), false);
+});
+
+test('시세가 얹힌 동안의 늦음 글은 잔고를 읽은 시각이라고 밝히고, 아니면 받은 글 그대로다', () => {
+    const at = new Date(2026, 0, 5, 14, 5, 9);
+    assert.equal(lateTimeText(at, '오후 02:05:09', true), '잔고 14:05');
+    assert.equal(lateTimeText(at, '오후 02:05:09', false), '오후 02:05:09');
+    assert.equal(lateTimeText(null, '', true), '');
 });
 
 const base = { timeoutMs: 30000, tickMs: IDLE_TICK_MS };

@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   EMPTY_HOLDING_FORM, HOLDINGS_EMPTY_NOTE, INVEST_BASIS_NOTE,
-  avgPriceLabel, avgPriceText, groupByLabel, holdingFormOf, labelsOf, normalizePrice, normalizeQuantity, quantityText, saveFailure,
+  avgPriceLabel, avgPriceText, dividendLabel, groupByLabel, holdingFormOf, holdingPatch, labelsOf, normalizeDividend, normalizePrice, normalizeQuantity, pickStock, quantityText, saveFailure,
   searchStatusText, stockOfSearchItem, validateHolding,
 } from './manualHolding.js';
 
@@ -26,7 +26,7 @@ test('안내 문구는 spec에 적힌 글 그대로다', () => {
 test('다 맞으면 보낼 본문을 준다: 앞뒤 공백을 다듬고 평균단가는 글자열로', () => {
   const { errors, body } = validateHolding(filled({ accountLabel: '  키움 일반 ', quantity: ' 10 ', avgPrice: '071500.50', memo: ' 장기 ' }));
   assert.deepEqual(errors, {});
-  assert.deepEqual(body, { accountLabel: '키움 일반', stockCode: '000001', quantity: '10', avgPrice: '71500.5', memo: '장기' });
+  assert.deepEqual(body, { accountLabel: '키움 일반', stockCode: '000001', quantity: '10', avgPrice: '71500.5', dividendPerShare: null, memo: '장기' });
 });
 
 test('빈 폼은 틀린 칸을 한 번에 모두 알려 준다(메모는 비워도 된다)', () => {
@@ -93,7 +93,7 @@ test('검색 결과를 폼의 종목으로: 국내는 원화, 그 밖은 달러'
 
 test('저장된 줄을 고치기 폼으로 바꾼다', () => {
   const form = holdingFormOf({ id: 'ROW1', accountLabel: '키움 일반', stockCode: 'FAKE', stockName: 'Made Up Inc', market: 'NASDAQ', currency: 'USD', quantity: 3, avgPrice: 12.5, memo: null });
-  assert.deepEqual(form, { accountLabel: '키움 일반', stock: US, quantity: '3', avgPrice: '12.5', memo: '' });
+  assert.deepEqual(form, { accountLabel: '키움 일반', stock: US, quantity: '3', avgPrice: '12.5', dividendPerShare: '', dividendFor: 'FAKE', memo: '' });
   assert.equal(holdingFormOf({ stockCode: 'FAKE', currency: 'USD', quantity: 1, avgPrice: 1e-7 }).avgPrice, '0.0000001');
   assert.deepEqual(holdingFormOf(null), EMPTY_HOLDING_FORM);
 });
@@ -157,11 +157,28 @@ test('고쳐 보낼 때 저장된 주당 배당금을 글자열 그대로 함께
   const edited = validateHolding({ ...holdingFormOf(row), memo: '메모만 고침' }).body;
   assert.equal(edited.dividendPerShare, '1.23456789');
   assert.equal(validateHolding(holdingFormOf({ ...row, dividendPerShare: 0, dividendPerShareText: '0' })).body.dividendPerShare, '0');
-  /* 글자열 칸이 없는 옛 응답은 숫자로, 값이 없으면 싣지 않는다 */
+  /* 글자열 칸이 없는 옛 응답은 숫자로, 값이 없거나 비우면 null을 보내 지운다 */
   assert.equal(validateHolding(holdingFormOf({ ...row, dividendPerShareText: undefined })).body.dividendPerShare, '1.23456789');
-  assert.equal('dividendPerShare' in validateHolding(holdingFormOf({ ...row, dividendPerShare: null, dividendPerShareText: null })).body, false);
-  /* 종목을 바꾸면 앞 종목의 배당금을 보내지 않는다 */
-  assert.equal('dividendPerShare' in validateHolding({ ...holdingFormOf(row), stock: KR }).body, false);
+  assert.equal(validateHolding(holdingFormOf({ ...row, dividendPerShare: null, dividendPerShareText: null })).body.dividendPerShare, null);
+  assert.equal(validateHolding({ ...holdingFormOf(row), dividendPerShare: ' ' }).body.dividendPerShare, null);
+});
+
+test('종목을 바꾸면 앞 종목의 배당금을 비우고, 같은 종목을 다시 고르거나 처음 고르면 둔다', () => {
+  const form = { ...filled({ stock: US, dividendPerShare: '1.5' }), dividendFor: 'FAKE' };
+  const cleared = pickStock(form, null);
+  assert.deepEqual([cleared.stock, cleared.dividendPerShare], [null, '1.5']);
+  assert.equal(pickStock(cleared, US).dividendPerShare, '1.5');
+  const changed = pickStock(cleared, KR);
+  assert.deepEqual([changed.dividendPerShare, changed.dividendFor], ['', '000001']);
+  assert.equal(pickStock({ ...EMPTY_HOLDING_FORM, dividendPerShare: '2' }, KR).dividendPerShare, '2');
+});
+
+test('주당 배당금은 비우거나 0 이상, 소수 8자리까지다', () => {
+  for (const [raw, sent] of [['', ''], [' ', ''], ['0', '0'], ['0.00', '0'], ['1200', '1200'], ['1.50', '1.5'], ['0.00000001', '0.00000001']]) assert.equal(normalizeDividend(raw), sent, raw);
+  for (const bad of ['-1', '1e3', '1,000', '0.000000001', '1000000000000', '열']) {
+    assert.equal(validateHolding(filled({ dividendPerShare: bad })).errors.dividendPerShare, '주당 배당금은 0 이상으로, 소수 8자리까지 적을 수 있습니다.', bad);
+  }
+  assert.deepEqual([null, KR, US].map(dividendLabel), ['주당 배당금 (선택)', '주당 배당금 (원, 선택)', '주당 배당금 (USD, 선택)']);
 });
 
 test('같은 묶음끼리 모으고 묶음 이름순으로 보인다', () => {
@@ -171,4 +188,24 @@ test('같은 묶음끼리 모으고 묶음 이름순으로 보인다', () => {
   assert.deepEqual(groupByLabel(rows).map((g) => [g.label, g.items.map((r) => r.id)]), [['가나다', ['B']], ['키움 일반', ['A', 'C']]]);
   assert.deepEqual(labelsOf(rows), ['가나다', '키움 일반']);
   assert.deepEqual(groupByLabel(null), []);
+});
+
+/* 저장된 줄을 연 폼에서 change만 고쳐 보낼 것을 낸다 */
+const SAVED = { id: 'ROW1', accountLabel: '키움 일반', stockCode: '000001', stockName: '지어낸전자', market: 'KOSPI', currency: 'KRW', quantity: 3, quantityText: '3', avgPrice: 100, avgPriceText: '100', memo: '메모', dividendPerShare: 12, dividendPerShareText: '12' };
+const patchOf = (change, row = SAVED) => holdingPatch(row, validateHolding({ ...holdingFormOf(row), ...change }).body);
+
+test('고치기는 창을 열 때와 달라진 칸만, 검사를 거친 모양으로 보낸다', () => {
+  assert.deepEqual(patchOf({ memo: ' 새 메모 ' }), { expectedStockCode: '000001', memo: '새 메모' });
+  assert.deepEqual(patchOf({ quantity: '04.50', accountLabel: '키움 연금' }), { expectedStockCode: '000001', quantity: '4.5', accountLabel: '키움 연금' });
+  assert.deepEqual(patchOf({ dividendPerShare: '' }), { expectedStockCode: '000001', dividendPerShare: null });
+  assert.deepEqual(patchOf({ memo: '' }), { expectedStockCode: '000001', memo: '' });
+  /* 같은 값을 다르게 적은 것은 고친 것이 아니다 */
+  assert.equal(patchOf({ quantity: '3.0', avgPrice: '0100', dividendPerShare: '12.00', memo: '메모 ' }), null);
+  assert.equal(patchOf({}, { ...SAVED, memo: null, dividendPerShare: null, dividendPerShareText: null }), null);
+});
+
+test('종목을 바꾸면 수량과 단가를 늘 함께 보내고, 배당금은 적었을 때만 보낸다', () => {
+  const moved = pickStock(holdingFormOf(SAVED), US);
+  assert.deepEqual(patchOf(moved), { expectedStockCode: '000001', stockCode: 'FAKE', quantity: '3', avgPrice: '100' });
+  assert.deepEqual(patchOf({ ...moved, dividendPerShare: '12' }), { expectedStockCode: '000001', stockCode: 'FAKE', quantity: '3', avgPrice: '100', dividendPerShare: '12' });
 });

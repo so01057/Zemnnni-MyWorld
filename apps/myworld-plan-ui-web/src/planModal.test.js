@@ -34,13 +34,13 @@ test('일정 창의 ✕·바탕 누름·Escape·뒤로 가기는 적은 것이 �
   const body = component(source('App.jsx'), 'EventModal');
   assert.match(body, /<PlanModal\s+onClose=\{requestClose\}/);
   assert.match(body, /closeUnlessBusy\(onClose, saving\)/);
-  assert.match(body, /<DiscardDraftDialog onKeep=\{\(\) => setAsking\(false\)\} onDiscard=\{onClose\}/);
+  assert.match(body, /<DiscardDraftDialog unsure=\{unsure\} onKeep=\{\(\) => setAsking\(false\)\} onDiscard=\{onClose\}/);
 });
 
 for (const [name, busy] of [
   ['EventModal', 'saving'],
   ['AddCalendarModal', 'saving'],
-  ['PeriodMarkerModal', 'saving \\|\\| cycleSaving'],
+  ['PeriodMarkerModal', 'isBusy'],
   ['PeriodShareModal', 'redeeming \\|\\| creating'],
 ]) {
   test(`${name}은 처리 중에 PlanModal을 busy로 열어 둔다`, () => {

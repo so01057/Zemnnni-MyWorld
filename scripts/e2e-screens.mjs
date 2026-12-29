@@ -284,25 +284,173 @@ const openInvestStream = (dashboard, quote, late) => {
       start(controller) {
         const send = (event, data) => controller.enqueue(new TextEncoder().encode(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`));
         send('dashboard', dashboard);
+        if (quote) send('quote', quote);
         if (late) setInterval(() => { if (!init?.signal?.aborted) send('beat', {}); }, 20);
-        else send('quote', quote);
         init?.signal?.addEventListener('abort', () => controller.error(new DOMException('aborted', 'AbortError')));
       },
     });
     return Promise.resolve(new Response(body, { status: 200, headers: { 'Content-Type': 'text/event-stream' } }));
   };
 };
-const investLive = (css = '', late = false) => [
+/* quoted 면 시세가 하나 온다. 늦은 화면에서는 보통 오지 않는다 */
+const investLive = (css = '', late = false, dashboard = INVEST_LIVE, quoted = !late) => [
   {
     match: /^\/$/, method: 'GET',
     respond: async (route) => {
       const html = await (await route.fetch()).text();
-      const head = `<head><style>${css}</style><script>(${openInvestStream})(${JSON.stringify(INVEST_LIVE)}, ${JSON.stringify(INVEST_LIVE_QUOTE)}, ${late});</script>`;
+      const head = `<head><style>${css}</style><script>(${openInvestStream})(${JSON.stringify(dashboard)}, ${JSON.stringify(quoted ? INVEST_LIVE_QUOTE : null)}, ${late});</script>`;
       return route.fulfill({ status: 200, contentType: 'text/html; charset=utf-8', body: html.replace('<head>', () => head) });
     },
   },
-  { match: /\/api\/v1\/invest\/dashboard$/, method: 'GET', data: INVEST_LIVE },
+  { match: /\/api\/v1\/invest\/dashboard$/, method: 'GET', data: dashboard },
 ];
+/* 배당, 거래내역, 지수, 장 마감(T-76g)의 지어낸 응답. 종목·금액·날짜는 실제가 아니다 */
+const INVEST_INDICATORS = {
+  match: /\/api\/v1\/invest\/market\/indicators$/, method: 'GET',
+  data: [
+    { code: 'FAKE1', name: '지어낸 지수', value: 2712.34, change: 12.3, changeRate: 0.46, asOf: '2026-01-05T06:30:00Z' },
+    { code: 'FAKE2', name: '지어낸 해외 지수', value: 18345.67, change: -120.5, changeRate: -0.65, asOf: '2026-01-05T06:30:00Z' },
+    { code: 'FAKE3', name: '원/달러', value: 1380, change: null, changeRate: null, asOf: '2026-01-05T06:30:00Z' },
+  ],
+};
+const hoursLater = (hours) => new Date(Date.now() + hours * 3600000).toISOString();
+const INVEST_CLOSED = { ...INVEST_LIVE, realtime: false, marketState: { KR: { state: 'CLOSED', nextOpen: hoursLater(30) }, US: { state: 'CLOSED', nextOpen: hoursLater(44) } } };
+const INVEST_WITH_DIVIDEND = {
+  ...INVEST_TWO_ACCOUNTS,
+  positions: [
+    { ...INVEST_TWO_ACCOUNTS.positions[0], dividendPerShare: 1440, annualDividend: 144000, annualDividendKrw: 144000 },
+    { ...INVEST_TWO_ACCOUNTS.positions[1], dividendPerShare: null, annualDividend: null, annualDividendKrw: null },
+  ],
+};
+const investJson = (route, data) => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ success: true, data }) });
+const dividendSum = (krw, usd) => {
+  const currencies = [['KRW', krw, 1], ['USD', usd, 1380]].filter(([, gross]) => gross > 0)
+    .map(([currency, gross]) => ({ currency, grossAmount: gross, taxAmount: gross * 0.15, netAmount: gross * 0.85, count: 1 }));
+  const won = krw + usd * 1380;
+  return { currencies, grossKrw: won, taxKrw: won * 0.15, netKrw: won * 0.85 };
+};
+const investDividends = (paid) => [
+  ...investDashboard(INVEST_WITH_DIVIDEND), INVEST_INDICATORS,
+  {
+    match: /\/api\/v1\/invest\/dividends\/summary$/, method: 'GET',
+    respond: (route) => investJson(route, {
+      year: Number(new URL(route.request().url()).searchParams.get('year')), total: paid ? dividendSum(3600000, 24) : dividendSum(0, 0),
+      months: Array.from({ length: 12 }, (_, i) => ({ month: i + 1, ...dividendSum(paid && i % 3 === 1 ? 1200000 * (i < 9 ? 1 : 0) : 0, paid && i === 5 ? 24 : 0) })),
+      stocks: paid ? [{ stockCode: '000001', stockName: '지어낸전자', ...dividendSum(3600000, 0) }, { stockCode: 'FAKE', stockName: 'Made Up Holdings International Incorporated', ...dividendSum(0, 24) }] : [],
+      usdKrwRate: 1380, fxBasis: 'CURRENT', fxNote: '해외 배당은 받은 날이 아니라 지금 환율로 바꾼 금액이에요.', fxMissing: false, collectedAt: null, collecting: false, collectFailed: false,
+    }),
+  },
+];
+const FAKE_TRADE = { tradeDate: '2026-01-05', currency: 'KRW', stockCode: '000001', stockName: '지어낸전자', brokerCode: 'TOSS', accountNickname: '지어낸 일반', settled: true, cancelled: false };
+const FAKE_CASH = { ...FAKE_TRADE, stockCode: null, stockName: null, tradeType: null };
+const FAKE_TRANSACTIONS = [
+  { ...FAKE_TRADE, type: 'BUY', tradeType: 'BUY', quantity: 0, quantityExact: '0.00000001', price: 82000, amount: 1, transactionTime: '2026-01-05T01:12:00Z' },
+  { ...FAKE_TRADE, type: 'SELL', tradeType: 'SELL', quantity: 3, quantityExact: '3', price: null, amount: null, settled: false },
+  { ...FAKE_TRADE, type: 'DIVIDEND', tradeType: null, flow: 'IN', amount: 36000, netAmount: 30600 },
+  { ...FAKE_TRADE, type: 'DIVIDEND', tradeType: null, flow: 'IN', amount: 36000, netAmount: 30600 },
+  { ...FAKE_CASH, type: 'EXCHANGE', flow: 'IN', currency: 'USD', amount: 100, exchangeRate: 1380.5, transactionTime: '2026-01-04T23:05:00Z' },
+  { ...FAKE_CASH, type: 'EXCHANGE', flow: 'OUT', amount: 138050, exchangeRate: 1380.5, transactionTime: '2026-01-04T23:05:00Z' },
+  { ...FAKE_CASH, type: 'DEPOSIT', flow: 'IN', amount: 500000 },
+  { ...FAKE_CASH, type: 'WITHDRAWAL', flow: 'IN', amount: 20000, cancelled: true },
+];
+const FAKE_MORE_TRANSACTIONS = [
+  { ...FAKE_TRADE, type: 'TRANSFER_IN', tradeType: null, flow: 'IN', tradeDate: '2025-12-30', quantityExact: '2.5', price: null, amount: null },
+  { ...FAKE_CASH, type: 'INTEREST', flow: 'IN', tradeDate: '2025-12-29', amount: 12 },
+];
+const INVEST_TRANSACTIONS = [
+  ...investDashboard(INVEST_TWO_ACCOUNTS),
+  {
+    match: /\/api\/v1\/invest\/transactions$/, method: 'GET',
+    respond: (route) => {
+      const asked = new URL(route.request().url()).searchParams;
+      if (asked.has('cursor')) return investJson(route, { transactions: FAKE_MORE_TRANSACTIONS, nextCursor: null, hasNext: false });
+      const types = asked.get('types')?.split(',');
+      if (types) return investJson(route, { transactions: FAKE_TRANSACTIONS.filter((t) => types.includes(t.type)), nextCursor: null, hasNext: false });
+      return investJson(route, { transactions: FAKE_TRANSACTIONS, nextCursor: 'next', hasNext: true });
+    },
+  },
+];
+/*
+ * 계좌 둘 중 하나를 읽지 못한 목록. heals 면 처음 물은 뒤 1초가 지난 요청부터 둘 다 읽힌다. 개발 모드의 화면은 처음에
+ * 두 번 묻고 앞의 것을 버리므로(StrictMode) 몇 번째 요청인지로는 가르지 못한다
+ */
+const firstAskedAt = new WeakMap(); /* page → 시각 */
+const investTransactionsPartly = (heals) => [
+  ...investDashboard(INVEST_TWO_ACCOUNTS),
+  {
+    match: /\/api\/v1\/invest\/transactions$/, method: 'GET',
+    respond: (route) => {
+      const page = pageOf(route);
+      if (!firstAskedAt.has(page)) firstAskedAt.set(page, Date.now());
+      const healed = heals && Date.now() - firstAskedAt.get(page) > 1000;
+      const failedBrokers = [{ keyId: 'K2', accountNickname: '지어낸 둘째 계좌', brokerCode: 'TOSS', reason: 'API_FAILED', message: '지어낸 까닭으로 이 계좌를 불러오지 못했습니다.' }];
+      return investJson(route, { transactions: healed ? FAKE_TRANSACTIONS : FAKE_TRANSACTIONS.slice(0, 3), nextCursor: null, hasNext: false, failedBrokers: healed ? [] : failedBrokers });
+    },
+  },
+];
+/* 문서에 글자를 키우는 css 를 넣는다 */
+const LARGE_TEXT_PAGE = {
+  match: /^\/$/, method: 'GET',
+  respond: async (route) => route.fulfill({ status: 200, contentType: 'text/html; charset=utf-8', body: (await (await route.fetch()).text()).replace('<head>', `<head><style>${LARGE_TEXT}</style>`) }),
+};
+const investDividendDetail = (collectFailed) => [
+  ...investDashboard(INVEST_WITH_DIVIDEND),
+  { match: /\/stocks\/[^/]+\/(chart|price)$/, method: 'GET', data: null },
+  {
+    match: /\/stocks\/[^/]+\/detail$/, method: 'GET',
+    data: { stockCode: '000001', stockName: '지어낸전자', country: 'KR', market: 'KOSPI', currency: 'KRW', currentPrice: 82056, openPrice: 81000, highPrice: 1282500, lowPrice: 1080900, prevClosePrice: 81500, volume: 12345678, tradingAmount: 1234567890123, per: 12.3, pbr: 1.2, eps: 106671, bps: 68380, marketCap: 489000000000000, dividendPerShare: 1440, dividendYield: 1.75, warnings: [{ code: 'FAKE', name: '지어낸 투자주의' }] },
+  },
+  {
+    match: /\/api\/v1\/invest\/dividends$/, method: 'GET',
+    data: {
+      dividends: Array.from({ length: 6 }, (_, i) => ({ id: `FAKE-DIVIDEND-${i}`, payDate: `2025-0${9 - i}-15`, stockCode: '000001', stockName: '지어낸전자', currency: 'KRW', grossAmount: 36000, taxAmount: 5400, netAmount: 30600, cancelled: i === 1, keyId: 'K1' })),
+      nextCursor: null, hasNext: false, collecting: false, collectFailed,
+    },
+  },
+];
+/* 상세를 연 뒤에 오는 대시보드에는 그 종목이 없다. 스트림은 닫힐 때마다 다시 붙으므로 다음 회차에 바뀐다 */
+const openedDetail = new WeakSet(); /* page */
+const INVEST_DETAIL_GONE = [
+  ...investDashboard(INVEST_TWO_ACCOUNTS),
+  {
+    match: /\/api\/v1\/invest\/dashboard\/stream$/, method: 'GET',
+    respond: (route) => {
+      const data = openedDetail.has(pageOf(route)) ? { ...INVEST_TWO_ACCOUNTS, positions: INVEST_TWO_ACCOUNTS.positions.slice(1) } : INVEST_TWO_ACCOUNTS;
+      return route.fulfill({ status: 200, contentType: 'text/event-stream', body: `event: dashboard\ndata: ${JSON.stringify(data)}\n\n` });
+    },
+  },
+  { match: /\/stocks\/[^/]+\/(chart|price|detail)$/, method: 'GET', respond: (route) => { openedDetail.add(pageOf(route)); return investJson(route, null); } },
+];
+const INVEST_MANUAL_DIVIDEND = [
+  ...investDashboard(INVEST_TWO_ACCOUNTS),
+  {
+    match: /\/api\/v1\/invest\/manual-holdings$/, method: 'GET',
+    data: [{ id: 'FAKE-ROW', accountLabel: '지어낸 연금', stockCode: 'FAKE', stockName: 'Made Up Holdings', market: 'NASDAQ', currency: 'USD', quantity: 12.5, quantityText: '12.5', avgPrice: 272.5, avgPriceText: '272.5', dividendPerShare: 1.25, dividendPerShareText: '1.25', memo: null }],
+  },
+];
+/* 없어진 "배당 계획"의 값이 이 브라우저에 남아 있고 서버에는 배당금이 없다. 사용자 id를 모르므로 그 키를 읽을 때 지어낸 값을 준다 */
+const OLD_DIVIDEND_LEFT = `<script>{
+  const { getItem } = Storage.prototype;
+  Storage.prototype.getItem = function (key) {
+    return String(key).startsWith('investDividend:') ? '{"FAKE_MANUAL:지어낸 연금":{"dps":"0.35","frequency":"QUARTERLY"}}' : getItem.call(this, key);
+  };
+}</script>`;
+const investOldDividend = (css = '') => [
+  { ...LARGE_TEXT_PAGE, respond: async (route) => route.fulfill({ status: 200, contentType: 'text/html; charset=utf-8', body: (await (await route.fetch()).text()).replace('<head>', `<head><style>${css}</style>${OLD_DIVIDEND_LEFT}`) }) },
+  ...INVEST_MANUAL_DIVIDEND.slice(0, -1),
+  { ...INVEST_MANUAL_DIVIDEND.at(-1), data: INVEST_MANUAL_DIVIDEND.at(-1).data.map((row) => ({ ...row, dividendPerShare: null, dividendPerShareText: null })) },
+];
+const OPEN_MANUAL_ROW = [{ css: '.header-more-btn' }, { click: '보유 종목 직접 입력' }, { css: '[aria-label="Made Up Holdings 고치기"]' }, { focus: '.dlg-input' }];
+/* 폭 320, 글자 200%에서는 공통 머리말이 넘쳐 "더보기"가 누를 수 없는 자리에 있다. 키보드로 열고, 안내 바로 아래 칸까지 내린다 */
+const OPEN_MANUAL_ROW_BY_KEY = [
+  { focus: '.header-more-btn' }, { press: 'Enter' }, { focus: '[data-tour="manual-holdings"]' }, { press: 'Enter' },
+  { css: '[aria-label="Made Up Holdings 고치기"]' }, { focus: '.dlg-textarea' },
+];
+const OLD_DIVIDEND_TEXT = '예전에 이 브라우저에 적은 배당금은 한 해 1.4 USD예요';
+const investTab = (name) => ({ css: `.tab:has-text("${name}")` });
+const FOREIGN_ONLY = { css: '.filter-bar .filter-chip:has-text("해외")' };
+const FILTER_SCOPE_TEXT = '위의 시장·계좌 고르기는 보유 종목에만 적용돼요';
+const OPEN_FIRST_HOLDING = { css: '.holding-open[data-position-key="K1|KRW|000001"]' };
 const LARGE_TEXT = 'html { font-size: 200% !important; }';
 /* 머리말의 늦음 글에 마지막으로 받은 시각이 함께 보인다 */
 const LATE_TIME_SHOWN = [{ focus: '.sse-late .sse-late-time:visible' }];
@@ -1580,6 +1728,8 @@ const BIG_TEXT = (percent) => ({
   },
 });
 const EVENT_TITLE = '[role="dialog"] input.form-input';
+/* 캘린더 설정의 별명 칸은 마지막 글 칸이다 */
+const NICKNAME = '[role="dialog"] .form-row:has-text("내 별명") input';
 const OPEN_NEW_EVENT = { css: '[data-tour="new-event"]' };
 const SENT_SKIPPED = '그만두어 보내지 않을 장을 보냈습니다(e2e).';
 const sentSkipped = (route) => route.fulfill({ status: 409, contentType: 'application/problem+json', body: JSON.stringify({ status: 409, code: 'FAKE409', detail: SENT_SKIPPED }) });
@@ -1735,6 +1885,7 @@ const BLOG_TOC_ON = (id) => ({ focus: `.toc li.active > a[href="#${id}"]` });
  *            | { scroll: 'bottom' | px } (창을 내린다. 이 조작이 있으면 전체 페이지가 아니라 보이는 화면만 찍어, 떠 있는 공통 머리가 본문 위에 놓인 모습을 남긴다)
  *            | { headerOpaque: true } (공통 머리 .app-header가 화면 맨 위에 붙어 있고 바탕이 불투명해 아래 본문 글을 가리는지 본다)
  *            | { twice: '선택자' } (같은 자리를 빠르게 두 번 누른다) | { hold: '키' } (키를 꾹 눌러 repeat를 보낸다)
+ *            | { tall: { css, min, widths } } (폭마다 찾은 요소의 높이가 모두 min 이상인지 본다)
  *            | { back: true } (브라우저의 뒤로 가기) | { pinch: '선택자' } (그 요소 위에서 두 손가락을 벌린 뒤 한 손가락으로 왼쪽으로 민다. 휴대폰 화면만)
  *   mock: 'error' 면 DATA 요청에 500, 'loading' 이면 응답을 보류한 채 찍는다.
  *   fulfill: [{ match, method?, status?, data?, problem?, respond? }] 이면 그 요청만 지어낸 응답으로 바꾼다(실제 서버로 만들 수 없는 화면).
@@ -1829,6 +1980,32 @@ const APPS = {
       { name: 'quotes-late-901-large-text', only: 'mobile', width: 901, expectText: '값이 늦어지고 있어요', noText: ['NaN', 'undefined'], fulfill: investLive(LARGE_TEXT, true), actions: LATE_TIME_SHOWN },
       { name: 'quotes-late-960-large-text', only: 'mobile', width: 960, expectText: '값이 늦어지고 있어요', noText: ['NaN', 'undefined'], fulfill: investLive(LARGE_TEXT, true), actions: LATE_TIME_SHOWN },
       { name: 'quotes-late', only: 'mobile', noText: ['NaN', 'undefined'], fulfill: investLive('', true), actions: [{ focus: '.stream-phone-notice:has-text("기준")' }] },
+      /* 가장 좁은 폭의 글자 200%에서는 늦음 안내가 세 줄이다. 맨 아래까지 내리면 마지막 카드가 그 위로 다 올라와야 한다 */
+      { name: 'quotes-late-320-large-text', only: 'mobile', width: 320, noText: ['NaN', 'undefined'], fulfill: investLive(LARGE_TEXT, true), actions: [{ focus: '.stream-phone-notice:has-text("기준")' }, { scroll: 'bottom' }] },
+      /* 시세는 왔는데 대시보드만 늦다. 시각이 잔고를 읽은 때라고 밝힌다 */
+      { name: 'quotes-late-balance', noText: ['NaN', 'undefined'], fulfill: investLive('', true, INVEST_LIVE, true), actions: [{ focus: ':is(.sse-late-time, .stream-phone-notice):has-text("잔고"):visible' }] },
+      { name: 'market-closed', expectText: '장 마감', noText: ['시세 실시간', 'NaN', 'undefined'], fulfill: [...investLive('', false, INVEST_CLOSED), INVEST_INDICATORS], actions: [{ focus: '.market-strip:has-text("지어낸 해외 지수")' }] },
+      { name: 'market-closed-320-large-text', only: 'mobile', width: 320, expectText: '장 마감', noText: ['NaN', 'undefined'], fulfill: [...investLive(LARGE_TEXT, false, INVEST_CLOSED), INVEST_INDICATORS] },
+      { name: 'dividends', expectText: '예상 144,000원', noText: ['NaN', 'undefined'], fulfill: investDividends(true), actions: [investTab('배당'), { focus: '.dividend-months' }] },
+      { name: 'dividends-320-large-text', only: 'mobile', width: 320, expectText: '예상 144,000원', noText: ['NaN', 'undefined'], fulfill: [LARGE_TEXT_PAGE, ...investDividends(true)], actions: [investTab('배당'), { focus: '.dividend-months' }] },
+      { name: 'dividends-filtered', only: 'mobile', expectText: FILTER_SCOPE_TEXT, noText: ['NaN', 'undefined'], fulfill: investDividends(true), actions: [FOREIGN_ONLY, investTab('배당'), { focus: '.dividend-months' }] },
+      { name: 'dividends-empty', expectText: '받은 배당이 없어요', noText: ['NaN', 'undefined'], fulfill: investDividends(false), actions: [investTab('배당')] },
+      { name: 'transactions', expectText: '모두 불러왔어요', noText: ['1e-8', 'NaN', 'undefined'], fulfill: INVEST_TRANSACTIONS, actions: [investTab('거래내역'), { click: '더 보기' }, { focusedOn: '.tx-end' }] },
+      { name: 'transactions-filtered', only: 'mobile', expectText: FILTER_SCOPE_TEXT, noText: ['NaN', 'undefined'], fulfill: INVEST_TRANSACTIONS, actions: [FOREIGN_ONLY, investTab('거래내역'), { focus: '.tx-more-btn' }] },
+      { name: 'transactions-one-failed', expectText: '읽지 못한 계좌 1개의 거래는 빠졌어요', noText: ['모두 불러왔어요', 'NaN', 'undefined'], fulfill: investTransactionsPartly(false), actions: [investTab('거래내역'), { focus: '.failed-brokers + .tx-more button' }] },
+      { name: 'transactions-one-failed-retried', only: 'mobile', expectText: '모두 불러왔어요', noText: ['읽지 못한 계좌', '불러오지 못한 계좌'], fulfill: investTransactionsPartly(true), actions: [investTab('거래내역'), { focus: '.failed-brokers + .tx-more button' }, { wait: 1200 }, { press: 'Enter' }, { wait: 500 }, { focusedOn: '[aria-label="거래 유형"] .filter-chip.active' }] },
+      { name: 'transactions-dividend', only: 'mobile', expectText: '정산 30,600원', noText: ['매수', '매도', 'NaN', 'undefined'], fulfill: INVEST_TRANSACTIONS, actions: [investTab('거래내역'), { css: '.filter-chip:has-text("배당")' }] },
+      { name: 'detail-dividends', expectText: '유의 · 지어낸 투자주의', noText: ['NaN', 'undefined'], fulfill: investDividendDetail(false), actions: [OPEN_FIRST_HOLDING, { focus: '.stock-dividend-list' }] },
+      { name: 'detail-dividends-failed', only: 'mobile', expectText: '일부 계좌의 배당을 모으지 못했어요', noText: ['NaN', 'undefined'], fulfill: investDividendDetail(true), actions: [OPEN_FIRST_HOLDING, { focus: '.stock-dividend-list' }] },
+      /* 글자 200%에서 시세 정보와 보유 현황의 값이 카드 밖으로 잘리지 않아야 한다 */
+      { name: 'detail-1024-large-text', only: 'mobile', width: 1024, expectText: '1,080,900원', noText: ['NaN', 'undefined'], fulfill: [LARGE_TEXT_PAGE, ...investDividendDetail(false)], actions: [OPEN_FIRST_HOLDING, { focus: '.stock-dividend-list' }] },
+      { name: 'detail-gone', expectText: '지금 대시보드에 이 종목이 없어요', noText: ['NaN', 'undefined'], fulfill: INVEST_DETAIL_GONE, actions: [OPEN_FIRST_HOLDING, { wait: 5000 }, { focus: '.stock-pos-gone' }] },
+      {
+        name: 'manual-dividend', expectText: '주당 배당금 (USD, 선택)', noText: ['예전에 이 브라우저에', 'NaN', 'undefined'], fulfill: INVEST_MANUAL_DIVIDEND,
+        actions: OPEN_MANUAL_ROW,
+      },
+      { name: 'manual-dividend-old', expectText: OLD_DIVIDEND_TEXT, noText: ['NaN', 'undefined'], fulfill: investOldDividend(), actions: OPEN_MANUAL_ROW },
+      { name: 'manual-dividend-old-320-large-text', only: 'mobile', width: 320, expectText: OLD_DIVIDEND_TEXT, noText: ['NaN', 'undefined'], fulfill: investOldDividend(LARGE_TEXT), actions: OPEN_MANUAL_ROW_BY_KEY },
       { name: 'loading', mock: 'loading' },
       { name: 'error', mock: 'error' },
       { name: 'silent-login', login: 'silent' },
@@ -1845,7 +2022,7 @@ const APPS = {
       { name: 'new-event', seed: true, actions: [{ css: '[data-tour="new-event"]' }, { wait: 400 }] },
       /* 적은 것이 없으면 뒤로 가기 한 번에 창만 닫힌다. "취소"로 닫은 뒤에도 헛도는 칸이 없다 */
       {
-        name: 'new-event-back', seed: true, only: 'mobile', noText: ['적던 일정을 버릴까요?'],
+        name: 'new-event-back', seed: true, only: 'mobile', noText: ['적던 내용을 버릴까요?'],
         actions: [...WEEK_THEN_MONTH, OPEN_NEW_EVENT, { back: true }, { focus: NO_DIALOG }, OPEN_NEW_EVENT, { fill: [EVENT_TITLE, '지어낸 버릴 일정'] }, { click: '취소' }, { focus: NO_DIALOG }, ...LEFT_TO_WEEK],
       },
       /* 날짜 창 → 새 일정으로 이어져도 뒤로 가기 한 번씩이다 */
@@ -1858,22 +2035,41 @@ const APPS = {
       },
       /* 적은 것이 있으면 뒤로 가기, Escape, ✕ 모두 묻는다. 묻는 창의 뒤로 가기와 Escape는 그 창만 닫고 값과 포커스가 남는다 */
       {
-        name: 'new-event-discard', seed: true, expectText: '적던 일정을 버릴까요?',
+        name: 'new-event-discard', seed: true, expectText: '적던 내용을 버릴까요?',
         actions: [
           OPEN_NEW_EVENT, { fill: [EVENT_TITLE, '지어낸 적던 일정'] },
           { back: true }, { focused: '계속 쓰기' }, { back: true }, { focusedOn: EVENT_TITLE }, { valueIs: [EVENT_TITLE, '지어낸 적던 일정'] },
           { press: 'Escape' }, { wait: 300 }, { focused: '계속 쓰기' }, { press: 'Escape' }, { wait: 300 }, { focusedOn: EVENT_TITLE },
           { css: '.myworld-dialog-close' }, { click: '계속 쓰기' }, { valueIs: [EVENT_TITLE, '지어낸 적던 일정'] },
           { focus: EVENT_TITLE }, { back: true }, { focused: '계속 쓰기' },
+          { mobile: true, tall: { css: '.myworld-dialog-actions button', min: 44, widths: [320, 360, 390] } },
         ],
       },
       /* 고쳤다가 되돌리면 묻지 않고, "버리기"는 두 창을 함께 닫는다 */
       {
-        name: 'new-event-discarded', seed: true, only: 'mobile', noText: ['지어낸 버릴 일정', '적던 일정을 버릴까요?'],
+        name: 'new-event-discarded', seed: true, only: 'mobile', noText: ['지어낸 버릴 일정', '적던 내용을 버릴까요?'],
         actions: [
           ...WEEK_THEN_MONTH, OPEN_NEW_EVENT, { fill: [EVENT_TITLE, '지어낸 버릴 일정'] }, { fill: [EVENT_TITLE, ''] }, { press: 'Escape' }, { focus: NO_DIALOG },
           OPEN_NEW_EVENT, { fill: [EVENT_TITLE, '지어낸 버릴 일정'] }, { back: true }, { click: '버리기' }, { focus: NO_DIALOG }, ...LEFT_TO_WEEK,
         ],
+      },
+      /* 저장이 5xx면 저장됐는지 모른다고 하고, 닫을 때 묻는 글도 그렇게 바뀐다 */
+      {
+        name: 'new-event-unsure', seed: true, expectText: '저장됐는지 확인하지 못했어요. 닫으면 적은 내용은 이 화면에서 사라져요.',
+        fulfill: [{ match: /\/plan\/events$/, method: 'POST', status: 502, problem: { code: 'COMMON502' } }], expectRequest: [/\/plan\/events\?/],
+        actions: [
+          OPEN_NEW_EVENT, { fill: [EVENT_TITLE, '지어낸 모르는 일정'] }, { click: '저장' },
+          { focus: '[role="dialog"]:has([role="alert"]:has-text("저장됐는지 알 수 없어요. 달력에서 확인해 주세요.")) .btn-primary:enabled' }, { back: true }, { focused: '계속 쓰기' },
+        ],
+      },
+      /* 별명을 적고 뒤로 가기나 Escape로 닫아도 저장돼, 다시 열면 남아 있다 */
+      {
+        name: 'nickname-back', seed: true, only: 'mobile',
+        actions: ['back', 'press'].flatMap((how) => [
+          { css: PLAN_OPTIONS }, { css: '.calendar-item [title="캘린더 설정"]' }, { fill: [NICKNAME, `지어낸 별명 ${how}`] },
+          how === 'back' ? { back: true } : { press: 'Escape' }, { focus: NO_DIALOG }, { wait: 500 },
+          { css: PLAN_OPTIONS }, { css: '.calendar-item [title="캘린더 설정"]' }, { wait: 500 }, { valueIs: [NICKNAME, `지어낸 별명 ${how}`] }, { press: 'Escape' }, { focus: NO_DIALOG },
+        ]),
       },
       /* 휴대폰은 날짜를 눌러 그날 창을 열어야 일정이 보인다. 시드 일정이 오늘이라 처음 고른 칸(오늘)을 누른다 */
       { name: 'day-sheet', seed: true, only: 'mobile', actions: [{ css: '.calendar-cell.selected' }, { wait: 400 }, { atBottom: '.day-sheet' }] },
@@ -1944,6 +2140,15 @@ const APPS = {
           { select: ['[role="dialog"] select', 'Pink 종료'] }, { focusedOn: '[role="dialog"]:has(input[type="number"]:enabled) select' }, { selected: ['[role="dialog"] select', 'Pink 종료'] },
           { scroll: 0 },
         ],
+      },
+      /* 저장은 됐는데 다시 읽기가 실패하면 저장했다고 하고 창을 닫을 수 있다 */
+      {
+        name: 'period-record-late', expectText: '저장했어요. 달력에는 잠시 뒤에 보일 수 있어요.', noText: ['알 수 없어요'],
+        fulfill: [
+          { match: /\/plan\/period\/markers$/, method: 'POST', data: null },
+          { match: /\/plan\/period\/predictions$/, method: 'GET', status: 500, problem: { code: 'COMMON500' } },
+        ],
+        actions: [{ click: 'Pink 캘린더' }, { click: '+ 기록 추가' }, { click: '기록 추가' }, { focus: '[role="dialog"] .btn-primary:enabled' }, { focus: '.myworld-dialog-close[aria-disabled="false"]' }],
       },
       /* 못 읽었다는 줄이 보인 뒤 다른 설정을 저장하며 값을 알게 되면, 줄이 사라지고 스위치와 Pink가 돌아온다 */
       {
@@ -4135,6 +4340,17 @@ async function expectFocusedOn(page, css) {
   }
 }
 
+/* 폭마다 css 로 찾은 단추가 모두 min(px) 이상 높은지. 다 본 뒤 원래 폭으로 돌린다 */
+async function expectTall(page, { css, min, widths }) {
+  const before = page.viewportSize();
+  for (const width of widths) {
+    await page.setViewportSize({ ...before, width });
+    const heights = await page.locator(css).evaluateAll((els) => els.map((el) => el.getBoundingClientRect().height));
+    if (!heights.length || heights.some((h) => h < min)) throw new Error(`폭 ${width}에서 ${css} 의 높이가 ${min}px 보다 낮다: ${heights.join(', ') || '없음'}`);
+  }
+  await page.setViewportSize(before);
+}
+
 /* 지금 포커스가 글이 text인 요소에 있는지 */
 async function expectFocused(page, text) {
   const now = await page.evaluate(() => {
@@ -4281,6 +4497,7 @@ async function act(page, a, variant) {
   if (a.focused) return expectFocused(page, a.focused);
   if (a.scrollAt) return checkScroll(page, a.scrollAt);
   if (a.focusedOn) return expectFocusedOn(page, a.focusedOn);
+  if (a.tall) return expectTall(page, a.tall);
   if (a.focus) return page.locator(a.focus).first().focus({ timeout: 5000 });
   if (a.fill) return page.locator(a.fill[0]).first().fill(a.fill[1], { timeout: 5000 });
   if (a.paste) {
