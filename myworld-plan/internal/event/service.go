@@ -600,11 +600,22 @@ func (s *Service) materialize(ctx context.Context, db platform.DB, x Rule, date 
 	e := Event{ID: platform.NewID(), CalendarID: x.CalendarID, Title: x.Title, Memo: x.Memo, StartDt: start,
 		EndDt: start.Add(time.Duration(x.DurationMinutes) * time.Minute), AllDayYn: x.AllDayYn, Color: x.Color,
 		RecurrenceRuleID: &ruleID, OriginalLocdate: &original, Creator: &userID, CreateDt: &now}
-	if _, err := db.Exec(ctx, `INSERT INTO pl_events (id, calendar_id, title, memo, start_dt, end_dt, all_day_yn, color,
+	/* Another request may be storing this occurrence: this waits for it and then inserts nothing. */
+	inserted, err := platform.Affected(ctx, db, `INSERT INTO pl_events (id, calendar_id, title, memo, start_dt, end_dt, all_day_yn, color,
 		recurrence_rule_id, original_locdate, creator, create_dt, modifier, modify_dt)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $11, $12)`,
-		e.ID, e.CalendarID, e.Title, e.Memo, e.StartDt, e.EndDt, e.AllDayYn, e.Color, ruleID, original, userID, now); err != nil {
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $11, $12)
+		ON CONFLICT (recurrence_rule_id, original_locdate) DO NOTHING`,
+		e.ID, e.CalendarID, e.Title, e.Memo, e.StartDt, e.EndDt, e.AllDayYn, e.Color, ruleID, original, userID, now)
+	if err != nil {
 		return Event{}, err
+	}
+	if inserted == 0 {
+		/* The one that inserted it also added its assignees. */
+		stored, found, err := findOccurrence(ctx, db, ruleID, date)
+		if err == nil && !found {
+			err = planerr.New(planerr.EventNotFound)
+		}
+		return stored, err
 	}
 	users, err := platform.Strings(db.Query(ctx, `SELECT user_id FROM pl_recurrence_rule_assignees WHERE rule_id = $1 ORDER BY create_dt, id`, x.ID))
 	if err != nil {
@@ -623,6 +634,17 @@ func (s *Service) Update(ctx context.Context, id string, in UpdateRequest, userI
 	err := platform.InTx(ctx, s.pool, func(tx platform.DB) error {
 		e, err := s.Resolve(ctx, tx, id, userID)
 		if err != nil {
+			return err
+		}
+		/*
+		 * Edits of one event take turns, so none writes back what it read before another or adds
+		 * assignees beside another's. A lock on the row would deadlock with deleting the event,
+		 * which removes the assignees first.
+		 */
+		if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtextextended($1, 0))`, e.ID); err != nil {
+			return err
+		}
+		if e, err = findEvent(ctx, tx, e.ID); err != nil {
 			return err
 		}
 		if in.Title != nil {
@@ -670,8 +692,9 @@ func (s *Service) Update(ctx context.Context, id string, in UpdateRequest, userI
 	return out, err
 }
 
-// Delete removes one event. A virtual occurrence only gets an exclusion. A stored occurrence of
-// a rule is deleted and excluded too, so the virtual default does not come back.
+// Delete removes one event. A stored occurrence of a rule is deleted and excluded, so the
+// virtual default does not come back. A virtual ID gets the exclusion, and also removes the row
+// when the occurrence has been stored since the screen read it.
 func (s *Service) Delete(ctx context.Context, id, userID string) error {
 	return platform.InTx(ctx, s.pool, func(tx platform.DB) error {
 		if IsVirtual(id) {
@@ -688,6 +711,15 @@ func (s *Service) Delete(ctx context.Context, id, userID string) error {
 			}
 			if err := calendar.Hold(ctx, tx, x.CalendarID); err != nil {
 				return err
+			}
+			stored, found, err := findOccurrence(ctx, tx, x.ID, date)
+			if err != nil {
+				return err
+			}
+			if found {
+				if _, err := deleteEventsWhere(ctx, tx, `id = $1`, stored.ID); err != nil {
+					return err
+				}
 			}
 			slog.InfoContext(ctx, "[EventService] 반복 회차 제외 완료(가상)", "ruleId", x.ID, "patternDate", jtime.FormatDate(date), "user", userID)
 			return addExclusion(ctx, tx, x.ID, date, userID)

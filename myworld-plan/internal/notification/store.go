@@ -70,15 +70,16 @@ func (r *ReminderStore) NotifyEvent(ctx context.Context, n reminder.Note, eventI
 }
 
 // The notification and its "sent today" record commit together, so a crash between them
-// neither loses the record (a second notification) nor the notification.
+// neither loses the record (a second notification) nor the notification. The record goes in
+// first: when another server has it, this one waits for that commit and sends nothing.
 func (r *ReminderStore) notifyAndLog(ctx context.Context, n reminder.Note, logSQL, itemID string, day time.Time) error {
 	var pending Pending
 	err := platform.InTx(ctx, r.svc.pool, func(tx platform.DB) error {
-		if err := r.svc.Insert(ctx, tx, n, &pending); err != nil {
+		logged, err := platform.Affected(ctx, tx, logSQL, platform.NewID(), itemID, n.UserID, day, platform.Now())
+		if err != nil || logged == 0 {
 			return err
 		}
-		_, err := tx.Exec(ctx, logSQL, platform.NewID(), itemID, n.UserID, day, platform.Now())
-		return err
+		return r.svc.Insert(ctx, tx, n, &pending)
 	})
 	if err != nil {
 		return err
