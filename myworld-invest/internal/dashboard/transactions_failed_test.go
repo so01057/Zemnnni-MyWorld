@@ -26,7 +26,7 @@ flakyClient is a pagedClient that filters its pages, as Toss does, and fails the
 
 	takes is how long a read lasts, or slow when it is there; a read that ctx ends first fails as at
 	Toss, or with ctx's error when bare. peak is the most reads that were under way together. fail
-	and slow run one at a time and may look at asked.
+	and slow run one at a time and may look at asked, which can be ahead of them.
 */
 type flakyClient struct {
 	pagedClient
@@ -236,9 +236,10 @@ func TestAnAccountThatFailsLaterLosesNoLine(t *testing.T) {
 			for at := 4; at <= len(all.asked); at++ {
 				for name, failure := range flakyFailures {
 					svc, toss := flakyService("a", "b", "c")
-					hit := false
+					/* counted here: reads side by side can all be in asked before the first comes here */
+					hit, reads := false, 0
 					toss.fail = func(string, string) error {
-						if len(toss.asked) == at {
+						if reads++; reads == at {
 							hit = true
 							return failure
 						}

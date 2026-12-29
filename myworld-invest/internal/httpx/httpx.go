@@ -111,8 +111,9 @@ func Reply(w http.ResponseWriter, r *http.Request, out any, err error) {
 }
 
 // fail answers as response.Fail does, but writes the line of an unexpected error itself: the
-// common line holds the request path, which has the stock code in it, and the text of the error.
-// This one holds the route pattern and the kind of the error.
+// common line names the route and not the address, but it holds the text of the error, which can
+// have a stock code or another value in it. This one holds the route pattern and the kind of the
+// error.
 func fail(w http.ResponseWriter, r *http.Request, err error) {
 	if _, coded := err.(*response.Error); coded {
 		response.Fail(w, r, err)
