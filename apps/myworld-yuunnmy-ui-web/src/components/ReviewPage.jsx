@@ -19,6 +19,7 @@
  *        장소는 한 목록이고 맛집 리뷰는 첫 번째 곳을 보여 준다. 그 곳을 지우면 다음 곳이 올라오고 그렇다고 알린다. 저장하면 버려지는 곳이 있거나 종류를 바꿔 저장할 수 없으면 장소 칸 아래 한 줄로 알린다(T-128c). 화면의 오류는 그 칸을 바르게 채우면 바로 사라진다.
  *        저장 답이나 다시 읽은 답은 고친 칸을 지우지 않게 맞춘다(T-128g, lib/merge.js). 저장하는 동안 고친 칸이 남으면 한 번 더 저장하라고 알리고 초안은 시작하지 않는다.
  *        "초안 만들기"를 누른 결과를 모르면(끊김, 30초 동안 답 없음, 떠났다 돌아옴) 서버의 상태를 다시 읽어 따르고, 못 읽으면 단추를 "다시 확인"으로 둔다(T-128k, lib/draftStart.js).
+ *        저장과 새 리뷰 만들기의 답이 30초를 넘겨도 같다. 저장됐는지 알 때까지 다시 보내지 않아 같은 리뷰가 둘 생기지 않는다(settleWrite).
  *        사진을 기다리는 초안도 저장하지 않은 글이 있으면 시작하지 않고 그렇게 알린다(T-128i). 이 안내는 다시 저장을 시작하거나 남은 글을 되돌릴 때까지 보인다.
  *        다른 곳에서도 바뀐 칸과 겹치면 맨 위 카드에 한 줄로 알리고, 그 안내를 아직 보이지 않았으면 저장을 한 번 멈춘다.
  *        초안은 사진에서 바꾼 것의 저장이 모두 끝난 뒤에 시작한다(T-128j, lib/photoSaves.js). 실패했거나 10초가 지나면 시작하지 않고 알린다.
@@ -33,7 +34,9 @@ import {
 } from '../lib/review.js';
 import { FIELD_NAMES, bodyToSend, clashText, loadClash, lostSave, mergeAnswer, seeClash, sentFields, shownClash, unsavedFields } from '../lib/merge.js';
 import { DRAFT_HELD_TEXT, photoSaves } from '../lib/photoSaves.js';
-import { SLOW_TEXT, UNREAD_TEXT, draftBlockText, isStartUnsure, refusedStart, startResult, tellWhenSlow, withDeadlines } from '../lib/draftStart.js';
+import {
+  SLOW_TEXT, UNREAD_TEXT, WRITE_WAITING_TEXT, draftBlockText, findCreated, isRefused, isSaved, isStartUnsure, refusedStart, sendWrite, settleWrite, startResult, tellWhenSlow, unsureSave, withDeadlines,
+} from '../lib/draftStart.js';
 import { createPhotoGate, createReadGate, withoutPhotos } from '../lib/readGate.js';
 import { summary } from '../lib/uploadQueue.js';
 import { keepFocusClear } from '../lib/scrollPadding.js';
@@ -405,6 +408,8 @@ const DRAFT_NOT_MADE = '초안은 아직 만들지 않았어요.';
 /* 사진을 기다리는 초안. 그사이 고친 글이 있으면 저장해야 시작한다 */
 const DRAFT_WAITS = '사진을 다 올리면 초안을 만들어요.';
 const DRAFT_WAITS_SAVE = '고친 내용을 저장하면 사진을 다 올린 뒤 초안을 만들어요.';
+/* "초안 만들기"를 누르고 떠난 사이 저장에 실패했다. 돌아온 화면이 알린다 */
+const LEFT_UNSAVED = '고친 내용을 저장하지 못해 초안을 만들지 않았어요. 내용을 확인하고 다시 눌러 주세요.';
 const MENUS_CLEARED_TEXT = '목록에서 빠진 메뉴를 고른 사진은 "AI가 판단"으로 돌아갔어요.';
 
 export function ReviewPage({ reviews: api, accessToken, reviewId }) {
@@ -437,7 +442,8 @@ export function ReviewPage({ reviews: api, accessToken, reviewId }) {
   const [leftover] = useState(() => (isNew ? {} : photoSaves.leftover(reviewId)));
   const [busy, setBusy] = useState(leftover.starting ? 'draft' : null); /* null | 'save' | 'draft'('초안 만들기'를 눌러 저장하고 기다리고 요청하고 결과를 확인하는 동안) | 'check'('다시 확인'을 눌러 읽는 동안) */
   const [unread, setUnread] = useState(null); /* 초안을 시작했는지 끝내 읽지 못했다 { error, was }(startResult의 것). 서버의 리뷰를 받으면 거둔다 */
-  const asking = busy === 'draft' || busy === 'check';
+  const [late, setLate] = useState(null); /* 저장이나 새 리뷰 만들기의 답이 늦다: 'check' | 'waiting' | 'unread'(lib/draftStart.js settleWrite). busy는 그대로 남는다 */
+  const asking = late ? late === 'check' : busy === 'draft' || busy === 'check';
   const [slowAsk, setSlowAsk] = useState(false);
   useEffect(() => tellWhenSlow(asking, setSlowAsk), [asking]);
   const [message, setMessage] = useState('');
@@ -465,6 +471,7 @@ export function ReviewPage({ reviews: api, accessToken, reviewId }) {
    */
   const live = useRef({});
   live.current = { review: review ?? parked?.review ?? null, form, clash, lost: lostSaves, placesLoaded, concepts: concepts.list, unread };
+  const lateSave = useRef(null); /* 답이 늦어 저장됐는지 아직 모르는 저장(unsureSave). 결과를 알 때까지 lost에 남긴다 */
   /* 초안을 시작했는지 모르던 것을 서버의 리뷰(now)로 알았다 */
   const tellStart = useCallback(({ was, error }, now) => {
     const result = startResult({ was, now, error });
@@ -479,9 +486,10 @@ export function ReviewPage({ reviews: api, accessToken, reviewId }) {
     const newClash = got.clash.some((it) => it.field === 'places' && !before.clash.some((old) => old.field === 'places'));
     const loaded = got.placesLoaded || (before.placesLoaded && !sent && !newClash);
     const note = placesNote(now, got.form);
-    live.current = { ...before, review: { ...now, photos: now.photos ?? before.review?.photos }, form: got.form, clash: got.clash, lost: [], placesLoaded: loaded, unread: null };
+    const lostNext = !sent && lateSave.current ? [lateSave.current] : [];
+    live.current = { ...before, review: { ...now, photos: now.photos ?? before.review?.photos }, form: got.form, clash: got.clash, lost: lostNext, placesLoaded: loaded, unread: null };
     setReview(now);
-    setLostSaves([]);
+    setLostSaves(lostNext);
     if (before.unread) {
       setUnread(null);
       tellStart(before.unread, now);
@@ -635,16 +643,16 @@ export function ReviewPage({ reviews: api, accessToken, reviewId }) {
   /* 떠나기 확인: 사진을 올리는 중, 또는 새 리뷰에 적거나 고른 것이 있으면 */
   const dirtyNew = isNew && (isTouched(form) || upload.queue.length > 0);
   const guardRef = useRef({});
-  guardRef.current = { active: sum.active && !isNew, dirtyNew };
+  guardRef.current = { active: sum.active && !isNew, dirtyNew, late };
   useEffect(() => setLeaveGuard(() => {
-    const { active, dirtyNew: dirty } = guardRef.current;
+    const { active, dirtyNew: dirty, late: unsure } = guardRef.current;
     if (active) {
       if (!window.confirm('사진을 올리는 중이에요. 떠나면 아직 올리지 않은 사진은 올리지 않아요. 떠날까요?')) return false;
       uploads.dropWaiting(queueId);
       return true;
     }
     if (dirty) {
-      if (!window.confirm('저장하지 않은 새 리뷰가 있어요. 떠날까요?')) return false;
+      if (!window.confirm(unsure ? '새 리뷰가 저장됐는지 아직 몰라요. 떠나면 고른 사진은 올리지 않아요. 떠날까요?' : '저장하지 않은 새 리뷰가 있어요. 떠날까요?')) return false;
       uploads.dropWaiting(NEW_QUEUE);
       uploads.setAutoDraft(NEW_QUEUE, false);
       return true;
@@ -660,10 +668,74 @@ export function ReviewPage({ reviews: api, accessToken, reviewId }) {
 
   /* 화면을 떠났으면 초안의 결과를 더 알아보지 않는다. 돌아온 화면이 스스로 읽는다 */
   const mounted = useRef(false);
+  const nudge = useRef(() => {}); /* 답이 늦은 저장을 다시 확인하게 한다 */
   useEffect(() => {
     mounted.current = true;
-    return () => { mounted.current = false; };
+    return () => {
+      mounted.current = false;
+      nudge.current();
+    };
   }, []);
+
+  /* 저장이나 새 리뷰 만들기의 답이 늦다. 저장된 리뷰를 알 때까지 기다린다. 요청은 다시 보내지 않는다 */
+  const settle = (write, look) => settleWrite(write, {
+    look, show: setLate, isHere: () => mounted.current, nudged: () => new Promise((resolve) => { nudge.current = resolve; }),
+  }).finally(() => setLate(null));
+
+  /* 새 리뷰를 만들기 전에 있던 리뷰의 id. 만들기의 답이 늦을 때 목록에서 새것을 가려낸다 */
+  const known = useRef(null);
+  useEffect(() => {
+    if (isNew) reviews.list().then((list) => { known.current = new Set((list ?? []).map((r) => r.reviewId)); }).catch(() => {});
+  }, [isNew, reviews]);
+  const unsureCreate = useRef(null); /* 만들어졌는지 모른 채 끝난 새 리뷰 { form, before } */
+  const lookCreated = ({ form: sent, before }) => reviews.list().then((list) => ({ found: findCreated(list, before, sent) }));
+
+  /* 새 리뷰를 만든다. 앞서 보낸 것이 만들어졌는지 모르면 먼저 찾아보고, 있으면 그것을 쓴다. 돌려주는 sent는 그 리뷰를 만들 때 보낸 폼 */
+  const createOnce = async () => {
+    const earlier = unsureCreate.current && (await lookCreated(unsureCreate.current)).found;
+    if (earlier) return { created: earlier, sent: unsureCreate.current.form };
+    const mine = { form, before: known.current };
+    const write = sendWrite((signal) => reviews.create(createBody(form), { signal }));
+    try {
+      const created = await write.first.catch((err) => {
+        if (err.noAnswer) return settle(write, () => lookCreated(mine));
+        throw err;
+      });
+      return { created, sent: form };
+    } catch (err) {
+      unsureCreate.current = isRefused(err) ? null : mine;
+      throw err;
+    }
+  };
+
+  /* 바뀐 칸을 저장한다. 답이 30초를 넘으면 그 뒤의 읽기는 버리지 않고, 결과를 알았을 때 그전에 나간 읽기만 버린다 */
+  const updateOnce = async (body) => {
+    const write = sendWrite((signal) => reviews.update(reviewId, body, { signal }));
+    try {
+      return await gate.save(() => write.first);
+    } catch (err) {
+      if (!err.noAnswer) throw err;
+    }
+    const waited = unsureSave(form, body);
+    lateSave.current = waited;
+    setLostSaves((list) => [...list, waited]);
+    if (gate.takeMissed()) reloadReview();
+    try {
+      const next = await settle(write, async () => {
+        const now = await photoGate.read(() => reviews.get(reviewId));
+        return { now, found: isSaved({ before: review, now, form, body }) ? now : null };
+      });
+      await gate.save(async () => {});
+      return next;
+    } catch (err) {
+      lateSave.current = null;
+      setLostSaves((list) => list.filter((it) => it !== waited));
+      if (err.unsaved) takeReview(err.unsaved.now);
+      throw err;
+    } finally {
+      lateSave.current = null;
+    }
+  };
 
   /*
    * 초안을 시작했는지 모를 때 서버의 상태를 읽어 그대로 그린다(T-128k). 초안을 다시 요청하지는 않는다.
@@ -869,9 +941,11 @@ export function ReviewPage({ reviews: api, accessToken, reviewId }) {
         setDraftError({ local: true, message: '사진을 한 장 이상 골라 주세요. 초안은 사진을 보며 써요.' });
         return null;
       }
-      const created = await reviews.create(createBody(form));
+      const { created, sent } = await createOnce();
+      /* 답을 기다리는 사이 떠났으면 끌고 오지 않는다. 만든 리뷰는 목록에 있다 */
+      if (!mounted.current) return null;
       const { form: now, concepts: list } = live.current;
-      const got = mergeAnswer({ review: null, form: now }, created, { sent: { form, fields: FIELD_NAMES }, concepts: list });
+      const got = mergeAnswer({ review: null, form: now }, created, { sent: { form: sent, fields: FIELD_NAMES }, concepts: list });
       const left = unsavedFields(created, got.form, list).length > 0;
       parkedForms.set(created.reviewId, { review: created, form: got.form, lostQuery: dropped && !hasUnpickedQuery(got.form.places), message: !left ? '' : thenDraft ? HELD_WHILE_SAVING : SAVE_MESSAGES.left });
       uploads.move(NEW_QUEUE, created.reviewId);
@@ -905,9 +979,9 @@ export function ReviewPage({ reviews: api, accessToken, reviewId }) {
     }
     let next;
     try {
-      next = await gate.save(() => reviews.update(reviewId, body));
+      next = await updateOnce(body);
     } catch (err) {
-      setLostSaves((list) => [...list, lostSave(form, body, err)]);
+      if (!err.unsaved) setLostSaves((list) => [...list, lostSave(form, body, err)]);
       if (gate.takeMissed()) reloadReview();
       throw err;
     }
@@ -962,6 +1036,7 @@ export function ReviewPage({ reviews: api, accessToken, reviewId }) {
       done = await persist({ thenDraft: true });
     } catch (err) {
       await onSaveFailed(err);
+      if (!mounted.current) return LEFT_UNSAVED;
       if (photoSaves.hasFailed(reviewId)) return refuseDraft(DRAFT_HELD_TEXT.failed);
     }
     if (!done) {
@@ -1023,12 +1098,13 @@ export function ReviewPage({ reviews: api, accessToken, reviewId }) {
   }
 
   const waitingDraft = upload.autoDraft && sum.active;
-  const blockText = drafting ? '' : draftBlockText({ busy, waitingUploads: waitingDraft });
-  const blocked = drafting || Boolean(blockText);
-  const slowText = slowAsk && asking ? SLOW_TEXT[busy] : '';
+  const canCheck = late === 'waiting' || late === 'unread';
+  const blockText = drafting || canCheck ? '' : draftBlockText({ busy: late ?? busy, waitingUploads: waitingDraft });
+  const blocked = (drafting && !canCheck) || Boolean(blockText);
+  const slowText = slowAsk && asking ? SLOW_TEXT[late ?? busy] : '';
   const barText = waitingDraft && unsaved && !busy ? DRAFT_WAITS_SAVE : leftText || message;
   const deleteBlocked = isNew ? null : reviewDeleteBlock(review, { uploading: isUploading(upload, { withWaiting: true }) });
-  const draftLabel = drafting ? '초안 만드는 중…' : busy === 'draft' ? '요청 중…' : busy === 'check' ? '확인 중…' : unread ? '다시 확인' : waitingDraft ? `사진 올린 뒤 초안 (${upload.uploaded}/${upload.total})` : '초안 만들기';
+  const draftLabel = canCheck ? '다시 확인' : drafting ? '초안 만드는 중…' : late || busy === 'check' ? '확인 중…' : busy === 'draft' ? '요청 중…' : unread ? '다시 확인' : waitingDraft ? `사진 올린 뒤 초안 (${upload.uploaded}/${upload.total})` : '초안 만들기';
 
   const pointsCard = (
     <section className="card" aria-labelledby={fid('points-label')}>
@@ -1059,7 +1135,7 @@ export function ReviewPage({ reviews: api, accessToken, reviewId }) {
   );
   const photoCard = (
     <PhotoManager reviews={reviews} accessToken={accessToken} review={review} queueId={queueId} vlog={vlog}
-                  setReview={changePhotos} reload={reloadPhotos} readOnly={readOnly} starting={asking || Boolean(unread)} unread={busy === 'check' || Boolean(unread)}
+                  setReview={changePhotos} reload={reloadPhotos} readOnly={readOnly} starting={(asking && !late) || Boolean(unread)} unread={busy === 'check' || Boolean(unread)}
                   menusDirty={!!review && !sameMenus(form.menus, menusFromReview(review.menus))} />
   );
   const draftCard = !isNew && (
@@ -1170,15 +1246,16 @@ export function ReviewPage({ reviews: api, accessToken, reviewId }) {
           <div className="action-bar-message">
             {barError && <Notice>{barError.local ? barError.message : errorText(barError) === placesNote(review, form) ? SEE_PLACE_NOTE_TEXT : errorText(barError)}</Notice>}
             {draftError && <Notice>{draftError.local ? draftError.message : errorText(draftError, 'draft')}</Notice>}
-            {unread && <Notice>{UNREAD_TEXT}</Notice>}
+            {(unread || late === 'unread') && <Notice>{UNREAD_TEXT}</Notice>}
+            {late === 'waiting' && <Notice>{WRITE_WAITING_TEXT}</Notice>}
             {/* 알림 칸은 늘 있어야 글이 들어올 때 읽힌다 */}
-            <p className="saved" role="status">{slowText || (barError || draftError || unread ? '' : barText)}</p>
+            <p className="saved" role="status">{slowText || (barError || draftError || unread || canCheck ? '' : barText)}</p>
           </div>
           <div className="action-bar-buttons">
             <button type="button" className="btn btn-secondary" disabled={!!busy} onClick={save}>{busy === 'save' ? '저장 중…' : '저장'}</button>
             <button type="button" className="btn btn-primary action-main" aria-disabled={blocked || undefined}
-                    aria-describedby={drafting ? 'drafting-reason' : blockText ? fid('draft-block') : undefined}
-                    onClick={() => { if (!blocked) (unread ? checkAgain : makeDraft)(); }}>
+                    aria-describedby={drafting && !canCheck ? 'drafting-reason' : blockText ? fid('draft-block') : undefined}
+                    onClick={() => { if (!blocked) (canCheck ? nudge.current : unread ? checkAgain : makeDraft)(); }}>
               {draftLabel}
             </button>
             {blockText && <span className="visually-hidden" id={fid('draft-block')}>{blockText}</span>}

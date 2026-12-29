@@ -721,6 +721,7 @@ const SAVE_LATE = (button, says) => [
  *   draftNeeds        초안을 시작하거나 의견을 보낼 때 저장돼 있어야 하는 값(함수면 그 값을 받아 맞는지 답한다). 다르거나 두 번째 시작이면 실패로 답해 실패 안내가 뜬다
  *   photoMs           사진에서 바꾼 것이 저장되기까지 걸리는 시간(T-128j). 칸 이름(caption, kind, menu, use)과 order, delete 마다. 저장한 바로 뒤에 답한다
  *   refusedPhotos     photoMs 뒤에 저장하지 않고 한 번 거절할 것의 이름
+ *   saveHangs         저장은 하고 그 답은 주지 않는다(T-128k). 그 뒤에 온 읽기는 readsAfter 를 따른다
  *   refusal           초안을 거절하는 답(T-128k). 없으면 500. started 면 거절하면서도 서버는 만드는 중이다(이미 만들고 있다는 409)
  *   startMs           초안 요청이 닿은 뒤 서버가 시작하거나 거절하기까지의 시간
  *   draftHangs        초안 요청에 답하지 않는다. draftNeeds 가 맞으면 서버는 만드는 중이다
@@ -728,7 +729,7 @@ const SAVE_LATE = (button, says) => [
  *   oldReadMs         사진 저장이 끝난 뒤 초안을 시작하기 전에 온 읽기의 답이 늦는 시간. 그 뒤에 온 읽기보다 늦게 닿게 한다
  *   draftDoneMs       초안을 시작한 뒤 끝날 때까지의 시간. 끝나면 1번째 초안이 생긴다
  */
-const fakeSavedReview = ({ saveMs = 0, uploadMs = 0, draftMs = 0, lostSaves = 0, refusedSaves = [], theirs = {}, slowRead = 0, draftNeeds = null, start = () => {}, photoMs = {}, refusedPhotos = [], heldRead = false, refusal = null, draftHangs = false, readsAfter = [], oldReadMs = 0, startMs = 0, draftDoneMs = 0 } = {}) => {
+const fakeSavedReview = ({ saveMs = 0, uploadMs = 0, draftMs = 0, lostSaves = 0, refusedSaves = [], theirs = {}, slowRead = 0, draftNeeds = null, start = () => {}, photoMs = {}, refusedPhotos = [], heldRead = false, refusal = null, draftHangs = false, readsAfter = [], oldReadMs = 0, startMs = 0, draftDoneMs = 0, saveHangs = false } = {}) => {
   const tabs = new WeakMap();
   const tabOf = (route) => {
     const page = route.request().frame().page();
@@ -799,6 +800,10 @@ const fakeSavedReview = ({ saveMs = 0, uploadMs = 0, draftMs = 0, lostSaves = 0,
         }
         Object.assign(tab.saved, body);
         if (body.menus) tab.saved.photos.forEach((p) => { if (p.menu && p.menu !== '__none__' && !body.menus.some((m) => m.name === p.menu)) p.menu = null; });
+        if (saveHangs) {
+          tab.asked = true;
+          return undefined;
+        }
         if (tab.saves > lostSaves) return answer(route, tab.saved, saveMs);
         Object.assign(tab.saved, theirs);
         return route.abort('connectionreset');
@@ -873,6 +878,44 @@ const fakeSavedReview = ({ saveMs = 0, uploadMs = 0, draftMs = 0, lostSaves = 0,
     }] : []),
   ];
 };
+/*
+ * 새 리뷰 만들기의 답이 늦는 장면(T-128k). 만든 리뷰와 사진은 창마다 지어내 기억한다.
+ *   landMs  만들기 요청이 닿은 뒤 저장되기까지의 시간. answers 가 거짓이면 저장은 하고 답은 주지 않는다
+ */
+const fakeLateCreate = ({ landMs = 0, answers = true } = {}) => {
+  const tabs = new WeakMap();
+  const madeIn = (route) => {
+    const page = pageOf(route);
+    if (!tabs.has(page)) tabs.set(page, []);
+    return tabs.get(page);
+  };
+  const answer = (route, data) => route.fulfill({ json: { success: true, data } });
+  const one = (route) => madeIn(route).find((r) => route.request().url().includes(r.reviewId));
+  return [
+    {
+      match: /\/api\/v1\/yuunnmy\/review\/reviews$/, method: 'POST',
+      respond: async (route) => {
+        const made = madeIn(route);
+        await new Promise((r) => { setTimeout(r, landMs); });
+        made.unshift(FAKE_LIST_REVIEW(made.length + 1, '', { place: null, places: [], menus: [], conceptName: '지어낸 컨셉', photoCount: 0, ...route.request().postDataJSON(), photos: [] }));
+        return answers ? answer(route, made[0]) : undefined;
+      },
+    },
+    { match: /\/api\/v1\/yuunnmy\/review\/reviews$/, method: 'GET', respond: (route) => answer(route, madeIn(route)) },
+    { match: /\/reviews\/01JFAKELISTREVIEW[^/]+$/, method: 'GET', respond: (route) => answer(route, one(route)) },
+    { match: /\/reviews\/01JFAKELISTREVIEW[^/]+\/drafts$/, method: 'GET', data: [] },
+    { match: /\/reviews\/01JFAKELISTREVIEW[^/]+\/drafts$/, method: 'POST', respond: (route) => answer(route, Object.assign(one(route), { draftingYn: 'Y' })) },
+    {
+      match: /\/reviews\/01JFAKELISTREVIEW[^/]+\/photos$/, method: 'POST',
+      respond: (route) => {
+        const { photos } = one(route);
+        photos.push({ photoId: `01JFAKEPHOTO${String(photos.length + 1).padStart(14, '0')}`, url: '/api/v1/yuunnmy/fake-photo', fileName: `0${photos.length + 1}_late.png`, caption: null, menu: null, kind: null, use: null, analysis: null, analysisAt: null, takenAt: null });
+        return answer(route, photos);
+      },
+    },
+    { match: /\/api\/v1\/yuunnmy\/fake-photo$/, method: 'GET', respond: (route) => route.fulfill({ contentType: 'image/png', body: solidPng([94, 53, 177]) }) },
+  ];
+};
 const FIRST_POINT = 'input[aria-label="그날 있었던 일 1번째 줄"]';
 const LATE_PHOTO = { files: ['input[type="file"]', [{ name: 'late.png', mimeType: 'image/png', buffer: solidPng([94, 53, 177]) }]] };
 const BAR_SAYS = (text) => ({ css: `.action-bar .saved:has-text("${text}")` });
@@ -916,6 +959,11 @@ const UNREAD = [SEEN(BAR_WARNING('지금 상태를 읽지 못했어요.')), BUTT
 /* 막힌 단추의 aria-describedby 가 가리키는 까닭 */
 const DRAFT_BLOCKED_WHY = (text) => ({ css: `xpath=//button[contains(@class, "action-main")][@aria-disabled="true"][@aria-describedby = //*[contains(., "${text}")]/@id]`, shown: true });
 const BAR_STATUS = '.action-bar [role="status"]';
+const TWO_PHOTOS = { files: [LATE_PHOTO.files[0], ['late-a.png', 'late-b.png'].map((name) => ({ ...LATE_PHOTO.files[1][0], name }))] };
+const ONE_REVIEW_MADE = { method: 'POST', match: /\/review\/reviews$/, count: 1 };
+const ONE_SAVE = { method: 'PATCH', match: /\/reviews\/[^/]+$/, count: 1 };
+const SAVE_BLOCKED = { css: '.action-bar .btn-secondary:disabled', shown: true };
+const SAVE_THEN_30S = [{ css: OPEN_VLOG }, { wait: 800 }, { clock: 0 }, { fill: [FIRST_POINT, '지어낸 보낸 일'] }, { click: '저장' }, { wait: 300 }, { clock: 30000 }];
 const PHOTO_LOCKED = { css: 'button[aria-label="1번째 사진 지우기"]:disabled', shown: true };
 const PHOTOS_NOT_SAVED = BAR_WARNING('사진에서 바꾼 것을 저장하지 못해 초안을 만들지 않았어요.');
 const PHOTOS_STILL_SAVING = BAR_WARNING('사진에서 바꾼 것을 아직 저장하고 있어요.');
@@ -3907,6 +3955,29 @@ const APPS = {
       {
         name: 'vlog-draft-refused-reread', only: 'mobile', seed: 'yuunnmy-vlog', fulfill: fakeSavedReview({ photoMs: { order: 4000 }, startMs: 1000, refusal: { status: 409, code: 'REVIEW016' } }),
         actions: [{ css: OPEN_VLOG }, { wait: 800 }, ...SWAP_PHOTOS, { click: '← 내 리뷰' }, { css: OPEN_VLOG }, { wait: 800 }, { css: DRAFT_BUTTON }, DRAFT_ASKING, { wait: 3000 }, BAR_WARNING('관리자가 말투 가이드를'), TILE_IS(1, 'vlog-b.png')],
+      },
+      /*
+       * 저장이나 새 리뷰 만들기의 답이 30초를 넘으면 다시 보내지 않고 서버를 읽는다. 저장돼 있으면 그대로 잇고, 아직 없으면 단추를 "다시 확인"으로 둔다.
+       * 단추를 풀면 요청이 둘이 되어 requestCount 가 떨어진다
+       */
+      {
+        name: 'vlog-new-no-answer', only: 'mobile', seed: 'yuunnmy-vlog', fulfill: fakeLateCreate({ answers: false }), requestCount: ONE_REVIEW_MADE,
+        actions: [...NEW_VLOG, ...VLOG_BASICS, LATE_PHOTO, { clock: 0 }, { click: '저장' }, { wait: 300 }, { clock: 29000 }, SAVE_BLOCKED, { clock: 1000 }, { wait: 500 }, SEEN({ css: 'h1:text-is("지어낸 새 vlog 주제")' }), SEEN({ css: 'text=1/200장' })],
+      },
+      {
+        name: 'vlog-new-lands-late', only: 'mobile', seed: 'yuunnmy-vlog', fulfill: fakeLateCreate({ landMs: 6000 }), requestCount: ONE_REVIEW_MADE,
+        actions: [
+          ...NEW_VLOG, ...VLOG_BASICS, TWO_PHOTOS, { clock: 0 }, { click: '초안 만들기' }, { wait: 300 }, { clock: 31000 }, SEEN(BAR_WARNING('저장됐는지 아직 몰라요.')), BUTTON_SAYS('다시 확인'), SAVE_BLOCKED,
+          ...PRESS(DRAFT_BUTTON), { wait: 300 }, BUTTON_SAYS('다시 확인'), { wait: 6000 }, SEEN({ css: 'text=2/200장' }), ...DRAFT_STARTED,
+        ],
+      },
+      {
+        name: 'vlog-save-no-answer', only: 'mobile', seed: 'yuunnmy-vlog', noText: ['서버의 답이'], fulfill: fakeSavedReview({ saveHangs: true }), requestCount: ONE_SAVE,
+        actions: [...SAVE_THEN_30S, BAR_SAYS('저장했어요.'), { click: '저장' }, BAR_SAYS('바뀐 것이 없어요.'), { valueIs: [FIRST_POINT, '지어낸 보낸 일'] }],
+      },
+      {
+        name: 'vlog-save-unread', only: 'mobile', seed: 'yuunnmy-vlog', noText: ['읽지 못했어요'], fulfill: fakeSavedReview({ saveHangs: true, readsAfter: Array(4).fill('error') }), requestCount: ONE_SAVE,
+        actions: [...SAVE_THEN_30S, { clock: 2000 }, { clock: 4000 }, { clock: 8000 }, ...UNREAD, SAVE_BLOCKED, ...PRESS(DRAFT_BUTTON), { wait: 500 }, BAR_SAYS('저장했어요.'), BUTTON_SAYS('초안 만들기')],
       },
       /* 막힌 단추의 까닭과, 기다림이 1초가 되면 보이는 글 */
       {

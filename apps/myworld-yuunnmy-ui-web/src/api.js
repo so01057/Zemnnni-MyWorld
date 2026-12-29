@@ -38,7 +38,7 @@ export const reviewApi = (api) => ({
   places: (query) => api.get(`${REVIEW}/places?query=${id(query)}`),
   /* 주소 검색 [{ address, roadAddress, building, mapx, mapy }] 5개까지. 지도 키가 없으면 503 REVIEW048(가게 검색 키와 서로 독립) */
   placesByAddress: (query) => api.get(`${REVIEW}/places/address?query=${id(query)}`),
-  list: () => api.get(BASE),
+  list: (options) => api.get(BASE, options),
   /* options는 요청을 끊을 { signal }(선택, lib/draftStart.js withDeadlines) */
   /* 사진이 없으면 서버가 photos를 빼고 주므로 빈 배열로 채운다(PATCH 응답처럼 사진이 없는 응답과 가르기 위해) */
   get: (reviewId, options) => api.get(`${BASE}/${id(reviewId)}`, options).then((r) => r && { ...r, photos: r.photos ?? [] }),
