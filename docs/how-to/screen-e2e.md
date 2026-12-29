@@ -77,10 +77,13 @@ E2E_SCREENS_BASE=<머지커밋>^1 E2E_SCREENS_HEAD=<머지커밋> node scripts/e
 |---|---|---|
 | `login`, `register`, `login-empty`, `login-error` | 로그인·가입 화면, 빈 값과 틀린 값 안내 | 로컬 스택 |
 | `login-success` | 로그인하면 주소에 토큰 없이 앱으로 돌아가고, 브라우저에 남은 쿠키로 silent 로그인이 된다 | 로컬 스택. 돌아간 앱의 화면만 지어낸다 |
+| `login-outside-redirect` | 허용 목록 밖의 `redirect_uri`를 줘도 로그인하면 기본 도착 화면으로 간다 | 로컬 스택. 도착 화면과 바깥 화면은 지어낸다 |
 | `social-both`, `social-google-only`, `social-none` | 켜진 제공자의 버튼만 보이고, 없으면 "또는" 구분선도 없다 | 제공자 목록을 지어낸다 |
 | `social-google-start`, `social-kakao-start` | 버튼이 게이트웨이의 `/oauth2/authorization/<제공자>`로 간다 | 그 주소도 지어낸 화면으로 답해 실제 제공자에는 가지 않는다 |
 | `oauth-confirm`, `oauth-link`, `oauth-register`, `oauth-register-empty`, `oauth-expired` | 소셜 대기 화면, 닉네임 빈칸 안내, 만료 안내 | 대기 정보를 지어낸다 |
 
+- 캡처에서 값이 든 아이디 칸은 회색으로 가려 찍는다(`APPS.auth.mask`).
+- 바깥 글꼴을 제한 시간(6초씩 두 번) 안에 받지 못하면 한 줄 알리고 기본 글꼴로 이어 찍는다.
 - `login-success`의 계정은 `{ signIn: true }` 조작이 로컬 스택에 그때 만든다. 계정 값은 코드에도 출력에도 없다.
 - 다른 앱처럼 운영 도메인 요청이 1건이라도 나가려 하면 실패한다.
 

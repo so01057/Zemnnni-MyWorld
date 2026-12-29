@@ -53,7 +53,7 @@
  */
 import assert from 'node:assert/strict';
 import { execFileSync, spawn } from 'node:child_process';
-import { createHash } from 'node:crypto';
+import { createHash, randomBytes } from 'node:crypto';
 import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { deflateSync } from 'node:zlib';
 import { createRequire } from 'node:module';
@@ -2079,9 +2079,17 @@ const LOGIN_LANDING = {
 /* 없는 아이디는 실행마다 새로 짓는다. auth 는 틀린 로그인을 아이디별로 세므로 같은 스택에서 여러 번 돌려도 쌓이지 않는다 */
 const UNKNOWN_LOGIN_ID = `nobody-${Date.now().toString(36)}`;
 
+/* 로그인 화면에 허용 목록 밖의 돌아갈 주소를 준다. 그 주소는 여기서 답해 바깥으로 나가지 않는다 */
+const OUTSIDE_PATH = `/?redirect_uri=${encodeURIComponent('https://outside.example.test/outside-landing')}`;
+const OUTSIDE_LANDING = { match: /^\/outside-landing$/, method: 'GET', respond: (route) => authStub(route, `바깥 화면 [${new URL(route.request().url()).origin}]`) };
+/* 누르기와, 다음에 보여야 할 것을 기다리는 조작 */
+const tap = (css) => ({ css });
+const until = (css) => ({ css, shown: true });
+const SUBMIT = 'form button:not([type="button"])';
+
 /*
  * 화면 목록. 화면 하나는 { name, path?, actions?, mock?, seed?, anonymous? }.
- *   actions: 순서대로 실행한다. { click: '텍스트' } | { css: '선택자' } | { fill: ['선택자', '값'] } | { press: '키' } | { wait: ms }
+ *   actions: 순서대로 실행한다. { click: '텍스트' } | { css: '선택자' } | { noHash: true }(주소의 # 뒤에 값이 없는지 본다) | { fill: ['선택자', '값'] } | { press: '키' } | { wait: ms }
  *            | { files: ['선택자', [{ name, mimeType, buffer }]] } (파일 고르기 칸에 지어낸 파일을 넣는다)
  *            | { select: ['선택자', '항목 글'] } (select 에서 그 글의 항목을 고른다) | { selected: ['선택자', '항목 글'] } (고른 항목이 그 글인지 본다) | { paste: ['선택자', '글'] } (그 칸에 여러 줄 글을 붙여 넣는다)
  *            | { allDisabled: '선택자' } (그 안의 입력칸·select·textarea가 모두 disabled 이거나 readonly 인지 본다: 읽기 전용 화면)
@@ -2116,23 +2124,30 @@ const APPS = {
   auth: {
     port: 5173,
     anonymousOnly: true,
+    /* 캡처에서 가리는 곳: 값이 든 아이디 칸. 빈 칸은 자리표시 글이 보이게 그대로 찍는다 */
+    mask: '#auth-login-id:not(:placeholder-shown), #auth-register-id:not(:placeholder-shown)',
+    /* 화면이 정해졌는지 보는 조건. 맞은 뒤에도 통신이 잠잠해지고 늦은 오류가 드러날 때까지는 다른 앱처럼 지켜본다. 카드가 그려지고 소셜 제공자 목록을 읽었다 */
+    ready: () => !!document.querySelector('.auth-card') && !document.querySelector('.auth-social-area--pending'),
+    /* 장면마다 새 컨텍스트가 다시 받는 바깥 글꼴은 한 번만 받아 나눠 쓴다 */
+    sharedFonts: true,
     scenes: [
       { name: 'login', expectText: ['myworld 통합 계정으로 로그인하세요.', '회원가입'] },
-      { name: 'register', actions: [{ click: '회원가입' }, { focus: 'input[placeholder="표시 이름"]' }], expectText: 'myworld 통합 계정을 만드세요.' },
-      { name: 'login-error', actions: [{ fill: ['input[placeholder="아이디"]', UNKNOWN_LOGIN_ID] }, { fill: ['input[type="password"]', 'Wrong-pass-1!'] }, { css: 'form button:not([type="button"])' }, { wait: 1200 }], expectText: '아이디 또는 비밀번호가 맞지 않아요.' },
-      { name: 'login-empty', actions: [{ css: 'form button:text-is("로그인")' }], expectText: '아이디와 비밀번호를 입력해 주세요.' },
-      { name: 'login-success', only: 'mobile', fulfill: [LOGIN_LANDING], actions: [{ signIn: true }, { focus: 'main:has-text("돌아온 주소")' }], expectText: ['돌아온 주소 [http://localhost:5178/]', '로그인됨'] },
+      { name: 'register', actions: [tap('button:text-is("회원가입")'), { focus: 'input[placeholder="표시 이름"]' }], expectText: 'myworld 통합 계정을 만드세요.' },
+      { name: 'login-error', actions: [{ fill: ['input[placeholder="아이디"]', UNKNOWN_LOGIN_ID] }, { fill: ['input[type="password"]', 'Wrong-pass-1!'] }, tap(SUBMIT), until('text=아이디 또는 비밀번호가 맞지 않아요.'), { wait: 1200 }], expectText: '아이디 또는 비밀번호가 맞지 않아요.' },
+      { name: 'login-empty', actions: [tap('form button:text-is("로그인")'), until('text=아이디와 비밀번호를 입력해 주세요.')], expectText: '아이디와 비밀번호를 입력해 주세요.' },
+      { name: 'login-success', only: 'mobile', fulfill: [LOGIN_LANDING], actions: [{ signIn: true }, { focus: 'main:has-text("돌아온 주소")' }, { noHash: true }], expectText: ['돌아온 주소 [http://localhost:5178/]', '로그인됨'] },
+      { name: 'login-outside-redirect', path: OUTSIDE_PATH, only: 'mobile', fulfill: [LOGIN_LANDING, OUTSIDE_LANDING], actions: [{ signIn: true }, { focus: 'main:has-text("돌아온 주소")' }, { noHash: true }], expectText: ['돌아온 주소 [http://localhost:5178/]', '로그인됨'] },
       { name: 'social-both', fulfill: [socialProviders('google', 'kakao')], expectText: ['또는', 'Google로 계속', '카카오로 계속'] },
       { name: 'social-google-only', fulfill: [socialProviders('google')], expectText: ['또는', 'Google로 계속'], noText: ['카카오로 계속'] },
       { name: 'social-none', fulfill: [socialProviders()], expectText: '회원가입', noText: ['또는', 'Google로 계속', '카카오로 계속'] },
-      { name: 'social-google-start', only: 'mobile', fulfill: [socialProviders('google', 'kakao'), SOCIAL_START], actions: [{ click: 'Google로 계속' }], expectText: '지어낸 소셜 시작 화면 /oauth2/authorization/google' },
-      { name: 'social-kakao-start', only: 'mobile', fulfill: [socialProviders('google', 'kakao'), SOCIAL_START], actions: [{ click: '카카오로 계속' }], expectText: '지어낸 소셜 시작 화면 /oauth2/authorization/kakao' },
+      { name: 'social-google-start', only: 'mobile', fulfill: [socialProviders('google', 'kakao'), SOCIAL_START], actions: [tap('button:has-text("Google로 계속")'), until('text=지어낸 소셜 시작 화면')], expectText: '지어낸 소셜 시작 화면 /oauth2/authorization/google' },
+      { name: 'social-kakao-start', only: 'mobile', fulfill: [socialProviders('google', 'kakao'), SOCIAL_START], actions: [tap('button:has-text("카카오로 계속")'), until('text=지어낸 소셜 시작 화면')], expectText: '지어낸 소셜 시작 화면 /oauth2/authorization/kakao' },
       { name: 'oauth-confirm', path: PENDING_PATH('existing'), fulfill: [pendingAnswer('existing', 'KAKAO', { nickname: '지어낸이' })], expectText: ['연동된 계정이 있어요', '지어낸이', '이 계정으로 로그인', '다른 방법으로 로그인'] },
       { name: 'oauth-link', path: PENDING_PATH('link'), fulfill: [pendingAnswer('link', 'GOOGLE')], expectText: ['같은 이메일의 계정이 있어요', '이 계정에 잇기', '잇지 않고 돌아가기'] },
       { name: 'oauth-register', path: PENDING_PATH('new'), fulfill: [pendingAnswer('new', 'GOOGLE')], actions: [{ focus: 'input[placeholder="표시 이름을 입력해 주세요"]' }], expectText: ['Google로 가입', '처음 오셨군요', '가입 완료'] },
-      { name: 'oauth-register-empty', path: PENDING_PATH('new'), fulfill: [pendingAnswer('new', 'GOOGLE')], actions: [{ click: '가입 완료' }], expectText: '닉네임을 입력해 주세요.' },
-      { name: 'oauth-expired', path: PENDING_PATH('existing'), fulfill: [{ match: AUTH_PENDING, method: 'GET', status: 410, problem: { code: 'AUTH018' } }], expectText: ['인증 세션이 만료됐어요.', 'myworld 통합 계정으로 로그인하세요.'] },
-      { name: 'server-down', mockAll: 'error', actions: [{ fill: ['input[placeholder="아이디"]', 'nobody-here'] }, { fill: ['input[type="password"]', 'Wrong-pass-1!'] }, { css: 'form button:not([type="button"])' }, { wait: 800 }] },
+      { name: 'oauth-register-empty', path: PENDING_PATH('new'), fulfill: [pendingAnswer('new', 'GOOGLE')], actions: [tap('button:text-is("가입 완료")'), until('text=닉네임을 입력해 주세요.')], expectText: '닉네임을 입력해 주세요.' },
+      { name: 'oauth-expired', path: PENDING_PATH('existing'), fulfill: [{ match: AUTH_PENDING, method: 'GET', status: 410, problem: { code: 'AUTH018' } }], actions: [until('text=인증 세션이 만료됐어요.')], expectText: ['인증 세션이 만료됐어요.', 'myworld 통합 계정으로 로그인하세요.'] },
+      { name: 'server-down', mockAll: 'error', actions: [{ fill: ['input[placeholder="아이디"]', 'nobody-here'] }, { fill: ['input[type="password"]', 'Wrong-pass-1!'] }, tap(SUBMIT), until('.auth-notice'), { wait: 800 }] },
     ],
   },
   home: {
@@ -4594,7 +4609,8 @@ async function loginCookie(token) {
 }
 async function newUser(app, { admin = false, enroll = true } = {}) {
   const loginId = `scr${Date.now().toString(36)}${(userSeq++).toString(36)}`;
-  const password = 'Screen-test-1!';
+  /* 실행마다 새로 만든다. 어디에도 찍지 않는다 */
+  const password = `Aa1!${randomBytes(12).toString('base64url')}`;
   await api('POST', '/api/v1/users', { loginId, password, nickname: '화면확인' });
   let { accessToken } = await api('POST', '/api/v1/auth/login', { loginId, password });
   if (admin) {
@@ -4607,6 +4623,9 @@ async function newUser(app, { admin = false, enroll = true } = {}) {
   loginOf.set(accessToken, { loginId, password });
   return accessToken;
 }
+
+/* 앱의 mask 선택자에 걸리는 칸을 회색으로 덮어 찍는다. 움직임은 끝낸 모습으로 찍는다 */
+const shotMask = (conf, page) => (conf.mask ? { mask: [page.locator(conf.mask)], maskColor: '#808080', animations: 'disabled' } : {});
 
 const VARIANTS = [
   { name: 'desktop-light', viewport: { width: 1280, height: 860 }, dark: false },
@@ -4916,6 +4935,10 @@ async function act(page, a, variant) {
   if (a.press) return page.keyboard.press(a.press);
   if (a.hold) return holdKey(page, a.hold);
   if (a.signIn) return signIn(page);
+  if (a.noHash) {
+    if (new URL(page.url()).hash) throw new Error('도착한 주소에 # 뒤의 값이 있다');
+    return undefined;
+  }
   if (a.clock !== undefined) return turnClock(page, a.clock);
   if (a.lines) return expectLines(page, a.lines);
   if (a.twice) return clickTwice(page, a.twice);
@@ -5054,6 +5077,51 @@ const sinceStart = () => Math.round((Date.now() - startedAt) / 1000);
 /* 장면 밖에서 난 오류(서버가 안 뜸, 예산 초과, 시드 실패)도 같은 모양의 기록으로 남긴다 */
 const jobFailure = (label, message, scene = null) => ({ label, scene, variant: null, at: sinceStart(), url: null, errors: 1, messages: [message], console: null, network: null, screenshot: null });
 
+/* 바깥 글꼴 응답을 실행 동안 한 번만 받는다. 제한 시간 안에 두 번 다 받지 못한 글꼴은 남은 실행 동안 끊어, 기본 글꼴로 이어 찍는다 */
+const FONT_HOSTS = new Set(['fonts.googleapis.com', 'fonts.gstatic.com', 'cdn.jsdelivr.net']);
+const FONT_TIMEOUT = 6000;
+const fontResponses = new Map();
+/* 처음 부른 장면이 닫혀도 끊기지 않게 브라우저 밖에서 받는다. 글꼴 CSS 는 브라우저 이름(user-agent)에 따라 답이 달라 그것만 넘긴다 */
+async function fetchFont(url, userAgent) {
+  for (let attempt = 1; attempt <= 2; attempt++) {
+    try {
+      const res = await fetch(url, { headers: { 'user-agent': userAgent }, signal: AbortSignal.timeout(FONT_TIMEOUT) });
+      const body = Buffer.from(await res.arrayBuffer());
+      if (res.ok) return { status: 200, headers: { 'content-type': res.headers.get('content-type') ?? 'application/octet-stream', 'access-control-allow-origin': '*' }, body };
+    } catch { /* 다시 받아 본다 */ }
+  }
+  console.log(`  글꼴을 받지 못해 기본 글꼴로 찍는다: ${scrubTokens(scrubUrl(url))}`);
+  return null;
+}
+async function answerFont(route) {
+  const url = route.request().url();
+  if (!fontResponses.has(url)) fontResponses.set(url, fetchFont(url, route.request().headers()['user-agent']));
+  const font = await fontResponses.get(url);
+  await (font ? route.fulfill(font) : route.abort('timedout')).catch(() => {});
+}
+/* 글꼴이 정해질 때까지 기다리되 제한 시간을 넘기지 않는다 */
+const fontsSettled = (page) => page.evaluate((ms) => Promise.race([
+  document.fonts.ready.then(() => true),
+  new Promise((done) => { setTimeout(done, ms); }),
+]), FONT_TIMEOUT).catch(() => {});
+
+/*
+ * 보낸 요청이 모두 답을 받고 quiet ms 동안 새 통신이 없을 때까지 기다린다(길어도 limit ms). page.goto 앞에서 부른다.
+ * networkidle 은 앱이 본문을 읽지 않은 no-store 응답을 끝나지 않은 요청으로 세어 늘 제한 시간까지 간다(로그인 전의 silent 401)
+ */
+function watchAnswers(page) {
+  const open = new Set();
+  let last = Date.now();
+  const settle = (request) => { if (open.delete(request)) last = Date.now(); };
+  page.on('request', (request) => { open.add(request); last = Date.now(); });
+  page.on('response', (response) => settle(response.request()));
+  page.on('requestfailed', settle);
+  return async (quiet, limit) => {
+    const until = Date.now() + limit;
+    while (Date.now() < until && (open.size || Date.now() - last < quiet)) await page.waitForTimeout(50);
+  };
+}
+
 async function runApp(browser, job, outDir, onlyPath, summary) {
   const { app, port } = job;
   const conf = APPS[app];
@@ -5134,6 +5202,7 @@ async function runApp(browser, job, outDir, onlyPath, summary) {
           }, prodRequests);
           /* plan index.html 이 동기로 읽는 카카오 SDK. CI에서 응답이 늦으면 첫 화면이 통째로 멈춘다. 앱은 window.Kakao 가 없으면 공유만 건너뛴다 */
           await context.route((u) => u.hostname === 'developers.kakao.com', (route) => route.fulfill({ status: 200, contentType: 'application/javascript', body: '' }));
+          if (conf.sharedFonts) await context.route((u) => FONT_HOSTS.has(u.hostname), answerFont);
           /* 테마는 모든 앱이 @myworld/ui-common THEME_STORAGE_KEY('mwThemeMode') 하나로 캐시하고, 로그인하면 서버 값(themeModeCd)으로 덮어쓴다. 둘 다 맞춘다 */
           const themeMode = v.dark ? 'DARK' : 'LIGHT';
           if (token) await api('PUT', '/api/v1/users/me/preferences', { themeModeCd: themeMode }, token);
@@ -5186,7 +5255,7 @@ async function runApp(browser, job, outDir, onlyPath, summary) {
           });
           page.on('requestfailed', (r) => {
             const why = r.failure()?.errorText;
-            const where = scrubUrl(r.url());
+            const where = scrubTokens(scrubUrl(r.url()));
             if (why !== 'net::ERR_ABORTED') keepLine(seen.network, `${r.method()} ${where} ${why}`);
             if (isLocalHost(r.url())) {
               if (why !== 'net::ERR_ABORTED') pageError(`${why} ${where}`);
@@ -5194,11 +5263,12 @@ async function runApp(browser, job, outDir, onlyPath, summary) {
           });
           page.on('response', (r) => {
             if (r.status() < 400) return;
-            const where = scrubUrl(r.url());
+            const where = scrubTokens(scrubUrl(r.url()));
             keepLine(seen.network, `${r.request().method()} ${where} → ${r.status()}`);
             if (r.status() >= 500 && isLocalHost(r.url())) pageError(`${r.status()} ${where}`);
           });
           /* load는 응답 없는 외부 리소스(폰트, CDN)에 묶여 CI에서 가끔 30초를 넘긴다. 첫 화면은 DOMContentLoaded까지만 필수로 기다리고, 한 번 다시 시도한다 */
+          const answered = conf.ready ? watchAnswers(page) : null;
           let loaded = false;
           for (let attempt = 1; attempt <= 2 && !loaded; attempt++) {
             try {
@@ -5217,7 +5287,11 @@ async function runApp(browser, job, outDir, onlyPath, summary) {
               await page.waitForTimeout(1500);
             } else {
               await page.waitForLoadState('load', { timeout: 15000 }).catch(() => {});
-              await page.waitForLoadState('networkidle', { timeout: 4000 }).catch(() => {});
+              /* 조건이 끝내 맞지 않으면 뒤의 조작과 글 확인이 실패를 알린다 */
+              if (conf.ready) await page.waitForFunction(conf.ready, null, { timeout: 15000 }).catch(() => {});
+              /* 개발 모드는 첫 요청을 두 번 보낸다. 늦은 답이 조작한 화면을 되돌리지 않게 답이 모두 올 때까지 기다린다 */
+              await (answered ? answered(500, 10000) : page.waitForLoadState('networkidle', { timeout: 4000 }).catch(() => {}));
+              if (conf.sharedFonts) await fontsSettled(page);
               await page.waitForTimeout(600);
             }
             for (const a of scene.actions ?? []) {
@@ -5250,7 +5324,7 @@ async function runApp(browser, job, outDir, onlyPath, summary) {
               new Promise((_, reject) => setTimeout(() => reject(new Error('measurePage 10초 초과')), 10000).unref()),
             ]).catch(() => ({ overflowX: 0, smallTargets: [] }));
             const scrolled = (scene.actions ?? []).some((a) => a.scroll !== undefined);
-            await page.screenshot({ path: file, fullPage: !scrolled, timeout: 20000 });
+            await page.screenshot({ path: file, fullPage: !scrolled, timeout: 20000, ...shotMask(conf, page) });
             shot = true;
             shots.push(file);
             summary.push({ app, scene: scene.name, variant: v.name, file: file.slice(root.length + 1).replace(/\\/g, '/'), ...metrics });
@@ -5260,7 +5334,7 @@ async function runApp(browser, job, outDir, onlyPath, summary) {
         } finally {
           if (fail.length) {
             /* 스크린샷을 찍기 전에 멈췄으면 보이는 화면만이라도 남긴다 */
-            if (!shot && page) shot = await page.screenshot({ path: file, timeout: 5000 }).then(() => true, () => false);
+            if (!shot && page) shot = await page.screenshot({ path: file, timeout: 5000, ...shotMask(conf, page) }).then(() => true, () => false);
             record({
               label: job.label, scene: scene.name, variant: v.name, at: sinceStart(),
               url: page ? scrubUrl(page.url()) : null, errors: fail.length, messages: fail.slice(0, KEEP_MESSAGES),
