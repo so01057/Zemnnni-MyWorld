@@ -3,7 +3,7 @@
  *
  * 이름이 로그인 값인 칸은 글자·숫자뿐 아니라 그 아래의 배열·객체까지 가리고, 이름과 상관없이 토큰 모양인 글자도 가린다.
  * 가린 칸의 값이 다른 글에 섞여 있으면(주소에 맞게 바꿔 적은 모양 포함) 거기서도 가린다.
- * 단계, 주소, 상태, 오류 코드, 나머지 응답은 그대로 두어 실패 원인을 볼 수 있다. 빈 값과 null, 참·거짓도 그대로 둔다(값이 오지 않은 것을 알 수 있다).
+ * 단계, 주소, 상태, 오류 코드, 코드 표의 code, 나머지 응답은 그대로 두어 실패 원인을 볼 수 있다. 빈 값과 null, 참·거짓도 그대로 둔다(값이 오지 않은 것을 알 수 있다).
  */
 import { scrubTokens } from './e2e-screens.mjs';
 
@@ -22,6 +22,11 @@ const SECRET_KEY = new RegExp(`^${SECRET_NAME}$`, 'i');
 /* 이름이 code 뿐인 칸은 오류 코드(AUTH041, NOT_FOUND, 400)가 아닐 때만 가린다 */
 const CODE_KEY = /^code$/i;
 const ERROR_CODE = /^(?:[A-Z][A-Z_]*\d{0,4}|[a-z]+(?:[_.-][a-z]+)*|\d{1,5})$/;
+/* 분류·시리즈·태그 같은 코드 표의 줄: 이름표와 표에만 있는 칸이 있고, 모르는 칸은 없다. 이런 줄의 code 는 로그인 값이 아니다 */
+const ITEM_LABELS = ['name', 'title', 'codeName'];
+const ITEM_MARKS = ['postCount', 'sortOrder', 'useYn', 'etcYn', 'category', 'description'];
+const ITEM_FIELDS = new Set(['code', 'id', 'extJson', ...ITEM_LABELS, ...ITEM_MARKS]);
+const SLUG = /^(?=[\d-]*[a-z])[a-z\d]+(?:-[a-z\d]+)*$/;
 const NAMES = `(${SECRET_NAME}|code)`;
 const NAME = String.raw`(?<![\w-])${NAMES}`;
 const NOT_A_VALUE = /^(?:|null|true|false|undefined)$/i;
@@ -50,9 +55,16 @@ const leaf = (value) => ['string', 'number'].includes(typeof value) && value !==
 const echoed = (value) => typeof value === 'string' || String(value).length >= MIN_ECHO;
 const container = (value) => value !== null && typeof value === 'object';
 const keepsCode = (name, value) => CODE_KEY.test(name) && ERROR_CODE.test(String(value));
-function hidden(key, value) {
+function codeItem(row) {
+  const keys = Object.keys(row);
+  const labels = ITEM_LABELS.map((k) => row[k]).filter((v) => typeof v === 'string' && v !== '');
+  return labels.length > 0 && keys.every((k) => ITEM_FIELDS.has(k)) && keys.some((k) => ITEM_MARKS.includes(k))
+    && (SLUG.test(row.code) || labels.includes(row.code));
+}
+/* row 는 key 칸이 든 객체다 */
+function hidden(key, value, row) {
   if (SECRET_KEY.test(key)) return leaf(value) || container(value);
-  return CODE_KEY.test(key) && leaf(value) && !keepsCode(key, value);
+  return CODE_KEY.test(key) && leaf(value) && !keepsCode(key, value) && !codeItem(row);
 }
 
 function leavesIn(value, found) {
@@ -64,7 +76,7 @@ function leavesIn(value, found) {
 function secretsIn(value, found = new Set()) {
   if (container(value)) {
     for (const [key, v] of Object.entries(value)) {
-      if (hidden(key, v)) leavesIn(v, found);
+      if (hidden(key, v, value)) leavesIn(v, found);
       else secretsIn(v, found);
     }
   }
@@ -120,7 +132,7 @@ export function scrubEvidence(record) {
   const walk = (value) => {
     if (typeof value === 'string') return text(value);
     if (Array.isArray(value)) return value.map(walk);
-    if (container(value)) return Object.fromEntries(Object.entries(value).map(([key, v]) => [text(key), hidden(key, v) ? mask(v) : walk(v)]));
+    if (container(value)) return Object.fromEntries(Object.entries(value).map(([key, v]) => [text(key), hidden(key, v, value) ? mask(v) : walk(v)]));
     return value;
   };
   return walk(record);

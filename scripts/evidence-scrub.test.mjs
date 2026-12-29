@@ -90,3 +90,21 @@ test('증거 가리기 범위: 실패 원인을 볼 값은 남는다', () => {
   assert.match(calls[3].response, / 값 .* 다름, /);
   assert.match(calls[4].response, /\\"n\\":1\} .*"code":"FAKE002"\}/);
 });
+
+test('비밀이 아닌 값은 가리지 않는다: 블로그의 분류, 시리즈, 태그', () => {
+  const blog = { calls: [
+    { method: 'POST', path: '/api/v1/blog/admin/categories', request: { code: 'fake-m1x2', name: '지어낸 분류', sortOrder: 99 }, status: 201, response: { success: true } },
+    { method: 'GET', path: '/api/v1/blog/admin/categories/fake-m1x2', status: 200, response: { data: [{ code: 'fake-m1x2', name: '지어낸 분류', sortOrder: 99, useYn: 'Y', postCount: 0 }] } },
+    { method: 'GET', path: '/api/v1/blog/series', status: 200, response: { data: [{ code: 'e2e', title: '지어낸 시리즈', description: '설명', useYn: 'Y', postCount: 1 }] } },
+    { method: 'GET', path: '/api/v1/blog/tags', status: 200, response: { data: [{ code: 'Fake2 태그', name: 'Fake2 태그', postCount: 1 }] } },
+    { method: 'GET', path: '/api/v1/blog/posts/fake-m1x2', status: 200, response: { data: { slug: 'fake-m1x2', categoryCode: 'fake-m1x2', seriesCode: 'e2e', tags: ['Fake2 태그', 'e2e'], body: 'npm run verify:e2e' } } },
+  ] };
+  assert.deepEqual(scrubEvidence(blog), blog);
+});
+
+test('코드 표의 줄이 아니면 code 는 그대로 가린다', () => {
+  const rows = [{ code: once }, { code: once, name: '가짜' }, { code: once, name: '가짜', postCount: 1 }, { code: 'fake-m1x2', state: 's1' }, { code: 'fake-m1x2', name: '가짜', useYn: 'Y', loginId: 'fake' }, { code: 483920, name: '가짜', sortOrder: 1 }];
+  for (const row of rows) assert.equal(scrubEvidence({ request: row }).request.code, MASK);
+  const both = scrubEvidence({ calls: [{ password: 'fake-m1x2' }, { code: 'fake-m1x2', name: '가짜', postCount: 1 }] });
+  assert.equal(both.calls[1].code, MASK);
+});
