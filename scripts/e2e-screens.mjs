@@ -441,6 +441,11 @@ const investOldDividend = (css = '') => [
   { ...INVEST_MANUAL_DIVIDEND.at(-1), data: INVEST_MANUAL_DIVIDEND.at(-1).data.map((row) => ({ ...row, dividendPerShare: null, dividendPerShareText: null })) },
 ];
 const OPEN_MANUAL_ROW = [{ css: '.header-more-btn' }, { click: '보유 종목 직접 입력' }, { css: '[aria-label="Made Up Holdings 고치기"]' }, { focus: '.dlg-input' }];
+/* 폭 320, 글자 200%에서는 공통 머리말이 넘쳐 "더보기"가 누를 수 없는 자리에 있다. 키보드로 열고, 안내 바로 아래 칸까지 내린다 */
+const OPEN_MANUAL_ROW_BY_KEY = [
+  { focus: '.header-more-btn' }, { press: 'Enter' }, { focus: '[data-tour="manual-holdings"]' }, { press: 'Enter' },
+  { css: '[aria-label="Made Up Holdings 고치기"]' }, { focus: '.dlg-textarea' },
+];
 const OLD_DIVIDEND_TEXT = '예전에 이 브라우저에 적은 배당금은 한 해 1.4 USD예요';
 const investTab = (name) => ({ css: `.tab:has-text("${name}")` });
 const FOREIGN_ONLY = { css: '.filter-bar .filter-chip:has-text("해외")' };
@@ -1955,7 +1960,7 @@ const APPS = {
         actions: OPEN_MANUAL_ROW,
       },
       { name: 'manual-dividend-old', expectText: OLD_DIVIDEND_TEXT, noText: ['NaN', 'undefined'], fulfill: investOldDividend(), actions: OPEN_MANUAL_ROW },
-      { name: 'manual-dividend-old-320-large-text', only: 'mobile', width: 320, expectText: OLD_DIVIDEND_TEXT, noText: ['NaN', 'undefined'], fulfill: investOldDividend(LARGE_TEXT), actions: [...OPEN_MANUAL_ROW, { focus: '.dlg-hint:has-text("예전에 이 브라우저에")' }] },
+      { name: 'manual-dividend-old-320-large-text', only: 'mobile', width: 320, expectText: OLD_DIVIDEND_TEXT, noText: ['NaN', 'undefined'], fulfill: investOldDividend(LARGE_TEXT), actions: OPEN_MANUAL_ROW_BY_KEY },
       { name: 'loading', mock: 'loading' },
       { name: 'error', mock: 'error' },
       { name: 'silent-login', login: 'silent' },
