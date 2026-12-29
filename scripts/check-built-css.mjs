@@ -8,8 +8,11 @@
  * dev 서버에서는 빠지지 않아 화면 시험에 드러나지 않는다.
  *
  * 짝은 apps/myworld-ui-common/src 의 CSS 에서 읽는다. 파일마다 그 파일에만 있는 클래스(이름에 - 가 든 것, 앱의 CSS 에도 있는 이름은 뺀다)를
- * 모으고, 빌드한 JS 가 그 클래스를 쓰는데 빌드한 CSS 에 규칙이 없으면 떨어진다. 클래스가 없는 파일(themeTokens.css)은 그 파일이 정하는
- * CSS 변수를 var() 로 쓰는지로 본다. 어느 쪽도 읽어 내지 못한 CSS 파일이 있으면 조용히 넘기지 않고 떨어진다.
+ * 모으고, 빌드한 JS 가 그 클래스를 쓰는데 빌드한 CSS 에 규칙이 없으면 떨어진다. JS 가 이름의 끝을 붙여 만드는 클래스
+ * (`myworld-photo-placeholder-${state}`)는 마지막 - 까지가 JS 에 있으면 쓰는 것으로 본다. 클래스가 없는 파일(themeTokens.css)은
+ * 그 파일이 정하는 CSS 변수를 var() 로 쓰는지로 본다.
+ *
+ * 검사가 살아 있는지는 ui-common 의 소스로 본다: CSS 파일을 하나씩 빼고 지은 것처럼 꾸며, 빠진 그 파일을 잡지 못하면 조용히 넘기지 않고 떨어진다.
  */
 import { readdirSync, readFileSync } from 'node:fs';
 import { basename, dirname, join } from 'node:path';
@@ -54,23 +57,23 @@ function ownNames(sheets, others) {
 function missingSheets(pairs, js, css) {
   const built = namesIn(css);
   const inJs = new Set(js.match(/[\w-]+/g));
+  /* 이름 그대로 있거나, 마지막 - 까지만 있고 끝은 JS 가 붙인다 */
+  const used = (c) => inJs.has(c) || inJs.has(c.slice(0, c.lastIndexOf('-') + 1));
   const usedVars = new Set([...`${js}\n${css}`.matchAll(/var\(\s*(--[\w-]+)/g)].map((m) => m[1]));
   return pairs.map(({ file, classes, vars }) => ({
     file,
     names: [
-      ...classes.filter((c) => inJs.has(c) && !built.classes.has(c)).map((c) => `.${c}`),
+      ...classes.filter((c) => used(c) && !built.classes.has(c)).map((c) => `.${c}`),
       ...vars.filter((v) => usedVars.has(v) && !built.vars.has(v)),
     ],
   })).filter((m) => m.names.length);
 }
 
-/* 짝마다 CSS 가 통째로 빠진 빌드를 지어내 검사가 잡는지, 들어 있으면 넘기는지 본다 */
-function deadPairs(pairs) {
-  return pairs.filter((p) => {
-    const js = `x="${p.classes[0] ?? ''}";y="var(${p.vars[0] ?? '--none'})"`;
-    const css = p.classes.length ? `.${p.classes[0]}{top:0}` : `:root{${p.vars[0]}:0}`;
-    return missingSheets([p], js, '').length !== 1 || missingSheets([p], js, css).length !== 0;
-  });
+/* 짝마다 그 CSS 만 통째로 빠진 빌드를 ui-common 소스로 꾸며 검사가 잡는지, 다 들어 있으면 넘기는지 본다 */
+function deadPairs(pairs, sheets, js) {
+  const without = (file) => sheets.filter((s) => s.file !== file).map((s) => s.css).join('\n');
+  if (missingSheets(pairs, js, without(null)).length) return pairs;
+  return pairs.filter((p) => !missingSheets(pairs, js, without(p.file)).some((m) => m.file === p.file));
 }
 
 const outDir = process.argv[2];
@@ -84,9 +87,10 @@ const appCss = readdirSync(appsDir, { withFileTypes: true })
   .filter((e) => e.isDirectory() && e.name !== COMMON && !NOT_BUILT.includes(e.name))
   .map((e) => readAll(join(appsDir, e.name), '.css')).join('\n');
 const pairs = ownNames(sheets, appCss);
-const dead = deadPairs(pairs);
+const dead = deadPairs(pairs, sheets, ['.js', '.jsx'].map((ext) => readAll(join(appsDir, COMMON, 'src'), ext)).join('\n'));
 if (!pairs.length || dead.length) {
-  console.error(`ui-common CSS 에서 이 파일만의 클래스나 변수를 읽지 못했다: ${dead.map((p) => p.file).join(', ') || '(CSS 파일이 없다)'}`);
+  console.error(`ui-common CSS 가 통째로 빠져도 이 검사가 잡지 못한다: ${dead.map((p) => p.file).join(', ') || '(CSS 파일이 없다)'}`);
+  console.error('그 파일에만 있는 클래스(이름에 - 가 든 것)나 변수를 ui-common 의 JS 가 쓰는지 읽어 내지 못했다.');
   process.exit(1);
 }
 
