@@ -307,6 +307,8 @@ await step('plan: 정회원 가입 → 캘린더 → 일정 생성 → 기간 �
   expect(tooLong.status === 400 && tooLong.json?.code === 'PLAN044', `401일 조회 → ${tooLong.status} ${tooLong.json?.code ?? ''}`);
   const comments = await call('GET', `/api/v1/plan/events/${e.json.data.id}/comments`);
   expect(ok(comments), `댓글 조회 status ${comments.status}`);
+  const access = await call('GET', '/api/v1/plan/extractions/access');
+  expect(ok(access) && typeof access.json.data?.enabled === 'boolean', `일정 후보 뽑기 가능 여부 status ${access.status}`);
   return '400일 초과 조회는 PLAN044';
 });
 

@@ -118,11 +118,23 @@ func (h *Handler) image(kind string) http.HandlerFunc {
 /* maxFieldBytes bounds one text part of an upload. */
 const maxFieldBytes = 4 << 10
 
+// Form says what an upload may carry next to its file: the text parts named in Fields, each at
+// most FieldBytes long (0: maxFieldBytes), and whether it may come without a file.
+type Form struct {
+	Fields     []string
+	FieldBytes int
+	NoFile     bool
+}
+
 // readForm reads a multipart upload: the part named "file", at most one byte past MaxBytes so the
-// size rule in Check can tell "too large" apart, and the text parts named in fields. A body that
-// is not multipart, or has no file part, is PLAN046; a body far past the limit is cut off as
+// size rule in Check can tell "too large" apart, and the text parts the form names. A body that
+// is not multipart, or has no file part when the form needs one, is PLAN046; a body far past the limit is cut off as
 // PLAN047; a text part that is too long or cannot be stored is COMMON400.
-func readForm(w http.ResponseWriter, r *http.Request, fields ...string) ([]byte, map[string]string, error) {
+func readForm(w http.ResponseWriter, r *http.Request, form Form) ([]byte, map[string]string, error) {
+	fieldBytes := form.FieldBytes
+	if fieldBytes <= 0 {
+		fieldBytes = maxFieldBytes
+	}
 	r.Body = http.MaxBytesReader(w, r.Body, MaxBytes+1<<20)
 	mr, err := r.MultipartReader()
 	if err != nil {
@@ -130,7 +142,7 @@ func readForm(w http.ResponseWriter, r *http.Request, fields ...string) ([]byte,
 	}
 	var data []byte
 	values := map[string]string{}
-	for data == nil || len(fields) > 0 {
+	for data == nil || len(form.Fields) > 0 {
 		part, err := mr.NextPart()
 		if errors.Is(err, io.EOF) {
 			break
@@ -144,18 +156,21 @@ func readForm(w http.ResponseWriter, r *http.Request, fields ...string) ([]byte,
 			if data, err = io.ReadAll(io.LimitReader(part, MaxBytes+1)); err != nil {
 				return nil, nil, uploadError(err)
 			}
-		case slices.Contains(fields, name):
-			text, err := io.ReadAll(io.LimitReader(part, maxFieldBytes+1))
+			if data == nil {
+				data = []byte{}
+			}
+		case slices.Contains(form.Fields, name):
+			text, err := io.ReadAll(io.LimitReader(part, int64(fieldBytes)+1))
 			if err != nil {
 				return nil, nil, uploadError(err)
 			}
-			if len(text) > maxFieldBytes || !web.Storable(string(text)) {
+			if len(text) > fieldBytes || !web.Storable(string(text)) {
 				return nil, nil, response.ErrInvalidRequest
 			}
 			values[name] = string(text)
 		}
 	}
-	if data == nil {
+	if data == nil && !form.NoFile {
 		return nil, nil, planerr.New(planerr.DayPhotoFileRequired)
 	}
 	/* net/http notices that the client is gone, and ends the request's context, only once the body is

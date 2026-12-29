@@ -43,11 +43,13 @@ func NewUploads() *Uploads {
 // The slot is free again before the answer goes out, so uploads sent one after another never wait
 // for each other.
 func (u *Uploads) Serve(w http.ResponseWriter, r *http.Request, fields []string, save func(data []byte, form map[string]string) (any, error)) {
-	out, err := u.run(w, r, fields, save)
+	out, err := u.Receive(w, r, Form{Fields: fields}, save)
 	web.Reply(w, r, out, err)
 }
 
-func (u *Uploads) run(w http.ResponseWriter, r *http.Request, fields []string, save func([]byte, map[string]string) (any, error)) (any, error) {
+// Receive is Serve without the answer, for a route that writes its own: it takes a slot, reads the
+// form and runs save. data is nil when the form may come without a file and did.
+func (u *Uploads) Receive(w http.ResponseWriter, r *http.Request, form Form, save func(data []byte, values map[string]string) (any, error)) (any, error) {
 	userID := web.UserID(r)
 	if !u.enter(userID) {
 		/* Without this net/http waits for some of the body before it sends the answer. */
@@ -59,7 +61,7 @@ func (u *Uploads) run(w http.ResponseWriter, r *http.Request, fields []string, s
 	setReadDeadline(w, r, time.Now().Add(u.readLimit))
 	body := &timedBody{ReadCloser: r.Body}
 	r.Body = body
-	data, form, err := readForm(w, r, fields...)
+	data, values, err := readForm(w, r, form)
 	if body.timedOut {
 		err = errReadTimeout
 	}
@@ -68,7 +70,7 @@ func (u *Uploads) run(w http.ResponseWriter, r *http.Request, fields []string, s
 		return nil, err
 	}
 	setReadDeadline(w, r, time.Time{})
-	return save(data, form)
+	return save(data, values)
 }
 
 /* errReadTimeout answers a client that did not send its whole body in time. */

@@ -31,6 +31,9 @@ func (r *removed) RemoveCalendar(_ context.Context, calendarID string) {
 	r.ids = append(r.ids, calendarID)
 }
 
+/* RemoveUser makes removed the cleanup's UserFiles too; these tests keep no per-user files. */
+func (r *removed) RemoveUser(context.Context, string) {}
+
 /* afterRefusal runs do once, after the first commit the database refuses. */
 type afterRefusal struct {
 	mu sync.Mutex
@@ -153,7 +156,7 @@ func TestIntegrationReleaseAgain(t *testing.T) {
 			files := &removed{}
 			var err error
 			if tc.withdraw {
-				err = cleanup.NewService(pool, files).RemoveUser(ctx, user)
+				err = cleanup.NewService(pool, files, files).RemoveUser(ctx, user)
 			} else {
 				err = calendar.NewService(pool, authclient.New(""), files).Delete(ctx, cals[0], user)
 			}
@@ -230,7 +233,7 @@ func TestIntegrationReleaseOrder(t *testing.T) {
 				if _, err := tx.Exec(ctx, `SELECT id FROM pl_calendars WHERE id = $1 FOR UPDATE`, id(held)); err != nil {
 					return err
 				}
-				go func() { done <- cleanup.NewService(pool, &removed{}).RemoveUser(ctx, user) }()
+				go func() { done <- cleanup.NewService(pool, &removed{}, &removed{}).RemoveUser(ctx, user) }()
 				waitFor(t, func() bool { return lockWaiters(ctx, pool) == 1 }, "the cleanup waits for the calendar")
 				free, err := platform.Strings(pool.Query(ctx, `SELECT id FROM pl_calendars WHERE id LIKE $1 ORDER BY id FOR UPDATE SKIP LOCKED`,
 					fmt.Sprintf("01itrorcal%d%%", held)))
@@ -276,7 +279,7 @@ func TestIntegrationReleaseGone(t *testing.T) {
 				if _, err := calendar.Purge(ctx, tx, gone); err != nil {
 					return err
 				}
-				go func() { done <- cleanup.NewService(pool, files).RemoveUser(ctx, user) }()
+				go func() { done <- cleanup.NewService(pool, files, files).RemoveUser(ctx, user) }()
 				waitFor(t, func() bool { return lockWaiters(ctx, pool) == 1 }, "the cleanup waits for the calendar")
 				return nil
 			}); err != nil {
@@ -324,7 +327,7 @@ func TestIntegrationReleaseSuccessor(t *testing.T) {
 			for _, m := range tc.members {
 				seedMember(t, ctx, pool, calID+"-"+m.row, calID, owner+m.user, calendar.RoleMember, m.at)
 			}
-			if err := cleanup.NewService(pool, &removed{}).RemoveUser(ctx, owner); err != nil {
+			if err := cleanup.NewService(pool, &removed{}, &removed{}).RemoveUser(ctx, owner); err != nil {
 				t.Fatal(err)
 			}
 			got, err := platform.Strings(pool.Query(ctx, `SELECT c.owner_id || ' ' || m.user_id FROM pl_calendars c

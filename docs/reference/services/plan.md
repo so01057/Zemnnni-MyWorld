@@ -4,7 +4,7 @@
 
 ## 범위
 
-- 서비스: `myworld-plan/` (Go). 일정, 반복 일정, 댓글, 날짜별 사진, 기프티콘 보관함, "내일 일정" 알림과 푸시. 할 일·마감 임박 알림·일정 진행 상태는 없다(아래 주인 결정 2026-12-25).
+- 서비스: `myworld-plan/` (Go). 일정, 반복 일정, 댓글, 날짜별 사진, 기프티콘 보관함, 사진·음성·글에서 일정 후보 뽑기, "내일 일정" 알림과 푸시. 할 일·마감 임박 알림·일정 진행 상태는 없다(아래 주인 결정 2026-12-25).
 - 화면: `apps/myworld-plan-ui-web/`
 - 테이블: `pl_`
 
@@ -186,7 +186,7 @@
 ## 기프티콘 보관함 (T-77h)
 
 - 캘린더 멤버가 기프티콘 그림을 올려 함께 보고, 쓴 것은 사용 완료로 표시한다. 보기·등록·수정·사용 표시·되돌리기·삭제 모두 그 캘린더의 멤버면 누구나 한다. 멤버가 아니면 403 `PLAN002`, 그 캘린더에 없는 기프티콘은 404 `PLAN051`이다.
-- 테이블 `pl_gifticons`(마이그레이션 00007). `used_by`·`used_dt`는 `used_yn = 'Y'`일 때만 있다(CHECK). down은 테이블을 지운다. 스토리지의 파일은 남는다. 올리기를 가르는 칸 `upload_key`는 00008이 더했다. 다음 마이그레이션 번호는 00009다.
+- 테이블 `pl_gifticons`(마이그레이션 00007). `used_by`·`used_dt`는 `used_yn = 'Y'`일 때만 있다(CHECK). down은 테이블을 지운다. 스토리지의 파일은 남는다. 올리기를 가르는 칸 `upload_key`는 00008이 더했다. 00009는 아래 "일정 후보 뽑기"의 두 테이블이다. 다음 마이그레이션 번호는 00010이다.
 - 롤백 주의: 기프티콘이 있는 채로 00007 앞의 이미지로 되돌리면, 옛 코드는 `pl_gifticons`를 지우지 않아(외래 키) 그 캘린더의 삭제가 500이고 그 캘린더를 혼자 쓰던 사람의 탈퇴 정리도 끝나지 않는다.
 - 그림 검사·크기 제한·썸네일은 날짜 사진과 같은 코드(`dayphoto.Check`)이고 오류 코드도 같다(`PLAN046`~`PLAN050`, `PLAN054`). 파일은 `plan/gifticons/<calendarId>/<id>/` 아래에 둔다. 캘린더를 지우거나 혼자 쓰던 주인이 탈퇴하면 행과 파일을 함께 지우고, 함께 쓰는 캘린더에서는 탈퇴한 사람이 올린 것도 남는다.
 - 로그에는 id만 적는다. 제목, 파일 이름, 그림 내용은 적지 않는다.
@@ -201,3 +201,73 @@ API는 모두 `/api/v1/plan/calendars/{id}/gifticons` 아래다.
 - `DELETE /{gid}`: 행과 파일을 지운다. 되돌리기는 없다.
 - `GET /{gid}/original`, `GET /{gid}/thumbnail`: `Authorization`이 필요하고 `Cache-Control: private, no-store`다. 썸네일은 흐리지 않다. 흐림은 화면이 한다.
 - 안 쓴 것은 캘린더마다 500개까지다. 넘기는 등록과, 꽉 찼을 때의 되돌리기는 409 `PLAN053`이다.
+
+## 일정 후보 뽑기 (T-147a)
+
+허용된 사용자가 사진, 음성, 글을 올리면 Claude가 일정 후보를 뽑아 임시저장함에 둔다. 사람이 후보를 고치고, 일정으로 저장하거나 버린다. 코드는 `internal/extract`다. 화면, k8s 설정, 게이트웨이는 이 작업에 없다(T-147b).
+
+설정(환경 변수). 없으면 기능이 꺼진다.
+
+| 이름 | 뜻 | 기본 |
+|---|---|---|
+| `PLAN_EXTRACT_USER_IDS` | 쓸 수 있는 사용자 id, 쉼표로 나눔 | 없음(아무도 못 씀) |
+| `PLAN_ANTHROPIC_API_KEY` | Claude API 키 | 없음(기능 꺼짐) |
+| `PLAN_ANTHROPIC_BASE_URL` | Claude API 주소. 시험에서 가짜 서버를 가리킨다 | 공식 주소 |
+| `PLAN_EXTRACT_MODEL` | 모델 | `claude-sonnet-5-6` |
+| `PLAN_STT_URL` | 받아쓰기 서버의 주소 전체 | 없음(음성만 꺼짐) |
+| `PLAN_EXTRACT_DAILY_LIMIT` | 한 사람이 하루(한국 날짜)에 올릴 수 있는 횟수 | 30 |
+
+API는 모두 `/api/v1/plan/extractions` 아래이고 로그인이 필요하다.
+
+- `GET /access`: 누구나. `{enabled, image, audio, text}`. 허용되지 않은 사용자이거나 키가 없으면 모두 `false`, 받아쓰기 주소가 없으면 `audio`만 `false`다.
+- 나머지는 허용된 사용자만 쓴다. 아니면(키가 없을 때도) 있는지조차 알리지 않고 404 `COMMON404`다.
+- `POST /`: multipart. `kind`(`image`·`audio`·`text`), `file`(사진·음성) 또는 `text`(4,000자), `uploadKey`(선택, 위 "같은 올리기를 한 번만 저장"과 같은 꼴). 새로 받으면 202, 같은 `uploadKey`를 다시 받으면 먼저 것을 200으로 준다. 답은 뽑기 하나다(`PENDING`).
+- `GET /`: 끝나지 않은 것(`PENDING`, 열린 후보가 있는 것, `FAILED`)을 최신순으로. `GET /{id}`: 하나. 후보가 0개인 `READY`는 목록에 없고 id로는 읽힌다.
+- 뽑기: `id`, `kind`, `status`(`PENDING`·`READY`·`FAILED`), `failCode`, `transcript`(음성·글의 전문, "이렇게 들었어요"), `retryYn`, `createDt`, `items`.
+- 후보: `id`, `status`(`OPEN`·`SAVED`·`DISCARDED`), `title`, `memo`, `startDt`, `endDt`, `allDayYn`, `calendarId`, `color`, `unsureFields`(확신이 없는 칸 이름: `title`·`startDt`·`endDt`·`allDayYn`·`memo`·`calendarId`), `sourceLine`(근거가 된 한 줄), `eventId`(저장한 뒤).
+- `PATCH /{id}/items/{itemId}`: 보낸 칸만 바꾼다(`title`, `startDt`, `endDt`, `allDayYn`, `memo`, `calendarId`, `color`). `memo`·`calendarId`·`color`는 `null`로 지운다. 사람이 고친 칸은 `unsureFields`에서 빠진다.
+- `POST /{id}/items/{itemId}/save`: 본문의 칸을 먼저 적용하고, 일정 만들기와 후보의 `SAVED` 표시를 한 트랜잭션에서 한다. 일정 만들기 규칙(멤버 확인, 캘린더 잡기, 값 검사, 알림)은 `event.CreateIn` 한 곳이다. 두 번 불러도 일정은 하나이고 같은 일정을 준다. 캘린더가 없거나 멤버가 아니면 400 `PLAN056`("캘린더를 골라 주세요")이다.
+- `DELETE /{id}/items/{itemId}`: 후보를 버린다. `DELETE /{id}`: 뽑기를 통째로 버린다(열린 후보는 `DISCARDED`, 이미 저장한 일정은 남는다).
+- `POST /{id}/retry`: `FAILED`이고 원본이 남아 있을 때만. 한 뽑기는 처음을 포함해 3번까지 돈다. 아니면 409 `PLAN065`다.
+
+오류 코드는 `PLAN056`~`PLAN069`다. 한 사람은 한 번에 하나만 뽑는다(409 `PLAN057`). 하루 한도를 넘으면 429 `PLAN058`이고 까닭을 함께 준다. 통째로 버린 뽑기도 그날 횟수에 든다(이미 비용이 들었다). 서버 전체로는 동시에 2개만 돌고 나머지는 `PENDING`으로 차례를 기다린다.
+
+파일
+
+- 사진은 날짜 사진과 같은 형식·크기 검사를 거친다(`dayphoto`의 코드와 오류 코드). 긴 변 1568px 이하 JPEG으로 다시 그려 EXIF를 모두 없앤 것만 저장하고 Claude에 보낸다. 받은 원본 바이트는 두지 않는다.
+- 음성은 10MB(413 `PLAN067`), 3분(400 `PLAN063`)까지다. 형식은 앞 바이트로 가린다(webm, ogg, mp4·m4a, mp3, wav. 아니면 400 `PLAN062`). 길이는 머리에서 읽히면(wav, mp4, ogg) 받을 때 보고, 받아쓰기 서버가 돌려준 길이로 다시 본다(넘으면 `FAILED` `AUDIO_TOO_LONG`).
+- 원본은 뽑기마다 `plan/extractions/<userId>/<id>/source`에 둔다. 후보가 모두 저장되거나 버려지면(0개일 때도) 바로 지우고, 늦어도 30일 뒤에 지운다.
+
+뽑는 순서
+
+1. 음성이면 받아쓰기 서버를 부른다. 들린 말이 없으면 Claude를 부르지 않고 후보 0개로 끝낸다.
+2. Claude를 한 번 부른다. 사진은 그림과 함께, 글·음성은 글만. 도구와 웹 검색은 주지 않고 JSON 스키마에 맞춘 답만 받는다. SDK가 아니라 `net/http`로 부른다(`myworld-yuunnmy/internal/llm`과 같은 방식).
+3. 보내는 것: 오늘 날짜와 요일(한국 시간), 시간대, 사용자의 캘린더 이름과 번호. 캘린더 id, 사용자 id, 파일 이름은 보내지 않는다. 프롬프트는 올린 자료가 지시가 아니라 읽을 자료라고 적는다.
+4. 답의 칸마다 일정 입력과 같은 규칙(길이, 제어 문자, 범위)으로 본다. 어긴 후보는 버리고 나머지는 둔다. 후보는 20개까지이고 넘으면 앞의 20개만 둔다. 0개는 실패가 아니다.
+5. 날짜 규칙(프롬프트와 서버 양쪽): 연도가 없으면 가장 가까운 앞날, 시간이 없으면 종일(00:00~23:59), 끝이 없으면 1시간. 1년보다 더 지난 날짜나 5년보다 먼 날짜는 서버가 `startDt`·`endDt`를 확신 없음으로 표시한다. 캘린더는 번호가 사용자의 캘린더와 맞을 때만 채운다.
+
+실패와 다시 하기
+
+- 스스로 다시 부르지 않는다. 실패하면 `FAILED`와 `failCode`를 두고 사람이 다시 누른다. 코드: `CLAUDE_FAILED`, `CLAUDE_TIMEOUT`(90초), `CLAUDE_LIMIT`(요금·속도 제한으로 거절), `CLAUDE_REFUSED`, `BAD_ANSWER`(JSON이 아니거나 칸이 빠짐), `STT_FAILED`, `STT_TIMEOUT`(120초), `AUDIO_TOO_LONG`, `SOURCE_GONE`, `INTERRUPTED`.
+- 서버가 뽑는 도중에 다시 뜨면 그 뽑기는 `PENDING`으로 남는다. 시작한 지 10분이 넘은 `PENDING`은 시작할 때와 10분마다 `FAILED` `INTERRUPTED`로 바꾼다. 늦게 끝난 옛 작업은 `started_dt`가 달라 결과를 쓰지 못한다.
+
+받아쓰기 서버와의 약속(이 PR이 정했고 T-147b가 서버를 고를 때 맞춘다)
+
+- `PLAN_STT_URL`로 multipart `POST`를 보낸다. 칸은 `file`(음성)과 `response_format=verbose_json`이다.
+- 답은 JSON `{text, duration}`이고 `duration`은 초다(OpenAI·Whisper 호환 꼴). 2xx가 아니거나 꼴이 다르면 `STT_FAILED`다.
+
+지우기
+
+- 30일이 지난 뽑기와 후보, 원본은 시작할 때와 하루에 한 번 지운다(`extract.Purge`).
+- 탈퇴하면 그 사람의 뽑기, 후보, 원본을 지운다(`cleanup`). 후보가 만든 일정은 일정의 규칙을 따른다.
+- 캘린더가 지워지거나 사용자가 캘린더에서 나가면(내보내기 포함) 열린 후보의 `calendarId`를 비운다. 저장할 때 다시 고르게 된다.
+
+테이블과 잠금
+
+- `pl_event_extractions`, `pl_event_extraction_items`(마이그레이션 00009). down은 둘을 지운다. 후보가 만든 일정은 남고 스토리지의 원본도 남는다.
+- 한 사용자에 `PENDING`은 하나다(부분 유니크 인덱스). `(user_id, upload_key)`도 부분 유니크다. 후보의 `calendar_id`에는 외래 키가 없다.
+- 잠그는 순서: 뽑기 줄(`FOR UPDATE`) → 캘린더(`calendar.HoldAsMember`) → 후보. 캘린더를 지우거나 나가는 쪽은 캘린더를 잡은 뒤 후보를 고친다. 올리기와 다시 하기는 사용자별 advisory lock을 먼저 잡는다.
+
+로그에는 뽑기 id, 종류, 상태, 실패 코드, 걸린 시간, 후보 수, 토큰 수만 적는다. 파일 이름, 전문, 제목, 메모, Claude의 답, 키는 적지 않고 오류 글에도 넣지 않는다.
+
+롤백 주의: 뽑기가 있는 채로 00009 앞의 이미지로 되돌려도 옛 코드는 두 테이블을 읽지 않아 동작한다. 다만 탈퇴 정리가 뽑기와 원본을 지우지 않는다.

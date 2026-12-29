@@ -26,6 +26,7 @@ import (
 	"github.com/so01057/Zemnnni-MyWorld/myworld-plan/internal/comment"
 	"github.com/so01057/Zemnnni-MyWorld/myworld-plan/internal/dayphoto"
 	"github.com/so01057/Zemnnni-MyWorld/myworld-plan/internal/event"
+	"github.com/so01057/Zemnnni-MyWorld/myworld-plan/internal/extract"
 	"github.com/so01057/Zemnnni-MyWorld/myworld-plan/internal/gifticon"
 	"github.com/so01057/Zemnnni-MyWorld/myworld-plan/internal/holiday"
 	"github.com/so01057/Zemnnni-MyWorld/myworld-plan/internal/notification"
@@ -76,6 +77,7 @@ type Services struct {
 	Cleanup      *cleanup.Service
 	DayPhoto     *dayphoto.Service
 	Gifticon     *gifticon.Service
+	Extract      *extract.Service
 	cfg          platform.Config
 	pool         *pgxpool.Pool
 }
@@ -90,15 +92,19 @@ func Build(pool *pgxpool.Pool, cfg platform.Config) *Services {
 	photos := dayphoto.NewService(pool, store)
 	gifticons := gifticon.NewService(pool, store, auth)
 	files := calendar.AllFiles{photos, gifticons}
+	events := event.NewService(pool, notes)
+	extracts := extract.NewService(pool, store, events, extract.Settings{UserIDs: cfg.ExtractUserIDs, APIKey: cfg.AnthropicAPIKey,
+		BaseURL: cfg.AnthropicBaseURL, Model: cfg.ExtractModel, STTURL: cfg.STTURL, DailyLimit: cfg.ExtractDailyLimit})
 	return &Services{
 		Push:         pushes,
 		Notification: notes,
 		Calendar:     calendar.NewService(pool, auth, files),
-		Event:        event.NewService(pool, notes),
+		Event:        events,
 		Holidays:     holidays,
-		Cleanup:      cleanup.NewService(pool, files),
+		Cleanup:      cleanup.NewService(pool, files, extracts),
 		DayPhoto:     photos,
 		Gifticon:     gifticons,
+		Extract:      extracts,
 		cfg:          cfg,
 		pool:         pool,
 	}
@@ -116,6 +122,7 @@ func Router(s *Services, guard *membership.Guard) http.Handler {
 		r.Use(authheader.Optional, guard.Middleware)
 		calendar.NewHandler(s.Calendar).Routes(r, dayphoto.NewHandler(s.DayPhoto, uploads).Mount, gifticon.NewHandler(s.Gifticon, uploads).Mount)
 		event.NewHandler(s.Event, s.Calendar).Routes(r, comment.NewService(pool, s.Event).Mount)
+		extract.NewHandler(s.Extract, uploads).Routes(r)
 		holiday.NewHandler(s.Holidays).Routes(r)
 		notification.NewHandler(s.Notification).Routes(r)
 		period.NewHandler(period.NewService(pool, auth)).Routes(r, periodshare.NewHandler(periodshare.NewService(pool, auth)).Mount)
@@ -130,7 +137,8 @@ func Router(s *Services, guard *membership.Guard) http.Handler {
 
 var errMethod = &response.Error{Status: http.StatusMethodNotAllowed, Code: "COMMON405", Detail: "지원하지 않는 요청 방식입니다."}
 
-// Background starts the user-withdrawn consumer, the reminder schedulers and the holiday sync.
+// Background starts the user-withdrawn consumer, the reminder schedulers, the holiday sync and the
+// clean-up of event extractions.
 // They run until ctx ends.
 func Background(ctx context.Context, s *Services) {
 	cfg := s.cfg
@@ -141,5 +149,6 @@ func Background(ctx context.Context, s *Services) {
 	}()
 	go withdrawal.Consume(ctx, rdb, withdrawalGroup, withdrawalConsumer, cfg.WithdrawalEvery, s.Cleanup.RemoveUser)
 	go reminder.New(s.Notification.Reminders(), nil).Run(ctx)
+	go s.Extract.Run(ctx)
 	go holiday.NewSyncer(s.Holidays, holiday.NewClient(cfg.DataGoKrBaseURL, cfg.DataGoKrKey), s.Event).Run(ctx)
 }
