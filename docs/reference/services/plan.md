@@ -277,7 +277,7 @@ API는 모두 `/api/v1/plan/extractions` 아래이고 로그인이 필요하다.
 - `pl_event_extractions`, `pl_event_extraction_items`(마이그레이션 00009). down은 둘을 지운다. 후보가 만든 일정은 남고 스토리지의 원본도 남는다.
 - 한 사용자에 `PENDING`은 하나다(부분 유니크 인덱스). `(user_id, upload_key)`도 부분 유니크다. 후보의 `calendar_id`에는 외래 키가 없다.
 - 돌린 시각은 `run_dts`(배열)에 하나씩 더하고 하루 한도는 이것을 센다. 후보의 상태마다 어느 칸이 차고 비는지는 CHECK `ck_pl_event_extraction_items_fields`가 지킨다.
-- 잠그는 순서: 사용자별 advisory lock(올리기, 다시 하기, 탈퇴 정리) → 뽑기 줄(`FOR UPDATE`) → 캘린더(`calendar.HoldAsMember`) → 후보. 탈퇴 정리도 캘린더를 놓기 전에 그 사람의 뽑기 줄을 먼저 잡는다(`extract.LockUser`). 캘린더를 지우거나 나가는 쪽은 뽑기 줄을 잡지 않고 캘린더 → 후보다. 후보 여럿을 한꺼번에 지우는 뽑기 버리기와 30일 정리는 캘린더 쪽과 후보를 잠그는 순서를 맞출 수 없어 `platform.InTxRetry`로 돈다.
+- 잠그는 순서: 사용자별 advisory lock(올리기, 다시 하기, 탈퇴 정리) → 뽑기 줄(`FOR UPDATE`) → 캘린더(`calendar.HoldAsMember`) → 후보. 탈퇴 정리도 캘린더를 놓기 전에 그 사람의 뽑기 줄을 먼저 잡는다(`extract.LockUser`). 캘린더를 지우거나 나가는 쪽은 뽑기 줄을 잡지 않고 캘린더 → 후보다. 후보 여럿을 한꺼번에 지우는 뽑기 버리기와 30일 정리는 캘린더 쪽과 겹칠 수 있어 `platform.InTxRetry`로 돈다.
 
 로그에는 뽑기 id, 종류, 상태, 실패 코드, 걸린 시간, 후보 수, 토큰 수만 적는다. 파일 이름, 전문, 제목, 메모, Claude의 답, 키는 적지 않고 오류 글에도 넣지 않는다.
 
