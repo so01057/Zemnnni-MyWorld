@@ -46,13 +46,14 @@ var personal = []struct{ name, sql string }{
 // RemoveUser is the withdrawal.Handler for the "plan" consumer group.
 func (s *Service) RemoveUser(ctx context.Context, userID string) error {
 	var purged []string
-	err := platform.InTx(ctx, s.pool, func(tx platform.DB) error {
+	var attrs []any
+	err := platform.InTxRetry(ctx, s.pool, func(tx platform.DB) error {
 		release, err := calendar.ReleaseCalendarsOf(ctx, tx, userID)
 		purged = release.PurgedIDs
 		if err != nil {
 			return err
 		}
-		attrs := []any{"userId", userID, "transferred", release.Transferred, "purged", release.Purged, "left", release.Left}
+		attrs = []any{"userId", userID, "transferred", release.Transferred, "purged", release.Purged, "left", release.Left}
 		for _, p := range personal {
 			n, err := platform.Affected(ctx, tx, p.sql, userID)
 			if err != nil {
@@ -60,12 +61,12 @@ func (s *Service) RemoveUser(ctx context.Context, userID string) error {
 			}
 			attrs = append(attrs, p.name, n)
 		}
-		slog.InfoContext(ctx, "[UserWithdrawalCleanupService] 탈퇴 회원 데이터 삭제", attrs...)
 		return nil
 	})
 	if err != nil {
 		return err
 	}
+	slog.InfoContext(ctx, "[UserWithdrawalCleanupService] 탈퇴 회원 데이터 삭제", attrs...)
 	for _, id := range purged {
 		s.files.RemoveCalendar(ctx, id)
 	}

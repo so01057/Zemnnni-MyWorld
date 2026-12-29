@@ -12,6 +12,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/so01057/Zemnnni-MyWorld/myworld-plan/internal/calendar"
+	"github.com/so01057/Zemnnni-MyWorld/myworld-plan/internal/holiday"
 	"github.com/so01057/Zemnnni-MyWorld/myworld-plan/internal/jtime"
 	"github.com/so01057/Zemnnni-MyWorld/myworld-plan/internal/notification"
 	"github.com/so01057/Zemnnni-MyWorld/myworld-plan/internal/planerr"
@@ -24,12 +25,11 @@ import (
 // Service holds the event and rule rules.
 type Service struct {
 	pool     *pgxpool.Pool
-	holidays recurrence.Holidays
 	notifier *notification.Service
 }
 
-func NewService(pool *pgxpool.Pool, holidays recurrence.Holidays, notifier *notification.Service) *Service {
-	return &Service{pool: pool, holidays: holidays, notifier: notifier}
+func NewService(pool *pgxpool.Pool, notifier *notification.Service) *Service {
+	return &Service{pool: pool, notifier: notifier}
 }
 
 /* Holiday answers for one request: the same date is asked many times while expanding rules. */
@@ -50,7 +50,7 @@ func (h *holidayCache) IsHoliday(ctx context.Context, d time.Time) (bool, error)
 }
 
 func (s *Service) cachedHolidays() *holidayCache {
-	return &holidayCache{inner: s.holidays, seen: map[time.Time]bool{}}
+	return &holidayCache{inner: holiday.Days{DB: s.pool}, seen: map[time.Time]bool{}}
 }
 
 // InRange lists the events overlapping [from, to]: stored rows (single events, legacy series,
@@ -590,7 +590,7 @@ func (s *Service) FindStored(ctx context.Context, db platform.DB, id, userID str
 }
 
 func (s *Service) materialize(ctx context.Context, db platform.DB, x Rule, date time.Time, userID string) (Event, error) {
-	shifted, err := recurrence.Shift(ctx, date, x.pattern(), s.holidays)
+	shifted, err := recurrence.Shift(ctx, date, x.pattern(), holiday.Days{DB: db})
 	if err != nil {
 		return Event{}, err
 	}
@@ -804,15 +804,15 @@ func (s *Service) ReconcileHolidayChanges(ctx context.Context, changed []time.Ti
 	}
 	updated := 0
 	for _, e := range candidates {
-		weekend, holiday := deref(e.AvoidWeekendYn) == "Y", deref(e.AvoidHolidayYn) == "Y"
-		if !weekend && !holiday {
+		avoidWeekend, avoidHoliday := deref(e.AvoidWeekendYn) == "Y", deref(e.AvoidHolidayYn) == "Y"
+		if !avoidWeekend && !avoidHoliday {
 			continue
 		}
 		direction := deref(e.AdjustDirection)
 		if direction != recurrence.Before && direction != recurrence.After {
 			continue
 		}
-		moved, err := recurrence.ShiftDate(ctx, *e.OriginalLocdate, weekend, holiday, direction, s.holidays)
+		moved, err := recurrence.ShiftDate(ctx, *e.OriginalLocdate, avoidWeekend, avoidHoliday, direction, holiday.Days{DB: s.pool})
 		if err != nil {
 			return updated, err
 		}

@@ -21,13 +21,7 @@ import (
 /* roomyDatabase is freshDatabase with room for a lock holder, several blocked requests and the test's own queries. */
 func roomyDatabase(t *testing.T, ctx context.Context, name string) *pgxpool.Pool {
 	t.Helper()
-	cfg := freshDatabase(t, ctx, adminURL(t), name).Config()
-	cfg.MaxConns = 20
-	pool, err := pgxpool.NewWithConfig(ctx, cfg)
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(pool.Close)
+	pool := resized(t, ctx, freshDatabase(t, ctx, adminURL(t), name), 20)
 	if err := Prepare(ctx, pool); err != nil {
 		t.Fatal(err)
 	}
