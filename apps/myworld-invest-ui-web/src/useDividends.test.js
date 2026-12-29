@@ -9,6 +9,7 @@ import React from 'react';
 import { mountHooks } from '../../myworld-ui-common/src/testing/mountHooks.js';
 import { DIVIDEND_KEY } from './userPrefs.js';
 import { useDividends } from './useDividends.js';
+import { clearUserStorage } from '@myworld/ui-common/userStorage';
 
 const A = `${DIVIDEND_KEY}:user-a`;
 const B = `${DIVIDEND_KEY}:user-b`;
@@ -211,4 +212,16 @@ test('화면 연결: App은 이 훅의 값과 고치기를 배당 계산기에 �
   assert.match(app, /dividendData=\{dividendData\}\s*onDividendChange=\{changeDividend\}/);
   const calculator = read('./dashboard/DividendCalculator.jsx');
   for (const field of ['dps', 'frequency']) assert.ok(calculator.includes(`onDividendChange(key, '${field}', e.target.value)`), field);
+});
+
+/* 값을 지운 것은 페이지 끝까지 남으므로 이 파일의 다른 시험이 쓰지 않는 사용자로 본다 */
+test('탈퇴해 지운 뒤 늦게 온 직접 입력 답이 옛 값을 내 자리에 다시 쓰지 않는다', async () => {
+    const key = `${DIVIDEND_KEY}:user-gone`;
+    const store = browser({ [DIVIDEND_KEY]: THREE });
+    const tab = await store.open(key);
+    assert.equal(tab.reads.length, 1);
+    clearUserStorage('user-gone', {});
+    await tab.act(() => tab.reads[0].answer());
+    assert.equal(store.read(key), null);
+    assert.deepEqual(store.read(DIVIDEND_KEY), THREE);
 });

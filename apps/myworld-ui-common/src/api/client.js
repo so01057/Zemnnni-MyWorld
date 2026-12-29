@@ -11,7 +11,7 @@
  *        keepalive를 넘기면 화면을 떠나도 요청이 끝까지 간다. 토큰을 다시 받은 뒤의 재시도에도 똑같이 붙는다.
  *        signal(AbortSignal)을 넘기면 끊긴 때 그 까닭(AbortError 등)을 그대로 던지고 onAuthFailed를 부르지 않는다. 토큰 재발급은 끊지 않는다.
  */
-import { isDifferentUser } from '../auth/jwt.js';
+import { getUserId, isDifferentUser } from '../auth/jwt.js';
 
 /**
  * @설명 : ProblemDetail의 필드별 오류를 { 필드: 메시지 }로 맞춘다. 서버는 errors(또는 fields)로 내려준다.
@@ -167,6 +167,8 @@ export function createApiClient({ baseUrl = '', getAccessToken, refreshAccessTok
 
   return {
     request,
+    /* 지금 토큰의 사용자. 모르면 빈 문자열 */
+    userId: () => getUserId(getAccessToken?.()),
     get: (path, options) => request(path, { ...options, method: 'GET' }),
     post: (path, body, options) => request(path, { ...options, method: 'POST', body }),
     put: (path, body, options) => request(path, { ...options, method: 'PUT', body }),
