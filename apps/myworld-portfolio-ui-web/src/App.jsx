@@ -842,8 +842,8 @@ export default function App() {
         }
       >
         <OnboardingGuide steps={PORTFOLIO_TOUR_STEPS} />
-        <button className="btn-primary btn-create" data-tour="new-portfolio" onClick={() => setModal({ mode: 'create' })}>
-          + 새 포트폴리오
+        <button className="btn-primary btn-create" data-tour="new-portfolio" aria-label="새 포트폴리오" onClick={() => setModal({ mode: 'create' })}>
+          +<span className="btn-create-text"> 새 포트폴리오</span>
         </button>
       </AppHeader>
       {showWithdrawal && (

@@ -103,6 +103,13 @@ body {
   height: var(--header-hit-size);
   transform: translateY(-50%);
 }
+/* 헤더 한 줄에 글자까지 들어가지 않으면 "+"만 남긴다(이름은 aria-label이 준다). 254px은 다른 버튼과 여백, 6.56em은 글자의 몫이라
+   글자 100%에서는 359px, 200%에서는 464px 이하다 */
+.app-header { container-type: inline-size; }
+@container (max-width: calc(254px + 6.56em)) {
+  .btn-create { min-width: var(--header-hit-size); }
+  .btn-create-text { display: none; }
+}
 
 .btn-secondary {
   background: var(--color-bg-surface);
@@ -326,7 +333,7 @@ body {
 /* ── 포트폴리오 그리드 ── */
 .portfolio-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(min(320px, 100%), 1fr));
   gap: 16px;
 }
 
@@ -465,6 +472,7 @@ body {
 
 .card-actions {
   display: flex;
+  flex-wrap: wrap;
   gap: 4px;
 }
 
@@ -477,6 +485,7 @@ body {
   font-size: 0.75rem;
   font-weight: 500;
   cursor: pointer;
+  white-space: nowrap;
   transition: var(--transition);
   color: var(--color-text-3);
 }
@@ -1097,6 +1106,7 @@ body {
 
 .detail-footer {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: 12px;
