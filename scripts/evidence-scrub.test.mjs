@@ -2,6 +2,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
+import { scrubTokens } from './e2e-screens.mjs';
 import { MASK, scrubEvidence } from './evidence-scrub.mjs';
 
 const jwt = (c) => [`eyJ${c.repeat(12)}`, c.repeat(16), c.repeat(12)].join('.');
@@ -93,11 +94,11 @@ test('증거 가리기 범위: 실패 원인을 볼 값은 남는다', () => {
 
 test('비밀이 아닌 값은 가리지 않는다: 블로그의 분류, 시리즈, 태그', () => {
   const blog = { calls: [
-    { method: 'POST', path: '/api/v1/blog/admin/categories', request: { code: 'fake-m1x2', name: '지어낸 분류', sortOrder: 99 }, status: 201, response: { success: true } },
-    { method: 'GET', path: '/api/v1/blog/admin/categories/fake-m1x2', status: 200, response: { data: [{ code: 'fake-m1x2', name: '지어낸 분류', sortOrder: 99, useYn: 'Y', postCount: 0 }] } },
+    { method: 'POST', path: '/api/v1/blog/admin/categories', request: { code: 'smoke-m1x2k3q4', name: '지어낸 분류', sortOrder: 99 }, status: 201, response: { success: true } },
+    { method: 'GET', path: '/api/v1/blog/admin/categories/smoke-m1x2k3q4', status: 200, response: { data: [{ code: 'smoke-m1x2k3q4', name: '지어낸 분류', sortOrder: 99, useYn: 'Y', postCount: 0 }] } },
     { method: 'GET', path: '/api/v1/blog/series', status: 200, response: { data: [{ code: 'e2e', title: '지어낸 시리즈', description: '설명', useYn: 'Y', postCount: 1 }] } },
-    { method: 'GET', path: '/api/v1/blog/tags', status: 200, response: { data: [{ code: 'Fake2 태그', name: 'Fake2 태그', postCount: 1 }] } },
-    { method: 'GET', path: '/api/v1/blog/posts/fake-m1x2', status: 200, response: { data: { slug: 'fake-m1x2', categoryCode: 'fake-m1x2', seriesCode: 'e2e', tags: ['Fake2 태그', 'e2e'], body: 'npm run verify:e2e' } } },
+    { method: 'GET', path: '/api/v1/blog/tags', status: 200, response: { data: [{ code: 'fake2 태그', name: 'fake2 태그', postCount: 1 }] } },
+    { method: 'GET', path: '/api/v1/blog/posts/smoke-m1x2k3q4', status: 200, response: { data: { slug: 'smoke-m1x2k3q4', categoryCode: 'smoke-m1x2k3q4', seriesCode: 'e2e', tags: ['fake2 태그', 'e2e'], body: 'npm run verify:e2e' } } },
   ] };
   assert.deepEqual(scrubEvidence(blog), blog);
 });
@@ -109,8 +110,50 @@ test('코드 표의 줄이 아니면 code 는 그대로 가린다', () => {
   assert.equal(both.calls[1].code, MASK);
 });
 
+test('코드 표의 줄이어도 낱말로 된 code 만 남긴다', () => {
+  const item = (code, name = '지어낸 것') => scrubEvidence({ data: [{ code, name, description: '설명', useYn: 'Y' }] }).data[0].code;
+  for (const code of ['go-study', 'work-log', 'e2e', 'k3s', 'java21', 'spring-cloud-gateway', 'review-2026', 'smoke-m1x2k3q4']) assert.equal(item(code), code);
+  for (const code of ['node.js', '지어낸 태그', 'fresh-m1x2k3q4']) assert.equal(item(code, code), code);
+  const hex = ['0a1b2c3d', '4e5f', '6a7b', '8c9d', '0e1f2a3b4c5d'];
+  for (const code of [hex.join(''), hex.join('-'), 'q7w8e9r0t1y2', 'a1b-c2d-e3f', 'fake-q7w8e9r0', '01jfakefakefakefake0000000', once, 'Zx9-Qw8', 483920]) {
+    assert.equal(item(code), MASK, String(code));
+    assert.equal(item(code, String(code)), MASK, String(code));
+  }
+});
+
+test('이름이 로그인 값인 자리의 값은 끝까지 가린다', () => {
+  const [head, tail] = ['fakehead', 'faketail'];
+  const texts = [
+    ...['token', 'access_token', 'refresh_token', 'accessToken'].flatMap((name) => [',', ';', '\\', '%26', ',;', '%26x='].map((mark) => `/x?${name}=${head}${mark}${tail}&n=1`)),
+    `{"otp":"12\n{"password":"${tail}"}`,
+    `{"sessionId":"12 {"accessToken" : "${tail}","n":1}`,
+    `{"apiKey":["12 {"password":"${tail}"}`,
+    `Bearer ${head}%26x=Bearer ${tail}`,
+    `Bearer ${head}%3Bx=Bearer ${tail}`,
+  ];
+  for (const given of texts) {
+    const out = scrubEvidence({ response: given }).response;
+    assert.ok(!out.includes(tail) && !out.includes(head), out);
+  }
+  const next = scrubEvidence({ password: head, text: `token: x${head}%26apiKey : ${tail}` }).text;
+  assert.ok(!next.includes(tail), next);
+  assert.equal(scrubEvidence(`/x?token=${head},${tail}&n=1`), `/x?token=${MASK}&n=1`);
+});
+
+test('화면 검사가 토큰 모양으로 보는 글자는 증거에서도 가린다', () => {
+  for (const given of [jwt('c'), `a-${jwt('c')}.x`, `eyJ.${jwt('c')}`, `x.eyJshort.${jwt('c')}`, `Bearer ${refresh}`, `token=${refresh},x;y`]) {
+    const visible = scrubTokens(given).split('<token>').join('');
+    assert.ok(scrubEvidence(given).replaceAll(MASK, '').length <= visible.length, given);
+    assert.notEqual(visible, given);
+  }
+});
+
+test('짝이 없는 서로게이트 글자가 든 값도 가린다', () => {
+  assert.deepEqual(scrubEvidence({ password: 'fake\ud800pass', text: 'x fake\ud800pass' }), { password: MASK, text: `x ${MASK}` });
+});
+
 test('긴 입력에서도 빨리 끝난다', () => {
-  const repeated = ['a', 'A', '0', '-', '_', ' ', '"', '\\', '{', ':', '=', '%3D', '가', 'verif', 'invite', 'reset', 'login', 'token', 'cookie', 'token ', 'code:', '"a":'];
+  const repeated = ['a', 'A', '0', '-', '_', ' ', '"', '\\', '{', ':', '=', '%3D', '가', 'verif', 'invite', 'reset', 'login', 'token', 'cookie', 'token ', 'code:', '"a":', '-eyJ', 'eyJaaaaaaaa.', '-eyJaaaaaaaa'];
   for (const length of [1_000, 4_000, 100_000]) {
     for (const unit of repeated) {
       const long = unit.repeat(Math.ceil(length / unit.length));
