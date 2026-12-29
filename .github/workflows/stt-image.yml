@@ -42,7 +42,6 @@ jobs:
     env:
       # k8s/deploy.sh 가 붙이는 이름과 같다. 어디에도 push 하지 않는다
       IMAGE: ghcr.io/so01057/myworld-stt:latest
-      BUILD_CACHE: ${{ runner.temp }}/stt-buildx-cache
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
@@ -61,6 +60,7 @@ jobs:
           MODEL_SHA256: ${{ inputs.model_sha256 }}
         run: |
           set -euo pipefail
+          BUILD_CACHE="$RUNNER_TEMP/stt-buildx-cache"
           args=()
           if [ -n "$MODEL_NAME" ]; then
             [[ "$MODEL_NAME" =~ ^[A-Za-z0-9._-]+$ ]] || { echo "::error::model_name 에 쓸 수 없는 글자가 있다."; exit 1; }
