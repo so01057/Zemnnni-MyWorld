@@ -9,6 +9,7 @@
  *        주인의 PATCH 고치기·확정은 이 값을 바꾸지 않고, 다시 쓰기로 새 버전이 생기면 새 시각이 된다. latestDraftAt이 null이면
  *        초안이 없는 것이라 완료 표시도 "새"도 없다.
  */
+import { isClearedUserKey } from '@myworld/ui-common/userStorage';
 import { browserStorage } from './browserStorage.js';
 
 export const LIST_POLL_MS = 20_000;
@@ -117,7 +118,7 @@ function adoptOld(userKey, storage) {
 }
 
 export function loadSeen(userKey, storage = browserStorage('localStorage')) {
-  if (!userKey) return parseSeen(null);
+  if (!userKey || isClearedUserKey(userKey)) return parseSeen(null);
   adoptOld(userKey, storage);
   try {
     return parseSeen(storage?.getItem(userKey) ?? memory.get(userKey));
@@ -127,7 +128,7 @@ export function loadSeen(userKey, storage = browserStorage('localStorage')) {
 }
 
 export function saveSeen(state, userKey, storage = browserStorage('localStorage')) {
-  if (!userKey) return;
+  if (!userKey || isClearedUserKey(userKey)) return;
   const raw = JSON.stringify(state);
   memory.set(userKey, raw);
   try {

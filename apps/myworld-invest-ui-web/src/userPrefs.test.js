@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { INTERVAL_KEY, STEALTH_KEY, loadInterval, loadStealth, saveUserValue } from './userPrefs.js';
+import { clearUserStorage } from '@myworld/ui-common/userStorage';
 
 function fakeStorage(initial = {}) {
     const data = new Map(Object.entries(initial));
@@ -55,4 +56,15 @@ test('저장소를 못 쓰는 브라우저: 예외 없이 기본값이고, 내 �
     full.setItem = () => { throw new Error('quota'); };
     loadStealth(userKey(STEALTH_KEY, 'user-a'), full);
     assert.equal(full.data.get(STEALTH_KEY), 'Y');
+});
+
+/* 값을 지운 것은 페이지 끝까지 남으므로 이 파일의 다른 시험이 쓰지 않는 사용자로 본다 */
+test('탈퇴해 지운 사용자의 키에는 다시 쓰지 않고, 옮기지 못한 옛 값도 지우지 않는다', () => {
+    const storage = fakeStorage({ [STEALTH_KEY]: 'Y' });
+    clearUserStorage('user-gone', {});
+    saveUserValue(userKey(INTERVAL_KEY, 'user-gone'), '30', storage);
+    loadStealth(userKey(STEALTH_KEY, 'user-gone'), storage);
+    assert.deepEqual([...storage.data], [[STEALTH_KEY, 'Y']]);
+    saveUserValue(userKey(INTERVAL_KEY, 'user-next'), '10', storage);
+    assert.equal(storage.data.get(userKey(INTERVAL_KEY, 'user-next')), '10');
 });

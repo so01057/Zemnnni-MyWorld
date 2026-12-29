@@ -55,6 +55,7 @@ export function mountHooks(React, component) {
       cell.set ??= (action) => update(cell, reducer(cell.value, action));
       return [cell.value, cell.set];
     },
+    useId: () => next(() => ({ value: `:test-${index}:` })).value,
     useRef: (value) => next(() => ({ current: value })),
     useMemo: memo,
     useCallback: (fn, deps) => memo(() => fn, deps),
