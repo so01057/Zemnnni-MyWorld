@@ -4,10 +4,13 @@
  * @작성일 : 2026-06-11
  * @설명 : myworld 개인 포트폴리오 관리 서비스
  */
-import React, { useState, useEffect, useCallback, useId, useMemo, useRef } from 'react';
+import React, { useState, useEffect, useLayoutEffect, useCallback, useId, useMemo, useRef } from 'react';
 import { AppHeader, DatePicker, LoginRequired, OnboardingGuide, IconUploader, ProgressBar, SegmentedControl, ThemeColorPicker, ThemeModeControl, useThemePreference, useMediaQuery, ApiError, decodeJwtPayload, errorMessage, redirectToLogin, useAccentColor, useAuthSession, WithdrawalDialog, darkenHex, hexToRgba, resolveAccentColor } from '@myworld/ui-common';
 import { createPortfolioApi } from './api/portfolioApi.js';
+import { createCloseGuard } from './closeGuard.js';
 import { logoutThenClear } from './logoutThenClear.js';
+import { cardPeriod, clearedDate, createRequest, detailPeriod, formOf, updateRequest } from './portfolioForm.js';
+import { createUnansweredSaves } from './unansweredSaves.js';
 
 
 /* "YYYY-MM-DD" ↔ 로컬 Date. new Date("YYYY-MM-DD")는 UTC로 읽혀 하루가 밀릴 수 있어 직접 조립한다. */
@@ -20,6 +23,12 @@ function dateToYmd(date) {
   if (!date) return '';
   const pad = (n) => String(n).padStart(2, '0');
   return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
+}
+
+/* 고치기 창이 닫힌 뒤 포커스를 둘 곳. 카드는 수정 단추, 간트 줄은 줄 자체 */
+function focusPortfolio(id) {
+  const item = document.querySelector(`[data-portfolio-id="${id}"]`);
+  (item?.querySelector('.btn-edit') ?? item)?.focus({ preventScroll: true });
 }
 
 const GATEWAY_URL    = import.meta.env.VITE_GATEWAY_URL    ?? 'http://localhost:8080';
@@ -170,7 +179,7 @@ function TechStackPicker({ selected, onChange, allStacks }) {
           onFocus={() => setOpen(true)}
           placeholder="기술 스택 검색 후 선택 (예: React, Spring Boot)"
           className="form-input"
-          style={{ paddingLeft: '38px' }}
+          style={{ paddingLeft: 'calc(16px + 1.375rem)' }}
           autoComplete="off"
         />
       </div>
@@ -222,7 +231,7 @@ function PortfolioCard({ portfolio, onEdit, onToggle, onDelete, onClick }) {
     : [];
 
   return (
-    <div className="portfolio-card" onClick={onClick}>
+    <div className="portfolio-card" data-portfolio-id={portfolio.id} onClick={onClick}>
       {/* 상단: 이름 + 부제 + 기간 + 상태 */}
       <div className="card-top">
         <div className="card-meta">
@@ -233,7 +242,7 @@ function PortfolioCard({ portfolio, onEdit, onToggle, onDelete, onClick }) {
           {portfolio.subtitle && (
             <p className="card-subtitle">{portfolio.subtitle}</p>
           )}
-          <p className="card-period">{portfolio.startDt || portfolio.endDt ? `${portfolio.startDt || '—'} ~ ${portfolio.endDt || '진행 중'}` : '기간 미설정'}</p>
+          <p className="card-period">{cardPeriod(portfolio)}</p>
         </div>
       </div>
 
@@ -302,9 +311,7 @@ function PortfolioDetailModal({ portfolio, onClose, onEdit, onToggle, onDelete }
 
           <div className="detail-section">
             <div className="detail-section-header">기간</div>
-            <div className="detail-value">
-              {portfolio.startDt || '미설정'} ~ {portfolio.endDt || '진행 중'}
-            </div>
+            <div className="detail-value">{detailPeriod(portfolio)}</div>
           </div>
 
           {portfolio.projectRole && (
@@ -392,7 +399,7 @@ function GanttChart({ portfolios, onDetail }) {
           <p className="gantt-no-date-title">기간이 설정된 프로젝트가 없습니다.</p>
           <div className="gantt-no-date-list">
             {noDates.map(p => (
-              <div key={p.id} className="gantt-no-date-item" onClick={() => onDetail(p)}>
+              <div key={p.id} className="gantt-no-date-item" data-portfolio-id={p.id} tabIndex={-1} onClick={() => onDetail(p)}>
                 <span className="gantt-project-name">{p.portfolioName}</span>
                 <StatusBadge useYn={p.useYn} />
               </div>
@@ -487,7 +494,7 @@ function GanttChart({ portfolios, onDetail }) {
           const widthPct = Math.max(0.5, ((endOff - startOff + 1) / totalDays) * 100);
 
           return (
-            <div key={p.id} className="gantt-data-row" onClick={() => onDetail(p)}>
+            <div key={p.id} className="gantt-data-row" data-portfolio-id={p.id} tabIndex={-1} onClick={() => onDetail(p)}>
               <div className="gantt-label-col">
                 <span className="gantt-project-name">{p.portfolioName}</span>
                 <StatusBadge useYn={p.useYn} />
@@ -520,7 +527,7 @@ function GanttChart({ portfolios, onDetail }) {
           <p className="gantt-no-date-title">기간 미설정 ({noDates.length}개)</p>
           <div className="gantt-no-date-list">
             {noDates.map(p => (
-              <div key={p.id} className="gantt-no-date-item" onClick={() => onDetail(p)}>
+              <div key={p.id} className="gantt-no-date-item" data-portfolio-id={p.id} tabIndex={-1} onClick={() => onDetail(p)}>
                 <span className="gantt-project-name">{p.portfolioName}</span>
                 <StatusBadge useYn={p.useYn} />
               </div>
@@ -560,7 +567,8 @@ const PORTFOLIO_MODAL_TOUR_STEPS = [
   },
 ];
 
-function PortfolioModal({ mode, initial, onClose, onSave, allStacks, linkTypeCodes }) {
+/* unsureFields()는 서버 값을 모르는 칸의 이름이다. 저장할 때마다 다시 묻는다 */
+function PortfolioModal({ mode, initial, unsureFields, onClose, onSave, allStacks, linkTypeCodes }) {
   const startLabelId = useId();
   const endLabelId = useId();
   useEffect(() => {
@@ -569,41 +577,29 @@ function PortfolioModal({ mode, initial, onClose, onSave, allStacks, linkTypeCod
     return () => document.removeEventListener('keydown', handler);
   }, [onClose]);
 
-  const [name, setName] = useState(initial?.portfolioName ?? '');
-  const [subtitle, setSubtitle] = useState(initial?.subtitle ?? '');
-  const [selectedStacks, setSelectedStacks] = useState(() => {
-    if (!initial?.techStack) return [];
-    return initial.techStack.split(',').map(s => s.trim()).filter(Boolean);
-  });
-  const [startDt, setStartDt] = useState(initial?.startDt ?? '');
-  const [endDt, setEndDt] = useState(initial?.endDt ?? '');
-  const [projectRole, setProjectRole] = useState(initial?.projectRole ?? '');
-  const [description, setDescription] = useState(initial?.description ?? '');
-  const [links, setLinks] = useState(() => {
-    if (!initial?.links || initial.links.length === 0) return [];
-    return initial.links.map(l => ({ linkType: l.linkType || '', linkLabel: l.linkLabel || '', linkUrl: l.linkUrl || '' }));
-  });
+  /* 창을 열 때의 값. 저장할 때 이 값과 견줘 바뀐 칸만 보낸다 */
+  const [opened] = useState(() => formOf(initial));
+  const [name, setName] = useState(opened.name);
+  const [subtitle, setSubtitle] = useState(opened.subtitle);
+  const [selectedStacks, setSelectedStacks] = useState(opened.stacks);
+  const [startDt, setStartDt] = useState(opened.startDt);
+  const [endDt, setEndDt] = useState(opened.endDt);
+  const [projectRole, setProjectRole] = useState(opened.projectRole);
+  const [description, setDescription] = useState(opened.description);
+  const [links, setLinks] = useState(opened.links);
+
+  const clearWhenEmptied = (setDate) => (e) => {
+    const segments = e.currentTarget.querySelectorAll('.myworld-segmented-date input');
+    if (clearedDate(Array.from(segments, input => input.value))) setDate('');
+  };
 
   const handleSubmit = (e) => {
     e.preventDefault();
     if (!name.trim()) { alert('프로젝트 이름을 입력해 주세요.'); return; }
-    const processedLinks = links
-      .filter(l => l.linkUrl && l.linkUrl.trim())
-      .map((l, i) => {
-        const codeObj = linkTypeCodes.find(c => c.code === l.linkType);
-        const label = codeObj?.etcYn === 'Y' ? l.linkLabel.trim() : (codeObj?.codeName ?? l.linkLabel);
-        return { linkType: l.linkType || 'ETC', linkLabel: label || l.linkType, linkUrl: l.linkUrl.trim(), sortOrder: i };
-      });
-    onSave({
-      portfolioName: name.trim(),
-      subtitle: subtitle.trim(),
-      techStack: selectedStacks.join(', '),
-      startDt: startDt || null,
-      endDt: endDt || null,
-      projectRole: projectRole.trim(),
-      description: description.trim(),
-      links: processedLinks
-    });
+    const form = { name, subtitle, stacks: selectedStacks, startDt, endDt, projectRole, description, links };
+    const body = mode === 'create' ? createRequest(form, linkTypeCodes) : updateRequest(opened, form, linkTypeCodes, unsureFields());
+    if (body) onSave(body);
+    else onClose();
   };
 
   return (
@@ -630,15 +626,15 @@ function PortfolioModal({ mode, initial, onClose, onSave, allStacks, linkTypeCod
             <TechStackPicker selected={selectedStacks} onChange={setSelectedStacks} allStacks={allStacks} />
           </div>
           <div className="modal-dates" data-tour="modal-dates">
-            <div className="form-field">
+            <div className="form-field" onChange={clearWhenEmptied(setStartDt)}>
               <label className="form-label" id={startLabelId}>시작일</label>
               <DatePicker mode="date" aria-labelledby={startLabelId} selected={ymdToDate(startDt)} onChange={d => setStartDt(dateToYmd(d))} />
             </div>
-            <div className="form-field">
+            <div className="form-field" onChange={clearWhenEmptied(setEndDt)}>
               <label className="form-label" id={endLabelId}>종료일 (미입력 시 진행 중)</label>
               <DatePicker mode="date" aria-labelledby={endLabelId} selected={ymdToDate(endDt)} onChange={d => setEndDt(dateToYmd(d))} />
               {endDt && (
-                <button type="button" className="btn-link" style={{ alignSelf: 'flex-start', marginTop: '6px', background: 'none', cursor: 'pointer' }} onClick={() => setEndDt('')}>
+                <button type="button" className="btn-link btn-clear-date" onClick={() => setEndDt('')}>
                   종료일 지우기 (진행 중)
                 </button>
               )}
@@ -679,6 +675,9 @@ export default function App() {
   const [filter, setFilter] = useState('all');
   const [view, setView] = useState('card');
   const [modal, setModal] = useState(null);
+  const [unanswered] = useState(createUnansweredSaves);
+  const [closeGuard] = useState(() => createCloseGuard());
+  const lastModal = useRef(null);
   const [showIconUploader, setShowIconUploader] = useState(false);
   const [logoIconUrl, setLogoIconUrl] = useState(null);
   const [detailPortfolio, setDetailPortfolio] = useState(null);
@@ -730,12 +729,23 @@ export default function App() {
       .catch(() => {});
   }, [accessToken, portfolioApi]);
 
+  useEffect(() => closeGuard.listen(window), [closeGuard]);
+  useLayoutEffect(() => {
+    const closed = modal ? null : lastModal.current;
+    lastModal.current = modal;
+    if (!closed) return;
+    closeGuard.closed();
+    if (closed.mode === 'edit') focusPortfolio(closed.data.id);
+  }, [modal, closeGuard]);
+
   const fetchPortfolios = useCallback(async () => {
     setLoading(true);
     setError(null);
+    const readDone = unanswered.beginRead();
     try {
       const data = await portfolioApi.listPortfolios();
       setPortfolios(Array.isArray(data) ? data : []);
+      readDone(lastModal.current?.data?.id);
     } catch (err) {
       setError(err instanceof ApiError && err.status === 403
         ? '서비스 접근 권한이 없습니다. 잠시 후 다시 시도해 주세요.'
@@ -743,7 +753,7 @@ export default function App() {
     } finally {
       setLoading(false);
     }
-  }, [portfolioApi]);
+  }, [portfolioApi, unanswered]);
 
   useEffect(() => {
     if (!isAuthenticated) return;
@@ -763,11 +773,14 @@ export default function App() {
 
   const handleUpdate = async (data) => {
     const { id } = modal.data;
+    const save = unanswered.begin(id, data);
     try {
       await portfolioApi.updatePortfolio(id, data);
+      unanswered.succeeded(save);
       setModal(null);
       fetchPortfolios();
     } catch (err) {
+      unanswered.failed(save, err);
       alert(errorMessage(err, '포트폴리오 수정에 실패했습니다.'));
     }
   };
@@ -842,7 +855,7 @@ export default function App() {
         }
       >
         <OnboardingGuide steps={PORTFOLIO_TOUR_STEPS} />
-        <button className="btn-primary btn-create" data-tour="new-portfolio" aria-label="새 포트폴리오" onClick={() => setModal({ mode: 'create' })}>
+        <button className="btn-primary btn-create" data-tour="new-portfolio" aria-label="새 포트폴리오" title="새 포트폴리오" onClick={() => setModal({ mode: 'create' })}>
           +<span className="btn-create-text"> 새 포트폴리오</span>
         </button>
       </AppHeader>
@@ -975,6 +988,7 @@ export default function App() {
         <PortfolioModal
           mode={modal.mode}
           initial={modal.data}
+          unsureFields={() => unanswered.fieldsOf(modal.data?.id)}
           onClose={() => setModal(null)}
           onSave={modal.mode === 'create' ? handleCreate : handleUpdate}
           allStacks={allStacks}

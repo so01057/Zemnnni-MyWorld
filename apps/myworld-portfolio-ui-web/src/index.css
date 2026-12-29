@@ -39,6 +39,9 @@
   --font-sans: 'Pretendard', 'Inter', system-ui, sans-serif;
   --font-mono: 'Fira Code', monospace;
 
+  --hit-size:  44px; /* 손가락으로 누를 곳의 최소 크기 */
+  --field-gap: 6px;  /* 폼 칸 안의 간격 */
+
   --transition: all 0.15s ease;
 }
 
@@ -104,10 +107,11 @@ body {
   transform: translateY(-50%);
 }
 /* 헤더 한 줄에 글자까지 들어가지 않으면 "+"만 남긴다(이름은 aria-label이 준다). 254px은 다른 버튼과 여백, 6.56em은 글자의 몫이라
-   글자 100%에서는 359px, 200%에서는 464px 이하다 */
+   글자 100%에서는 359px, 200%에서는 464px 이하다. 640px보다 넓으면 브랜드 이름이 함께 보여 자리가 더 든다. 둘째 조건은
+   글자 200%에서 800px 이하이고, 글자 100%에서는 25em이 400px이라 걸리지 않는다 */
 .app-header { container-type: inline-size; }
-@container (max-width: calc(254px + 6.56em)) {
-  .btn-create { min-width: var(--header-hit-size); }
+@container (max-width: calc(254px + 6.56em)) or ((min-width: 620px) and (max-width: 25em)) {
+  .btn-create { min-width: var(--header-hit-size); min-height: var(--header-hit-size); }
   .btn-create-text { display: none; }
 }
 
@@ -145,6 +149,9 @@ body {
   border-color: var(--color-primary);
   background: var(--color-primary-light);
 }
+
+/* 고치기 창의 종료일 지우기 */
+.btn-clear-date { align-self: flex-start; min-height: var(--hit-size); margin-top: var(--field-gap); background: none; cursor: pointer; }
 
 /* ── 통계 카드 ── */
 .stats-grid {
@@ -279,7 +286,8 @@ body {
 
 .search-input {
   width: 100%;
-  padding: 9px 14px 9px 34px;
+  /* 돋보기는 글자 크기를 따라 커지므로 왼쪽 여백도 같이 키운다. 글자 100%에서는 34px */
+  padding: 9px 14px 9px calc(14px + 1.25rem);
   background: var(--color-bg-surface);
   border: 1px solid var(--color-border);
   border-radius: var(--radius-md);
@@ -610,7 +618,7 @@ body {
 .form-field {
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: var(--field-gap);
 }
 
 .form-label {
