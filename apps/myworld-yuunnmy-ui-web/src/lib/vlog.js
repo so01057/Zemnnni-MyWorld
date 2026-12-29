@@ -6,7 +6,7 @@
  *        맛집 리뷰가 보여 주지 않는 두 번째 곳부터는 맛집 리뷰로 저장된 뒤에만 버리고, 그 전에는 몇 곳이 사라지는지 알린다(review.js placesNote).
  *        아무것도 넣지 않은 칸은 보내지 않는다. vlog에는 가게 이름이 없어 직접 넣기의 이름이 따라갈 것도 없다.
  */
-import { cleanPlace, emptyManualPlace, manualPlaceErrors, manualPlaceName, hasManualText, placeToSave, placeView, samePlace, usesManualText } from './place.js';
+import { cleanPlace, emptyManualPlace, manualPlaceErrors, manualPlaceName, hasManualText, placeToSave, placeView, samePlace, settledManual, usesManualText } from './place.js';
 
 export const POST_REVIEW = 'REVIEW';
 export const POST_VLOG = 'VLOG';
@@ -15,6 +15,21 @@ export const PLACES_MAX = 10;
 export const PLACE_WHAT = '장소 이름';
 /* vlog의 포인트 카드 이름. 오류, 칸 이름, 안내가 모두 이 이름으로 부른다 */
 export const DAY_WHAT = '그날 있었던 일';
+
+/* 찍은 시각을 모르는 사진(T-128f). takenAt 칸이 없는 옛 답은 모르는지 알 수 없어 치지 않는다 */
+export const NO_TIME_TEXT = '찍은 시각 없음';
+export const hasNoTime = (photo) => photo?.takenAt === null;
+
+const BY_TIME_TEXT = '초안에는 찍은 시각 순서로 들어가요.';
+/* vlog 사진 안내. 올라간 사진 가운데 주인이 초안에서 뺀 것(use 'OUT')은 빼고 본다. 서버가 고르는 규칙을 따라 장 수를 세지는 않는다 */
+export function photoTimeHint(photos) {
+  const list = (photos ?? []).filter((p) => p.use !== 'OUT');
+  if (list.some((p) => p.takenAt === undefined)) return `${BY_TIME_TEXT} 여기서 바꾼 순서는 찍은 시각이 없는 사진에만 쓰여요.`;
+  const missing = list.filter(hasNoTime).length;
+  if (missing === 0) return BY_TIME_TEXT;
+  if (missing === list.length) return `찍은 시각이 없어 올린 순서대로 들어가요.${list.length > 1 ? ' 순서를 바꿀 수 있어요.' : ''}`;
+  return `${BY_TIME_TEXT} 찍은 시각이 없는 사진은 이야기에 맞는 자리에 놓아요. 언제 찍었는지 "${DAY_WHAT}"에 적으면 더 잘 맞아요.`;
+}
 
 export const isVlog = (it) => it?.postType === POST_VLOG;
 export const postTypeLabel = (it) => (isVlog(it) ? 'vlog' : '맛집 리뷰');
@@ -57,9 +72,12 @@ export function placesErrors(slots) {
 
 /* 저장한 뒤의 칸: 저장된 장소가 카드로 보이고, 저장에 쓰지 않은 글은 남는다. 빈 칸은 뺀다. 카드가 된 칸은 key를 바꿔 새로 그린다(편 채로 남지 않게) */
 export function slotsAfterSave(slots) {
-  return slots.filter((slot) => !isEmptySlot(slot)).map((slot) => (slotUsesText(slot)
-    ? newSlot({ place: slotToSave(slot), mode: slot.mode })
-    : { ...slot, place: slotToSave(slot), manualPlace: { ...slot.manualPlace, undo: null } }));
+  return slots.filter((slot) => !isEmptySlot(slot)).map((slot) => {
+    const place = slotToSave(slot);
+    return slotUsesText(slot)
+      ? newSlot({ place, mode: slot.mode, manualPlace: settledManual(slot.manualPlace, slot.place, place) })
+      : { ...slot, place, manualPlace: { ...slot.manualPlace, undo: null } };
+  });
 }
 
 export function moveSlot(slots, index, delta) {

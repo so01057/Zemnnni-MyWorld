@@ -24,27 +24,46 @@ import (
 /*
 flakyClient is a pagedClient that filters its pages, as Toss does, and fails the reads fail names.
 
-	takes is how long a read lasts; peak is the most reads that were under way together.
+	takes is how long a read lasts, or slow when it is there; a read that ctx ends first fails as at
+	Toss, or with ctx's error when bare. peak is the most reads that were under way together. fail
+	and slow run one at a time and may look at asked, which can be ahead of them.
 */
 type flakyClient struct {
 	pagedClient
 	fail    func(appKey, cursor string) error
 	takes   time.Duration
+	slow    func(appKey, cursor string) time.Duration
+	bare    bool
 	running atomic.Int32
 	peak    atomic.Int32
 }
 
 func (c *flakyClient) FetchTransactionPage(ctx context.Context, appKey, secret string, account *string, q broker.TxQuery) (broker.TxPage, error) {
-	c.peak.Store(max(c.peak.Load(), c.running.Add(1)))
+	running := c.running.Add(1)
 	defer c.running.Add(-1)
-	if c.takes > 0 {
-		time.Sleep(c.takes)
-	}
 	page, err := c.pagedClient.FetchTransactionPage(ctx, appKey, secret, account, q)
+	takes, failure := c.takes, error(nil)
+	c.mu.Lock()
+	c.peak.Store(max(c.peak.Load(), running))
+	if c.slow != nil {
+		takes = c.slow(appKey, q.Cursor)
+	}
 	if c.fail != nil {
-		if failure := c.fail(appKey, q.Cursor); failure != nil {
-			return broker.TxPage{}, failure
+		failure = c.fail(appKey, q.Cursor)
+	}
+	c.mu.Unlock()
+	if takes > 0 {
+		select {
+		case <-time.After(takes):
+		case <-ctx.Done():
+			if c.bare {
+				return broker.TxPage{}, ctx.Err()
+			}
+			return broker.TxPage{}, flakyFailures["unavailable"]
 		}
+	}
+	if failure != nil {
+		return broker.TxPage{}, failure
 	}
 	if err != nil {
 		return broker.TxPage{}, err
@@ -89,13 +108,15 @@ func flakyHistory(account string, count, size int, day time.Time, pending int) m
 	return pages
 }
 
-/* flakyService is a user u1 with the named accounts out of a, b and c */
+/* flakyService is a user u1 with the named accounts out of a, b, c, d and e */
 func flakyService(accounts ...string) (*Service, *flakyClient) {
 	day := time.Date(2026, 12, 20, 0, 0, 0, 0, time.UTC)
 	toss := &flakyClient{pagedClient: pagedClient{fakeClient: fakeClient{code: broker.Toss}, pages: map[string]map[string]broker.TxPage{
 		"test-key-a": flakyHistory("a", 60, 10, day, 2),
 		"test-key-b": flakyHistory("b", 35, 7, day.AddDate(0, 0, -1), 1),
 		"test-key-c": flakyHistory("c", 24, 10, day.AddDate(0, 0, -2), 0),
+		"test-key-d": flakyHistory("d", 18, 9, day.AddDate(0, 0, -1), 1),
+		"test-key-e": flakyHistory("e", 12, 10, day.AddDate(0, 0, -4), 0),
 	}}}
 	var keys []broker.Key
 	for _, a := range accounts {
@@ -215,9 +236,10 @@ func TestAnAccountThatFailsLaterLosesNoLine(t *testing.T) {
 			for at := 4; at <= len(all.asked); at++ {
 				for name, failure := range flakyFailures {
 					svc, toss := flakyService("a", "b", "c")
-					hit := false
+					/* counted here: reads side by side can all be in asked before the first comes here */
+					hit, reads := false, 0
 					toss.fail = func(string, string) error {
-						if len(toss.asked) == at {
+						if reads++; reads == at {
 							hit = true
 							return failure
 						}
@@ -360,6 +382,7 @@ func TestSameListsWithoutAnAccountAreReadOneAfterAnother(t *testing.T) {
 			}
 			return nil
 		}
+		start := time.Now()
 		var wg sync.WaitGroup
 		for range 4 {
 			wg.Go(func() {
@@ -370,8 +393,9 @@ func TestSameListsWithoutAnAccountAreReadOneAfterAnother(t *testing.T) {
 			})
 		}
 		wg.Wait()
-		if toss.peak.Load() != 1 || len(toss.asked) != 8 {
-			t.Fatalf("%d reads at once, %d in all", toss.peak.Load(), len(toss.asked))
+		/* one list at a time: its two accounts together, and no account of another list beside them */
+		if took := time.Since(start); toss.peak.Load() != 2 || len(toss.asked) != 8 || took != 4*toss.takes {
+			t.Fatalf("%d reads at once, %d in all, over %s", toss.peak.Load(), len(toss.asked), took)
 		}
 	})
 }

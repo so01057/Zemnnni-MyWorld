@@ -7,6 +7,9 @@
  *        나누지 못한 공유 글이 주소 칸에 들어가면 주소만 남기라고 알린다. 카드와 칸이 함께 보이거나 검색 길에서 적은 글이 저장될 때는
  *        무엇이 저장되는지 한 줄로 보인다(place.js placeSaveNotice). 검색 길에서 지우면 적은 글은 저장에 쓰지 않는다.
  *        직접 넣은 카드는 "직접 넣음", 네이버에서 찾았지만 분류와 링크가 없는 카드(주소로 찾은 것)는 "네이버에서 찾음"과 "고치기"·"지우기"를 둔다. 주소로 찾지 못했거나 검색이 실패하면 곁에 직접 넣기 단추가 있다.
+ *        주소로 찾은 장소의 주소를 고쳐 좌표가 비면(place.js dropsSpot) 주소 칸 아래에 알리고, 넣은 뒤에는 카드 곁에 남긴다(isLostPlace).
+ *        두 곳 모두 "다시 찾기"가 있고(결과에서 고르면 이름은 두고 주소와 좌표만 바뀐다), 읽어 주기는 입력이 멈춘 뒤 한 번이다.
+ *        주소 검색을 쓸 수 없으면 "다시 찾기"를 숨기고 안내의 끝 문장이 바뀐다. "고치기" 중에 다른 장소를 고르면 고치던 이름과 주소는 버린다(manualAfterPlaceChange).
  *        아래는 검색 길. "가게 이름이나 주소" 칸(가게 이름을 따라가고, 사람이 고치면 그 값, 비우면 다시 가게 이름을 따라간다) 하나로 찾는다(T-140b).
  *        글이 주소처럼 보이면 주소 검색(GET /places/address)부터, 아니면 네이버 지역 검색(GET /places)부터 부르고 결과가 없으면 다른 쪽을 부른다(place.js findPlaces).
  *        주소 결과는 도로명·지번·건물 이름을 보이고, 고르면 이름은 가게 이름 칸의 값이다. 이름이 없으면(vlog의 간 곳) 직접 넣기 칸을 주소가 채워진 채 열어 이름만 묻는다.
@@ -25,7 +28,7 @@
 import { forwardRef, useEffect, useId, useRef, useState } from 'react';
 import { SegmentedControl } from '@myworld/ui-common';
 import {
-  ADDRESS_QUERY_MAX, LINK_REMOVED_TEXT, NAME_OFF_TEXT, PLACE_ADDRESS_MAX, PLACE_NAME_MAX, SEARCH_UNAVAILABLE_TEXT, UNSPLIT_TEXT, addressPlace, editManualPlace, emptyManualPlace, findPlaces,
+  ADDRESS_QUERY_MAX, LINK_REMOVED_TEXT, spotDroppingText, spotLostText, dropsSpot, isLostPlace, settledManual, NAME_OFF_TEXT, PLACE_ADDRESS_MAX, PLACE_NAME_MAX, SEARCH_UNAVAILABLE_TEXT, UNSPLIT_TEXT, addressPlace, editManualPlace, emptyManualPlace, findPlaces,
   isAddressPlace, isEditablePlace, isManualPlace, isUnsplitShare, manualFromAddress, placeMapHref,
   manualAfterPlaceChange, manualLink, placeSaveNotice,
   joinLines, manualFromPlace, manualNotice, manualPlaceErrors, manualPlaceName, manualPlaceValue, nameEnterAction, parseShareText, placeQuery, placeView, queryLabel, searchHint, searchOutcome,
@@ -175,6 +178,29 @@ export function PlacePicker({ idBase, reviews, storeName, value, onChange, readO
     if (linkLost && !readOnly && (unavailable || modeRef.current === 'manual')) announce(NAME_LINK_LOST_TEXT);
   }, [linkLost]);
 
+  /* 좌표가 빠진다는 알림은 입력이 멈춘 뒤 한 번만 읽는다. 좌표가 돌아왔다가 다시 빠지면 다시 읽는다 */
+  const dropping = dropsSpot(manual);
+  const dropSpoken = useRef(false);
+  useEffect(() => {
+    if (!dropping) dropSpoken.current = false;
+    if (!dropping || dropSpoken.current || readOnly || modeRef.current !== 'manual') return undefined;
+    const timer = setTimeout(() => { dropSpoken.current = true; announce(spotDroppingText(off.address)); }, 1200);
+    return () => clearTimeout(timer);
+  }, [dropping, manual.address, off.address]);
+
+  /* 좌표가 빠진 장소를 다시 찾을 때 검색 칸은 고친 주소로 채운다(앞서 적은 검색어는 버린다). 주소 검색을 쓸 수 없으면 채우지 않는다 */
+  const lost = isLostPlace(value, manual);
+  const queryDefault = lost && !off.address ? value.roadAddress : storeName;
+  useEffect(() => {
+    if (lost && !off.address && edited !== null) setEdited(null);
+  }, [lost]);
+
+  /* "다시 찾기"로 채운 고친 주소는 주소 검색이 꺼진 것을 알게 되면 거둔다. 가게 이름 칸에 남기지 않는다 */
+  const filled = useRef(null);
+  useEffect(() => {
+    if (off.address && filled.current !== null && edited === filled.current) setEdited(null);
+  }, [off.address]);
+
   if (readOnly) {
     return value ? <PickedCard place={value} /> : null;
   }
@@ -188,7 +214,7 @@ export function PlacePicker({ idBase, reviews, storeName, value, onChange, readO
 
   const clearFieldErrors = () => onErrors(({ placeName, placeAddress, ...rest }) => rest);
   const resetManual = () => {
-    onManualChange(emptyManualPlace());
+    onManualChange(lost ? { ...emptyManualPlace(), lost: manual.lost } : emptyManualPlace());
     clearFieldErrors();
   };
   /* 장소를 새로 고르거나 지운 뒤의 칸 */
@@ -229,7 +255,7 @@ export function PlacePicker({ idBase, reviews, storeName, value, onChange, readO
   const goManual = () => {
     focusNext.current = 'address';
     setExpanded(true);
-    if (value && editable && !manual.editing) onManualChange(manualFromPlace(value, storeName));
+    if (value && editable && !manual.editing) onManualChange({ ...manualFromPlace(value, storeName), ...(lost && { lost: manual.lost }) });
     onModeChange('manual');
   };
 
@@ -252,9 +278,11 @@ export function PlacePicker({ idBase, reviews, storeName, value, onChange, readO
     focusNext.current = 'edit';
     setExpanded(false);
     setRequery(false);
-    announce(`장소를 넣었어요: ${place.name}`);
+    const settled = settledManual(manual, value, place);
+    announce([`장소를 넣었어요: ${place.name}`, settled.lost && spotLostText(off.address)].filter(Boolean).join('. '));
     onChange(place);
-    resetManual();
+    onManualChange(settled);
+    clearFieldErrors();
   };
 
   const onEnter = (e) => {
@@ -296,10 +324,10 @@ export function PlacePicker({ idBase, reviews, storeName, value, onChange, readO
 
   const search = async () => {
     if (searching) return;
-    const query = placeQuery(edited ? edited : storeName);
+    const query = placeQuery(edited ? edited : queryDefault);
     if (edited === '') setEdited(null);
     if (!query) {
-      const out = searchOutcome({ kind: 'noQuery' });
+      const out = searchOutcome({ kind: 'noQuery', off });
       setState({ ...IDLE, phase: 'failed', message: out.warning });
       announce(out.status);
       queryInputRef.current?.focus();
@@ -334,12 +362,16 @@ export function PlacePicker({ idBase, reviews, storeName, value, onChange, readO
     settleManual(false);
   };
 
-  /* 주소를 고르면 이름은 가게 이름 칸의 값(간 곳은 적어 둔 장소 이름)이다. 없으면 주소를 채운 직접 넣기 칸에서 이름만 묻는다 */
+  /*
+   * 주소를 고르면 이름은 가게 이름 칸의 값(간 곳은 적어 둔 장소 이름)이다. 없으면 주소를 채운 직접 넣기 칸에서 이름만 묻는다.
+   * 좌표가 빠진 장소를 다시 찾은 것이면 그 장소의 이름을 둔다
+   */
   const pickAddress = (result) => {
-    const name = String(storeName).trim() || (listed ? (manual.name ?? '').trim() : '');
+    const kept = lost ? value.name : dropping ? manualPlaceName(manual, storeName).trim() : '';
+    const name = kept || String(storeName).trim() || (listed ? (manual.name ?? '').trim() : '');
     if (name) {
       pick(addressPlace(result, name));
-      if (listed) resetManual();
+      if (listed || kept) resetManual();
       return;
     }
     seq.current += 1;
@@ -399,6 +431,15 @@ export function PlacePicker({ idBase, reviews, storeName, value, onChange, readO
     if (mode !== 'search') onModeChange('search');
   };
 
+  /* 좌표가 빠졌다는 알림 곁의 "다시 찾기". 넣기 전이면 검색 칸을 고친 주소로 채운다 */
+  const findAgain = () => {
+    if (!lost) {
+      filled.current = manual.address.trim();
+      setEdited(filled.current);
+    }
+    replace();
+  };
+
   const open = state.phase === 'results' || searching;
   const warning = state.phase === 'failed' && !!state.message;
   const searchWay = way === 'search';
@@ -411,11 +452,19 @@ export function PlacePicker({ idBase, reviews, storeName, value, onChange, readO
   const saveNotice = folded ? '' : placeSaveNotice({ place: value, manualPlace: manual, storeName }, way);
   const saveNoticeId = `${idBase}-place-save`;
   const unsplitId = `${idBase}-place-unsplit`;
+  const droppingId = `${idBase}-place-dropping`;
 
   const findButton = (ref, className, describedBy) => (
     <button type="button" ref={ref} className={className} aria-disabled={searching ? 'true' : undefined} aria-describedby={describedBy} onClick={search}>
       {searching ? '찾는 중…' : '네이버에서 찾기'}
     </button>
+  );
+
+  const spotNotice = (text, id, withButton) => (
+    <div className="place-spot">
+      <p className="inline-warning place-notice" id={id}><span aria-hidden="true">! </span>{text}</p>
+      {withButton && !off.address && <button type="button" className="btn btn-small btn-secondary" onClick={findAgain}>다시 찾기</button>}
+    </div>
   );
 
   return (
@@ -427,9 +476,9 @@ export function PlacePicker({ idBase, reviews, storeName, value, onChange, readO
       {showQuery && (
         <div className="place-query">
           <label className="field-label" htmlFor={`${idBase}-place-query-input`}>{queryLabel(off)}</label>
-          <input id={`${idBase}-place-query-input`} ref={queryInputRef} className="input" value={edited ?? storeName} maxLength={ADDRESS_QUERY_MAX}
+          <input id={`${idBase}-place-query-input`} ref={queryInputRef} className="input" value={edited ?? queryDefault} maxLength={ADDRESS_QUERY_MAX}
                  autoComplete="off" enterKeyHint="search" aria-invalid={warning ? 'true' : undefined}
-                 aria-describedby={[value ? null : `${idBase}-place-hint`, warning ? warnId : null].filter(Boolean).join(' ') || undefined}
+                 aria-describedby={[value ? null : `${idBase}-place-hint`, warning ? warnId : null, saveNotice ? saveNoticeId : null].filter(Boolean).join(' ') || undefined}
                  onChange={(e) => setEdited(e.target.value)}
                  onBlur={(e) => { if (e.target.value === '') setEdited(null); }}
                  onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); search(); } }} />
@@ -457,6 +506,8 @@ export function PlacePicker({ idBase, reviews, storeName, value, onChange, readO
             )}
             {!listed && <button type="button" ref={clearRef} className="btn btn-text btn-small" onClick={clear}>지우기</button>}
           </div>
+          {/* 검색 칸이 열려 있으면 위의 "네이버에서 찾기"가 그 단추다 */}
+          {lost && !manual.editing && spotNotice(spotLostText(off.address), undefined, !(searchWay && !folded))}
         </>
       ) : searchWay && (
         <div className="place-actions">
@@ -478,9 +529,10 @@ export function PlacePicker({ idBase, reviews, storeName, value, onChange, readO
                        onBlur={(e) => { if (e.target.value === '') typeManual({ name: null }); }} />
           <ManualField id={addressId} label="주소 (필수)" error={errors.placeAddress} hint="층·호는 이어 적어요. 네이버 지도의 공유 글을 붙여 넣어도 돼요."
                        placeholder="예: 가람시 새빛로 12, 2층" value={manual.address} limit={PLACE_ADDRESS_MAX} count={[...manual.address].length}
-                       notes={[unsplit && unsplitId, saveNotice && saveNoticeId]}
+                       notes={[dropping && droppingId, unsplit && unsplitId, saveNotice && saveNoticeId]}
                        required enterKeyHint="done" onKeyDown={onEnter} onPaste={onPasteAddress}
                        onChange={(e) => typeManual({ address: e.target.value })} />
+          {dropping && spotNotice(spotDroppingText(off.address), droppingId, true)}
           {unsplit && <p className="inline-warning place-notice" id={unsplitId}><span aria-hidden="true">! </span>{UNSPLIT_TEXT}</p>}
           {notice && <p className="muted small place-notice">{notice}</p>}
           {manual.undo && (

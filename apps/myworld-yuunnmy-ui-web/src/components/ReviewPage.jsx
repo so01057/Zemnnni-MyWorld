@@ -296,7 +296,7 @@ function DraftSection({ review, vlog, drafts, poll, error, locked, finished, onD
       {deletedText && <Notice tone="info">{deletedText}</Notice>}
       {review.draftError && !drafting && <Notice>초안을 만들지 못했어요: {review.draftError}</Notice>}
       {drafts && drafts.length === 0 && !drafting && (
-        <p className="muted">{locked ? '초안이 없어요.' : `아직 초안이 없어요. ${vlog ? `${DAY_WHAT}과 사진을` : '메뉴·포인트와 사진을'} 넣은 뒤 아래 "초안 만들기"를 눌러 주세요.`}</p>
+        <p className="muted keep-words">{locked ? '초안이 없어요.' : `아직 초안이 없어요. ${vlog ? `${DAY_WHAT}과 사진을` : '메뉴·포인트와 사진을'} 넣은 뒤 아래 "초안 만들기"를 눌러 주세요.`}</p>
       )}
       {drafts && drafts.length > 0 && (
         <ul className="draft-list">

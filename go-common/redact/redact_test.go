@@ -88,3 +88,29 @@ func TestRequestPath(t *testing.T) {
 		t.Errorf("RequestPath(nil) = %q, want empty", got)
 	}
 }
+
+func TestRoute(t *testing.T) {
+	cases := []struct{ name, pattern, target, want string }{
+		{"route pattern", "/api/v1/invest/stocks/{code}", "/api/v1/invest/stocks/ZZTOP9", "GET /api/v1/invest/stocks/{code}"},
+		{"pattern with its method", "GET /items/{id}", "/items/4242", "GET /items/{id}"},
+		{"wildcard segment", "/files/{name...}", "/files/a/b", "GET /files/{name...}"},
+		{"no pattern", "", "/api/v1/portfolios/4242", "GET /api/v1/portfolios/*"},
+		{"mounted subtree", "/api/v1/plan/*", "/api/v1/plan/events/4242", "GET /api/v1/plan/*"},
+		{"net/http subtree", "/api/", "/api/v1/plan/events/4242", "GET /api/v1/plan/*"},
+		{"root catch-all", "/", "/api/v1/codes/ZZTOP9", "GET /api/v1/codes/*"},
+		{"short path stays", "", "/health", "GET /health"},
+		{"three segments stay", "", "/api/v1/tech-stacks?q=4242", "GET /api/v1/tech-stacks"},
+		{"empty segments do not count", "", "//api//v1/codes/ZZTOP9", "GET /api/v1/codes/*"},
+		{"token early in the path", "", "/pending/" + fakeValue + "/confirm", "GET /pending/{redacted}/confirm"},
+	}
+	for _, c := range cases {
+		r := httptest.NewRequest(http.MethodGet, "http://example.com"+c.target, nil)
+		r.Pattern = c.pattern
+		if got := Route(r); got != c.want {
+			t.Errorf("%s: Route = %q, want %q", c.name, got, c.want)
+		}
+	}
+	if got := Route(nil); got != "" {
+		t.Errorf("Route(nil) = %q, want empty", got)
+	}
+}

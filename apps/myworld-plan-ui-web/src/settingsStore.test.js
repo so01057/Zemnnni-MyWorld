@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { readSettings, settingsPayload } from './planSettings.js';
-import { REQUEST_LIMIT_MS, limited } from './settingsLeave.js';
+import { REQUEST_LIMIT_MS, REREAD_LIMIT_MS, limited } from './settingsLeave.js';
 import { GIVE_UP_DELAY_MS, REREAD_DELAY_MS, SAVE_FAILED_MESSAGE, createSettingsStore } from './settingsStore.js';
 
 const STORED = { showHolidaysYn: 'Y', showAnniversariesYn: 'Y', showPeriodYn: 'N', defaultCycleLength: 30, historyCycleCount: 4, notificationTime: '21:00' };
@@ -17,7 +17,7 @@ const settle = () => new Promise((resolve) => { setImmediate(resolve); });
 function setup(t, { gets = [], patches = [], stored = STORED } = {}) {
   t.mock.timers.enable({ apis: ['setTimeout'] });
   const s = { stored, sent: [], signals: [], notices: [], screens: [], get screen() { return s.screens.at(-1); } };
-  const answer = (answers, body) => limited((signal) => new Promise((resolve, reject) => {
+  const answer = (answers, body, limitMs) => limited((signal) => new Promise((resolve, reject) => {
     const { at = 0, ms = 0, fails, status, hangs, loses } = answers.shift() ?? {};
     s.sent.push(body ?? 'GET');
     s.signals.push(signal);
@@ -32,9 +32,9 @@ function setup(t, { gets = [], patches = [], stored = STORED } = {}) {
         else resolve(readSettings(now));
       }, ms);
     }, at);
-  }));
+  }), limitMs);
   s.store = createSettingsStore({
-    read: () => answer(gets),
+    read: (limitMs) => answer(gets, undefined, limitMs),
     send: (edit) => answer(patches, settingsPayload(edit)),
     onChange: (settings) => s.screens.push(settings),
     onSaveFailed: (text) => s.notices.push(text),
@@ -56,8 +56,8 @@ const never = (s, cell, value) => assert.ok(s.screens.every((screen) => screen[c
 test('화면은 이 저장 길만 쓴다', () => {
   const source = (name) => readFileSync(new URL(name, import.meta.url), 'utf8');
   assert.doesNotMatch(source('./App.jsx'), /['"`]\/settings['"`]/);
-  assert.match(source('./App.jsx'), /= usePlanSettings\(\{ api, accessToken, userId: myUserId, url: `\$\{GATEWAY_URL\}\$\{PLAN_PATH\}\/settings`, onSaveFailed: showToast \}\)/);
-  for (const name of ['./usePlanSettings.js', './settingsLeave.js']) assert.doesNotMatch(source(name), /'PUT'/);
+  assert.match(source('./App.jsx'), /= usePlanSettings\(\{ api, accessToken, userId: myUserId, onSaveFailed: showToast \}\)/);
+  for (const name of ['./usePlanSettings.js', './settingsLeave.js']) assert.doesNotMatch(source(name), /'PUT'|fetch\(/);
 });
 
 /* 바꾼 칸만, 기다리지 않고 */
@@ -298,6 +298,73 @@ test('답이 없는 저장은 끊고 다시 읽어 되돌린다. 다른 칸은 �
   assert.deepEqual(s.signals.map((signal) => signal.aborted), [false, true, false, false], '끝난 요청의 시계는 지운다');
 });
 
+test('저장이 실패한 뒤의 다시 읽기는 5초에 끊고, 화면을 열 때의 읽기는 20초를 기다린다', async (t) => {
+  const s = setup(t, { gets: [{ hangs: true }, {}, { hangs: true }], patches: [{ fails: true, status: 503 }] });
+  s.store.load();
+  await s.pass(REQUEST_LIMIT_MS - 100);
+  assert.equal(s.signals[0].aborted, false);
+  await s.pass(REREAD_DELAY_MS + 200);
+  assert.deepEqual([s.signals[0].aborted, s.screen.known], [true, true]);
+  s.store.change({ showHolidays: false });
+  await s.pass(REREAD_LIMIT_MS - 100);
+  assert.deepEqual([s.sent.at(-1), s.signals.at(-1).aborted], ['GET', false]);
+  await s.pass(200);
+  assert.equal(s.signals.at(-1).aborted, true);
+  await s.pass(GIVE_UP_DELAY_MS);
+  assert.deepEqual([s.notices.length, s.screen.showHolidays], [1, true]);
+});
+
+test('같은 칸의 앞 저장이 됐는지 모르게 실패했으면, 뒤의 저장이 거절돼도 다시 읽어 서버 값에 맞춘다', async (t) => {
+  const s = setup(t, { patches: [{ ms: 300, loses: true }, { fails: true, status: 400 }] });
+  await s.open();
+  s.store.change({ notificationTime: '07:15' });
+  await s.pass(100);
+  s.store.change({ notificationTime: '08:30' });
+  await s.pass(500);
+  assert.deepEqual(s.sent, [{ notificationTime: '07:15' }, { notificationTime: '08:30' }, 'GET']);
+  assert.deepEqual([s.screen.notificationTime, s.stored.notificationTime, s.notices.length], ['07:15', '07:15', 1]);
+
+  s.store.change({ showHolidays: false });
+  await s.pass(100);
+  s.sent.length = 0;
+  await s.pass(100);
+  assert.deepEqual(s.sent, [], '맞춘 뒤에는 더 읽지 않는다');
+});
+
+test('앞 저장의 다시 읽기까지 실패했으면, 한참 뒤 같은 칸의 저장이 거절돼도 다시 읽는다. 다른 칸이나 다시 저장된 칸이면 읽지 않는다', async (t) => {
+  const refused = { fails: true, status: 400 };
+  const s = setup(t, { gets: [{}, { fails: true }], patches: [{ loses: true }, refused, refused, {}, refused] });
+  await s.open();
+  s.store.change({ notificationTime: '07:15' });
+  await s.pass(GIVE_UP_DELAY_MS + 100);
+  assert.equal(s.screen.notificationTime, '21:00');
+  s.sent.length = 0;
+  s.store.change({ showHolidays: false });
+  await s.pass(50);
+  assert.deepEqual(s.sent, [{ showHolidaysYn: 'N' }]);
+  s.store.change({ notificationTime: '08:30' });
+  await s.pass(50);
+  assert.deepEqual(s.sent.slice(1), [{ notificationTime: '08:30' }, 'GET']);
+  assert.equal(s.screen.notificationTime, '07:15');
+  s.store.change({ notificationTime: '10:45' });
+  await s.pass(50);
+  s.store.change({ notificationTime: '11:00' });
+  await s.pass(50);
+  assert.deepEqual(s.sent.slice(3), [{ notificationTime: '10:45' }, { notificationTime: '11:00' }]);
+  assert.equal(s.screen.notificationTime, '10:45');
+});
+
+test('저장된 값을 읽기 전에는 known이 거짓이고, 다른 칸이 저장돼도 읽은 것으로 치지 않는다', async (t) => {
+  const s = setup(t, { gets: [{ ms: 500 }] });
+  s.store.load();
+  await s.pass(50);
+  s.store.change({ showHolidays: false });
+  await s.pass(100);
+  assert.deepEqual([s.screen.showHolidays, s.screen.known], [false, false]);
+  await s.pass(500);
+  assert.deepEqual([s.screen.known, s.screen.defaultCycleLength], [true, 30]);
+});
+
 /* Pink 기록 창의 계산 방식 */
 
 test('Pink 계산 방식은 두 칸을 한 번에 보내고, 저장이 끝난 뒤에 화면이 바뀐다', async (t) => {
@@ -344,6 +411,63 @@ test('떠나면 확인되지 않은 칸의 마지막 값만 모아 바로 한 �
   await s.pass(2000);
   assert.deepEqual(s.stored, { ...STORED, showAnniversariesYn: 'N', showPeriodYn: 'N', notificationTime: '08:30' });
   assert.deepEqual(s.notices, []);
+});
+
+/* 토큰이 바뀔 때 거듭 보낸 저장이 늦게 닿을 때 */
+
+test('거듭 보낸 저장이 늦게 닿아도 같은 칸의 다음 값을 덮지 않고, 다른 칸은 기다리지 않는다', async (t) => {
+  const s = setup(t, { patches: [{ at: 100 }, { at: 1000 }] });
+  await s.open();
+  s.store.change({ showHolidays: false });
+  await s.pass(20);
+  s.store.leave();
+  await s.pass(150);
+  s.store.change({ showHolidays: true });
+  s.store.change({ showAnniversaries: false });
+  await s.pass(200);
+  assert.deepEqual(s.sent, [{ showHolidaysYn: 'N' }, { showHolidaysYn: 'N' }, { showAnniversariesYn: 'N' }]);
+  assert.equal(s.screen.showHolidays, true, '화면은 기다리지 않는다');
+  await s.pass(1500);
+  assert.deepEqual(s.sent.slice(3), [{ showHolidaysYn: 'Y' }]);
+  assert.deepEqual([s.stored.showHolidaysYn, s.stored.showAnniversariesYn, s.screen.showHolidays, s.notices.length], ['Y', 'N', true, 0]);
+});
+
+test('기다리는 사이 또 거듭 보내도 모두 끝난 뒤에 마지막 값만 보내고, 떠나면 기다리지 않고 바로 보낸다', async (t) => {
+  const s = setup(t, { patches: [{}, {}, { at: 500 }, { at: 1000 }] });
+  await s.open();
+  s.store.change({ showHolidays: false });
+  s.store.change({ notificationTime: '07:15' });
+  await settle();
+  s.sent.length = 0;
+  s.store.leave();
+  assert.deepEqual(s.sent, [{ showHolidaysYn: 'N', notificationTime: '07:15' }]);
+  await s.pass(20);
+  s.store.change({ showHolidays: true });
+  await s.pass(20);
+  s.store.leave();
+  assert.deepEqual(s.sent.slice(1), [{ showHolidaysYn: 'Y' }], '기다리던 값도 떠날 때 바로 나간다');
+  s.store.change({ showHolidays: false });
+  await s.pass(900);
+  assert.equal(s.sent.length, 2);
+  await s.pass(500);
+  assert.deepEqual(s.sent.slice(2), [{ showHolidaysYn: 'N' }]);
+  assert.equal(s.stored.showHolidaysYn, 'N');
+});
+
+test('거듭 보낸 저장이 실패하거나 답이 없어도 다음 값은 결국 나간다', async (t) => {
+  for (const [resend, ms] of [[{ fails: true, status: 503 }, 50], [{ hangs: true }, REQUEST_LIMIT_MS + 50]]) {
+    await t.test(resend.hangs ? '답이 없음' : '실패', async (st) => {
+      const s = setup(st, { patches: [{ at: 20 }, resend] });
+      await s.open();
+      s.store.change({ showHolidays: false });
+      await s.pass(10);
+      s.store.leave();
+      await s.pass(30);
+      s.store.change({ showHolidays: true });
+      await s.pass(ms);
+      assert.deepEqual([s.stored.showHolidaysYn, s.sent.length, s.notices.length], ['Y', 3, 0]);
+    });
+  }
 });
 
 test('저장과 다시 읽기가 모두 실패한 뒤 떠나도(WebKit의 차례) 그 칸까지 함께 보낸다', async (t) => {

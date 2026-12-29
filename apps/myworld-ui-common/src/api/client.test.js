@@ -177,3 +177,23 @@ test('ApiError는 Retry-After(초)를 담고, 없거나 숫자가 아니면 null
   globalThis.fetch = async () => ({ ok: false, status: 503, headers: { get: (name) => (name === 'Retry-After' ? '7' : null) } });
   assert.equal((await createApiClient().get('/made-up').catch((e) => e)).retryAfter, 7, '본문이 JSON이 아니어도 담는다');
 });
+
+test('keepalive는 첫 요청과 토큰을 다시 받은 뒤의 재시도에 모두 붙고, 넘기지 않으면 붙지 않는다', async () => {
+  const answers = () => [() => jsonResponse(401, async () => ({})), () => jsonResponse(200, async () => ({ data: 'ok' }))];
+  const send = async (options) => {
+    const { calls } = await withFetch(answers(), { refreshAccessToken: async () => 'new' }, async (client) => {
+      assert.equal(await client.patch('/x', { a: 1 }, options), 'ok');
+    });
+    return calls;
+  };
+  assert.deepEqual((await send({ keepalive: true })).map((call) => call.keepalive), [true, true]);
+  for (const options of [undefined, {}]) {
+    assert.deepEqual((await send(options)).map((call) => 'keepalive' in call), [false, false]);
+  }
+});
+
+test('요청은 부르는 즉시 나간다. 화면을 떠날 때(pagehide)의 저장이 여기에 기댄다', async (t) => {
+  const { mock } = t.mock.method(globalThis, 'fetch', () => new Promise(() => {}));
+  createApiClient({ getAccessToken: () => 'fake' }).patch('/x', { a: 1 }, { keepalive: true });
+  assert.equal(mock.callCount(), 1);
+});
