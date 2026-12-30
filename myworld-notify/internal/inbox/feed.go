@@ -20,6 +20,11 @@ const (
 // read the lists again.
 const ReplayLimit = 100
 
+// ReplayOverlap is how far before the last one it got a reconnect starts again. The time of receipt
+// is taken before the row is written, so when many come at once one with an earlier time can be
+// stored, and told about, after one with a later time.
+const ReplayOverlap = 10 * time.Second
+
 /* Announcer tells every pod that something of a user changed (live.Live). */
 type Announcer interface {
 	Publish(ctx context.Context, s live.Signal) error
@@ -51,23 +56,27 @@ type Unread struct {
 /* announceTimeout bounds the telling after a change, apart from the change itself: past it the signal is given up. */
 const announceTimeout = 2 * time.Second
 
-/* announce never fails the change it follows: the change is stored, and a screen that missed the signal reads it on its next load. */
+/*
+announce never fails the change it follows: the change is stored, and a screen that missed the
+signal reads it on its next load. For the same reason a caller that went away does not stop it.
+*/
 func (s *Service) announce(ctx context.Context, kind, userID, id string) {
 	if s.out == nil {
 		return
 	}
-	pubCtx, cancel := context.WithTimeout(ctx, announceTimeout)
+	pubCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), announceTimeout)
 	defer cancel()
-	if err := s.out.Publish(pubCtx, live.Signal{Kind: kind, UserID: userID, ID: id}); err != nil && ctx.Err() == nil {
+	if err := s.out.Publish(pubCtx, live.Signal{Kind: kind, UserID: userID, ID: id}); err != nil {
 		slog.WarnContext(ctx, "[inbox] 실시간 연결에 알리지 못함", "kind", kind, "userId", userID, "id", id, "error", err.Error())
 	}
 }
 
 /*
 Opening is live.Feed: what a new connection gets first. With lastID it is every notification
-stored after that one, oldest first, by time of receipt and not by id: an id follows occurredAt,
-so one that arrived late with an old occurredAt sorts before lastID and would be skipped. When
-lastID is no longer the user's, or more than ReplayLimit were missed, it is a reset instead.
+received after ReplayOverlap before that one, oldest first, by time of receipt and not by id: an id
+follows occurredAt, so one that arrived late with an old occurredAt sorts before lastID and would be
+skipped. The screen drops the ones it already has by id. When lastID is no longer the user's, or
+there are more than ReplayLimit to send, it is a reset instead.
 */
 func (s *Service) Opening(ctx context.Context, userID, lastID string) ([]live.Event, error) {
 	var events []live.Event
@@ -76,7 +85,7 @@ func (s *Service) Opening(ctx context.Context, userID, lastID string) ([]live.Ev
 		if !ok {
 			return nil, response.ErrInvalidRequest
 		}
-		missed, found, err := s.repo.Since(ctx, userID, id, ReplayLimit+1)
+		missed, found, err := s.repo.Since(ctx, userID, id, ReplayOverlap, ReplayLimit+1)
 		if err != nil {
 			return nil, err
 		}

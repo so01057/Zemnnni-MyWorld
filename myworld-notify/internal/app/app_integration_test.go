@@ -307,16 +307,18 @@ func TestIntegration(t *testing.T) {
 	a1.next(t)
 	a1.next(t)
 	a2 = openStream(t, srv.URL, userA, strings.ToLower(liveID))
-	for _, want := range []string{"늦게 온 옛 알림", "자리를 비운 사이의 알림"} {
+	/* Ones from shortly before liveID come again, ahead of the missed ones. */
+	var titles []string
+	for _, e := range a2.replay(t) {
 		var n inbox.Pushed
-		e := a2.next(t)
 		decode(t, e.data, &n)
-		if e.name != inbox.KindNotification || n.Title != want {
-			t.Fatalf("replayed = %+v, want %s", e, want)
+		if e.name != inbox.KindNotification || e.id == liveID {
+			t.Fatalf("replayed = %+v", e)
 		}
+		titles = append(titles, n.Title)
 	}
-	if e := a2.next(t); e.name != inbox.KindUnread {
-		t.Fatalf("the counts must follow the replay: %+v", e)
+	if len(titles) < 2 || !slices.Equal(titles[len(titles)-2:], []string{"늦게 온 옛 알림", "자리를 비운 사이의 알림"}) {
+		t.Fatalf("replayed = %v", titles)
 	}
 	/* An id the user does not have: read the lists again. */
 	gone := openStream(t, srv.URL, userA, ids.NewULID())
@@ -363,6 +365,8 @@ func TestIntegration(t *testing.T) {
 	testBurst(t, ctx, pool, rdb, cfg)
 	testSlowUser(t, ctx, pool, rdb, cfg)
 	testCallerLeaves(t, ctx, pool)
+	testChangerLeaves(t, ctx, pool, srv.URL)
+	testReplay(t, ctx, pool, srv.URL)
 
 	/* Retention: older than 90 days goes, the rest stays. An occurredAt ahead of the time of receipt
 	   counts from the time of receipt, so one from the far future goes too once it was kept 90 days. */
@@ -635,13 +639,24 @@ func testSendKeep(t *testing.T, ctx context.Context, pool *pgxpool.Pool, rdb *re
 		if status, err := sendOnce(other.URL, userOther); err != nil || status != http.StatusCreated {
 			t.Fatalf("send = %d, %v", status, err)
 		}
-		if e := bystander.next(t); e.name != inbox.KindNotification {
-			t.Fatalf("event = %+v, want notification", e)
+		/* Counts are told at their own pace: any number of them may come before and after. */
+		for {
+			switch e := bystander.next(t); e.name {
+			case inbox.KindNotification:
+				return e.came.Sub(at)
+			case inbox.KindUnread:
+			default:
+				t.Fatalf("event = %+v, want notification or unread", e)
+			}
 		}
-		took := time.Since(at)
-		bystander.next(t)
-		return took
 	}
+	/* The busy user's connections are opened first. Opening them all at once takes much longer than
+	   any notification, and it would count as the arrival of the first one. */
+	var opening sync.WaitGroup
+	for range inbox.SendLimit {
+		opening.Go(func() { _, _ = askOnce(http.MethodGet, other.URL+BasePath+"/rooms", userFull, "") })
+	}
+	opening.Wait()
 	var alone, beside []time.Duration
 	for range 30 {
 		alone = append(alone, arrival())
@@ -701,9 +716,14 @@ func seed(t *testing.T, ctx context.Context, pool *pgxpool.Pool, userID, service
 /* manyAtOnce keeps its connections, so sends made at the same time do not each open a new one. */
 var manyAtOnce = &http.Client{Transport: &http.Transport{MaxIdleConnsPerHost: 2 * inbox.SendLimit}}
 
-/* sendOnce is POST /send with a made-up title. Unlike caller it never ends the test, so any goroutine may use it. */
+/* sendOnce is POST /send with a made-up title. */
 func sendOnce(base, userID string) (int, error) {
-	req, err := http.NewRequest(http.MethodPost, base+BasePath+"/send", strings.NewReader(`{"title":"지어낸 제목"}`))
+	return askOnce(http.MethodPost, base+BasePath+"/send", userID, `{"title":"지어낸 제목"}`)
+}
+
+/* askOnce makes one request and returns its status. Unlike caller it never ends the test, so any goroutine may use it. */
+func askOnce(method, url, userID, body string) (int, error) {
+	req, err := http.NewRequest(method, url, strings.NewReader(body))
 	if err != nil {
 		return 0, err
 	}
@@ -760,6 +780,8 @@ type stream struct {
 
 type streamEvent struct {
 	name, id, data string
+	/* When it was read from the connection. */
+	came time.Time
 }
 
 func openStream(t *testing.T, base, userID, lastID string) *stream {
@@ -800,6 +822,7 @@ func openStreamWithToken(t *testing.T, base, userID, lastID string, iat int64) *
 			case line == "":
 				/* A block of comment lines only (the heartbeat) is not an event. */
 				if e.name != "" {
+					e.came = time.Now()
 					s.events <- e
 				}
 				e = streamEvent{}
@@ -830,6 +853,19 @@ func (s *stream) next(t *testing.T) streamEvent {
 		t.Fatal("no event in time")
 	}
 	return streamEvent{}
+}
+
+/* replay reads what a connection starts with, up to the counts, and returns what came before those. */
+func (s *stream) replay(t *testing.T) []streamEvent {
+	t.Helper()
+	var out []streamEvent
+	for {
+		e := s.next(t)
+		if e.name == inbox.KindUnread {
+			return out
+		}
+		out = append(out, e)
+	}
 }
 
 func (s *stream) quiet(t *testing.T, d time.Duration) {

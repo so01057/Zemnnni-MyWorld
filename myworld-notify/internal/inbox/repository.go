@@ -109,11 +109,11 @@ func (r *Repository) One(ctx context.Context, userID, id string) (Notification, 
 }
 
 /*
-Since is the user's notifications received at or after the one with lastID, without that one,
-oldest first. Ones received in the same microsecond as lastID come again: twice is safe, missing
-one is not. It reports false when the user has no notification with lastID.
+Since is the user's notifications received from overlap before the one with lastID on, without that
+one, oldest first. Ones the caller already has come again: twice is safe, missing one is not. It
+reports false when the user has no notification with lastID.
 */
-func (r *Repository) Since(ctx context.Context, userID, lastID string, limit int) ([]Notification, bool, error) {
+func (r *Repository) Since(ctx context.Context, userID, lastID string, overlap time.Duration, limit int) ([]Notification, bool, error) {
 	var at time.Time
 	err := r.pool.QueryRow(ctx, `SELECT create_dt FROM nt_notification WHERE id = $1 AND user_id = $2`, lastID, userID).Scan(&at)
 	if errors.Is(err, pgx.ErrNoRows) {
@@ -125,7 +125,7 @@ func (r *Repository) Since(ctx context.Context, userID, lastID string, limit int
 	rows, err := r.pool.Query(ctx, `SELECT `+notificationColumns+`
 		FROM nt_notification
 		WHERE user_id = $1 AND create_dt >= $2 AND id <> $3
-		ORDER BY create_dt, id LIMIT $4`, userID, at, lastID, limit)
+		ORDER BY create_dt, id LIMIT $4`, userID, at.Add(-overlap), lastID, limit)
 	if err != nil {
 		return nil, false, err
 	}

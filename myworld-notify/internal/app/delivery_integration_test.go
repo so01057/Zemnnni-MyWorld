@@ -203,6 +203,22 @@ func testSlowUser(t *testing.T, ctx context.Context, pool *pgxpool.Pool, rdb *re
 	}
 }
 
+/* locked holds back every write to the notifications until unlock. blocked reports whether one waits. */
+func locked(t *testing.T, ctx context.Context, pool *pgxpool.Pool) (blocked func() bool, unlock func()) {
+	t.Helper()
+	tx, err := pool.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := tx.Exec(ctx, `LOCK TABLE nt_notification IN SHARE MODE`); err != nil {
+		t.Fatal(err)
+	}
+	return func() bool {
+		return count(t, ctx, pool, `SELECT count(*) FROM pg_locks l JOIN pg_database d ON d.oid = l.database
+			WHERE NOT l.granted AND d.datname = current_database()`) > 0
+	}, func() { _ = tx.Rollback(context.Background()) }
+}
+
 /* testCallerLeaves is a save whose caller goes away: with no connection yet it stops, in the write it gets a little longer. */
 func testCallerLeaves(t *testing.T, ctx context.Context, pool *pgxpool.Pool) {
 	t.Helper()
@@ -252,21 +268,7 @@ func testCallerLeaves(t *testing.T, ctx context.Context, pool *pgxpool.Pool) {
 		t.Fatalf("left while waiting for a connection = %v, ended late %v", err, took > time.Second)
 	}
 
-	/* A lock holds the insert back. */
-	locked := func() (blocked func() bool, unlock func()) {
-		tx, err := pool.Begin(ctx)
-		if err != nil {
-			t.Fatal(err)
-		}
-		if _, err := tx.Exec(ctx, `LOCK TABLE nt_notification IN SHARE MODE`); err != nil {
-			t.Fatal(err)
-		}
-		return func() bool {
-			return count(t, ctx, pool, `SELECT count(*) FROM pg_locks l JOIN pg_database d ON d.oid = l.database
-				WHERE NOT l.granted AND d.datname = current_database()`) > 0
-		}, func() { _ = tx.Rollback(context.Background()) }
-	}
-	blocked, unlock := locked()
+	blocked, unlock := locked(t, ctx, pool)
 	_, err = save("plan:left-writing", blocked, func() {
 		time.Sleep(200 * time.Millisecond)
 		unlock()
@@ -274,7 +276,7 @@ func testCallerLeaves(t *testing.T, ctx context.Context, pool *pgxpool.Pool) {
 	if err != nil || stored("plan:left-writing") != 1 {
 		t.Fatalf("left while writing = %v, stored %d", err, stored("plan:left-writing"))
 	}
-	blocked, unlock = locked()
+	blocked, unlock = locked(t, ctx, pool)
 	took, err = save("plan:left-stuck", blocked, func() {})
 	unlock()
 	if err == nil || took < 2*time.Second || took > 5*time.Second {
