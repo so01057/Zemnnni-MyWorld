@@ -1,5 +1,6 @@
 package com.zemnnni.auth.domain.user.service;
 
+import com.zemnnni.auth.domain.apikey.service.ApiKeyService;
 import com.zemnnni.auth.domain.auth.repository.RefreshTokenRepository;
 import com.zemnnni.auth.domain.auth.service.AuthService;
 import com.zemnnni.auth.domain.auth.service.RefreshTokenService;
@@ -140,6 +141,7 @@ class AdminChangePostgresTest {
     @MockBean private SystemSettingService settingService;
     @MockBean private PasswordEncoder passwordEncoder;
     @MockBean private StringRedisTemplate stringRedisTemplate;
+    @MockBean private ApiKeyService apiKeyService;
 
     private ValueOperations<String, String> valueOperations;
 

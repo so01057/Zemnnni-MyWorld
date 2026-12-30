@@ -6,6 +6,7 @@
  */
 package com.zemnnni.auth.domain.user.service;
 
+import com.zemnnni.auth.domain.apikey.service.ApiKeyService;
 import com.zemnnni.auth.domain.auth.repository.RefreshTokenRepository;
 import com.zemnnni.auth.domain.auth.support.LoginAttemptLimiter;
 import com.zemnnni.auth.domain.auth.support.LogoutTimeRecorder;
@@ -60,13 +61,15 @@ public class UserWithdrawalService {
     private final UserRowLock userRowLock;
     private final EntityManager entityManager;
     private final LastAdminGuard lastAdminGuard;
+    private final ApiKeyService apiKeyService;
 
     public UserWithdrawalService(UserRepository userRepository, UserRoleRepository userRoleRepository,
                                  UserOauthRepository userOauthRepository, RefreshTokenRepository refreshTokenRepository,
                                  UserPreferenceRepository userPreferenceRepository, UserAppIconRepository userAppIconRepository,
                                  TossVerificationRepository tossVerificationRepository, LogoutTimeRecorder logoutTimeRecorder,
                                  PasswordEncoder passwordEncoder, LoginAttemptLimiter loginAttemptLimiter,
-                                 UserRowLock userRowLock, EntityManager entityManager, LastAdminGuard lastAdminGuard) {
+                                 UserRowLock userRowLock, EntityManager entityManager, LastAdminGuard lastAdminGuard,
+                                 ApiKeyService apiKeyService) {
         this.userRepository = userRepository;
         this.userRoleRepository = userRoleRepository;
         this.userOauthRepository = userOauthRepository;
@@ -80,6 +83,7 @@ public class UserWithdrawalService {
         this.userRowLock = userRowLock;
         this.entityManager = entityManager;
         this.lastAdminGuard = lastAdminGuard;
+        this.apiKeyService = apiKeyService;
     }
 
     /* 본인 탈퇴 화면에 보여 줄 내용. 비밀번호로 가입한 계정만 비밀번호를 다시 묻는다(소셜로만 가입한 계정은 비밀번호가 없다) */
@@ -160,6 +164,7 @@ public class UserWithdrawalService {
         refreshTokenRepository.deleteAllByUserId(userId);
         userPreferenceRepository.deleteAllByUserId(userId);
         tossVerificationRepository.deleteAllByUserId(userId);
+        apiKeyService.deleteKeysOfWithdrawnUser(userId);
         userAppIconRepository.orphanAllByUserId(userId, IconStatus.ACTIVE.value(), IconStatus.ORPHANED.value(), LocalDateTime.now());
 
         user.setStatus(STATUS_DELETED);

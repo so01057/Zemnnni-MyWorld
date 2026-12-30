@@ -9,6 +9,7 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Page;
 import com.zemnnni.common.response.PageResponse;
+import com.zemnnni.auth.domain.apikey.service.ApiKeyService;
 import com.zemnnni.auth.domain.auth.support.LogoutTimeRecorder;
 import com.zemnnni.auth.domain.auth.support.UserRowLock;
 import com.zemnnni.auth.domain.user.dto.UserSummaryResponse;
@@ -74,11 +75,12 @@ public class UserService {
     private final UserRowLock userRowLock;
     private final LastAdminGuard lastAdminGuard;
     private final LogoutTimeRecorder logoutTimeRecorder;
+    private final ApiKeyService apiKeyService;
 
     /* 수동 생성자 주입 강제 표준 준수 */
     public UserService(UserRepository userRepository, RoleRepository roleRepository, UserRoleRepository userRoleRepository, UserPreferenceRepository userPreferenceRepository, PasswordEncoder passwordEncoder,
                        UserRoleResolver userRoleResolver, UserRowLock userRowLock, LastAdminGuard lastAdminGuard,
-                       LogoutTimeRecorder logoutTimeRecorder) {
+                       LogoutTimeRecorder logoutTimeRecorder, ApiKeyService apiKeyService) {
         this.userRepository = userRepository;
         this.roleRepository = roleRepository;
         this.userRoleRepository = userRoleRepository;
@@ -88,6 +90,7 @@ public class UserService {
         this.userRowLock = userRowLock;
         this.lastAdminGuard = lastAdminGuard;
         this.logoutTimeRecorder = logoutTimeRecorder;
+        this.apiKeyService = apiKeyService;
     }
 
     /**
@@ -278,7 +281,8 @@ public class UserService {
      * 특정 회원의 사용여부 상태값(useYn)을 'Y' ➔ 'N', 또는 'N' ➔ 'Y'로 안전하게 반전(토글)합니다.
      * 사용자 행을 먼저 잠그고 잠근 뒤의 값을 뒤집는다. 이미 탈퇴한 회원은 없는 회원과 같게 답한다.
      * 자기 계정은 바꿀 수 없고, 마지막 남은 관리자는 끌 수 없다.
-     * 끄면 커밋 전에 로그아웃 시각을 적어 바로 적용한다. 적지 못하면 바꾼 것도 되돌려진다.
+     * 끄면 커밋 전에 개인 API 키를 막고 로그아웃 시각을 적어 바로 적용한다. 하나라도 하지 못하면 바꾼 것도 되돌려진다.
+     * 다시 켜면 개인 API 키는 다음 주기(ApiKeySyncScheduler)에 돌아온다.
      *
      * @param id 회원 고유 ID (ULID)
      * @param requesterId 요청한 관리자의 고유 ID
@@ -308,6 +312,7 @@ public class UserService {
 
         userRepository.save(user);
         if (disabled) {
+            apiKeyService.blockKeysOfUser(user.getId());
             endIssuedAccessTokens(user.getId());
         }
         String roleName = userRoleResolver.resolvePrimaryRole(user.getId());
