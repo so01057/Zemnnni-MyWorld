@@ -35,8 +35,9 @@ test('모서리는 토큰만 쓰고, 999px는 상태와 숫자 표시에만 쓴�
     const radius = body.match(/border-radius:\s*([^;]+)/)?.[1].trim();
     if (!radius) continue;
     if (radius === '999px') round.push(selector);
-    else assert.ok(['var(--radius-sm)', 'var(--radius-md)', '50%'].includes(radius), `${selector}: ${radius}`);
+    else assert.ok(['var(--radius-sm)', 'var(--radius-md)', 'var(--radius-chip)', '50%'].includes(radius), `${selector}: ${radius}`);
     if (radius === 'var(--radius-md)') assert.equal(selector, '.card');
+    if (radius === 'var(--radius-chip)') assert.equal(selector, '.review-meta .chip');
   }
   assert.deepEqual(round.sort(), ['.chip', '.cover-badge', '.photo-badge, .photo-state']);
 });

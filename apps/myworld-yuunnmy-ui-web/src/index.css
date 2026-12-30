@@ -13,6 +13,7 @@
   --color-primary-hover: var(--mw-color-primary-hover);
 
   --radius-sm: 6px;
+  --radius-chip: 0.9rem; /* 큰 글자에서 여러 줄이 되는 배지. 한 줄이면 999px와 같고, 여러 줄이면 타원이 되어 글자에 닿지 않는다 */
   --radius-md: 10px;
   --radius-lg: var(--radius-md); /* 공통 확인 창(ui-common dialog.css)이 읽는다. 이 앱의 창은 카드와 같은 모서리다 */
   --space-xs: 4px;
@@ -235,7 +236,7 @@ a { color: var(--mw-color-primary-text); }
 }
 .review-link:hover .review-name { text-decoration: underline; }
 .review-name { font-weight: 700; font-size: 1.05rem; word-break: break-word; }
-.review-meta .chip { white-space: normal; overflow-wrap: anywhere; }
+.review-meta .chip { white-space: normal; overflow-wrap: anywhere; border-radius: var(--radius-chip); }
 .review-meta { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-sm); color: var(--mw-color-text-muted); font-size: 0.9rem; }
 /* 같은 가게 구분·만든 때·지우기(T-40cz) */
 .review-nth { font-weight: 600; color: var(--mw-color-text-secondary); font-size: 0.95rem; }
