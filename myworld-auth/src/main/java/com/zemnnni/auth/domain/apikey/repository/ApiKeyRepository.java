@@ -37,6 +37,15 @@ public interface ApiKeyRepository extends JpaRepository<ApiKey, String> {
     @Query("UPDATE ApiKey k SET k.lastUsedDt = :usedDt WHERE k.id = :id AND (k.lastUsedDt IS NULL OR k.lastUsedDt < :usedDt)")
     int updateLastUsedDt(@Param("id") String id, @Param("usedDt") LocalDateTime usedDt);
 
+    /* 정리 배치가 지울 끊은 키의 id를 limit개까지 고르고 그 행을 잠근다. 다른 트랜잭션이 잠근 행은 기다리지 않고 건너뛴다 */
+    @Query(value = "SELECT k.id FROM auth_api_key k WHERE k.revoked_dt < :revokedBefore"
+            + " LIMIT :limit FOR UPDATE SKIP LOCKED", nativeQuery = true)
+    List<String> lockIdsRevokedBefore(@Param("revokedBefore") LocalDateTime revokedBefore, @Param("limit") int limit);
+
+    @Modifying
+    @Query("DELETE FROM ApiKey k WHERE k.id IN :ids")
+    int deleteByIds(@Param("ids") List<String> ids);
+
     @Modifying
     @Query("DELETE FROM ApiKey k WHERE k.userId = :userId")
     int deleteAllByUserId(@Param("userId") String userId);

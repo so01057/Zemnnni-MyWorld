@@ -11,7 +11,9 @@ import com.zemnnni.auth.domain.apikey.dto.ApiKeyCreateResponse;
 import com.zemnnni.auth.domain.apikey.dto.ApiKeyResponse;
 import com.zemnnni.auth.domain.apikey.dto.ApiKeyScopeResponse;
 import com.zemnnni.auth.domain.apikey.service.ApiKeyService;
+import com.zemnnni.auth.global.exception.AuthErrorCode;
 import com.zemnnni.common.auth.AuthUser;
+import com.zemnnni.common.exception.ZemnnniException;
 import com.zemnnni.common.response.ApiResponse;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.access.prepost.PreAuthorize;
@@ -29,8 +31,10 @@ import java.util.List;
 
 @PreAuthorize("isAuthenticated()")
 @RestController
-@RequestMapping("/api/v1/users/me/api-keys")
+@RequestMapping(ApiKeyController.PATH)
 public class ApiKeyController {
+
+    static final String PATH = "/api/v1/users/me/api-keys";
 
     private final ApiKeyService apiKeyService;
 
@@ -60,5 +64,11 @@ public class ApiKeyController {
                                           @AuthenticationPrincipal final AuthUser authUser) {
         apiKeyService.revoke(authUser.getId(), id);
         return ApiResponse.success(null);
+    }
+
+    /* 위에 없는 주소와 메서드. 맡지 않으면 Spring의 기본 오류가 받은 주소를 문구와 로그에 적는다 */
+    @RequestMapping("/*/**")
+    public ApiResponse<Void> rejectUnknownPath() {
+        throw new ZemnnniException(AuthErrorCode.API_KEY_NOT_FOUND);
     }
 }

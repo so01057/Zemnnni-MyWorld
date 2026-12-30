@@ -7,7 +7,9 @@ import com.zemnnni.auth.domain.apikey.dto.ApiKeyCreateResponse;
 import com.zemnnni.auth.domain.apikey.dto.ApiKeyResponse;
 import com.zemnnni.auth.domain.apikey.entity.ApiKey;
 import com.zemnnni.auth.domain.apikey.repository.ApiKeyRepository;
+import com.zemnnni.auth.domain.apikey.support.ApiKeyCreateLimiter;
 import com.zemnnni.auth.domain.apikey.support.ApiKeyRedisStore;
+import com.zemnnni.auth.domain.apikey.support.FakeApiKeyRedis;
 import com.zemnnni.auth.domain.auth.support.LoginAttemptLimiter;
 import com.zemnnni.auth.domain.auth.support.LogoutTimeRecorder;
 import com.zemnnni.auth.domain.auth.support.UserRowLock;
@@ -37,7 +39,6 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Import;
 import org.springframework.data.redis.RedisConnectionFailureException;
 import org.springframework.data.redis.core.StringRedisTemplate;
-import org.springframework.data.redis.core.ValueOperations;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.crypto.password.PasswordEncoder;
 
@@ -49,23 +50,15 @@ import java.time.Instant;
 import java.time.LocalDateTime;
 import java.time.temporal.ChronoUnit;
 import java.util.Arrays;
-import java.util.Collection;
 import java.util.Collections;
 import java.util.HexFormat;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.CompletableFuture;
-import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.TimeUnit;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
-import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyCollection;
-import static org.mockito.ArgumentMatchers.anyString;
-import static org.mockito.BDDMockito.given;
-import static org.mockito.Mockito.doAnswer;
-import static org.mockito.Mockito.mock;
 
 /**
  * @작성자 : zemnnni
@@ -76,7 +69,8 @@ import static org.mockito.Mockito.mock;
  */
 @ExtendWith(OutputCaptureExtension.class)
 @ImportAutoConfiguration(JpaAuditingAutoConfiguration.class)
-@Import({QuerydslConfig.class, ApiKeyService.class, ApiKeySyncScheduler.class, ApiKeyRedisStore.class, UserRowLock.class,
+@Import({QuerydslConfig.class, ApiKeyService.class, ApiKeySyncScheduler.class, ApiKeyRedisStore.class, ApiKeyCreateLimiter.class,
+        ApiKeyCleanupScheduler.class, UserRowLock.class,
         UserService.class, UserWithdrawalService.class, UserRoleResolver.class, LastAdminGuard.class, LogoutTimeRecorder.class,
         LoginAttemptLimiter.class, ApiKeyScenarios.TestBeans.class})
 abstract class ApiKeyScenarios {
@@ -84,7 +78,6 @@ abstract class ApiKeyScenarios {
     private static final String ADMIN_ID = "made-up-admin";
     /* 겹친 쪽이 잠금을 기다리는 데까지 갈 시간. Redis 작업의 제한 시간(2초)보다 짧다 */
     private static final long OVERLAP_MS = 500;
-    private static final Runnable NOTHING = () -> { };
 
     @TestConfiguration
     static class TestBeans {
@@ -101,6 +94,7 @@ abstract class ApiKeyScenarios {
 
     @Autowired ApiKeyService apiKeyService;
     @Autowired ApiKeySyncScheduler scheduler;
+    @Autowired ApiKeyCleanupScheduler cleanupScheduler;
     @Autowired ApiKeyRepository apiKeyRepository;
     @Autowired UserRepository userRepository;
     @Autowired UserService userService;
@@ -110,58 +104,19 @@ abstract class ApiKeyScenarios {
     @MockBean StringRedisTemplate stringRedisTemplate;
     @MockBean PasswordEncoder passwordEncoder;
 
-    private final Map<String, String> redis = new ConcurrentHashMap<>();
-    private final Map<String, Duration> ttls = new ConcurrentHashMap<>();
-    private volatile Runnable beforeSet = NOTHING;
-    private volatile Runnable afterDelete = NOTHING;
-    private volatile boolean redisDown;
+    private final FakeApiKeyRedis fake = new FakeApiKeyRedis();
+    private final Map<String, String> redis = fake.values;
 
     private String userId;
     private String otherId;
 
     @BeforeEach
-    @SuppressWarnings("unchecked")
     void setUp() {
-        ValueOperations<String, String> values = mock(ValueOperations.class);
-        given(stringRedisTemplate.opsForValue()).willReturn(values);
-        doAnswer(call -> {
-            failWhenDown();
-            takeHook(true).run();
-            redis.put(call.getArgument(0), call.getArgument(1));
-            ttls.put(call.getArgument(0), call.getArgument(2));
-            return null;
-        }).when(values).set(anyString(), anyString(), any(Duration.class));
-        given(values.multiGet(anyCollection())).willAnswer(call -> {
-            failWhenDown();
-            return call.<Collection<String>>getArgument(0).stream().map(redis::get).toList();
-        });
-        given(stringRedisTemplate.delete(anyCollection())).willAnswer(call -> {
-            failWhenDown();
-            call.<Collection<String>>getArgument(0).forEach(redis::remove);
-            takeHook(false).run();
-            return 1L;
-        });
+        fake.install(stringRedisTemplate);
         apiKeyRepository.deleteAllInBatch();
         userRepository.deleteAllInBatch();
         userId = newUser();
         otherId = newUser();
-    }
-
-    private void failWhenDown() {
-        if (redisDown) {
-            throw new RedisConnectionFailureException("made-up outage");
-        }
-    }
-
-    /* 한 번만 돌게 꺼내면서 비운다 */
-    private synchronized Runnable takeHook(final boolean set) {
-        Runnable hook = set ? beforeSet : afterDelete;
-        if (set) {
-            beforeSet = NOTHING;
-        } else {
-            afterDelete = NOTHING;
-        }
-        return hook;
     }
 
     private String newUser() {
@@ -209,7 +164,7 @@ abstract class ApiKeyScenarios {
         assertThat(stored.get("userId").asText()).isEqualTo(userId);
         assertThat(stored.get("keyId").asText()).isEqualTo(created.getId());
         assertThat(stored.get("scopes").toString()).isEqualTo("[\"notify:send\"]");
-        assertThat(ttls.get(redisKey(created))).isEqualTo(Duration.ofMinutes(15));
+        assertThat(fake.ttls.get(redisKey(created))).isEqualTo(Duration.ofMinutes(15));
     }
 
     @Test
@@ -236,11 +191,11 @@ abstract class ApiKeyScenarios {
         ApiKeyCreateResponse revoked = create(userId);
 
         apiKeyService.revoke(userId, revoked.getId());
-        assertThat(redis.keySet().equals(java.util.Set.of(redisKey(live)))).as("끊은 키만 사라짐").isTrue();
+        assertThat(fake.mirroredKeys().equals(List.of(redisKey(live)))).as("끊은 키만 사라짐").isTrue();
 
         redis.clear();
         scheduler.syncLiveKeys();
-        assertThat(redis.keySet().equals(java.util.Set.of(redisKey(live)))).as("살아 있는 키만 돌아옴").isTrue();
+        assertThat(fake.mirroredKeys().equals(List.of(redisKey(live)))).as("살아 있는 키만 돌아옴").isTrue();
     }
 
     @Test
@@ -284,8 +239,52 @@ abstract class ApiKeyScenarios {
         create(otherId);
 
         apiKeyService.revoke(userId, first.getId());
+        assertRejected(() -> create(userId), AuthErrorCode.API_KEY_CREATE_TOO_MANY);
+        assertThat(apiKeyService.getLiveKeys(userId)).hasSize(9);
+        fake.creates.clear();
         create(userId);
         assertThat(apiKeyService.getLiveKeys(userId)).hasSize(10);
+    }
+
+    @Test
+    @DisplayName("끊은 지 30일이 지난 행만 지운다. 산 키와 최근에 끊은 키는 남고, 묶음보다 많아도 다 지운다")
+    void cleanupDeletesOnlyOldRevokedKeys() {
+        ApiKeyCreateResponse live = create(userId);
+        ApiKeyCreateResponse recent = create(userId);
+        ApiKeyCreateResponse old = create(otherId);
+        apiKeyService.revoke(userId, recent.getId());
+        apiKeyService.revoke(otherId, old.getId());
+        jdbcTemplate.update("UPDATE auth_api_key SET create_dt = ? WHERE id = ?", LocalDateTime.now().minusDays(400), live.getId());
+        jdbcTemplate.update("UPDATE auth_api_key SET revoked_dt = ? WHERE id = ?", LocalDateTime.now().minusDays(30).plusMinutes(5), recent.getId());
+        jdbcTemplate.update("UPDATE auth_api_key SET revoked_dt = ? WHERE id = ?", LocalDateTime.now().minusDays(30).minusMinutes(5), old.getId());
+        addOldRevokedKeys(ApiKeyCleanupScheduler.BATCH_SIZE + 1);
+
+        cleanupScheduler.deleteOldRevokedKeys();
+
+        assertThat(apiKeyRepository.findAll()).extracting(ApiKey::getId).containsExactlyInAnyOrder(live.getId(), recent.getId());
+    }
+
+    @Test
+    @DisplayName("정리 둘이 겹쳐 돌아도 실패하지 않고 오래된 행이 모두 지워진다")
+    void overlappingCleanupsAreHarmless(final CapturedOutput output) {
+        ApiKeyCreateResponse live = create(userId);
+        addOldRevokedKeys(ApiKeyCleanupScheduler.BATCH_SIZE * 2);
+
+        CompletableFuture<?>[] runs = new CompletableFuture<?>[2];
+        Arrays.setAll(runs, i -> CompletableFuture.runAsync(cleanupScheduler::deleteOldRevokedKeys));
+        CompletableFuture.allOf(runs).join();
+        /* 건너뛴 묶음이 있으면 다음 회차가 지운다 */
+        cleanupScheduler.deleteOldRevokedKeys();
+
+        assertThat(output.getAll().contains("정리 실패")).isFalse();
+        assertThat(apiKeyRepository.findAll()).extracting(ApiKey::getId).containsExactly(live.getId());
+    }
+
+    private void addOldRevokedKeys(final int count) {
+        LocalDateTime revokedDt = LocalDateTime.now().minusDays(31);
+        jdbcTemplate.batchUpdate("INSERT INTO auth_api_key (id, user_id, name, key_hash, key_prefix, scopes, revoked_dt)"
+                        + " VALUES (?, ?, 'old', ?, 'mwk_test', 'notify:send', ?)",
+                java.util.stream.IntStream.range(0, count).mapToObj(i -> new Object[]{UlidUtils.generate(), otherId, "made-up-" + i, revokedDt}).toList());
     }
 
     @Test
@@ -360,9 +359,9 @@ abstract class ApiKeyScenarios {
     @DisplayName("Redis를 고치지 못하면 만들기, 끊기, 정지는 되돌려지고, 탈퇴는 끝까지 한다")
     void redisOutage() {
         ApiKeyCreateResponse created = create(userId);
-        redisDown = true;
+        fake.down = true;
 
-        assertThatThrownBy(() -> create(userId)).isInstanceOf(RedisConnectionFailureException.class);
+        assertRejected(() -> create(userId), AuthErrorCode.API_KEY_CREATE_UNAVAILABLE);
         assertThatThrownBy(() -> apiKeyService.revoke(userId, created.getId())).isInstanceOf(RedisConnectionFailureException.class);
         assertThatThrownBy(() -> userService.toggleStatus(userId, ADMIN_ID)).isInstanceOf(RedisConnectionFailureException.class);
         assertThat(apiKeyService.getLiveKeys(userId)).extracting(ApiKeyResponse::getId).containsExactly(created.getId());
@@ -378,14 +377,14 @@ abstract class ApiKeyScenarios {
     void revokeOverlappingSync() throws Exception {
         ApiKeyCreateResponse first = create(userId);
         CompletableFuture<CompletableFuture<Void>> revoking = new CompletableFuture<>();
-        beforeSet = () -> revoking.complete(startAndOverlap(() -> apiKeyService.revoke(userId, first.getId())));
+        fake.beforeNextWrite(() -> revoking.complete(startAndOverlap(() -> apiKeyService.revoke(userId, first.getId()))));
         apiKeyService.syncUser(userId);
         revoking.get(10, TimeUnit.SECONDS).get(10, TimeUnit.SECONDS);
         assertThat(redis.containsKey(redisKey(first))).isFalse();
 
         ApiKeyCreateResponse second = create(userId);
         CompletableFuture<CompletableFuture<Void>> syncing = new CompletableFuture<>();
-        afterDelete = () -> syncing.complete(startAndOverlap(() -> apiKeyService.syncUser(userId)));
+        fake.afterNextRemove(() -> syncing.complete(startAndOverlap(() -> apiKeyService.syncUser(userId))));
         apiKeyService.revoke(userId, second.getId());
         syncing.get(10, TimeUnit.SECONDS).get(10, TimeUnit.SECONDS);
         assertThat(redis.containsKey(redisKey(second))).isFalse();
@@ -423,7 +422,7 @@ abstract class ApiKeyScenarios {
         ApiKeyCreateResponse left = create(userId);
         apiKeyService.revoke(userId, revoked.getId());
         sync(left, "not-a-number");
-        redisDown = true;
+        fake.down = true;
         scheduler.syncLiveKeys();
         assertThatThrownBy(() -> apiKeyService.revoke(userId, left.getId())).isInstanceOf(RedisConnectionFailureException.class);
         userWithdrawalService.withdraw(userId);

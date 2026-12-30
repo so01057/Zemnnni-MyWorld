@@ -65,7 +65,9 @@ public enum AuthErrorCode implements ErrorCode {
     LAST_ADMIN_REQUIRED(HttpStatus.CONFLICT, "AUTH052"),
     API_KEY_LIMIT_EXCEEDED(HttpStatus.CONFLICT, "AUTH053"),
     API_KEY_NOT_FOUND(HttpStatus.NOT_FOUND, "AUTH054"),
-    API_KEY_SCOPE_UNKNOWN(HttpStatus.BAD_REQUEST, "AUTH055");
+    API_KEY_SCOPE_UNKNOWN(HttpStatus.BAD_REQUEST, "AUTH055"),
+    API_KEY_CREATE_TOO_MANY(HttpStatus.TOO_MANY_REQUESTS, "AUTH056"),
+    API_KEY_CREATE_UNAVAILABLE(HttpStatus.SERVICE_UNAVAILABLE, "AUTH057");
 
     private final HttpStatus status;
     private final String code;
