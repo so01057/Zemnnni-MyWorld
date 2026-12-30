@@ -138,7 +138,8 @@ export async function checkTurn(review, form, reread) {
 }
 
 /*
- * 새 리뷰를 만들면 화면이 새로 열린다. 그 화면에 { review(만든 리뷰), form(만드는 동안 고친 것까지), lostQuery(검색어만 적은 칸이 빠졌는지), message }를 넘긴다
+ * 새 리뷰를 만들면 화면이 새로 열린다. 그 화면에 { review(만든 리뷰), form(만드는 동안 고친 것까지), lostQuery(검색어만 적은 칸이 빠졌는지), message, resave }를 넘긴다.
+ * resave가 'save'나 'draft'면 새 화면이 폼을 한 번 저장한 뒤 사진 올리기와('draft'면) 초안을 잇는다(T-128n)
  */
 export const parkedForms = new Map();
 
