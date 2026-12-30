@@ -58,7 +58,7 @@ jobs:
         id: pick
         working-directory: myworld-stt/bench
         env:
-          ONLY: ${{ inputs.only || '' }}
+          ONLY: ${{ inputs.only || 'ocr:.*(spotting|x2)$' }}
         run: |
           python - <<'PY' >> "$GITHUB_OUTPUT"
           import json, os, re
@@ -382,7 +382,7 @@ jobs:
     timeout-minutes: 350
     strategy:
       fail-fast: false
-      max-parallel: 2
+      max-parallel: 4
       matrix:
         include: ${{ fromJSON(needs.plan.outputs.ocr) }}
     env:
@@ -412,7 +412,7 @@ jobs:
           case "$ENGINE" in
             ppocr*) pip install -q rapidocr==3.10.1 onnxruntime==1.23.2 pyyaml ;;
             tess*) sudo apt-get update -qq && sudo apt-get install -y -qq --no-install-recommends tesseract-ocr tesseract-ocr-kor && tesseract --version | head -1 ;;
-            *) chmod +x bin/* ;;
+            *) chmod +x bin/* && pip install -q numpy==2.2.6 opencv-python-headless==4.12.0.88 ;;
           esac
           grep -m1 'model name' /proc/cpuinfo
           mkdir out

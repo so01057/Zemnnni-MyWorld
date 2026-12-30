@@ -3,6 +3,7 @@ import unittest
 
 import der
 import ko_text as k
+import ocr_run
 import ocr_score
 import ocr_specs
 import sentences
@@ -93,6 +94,11 @@ class Ocr(unittest.TestCase):
         self.assertEqual(ocr_score.score(self.item("col"), col)["pairs_ok"], 2)
         self.assertEqual(ocr_score.score(self.item("col"), {"text": "3/15(월) 3/16(화)\n치과 예약 팀 회의"})["pairs_ok"], 0)
         self.assertEqual(ocr_score.score(self.item("row"), {"text": "3/15(월)\n3/16(화)\n치과 예약\n팀 회의"})["pairs_ok"], 1)
+
+    def test_spotting(self):
+        got = ocr_run.spots("팀 회의" + "".join(f"<|LOC_{n}|>" for n in (100, 200, 300, 220, 300, 260, 100, 240)) + "\n</s>")["lines"]
+        self.assertEqual(got, [{"text": "팀 회의", "slope": 0.1, "box": [0.1, 0.2, 0.2, 0.06]}])
+        self.assertEqual(ocr_run.spots("팀 회의</s>"), {"text": "팀 회의"})
 
     def test_photo_specs(self):
         items = ocr_specs.build(100)
