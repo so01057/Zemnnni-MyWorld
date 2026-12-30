@@ -162,8 +162,8 @@ func TestOpening(t *testing.T) {
 		{ID: "02", Service: "invest", Title: "제목 2", Level: "warn", OccurredAt: at},
 	}
 	events, err = s.Opening(ctx, "u", last)
-	if err != nil || names(events) != "notification,notification,unread" || fs.sinceLimit != ReplayLimit+1 {
-		t.Fatalf("resume = %s, %v, limit %d", names(events), err, fs.sinceLimit)
+	if err != nil || names(events) != "notification,notification,unread" || fs.sinceLimit != ReplayLimit+1 || fs.sinceOverlap != 10*time.Second {
+		t.Fatalf("resume = %s, %v, limit %d, overlap %s", names(events), err, fs.sinceLimit, fs.sinceOverlap)
 	}
 	if b, _ := json.Marshal(events[0].Data); events[0].ID != "01" || events[1].ID != "02" ||
 		string(b) != `{"id":"01","service":"plan","title":"제목 1","body":"본문 1","path":"/it/1","level":"info","occurredAt":"2026-12-23T01:02:03Z"}` {

@@ -89,7 +89,7 @@ type store interface {
 	DeleteUser(ctx context.Context, userID string) (int64, error)
 	DeleteBefore(ctx context.Context, cutoff time.Time) (int64, error)
 	One(ctx context.Context, userID, id string) (Notification, bool, error)
-	Since(ctx context.Context, userID, lastID string, limit int) ([]Notification, bool, error)
+	Since(ctx context.Context, userID, lastID string, overlap time.Duration, limit int) ([]Notification, bool, error)
 	UnreadByRoom(ctx context.Context, userID string) ([]RoomUnread, error)
 }
 
@@ -170,10 +170,25 @@ func (s *Service) save(ctx context.Context, e notifyevent.Event, keep int) (stri
 		if keep > 0 {
 			s.trim(write, e, keep)
 		}
-		/* The row is there, so neither a caller that went away nor the time the writes took stops the telling. */
-		s.announce(context.WithoutCancel(ctx), KindNotification, e.UserID, id)
+		s.announce(ctx, KindNotification, e.UserID, id)
 	}
 	return id, stored, nil
+}
+
+/*
+change runs a write on what the user already has and tells the connections when it changed
+something. A caller that goes away does not cut the write off at once (outlive), so what is told
+is already stored. When the write fails all the same after the caller left, the database may still
+have done it, so that is told too: one signal too many only makes the screens count again.
+*/
+func (s *Service) change(ctx context.Context, kind, userID string, write func(context.Context) (bool, error)) error {
+	writeCtx, cancel := outlive(ctx)
+	defer cancel()
+	changed, err := write(writeCtx)
+	if changed || (err != nil && ctx.Err() != nil) {
+		s.announce(ctx, kind, userID, "")
+	}
+	return err
 }
 
 /* trim never fails the save it follows: what it could not remove, the next one does. */
@@ -272,10 +287,13 @@ func (s *Service) Read(ctx context.Context, userID, service, upTo string) (*Read
 	if !servicePattern.MatchString(service) || !ok {
 		return nil, response.ErrInvalidRequest
 	}
-	if err := s.repo.MarkRead(ctx, userID, service, upTo, s.now()); err != nil {
+	err := s.change(ctx, KindUnread, userID, func(ctx context.Context) (bool, error) {
+		err := s.repo.MarkRead(ctx, userID, service, upTo, s.now())
+		return err == nil, err
+	})
+	if err != nil {
 		return nil, err
 	}
-	s.announce(ctx, KindUnread, userID, "")
 	unread, err := s.repo.Unread(ctx, userID, service)
 	if err != nil {
 		return nil, err
@@ -289,25 +307,31 @@ func (s *Service) Delete(ctx context.Context, userID, id string) error {
 	if !ok {
 		return response.ErrNotFound
 	}
-	ok, err := s.repo.Delete(ctx, userID, id)
+	var deleted bool
+	err := s.change(ctx, KindUnread, userID, func(ctx context.Context) (_ bool, err error) {
+		deleted, err = s.repo.Delete(ctx, userID, id)
+		return deleted, err
+	})
 	if err != nil {
 		return err
 	}
-	if !ok {
+	if !deleted {
 		return response.ErrNotFound
 	}
-	s.announce(ctx, KindUnread, userID, "")
 	return nil
 }
 
 // RemoveUser is the withdrawal.Handler: it deletes everything the withdrawn user had and ends
 // that user's open connections on every pod.
 func (s *Service) RemoveUser(ctx context.Context, userID string) error {
-	n, err := s.repo.DeleteUser(ctx, userID)
+	var n int64
+	err := s.change(ctx, live.KindKick, userID, func(ctx context.Context) (_ bool, err error) {
+		n, err = s.repo.DeleteUser(ctx, userID)
+		return err == nil, err
+	})
 	if err != nil {
 		return err
 	}
-	s.announce(ctx, live.KindKick, userID, "")
 	slog.InfoContext(ctx, "[inbox] 탈퇴 회원 알림 삭제", "userId", userID, "count", n)
 	return nil
 }

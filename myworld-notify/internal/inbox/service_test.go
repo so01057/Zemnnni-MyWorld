@@ -26,6 +26,7 @@ type fakeStore struct {
 	/* What the store was last asked with. */
 	before, upTo, deletedID string
 	sinceID                 string
+	sinceOverlap            time.Duration
 	sinceLimit              int
 	/* Insert answers with stored; Since with missed, or "not found" when lastGone. */
 	notStored bool
@@ -44,6 +45,15 @@ type fakeStore struct {
 	/* The TrimType calls as "user service type keep", and what they answer. */
 	trims   []string
 	trimErr error
+	/* When set, MarkRead, Delete and DeleteUser. It gets the ctx that bounds them. */
+	changing func(context.Context) error
+}
+
+func (f *fakeStore) change(ctx context.Context) error {
+	if f.changing != nil {
+		return f.changing(ctx)
+	}
+	return ctx.Err()
 }
 
 func (f *fakeStore) Insert(ctx, write context.Context, _ string, e notifyevent.Event, _ time.Time) (bool, error) {
@@ -77,15 +87,18 @@ func (f *fakeStore) List(_ context.Context, _, _, before string, limit int) ([]N
 	}
 	return f.items, nil
 }
-func (f *fakeStore) MarkRead(_ context.Context, _, _, upTo string, _ time.Time) error {
+func (f *fakeStore) MarkRead(ctx context.Context, _, _, upTo string, _ time.Time) error {
 	f.calls++
 	f.upTo = upTo
-	return nil
+	return f.change(ctx)
 }
 func (f *fakeStore) Unread(context.Context, string, string) (int64, error) { return 0, nil }
-func (f *fakeStore) Delete(_ context.Context, _, id string) (bool, error) {
+func (f *fakeStore) Delete(ctx context.Context, _, id string) (bool, error) {
 	f.calls++
 	f.deletedID = id
+	if err := f.change(ctx); err != nil {
+		return false, err
+	}
 	return f.deleted, nil
 }
 func (f *fakeStore) TrimType(ctx context.Context, userID, service, typ string, keep int) (int64, error) {
@@ -95,7 +108,9 @@ func (f *fakeStore) TrimType(ctx context.Context, userID, service, typ string, k
 	}
 	return 0, errors.Join(ctx.Err(), f.trimErr)
 }
-func (f *fakeStore) DeleteUser(context.Context, string) (int64, error) { return 0, nil }
+func (f *fakeStore) DeleteUser(ctx context.Context, _ string) (int64, error) {
+	return 0, f.change(ctx)
+}
 func (f *fakeStore) One(_ context.Context, _, id string) (Notification, bool, error) {
 	for _, n := range f.items {
 		if n.ID == id {
@@ -104,8 +119,8 @@ func (f *fakeStore) One(_ context.Context, _, id string) (Notification, bool, er
 	}
 	return Notification{}, false, nil
 }
-func (f *fakeStore) Since(_ context.Context, _, lastID string, limit int) ([]Notification, bool, error) {
-	f.sinceID, f.sinceLimit = lastID, limit
+func (f *fakeStore) Since(_ context.Context, _, lastID string, overlap time.Duration, limit int) ([]Notification, bool, error) {
+	f.sinceID, f.sinceOverlap, f.sinceLimit = lastID, overlap, limit
 	if len(f.missed) > limit {
 		return f.missed[:limit], !f.lastGone, nil
 	}
