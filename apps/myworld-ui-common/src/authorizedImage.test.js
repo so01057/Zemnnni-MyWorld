@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import { bundle } from './testing/bundle.js';
 import { PREVIEW_TEXT, fetchAuthorizedBlob, isHeifType, loadingLabel, placeholderLabel, previewState } from './authorizedImage.js';
 
 test('HEIC·HEIF type을 대소문자·매개변수와 상관없이 알아본다', () => {
@@ -56,4 +57,19 @@ test('자리 표시 접근성 이름은 alt가 비거나 없으면 안내 글만
   assert.equal(placeholderLabel(undefined, '사진을 불러오지 못했어요'), '사진을 불러오지 못했어요');
   assert.equal(loadingLabel('국수'), '국수 (불러오는 중)');
   assert.equal(loadingLabel(''), '불러오는 중');
+});
+
+/* authorizedImage.css의 바탕 규칙은 이 클래스에 걸린다. 앱 className도 함께 남아야 크기가 정해진다 */
+test('자리 표시는 myworld-authorized-image 클래스를 그린다', async () => {
+  const { default: render } = await bundle(`
+    import { createElement } from 'react';
+    import { renderToStaticMarkup } from 'react-dom/server';
+    import AuthorizedImage from './AuthorizedImage.jsx';
+    export default (props) => renderToStaticMarkup(createElement(AuthorizedImage, props));
+  `);
+  for (const placeholder of ['text', 'blank']) {
+    const html = render({ url: 'https://gw/x.png', accessToken: 'tok', alt: '국수', className: 'photo', placeholder });
+    const classes = /^<span class="([^"]*)"/.exec(html)?.[1].split(/\s+/) ?? [];
+    for (const name of ['myworld-authorized-image', 'myworld-photo-placeholder', 'photo']) assert.ok(classes.includes(name), `${placeholder}: ${html}`);
+  }
 });

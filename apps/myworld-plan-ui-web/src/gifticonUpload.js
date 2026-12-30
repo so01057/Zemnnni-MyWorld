@@ -7,7 +7,7 @@
  * 줄: { id, file, uploadKey, title, expireDate, dateState, status, message }
  *   uploadKey   이 올리기를 가리키는 값(uploadKey.js). 다시 시도는 같은 값을, 이름이나 만료일을 바꾸면 새 값을 쓴다
  *   expireDate  'YYYY-MM-DD' 또는 null
- *   dateState   만료일 칸의 상태(gifticon.js datePartsState). 'partial'이면 보내지 않는다
+ *   dateState   만료일 칸의 상태(ExpiryField). 'empty' | 'full' | 'partial'(덜 적었거나 없는 날짜). 'partial'이면 보내지 않는다
  */
 import { canSend, sendPhoto, uploadBody } from './albumUpload.js';
 import { checkPhotoFile } from './dayPhotos.js';

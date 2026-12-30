@@ -59,11 +59,6 @@ export function updateRequest(opened, form, linkTypeCodes, unsure = new Set()) {
   return toSend.length ? Object.fromEntries(toSend) : null;
 }
 
-/* 공통 날짜 칸은 날짜가 다 차야 값을 알리고 조각을 모두 지운 것은 알리지 않는다. 화면의 조각이 다 비었으면 값을 비운다 */
-export function clearedDate(segmentValues) {
-  return segmentValues.length > 0 && segmentValues.every((v) => v === '');
-}
-
 /* 서버는 값 없음을 null로도 ""로도 준다. 둘은 똑같이 보인다 */
 export function cardPeriod({ startDt, endDt }) {
   if (!startDt && !endDt) return '기간 미설정';

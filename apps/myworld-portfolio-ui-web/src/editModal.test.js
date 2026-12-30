@@ -96,6 +96,7 @@ async function openApp(t) {
     return {
       subtitle: async (value) => { find((el) => el.props.placeholder?.startsWith('예: Spring Boot')).props.onChange({ target: { value } }); await settle(); },
       clearEnd: async () => { find((el) => el.props.className?.includes('btn-clear-date')).props.onClick(); await settle(); },
+      date: async (i, value) => { elementsIn(form.result).filter((el) => el.props && el.props.mode === 'date')[i].props.onChange(value); await settle(); },
       save: async () => { find((el) => el.type === 'form').props.onSubmit({ preventDefault() {} }); await settle(); },
       cancel: async () => { last.props.onClose(); await settle(); },
     };
@@ -200,4 +201,13 @@ test('바꾼 것 없이 저장해 창이 닫히면 둘째 누름을 막고, 포�
   assert.equal(press('keydown', { key: 'Enter' }), true);
   assert.equal(press('keydown', { key: ' ' }), true);
   assert.equal(press('keydown', { key: 'Tab' }), false);
+});
+
+test('날짜 칸이 null을 알리면 그 날짜를 지우고, 날짜를 알리면 그 날짜를 보낸다', async (t) => {
+  const page = await openApp(t);
+  const form = await page.open();
+  await form.date(0, null);
+  await form.date(1, new Date(2025, 5, 7));
+  await form.save();
+  assert.deepEqual(page.puts, [{ startDt: '', endDt: '2025-06-07' }]);
 });

@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  ACCESS_DENIED_CODE, USED_FILTERS, appendGifticons, datePartsState, editedValues, expiryOf, findGifticon, gifticonFileName, mergeKept, readAgain, replaceGifticon, titleOf, unsavedMessage, usedNotice,
+  ACCESS_DENIED_CODE, USED_FILTERS, appendGifticons, editedValues, expiryOf, findGifticon, gifticonFileName, mergeKept, readAgain, replaceGifticon, titleOf, unsavedMessage, usedNotice,
   usedText,
 } from './gifticon.js';
 
@@ -98,14 +98,6 @@ test('고치기는 손댄 칸만 바꾸고 나머지는 방금 읽은 줄의 값
   assert.deepEqual(editedValues(now, { expireDate: null }), { title: '지어낸 새 이름', expireDate: null });
   assert.deepEqual(editedValues(now, { title: null }), { title: null, expireDate: '2099-12-31' });
   assert.deepEqual(editedValues(now, {}), { title: '지어낸 새 이름', expireDate: '2099-12-31' });
-});
-
-test('만료일 조각: 비었는지, 다 채웠는지, 덜 적었거나 없는 날짜인지', () => {
-  assert.equal(datePartsState(['', '', '']), 'empty');
-  assert.equal(datePartsState(['2026', '12', '31']), 'full');
-  assert.equal(datePartsState(['2026', '1', '']), 'partial');
-  assert.equal(datePartsState(['2026', '02', '30']), 'partial');
-  assert.equal(datePartsState(['2026', '13', '01']), 'partial');
 });
 
 test('내려받는 파일 이름에는 기프티콘 이름을 넣지 않는다', () => {
