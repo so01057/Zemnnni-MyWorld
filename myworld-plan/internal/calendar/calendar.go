@@ -174,6 +174,9 @@ func (s *Service) Get(ctx context.Context, calendarID, userID string) (Response,
 		}
 		for i := range members {
 			if members[i].Color == nil {
+				if err := Hold(ctx, tx, calendarID); err != nil {
+					return err
+				}
 				color := Palette[i%len(Palette)]
 				members[i].Color = &color
 				if _, err := tx.Exec(ctx, `UPDATE pl_calendar_members SET color = $2, modifier = $3, modify_dt = $4 WHERE id = $1`,
@@ -573,7 +576,11 @@ func Purge(ctx context.Context, db platform.DB, calendarID string) (bool, error)
 // outlive the calendar: most tables have no foreign key to it. The membership check comes first,
 // so an outsider is never told whether a calendar exists. Holders do not block each other.
 func Hold(ctx context.Context, db platform.DB, calendarID string) error {
-	found, err := lockCalendar(ctx, db, calendarID, toAdd)
+	return hold(ctx, db, calendarID, toAdd)
+}
+
+func hold(ctx context.Context, db platform.DB, calendarID, strength string) error {
+	found, err := lockCalendar(ctx, db, calendarID, strength)
 	if err == nil && !found {
 		return planerr.New(planerr.CalendarNotFound)
 	}
@@ -583,10 +590,20 @@ func Hold(ctx context.Context, db platform.DB, calendarID string) error {
 // HoldAsMember is Hold for a user of the calendar: PLAN002 when they are not a member, before the
 // calendar is held or once it is. Members read after it stay members until the transaction ends.
 func HoldAsMember(ctx context.Context, db platform.DB, calendarID, userID string) error {
+	return holdAsMember(ctx, db, calendarID, userID, toAdd)
+}
+
+// HoldAloneAsMember is HoldAsMember for deleting events or rules: nobody else holds the calendar
+// beside it. The caller locks nothing before it and reads what it deletes after it.
+func HoldAloneAsMember(ctx context.Context, db platform.DB, calendarID, userID string) error {
+	return holdAsMember(ctx, db, calendarID, userID, forChange)
+}
+
+func holdAsMember(ctx context.Context, db platform.DB, calendarID, userID, strength string) error {
 	if _, err := RequireMembership(ctx, db, calendarID, userID); err != nil {
 		return err
 	}
-	if err := Hold(ctx, db, calendarID); err != nil {
+	if err := hold(ctx, db, calendarID, strength); err != nil {
 		return err
 	}
 	_, err := RequireMembership(ctx, db, calendarID, userID)
@@ -595,7 +612,8 @@ func HoldAsMember(ctx context.Context, db platform.DB, calendarID, userID string
 
 /*
  * How a calendar row is locked: toAdd by those who add rows to the calendar (they do not block each
- * other), forChange by those who delete it or take a member out (they wait for everybody).
+ * other), forChange by those who delete it or its events and rules, or take a member out (they wait
+ * for everybody).
  */
 const (
 	toAdd     = "FOR KEY SHARE"

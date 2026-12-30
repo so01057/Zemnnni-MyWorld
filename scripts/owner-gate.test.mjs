@@ -617,6 +617,12 @@ test('검증 스크립트와 그 시험, 운영을 막는 가드는 민감한 �
   assert.deepEqual(sensitive(files).map((h) => h.file), files);
 });
 
+test('받아쓰기 서버도 민감한 경로다', () => {
+  const files = ['myworld-stt/Dockerfile', 'myworld-stt/sample/a.txt', 'MyWorld-STT/entrypoint.sh'];
+  assert.deepEqual(sensitive(files).map((h) => h.file), files);
+  assert.deepEqual(sensitive(['docs/myworld-stt/a.md', 'myworld-stt-sample/a.txt']), []);
+});
+
 test('기능 PR이 자주 고치는 스크립트는 민감한 경로가 아니다', () => {
   const files = [
     'scripts/e2e-smoke.mjs', 'scripts/e2e-screens.mjs', 'scripts/dev-stack.sh', 'scripts/lint-conventions.mjs', 'scripts/lint-baseline.json',

@@ -49,14 +49,17 @@ const (
 	KindExterior  = "exterior"
 	KindInterior  = "interior"
 	KindMenuboard = "menuboard"
-	KindFood      = "food"
-	KindOther     = "other"
+	/* KindSide is what comes without being ordered: side dishes, the basic table, sauces, soup (T-40dp). */
+	KindSide  = "side"
+	KindFood  = "food"
+	KindOther = "other"
 )
 
 // Labels are the Korean names of the kinds, as the writer and the editor read them.
-var Labels = map[string]string{KindExterior: "외관", KindInterior: "내부", KindMenuboard: "메뉴판", KindFood: "음식", KindOther: "기타"}
+var Labels = map[string]string{KindExterior: "외관", KindInterior: "내부", KindMenuboard: "메뉴판", KindSide: blocks.KindSide,
+	KindFood: "음식", KindOther: "기타"}
 
-// ValidKind reports whether k is one of the five kinds.
+// ValidKind reports whether k is one of the six kinds.
 func ValidKind(k string) bool {
 	_, ok := Labels[k]
 	return ok
@@ -85,6 +88,11 @@ type Analysis struct {
 	MenuItems      []MenuItem `json:"menuItems,omitempty"`
 	MenuUnreadable int        `json:"menuUnreadable,omitempty"`
 	Model          string     `json:"model,omitempty"`
+	/*
+		SideChecked says the model was asked to tell side dishes from food it cannot name (T-40dp). A
+		store photo analysed before that has none and is read once more when its dish is not known.
+	*/
+	SideChecked bool `json:"sideChecked,omitempty"`
 	/* PostType is blocks.PostVlog on an analysis made for a vlog, empty on a store review's. */
 	PostType string `json:"postType,omitempty"`
 }
@@ -213,7 +221,7 @@ func (a *Analyzer) analyze(ctx context.Context, system, postType string, batch [
 		return nil, fmt.Errorf("사진 분석 %w: %w", llm.ErrUnreadable, err)
 	}
 	for id, x := range out {
-		x.Model, x.PostType = res.Model, postType
+		x.Model, x.PostType, x.SideChecked = res.Model, postType, postType != blocks.PostVlog
 		out[id] = x
 	}
 	return out, nil
@@ -269,7 +277,8 @@ func label(p Input) string {
 
 const analyzeSystem = `너는 음식점 리뷰 글에 넣을 사진을 미리 살펴보는 도우미다. 사진마다 무엇이 찍혔는지 정해 JSON으로만 답한다.
 
-` + askEach + `- kind는 exterior(가게 밖·간판·입구), interior(매장 안·좌석·분위기), menuboard(메뉴판·가격표), food(음식·음료), other(그 밖) 중 하나다.
+` + askEach + `- kind는 exterior(가게 밖·간판·입구), interior(매장 안·좌석·분위기), menuboard(메뉴판·가격표), side(밑반찬: 시키지 않아도 함께 나오는 반찬, 기본 상차림, 소스, 국물), food(음식·음료), other(그 밖) 중 하나다.
+- 아래 시킨 메뉴 목록에 있는 음식은 밑반찬처럼 보여도 side가 아니라 food이고 menu는 그 이름이다. 디저트와 음료, 무엇인지 모를 음식도 side가 아니라 food다. 시킨 메뉴와 밑반찬이 한 장에 있으면 가운데 크게 찍힌 쪽으로 정한다.
 ` + askMenu + `- score는 리뷰에 넣을 사진으로서의 점수 1~5다: 선명도(흔들림·초점), 구도(대상이 잘 보이는지), 대표성(이 가게·메뉴를 잘 보여 주는지).
 - note는 눈에 띄는 것 한 줄(30자 안팎)이다. 맛처럼 사진으로 알 수 없는 것은 쓰지 않는다.
 ` + askAnswer
@@ -341,7 +350,8 @@ func ids(batch []Input) map[string]bool {
 /*
 ParseAnalysis reads an analysis answer: one entry per photo id of batch, the first one. An entry
 with an unknown id or kind goes. menu stays only when it is one of menus by name; confidence is
-held to 0..1, score to 1..5, the note to one line of MaxNote characters.
+held to 0..1, score to 1..5, the note to one line of MaxNote characters. A side dish named as an
+ordered one is that dish: its kind becomes food.
 */
 func ParseAnalysis(text string, batch []Input, menus []blocks.Menu) (map[string]Analysis, error) {
 	raw, err := blocks.ExtractJSON(text)
@@ -375,9 +385,9 @@ func ParseAnalysis(text string, batch []Input, menus []blocks.Menu) (map[string]
 		}
 		a := Analysis{Kind: kind, Confidence: clamp(number(p.Confidence, 0), 0, 1), Score: int(clamp(math.Round(number(p.Score, 3)), 1, 5)),
 			Note: cut(oneLine(p.Note), MaxNote)}
-		if p.Menu != nil && kind == KindFood && names[strings.TrimSpace(*p.Menu)] {
+		if p.Menu != nil && (kind == KindFood || kind == KindSide) && names[strings.TrimSpace(*p.Menu)] {
 			m := strings.TrimSpace(*p.Menu)
-			a.Menu = &m
+			a.Kind, a.Menu = KindFood, &m
 		}
 		out[id] = a
 	}

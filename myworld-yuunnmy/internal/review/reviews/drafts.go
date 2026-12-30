@@ -256,7 +256,7 @@ const MaxFeedbackHops = 50
 /*
 feedbackRun is the run of feedback on d: the feedbacks of the versions that led to d, oldest first,
 found by following each version's ownerFeedback.fromVersion back to a version with none, the menu
-board dishes they took out of the list, and the newest version of the review. A version the owner
+board dishes they took out of the list, the slot order d holds, and the newest version of the review. A version the owner
 deleted keeps its ownerFeedback and stays in the chain (ChainDraft); one that is gone or seen
 before ends it.
 */
@@ -268,6 +268,9 @@ func (s *Service) feedbackRun(ctx context.Context, id string, d *Draft, feedback
 	}
 	for _, x := range all {
 		run.LatestVersion = max(run.LatestVersion, x.Version)
+	}
+	if d.Report != nil && d.Report.OwnerFeedback != nil {
+		run.SlotOrder = d.Report.OwnerFeedback.SlotOrder
 	}
 	var chain [][]string
 	seen := map[int]bool{}
@@ -408,7 +411,12 @@ func (s *Service) brief(ctx context.Context, id string, guide Guide) (blocks.Bri
 		if p.Analysis != nil && !p.Analysis.For(r.PostType) {
 			p.Analysis = nil
 		}
-		b.Photos = append(b.Photos, briefPhoto(p))
+		ph := briefPhoto(p)
+		/* A side dish set while the post was a store review is just food in a vlog. */
+		if b.Vlog() && ph.Seen != nil && ph.Seen.Kind == blocks.KindSide {
+			ph.Seen.Kind = blocks.KindFood
+		}
+		b.Photos = append(b.Photos, ph)
 		byFile[p.FileName] = p
 	}
 	/* The plan reads the photos in upload order, which is what is left when none of its photos has a time. */

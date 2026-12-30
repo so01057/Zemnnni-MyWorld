@@ -215,7 +215,8 @@ to the end, by the editor's last review of the saved draft (Applied), not by the
 answer (WriterNote), since a fix round may have put it back (T-40cs). Chain are the feedbacks of the
 versions before that this one still follows, oldest first (ChainNote says when old ones were left
 out for length). MenuBoardExclude are the menu board's dishes the feedbacks took out of the list,
-kept for the next versions; MenuBoardIgnored the names that matched no line. LatestVersion is the
+kept for the next versions; MenuBoardIgnored the names that matched no line. SlotOrder is the order
+of the plan's slots the feedbacks asked for (blocks.Plan.WithOrder), kept for the next versions too. LatestVersion is the
 newest version when the run started; Branched marks a run from an older one.
 */
 type OwnerFeedback struct {
@@ -229,6 +230,7 @@ type OwnerFeedback struct {
 	MenuBoardExclude []string       `json:"menuBoardExclude"`
 	MenuBoardIgnored []string       `json:"menuBoardIgnored,omitempty"`
 	MenuBoardNote    string         `json:"menuBoardNote,omitempty"`
+	SlotOrder        []string       `json:"slotOrder,omitempty"`
 	LatestVersion    int            `json:"latestVersion,omitempty"`
 	Branched         bool           `json:"branched,omitempty"`
 	BranchNote       string         `json:"branchNote,omitempty"`
@@ -243,7 +245,7 @@ type FeedbackLink struct {
 /*
 FeedbackRun is one feedback run: the version it starts from and the newest version, this run's
 feedback, the chain of feedbacks that led to the base version (oldest first, collected along each
-version's fromVersion), the menu board dishes that chain took out of the list and the base
+version's fromVersion), the menu board dishes that chain took out of the list, the slot order it asked for and the base
 version's tags, which the new version keeps unless the feedback is about them.
 */
 type FeedbackRun struct {
@@ -252,6 +254,7 @@ type FeedbackRun struct {
 	Feedback         string
 	Earlier          []FeedbackLink
 	MenuBoardExclude []string
+	SlotOrder        []string
 	Tags             []string
 }
 
@@ -437,7 +440,7 @@ the photo analysis and the owner's tags of the photos now win over it (blocks.Ph
 the rewrite found are added to them. The feedbacks of the chain and this run's (ownerChain) go on
 the brief, so the writer, every fix and every review read them; the menu board dishes the chain and
 this answer took out of the list are taken out of the plan, so Arrange puts the list back without
-them. The rewrite has no whole draft to fall back on, so a cut or unreadable answer fails like a
+them. A slot order the chain or this answer asked for is the plan's order the same way. The rewrite has no whole draft to fall back on, so a cut or unreadable answer fails like a
 first draft does and no version is made. The new version keeps the base's tags (fb.Tags) unless the
 answer gives tags, which the writer does only for a feedback about them (writer.FeedbackTags).
 */
@@ -455,6 +458,10 @@ func RunFeedback(ctx context.Context, w *writer.Writer, e *editor.Editor, b bloc
 	if len(fb.MenuBoardExclude) > 0 {
 		b.Plan, _, ignored = b.Plan.WithoutMenus(fb.MenuBoardExclude)
 	}
+	of.SlotOrder = fb.SlotOrder
+	if !b.Vlog() {
+		b.Plan, _ = b.Plan.WithOrder(fb.SlotOrder)
+	}
 	out, err := w.Feedback(ctx, b, base)
 	if err != nil {
 		return Result{}, fmt.Errorf("작가 의견 반영: %w", err)
@@ -462,6 +469,11 @@ func RunFeedback(ctx context.Context, w *writer.Writer, e *editor.Editor, b bloc
 	var applied, unknown []string
 	if len(out.MenuBoardExclude) > 0 && !b.KeepPhotos {
 		b.Plan, applied, unknown = b.Plan.WithoutMenus(out.MenuBoardExclude)
+	}
+	if !b.KeepPhotos && !b.Vlog() {
+		if p, ok := b.Plan.WithOrder(out.SlotOrder); ok {
+			b.Plan, of.SlotOrder = p, p.SlotNames()
+		}
 	}
 	of.MenuBoardExclude = keepNames(fb.MenuBoardExclude, applied)
 	of.MenuBoardIgnored = keepNames(ignored, unknown)

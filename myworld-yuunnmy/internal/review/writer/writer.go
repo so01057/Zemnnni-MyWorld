@@ -115,6 +115,9 @@ type Output struct {
 	// MenuBoardExclude are the dishes the owner's feedback asked to take out of the menu board's
 	// list, as the writer named them, set only by Feedback. The server takes them out (T-40cs).
 	MenuBoardExclude []string
+	// SlotOrder are the plan's slot names in the order the owner's feedback asked for, as the writer
+	// named them, set only by Feedback; empty when it asked for none (blocks.Plan.WithOrder).
+	SlotOrder []string
 	// Tags are the blog tags the answer suggests as it wrote them (T-40da), set by Write and
 	// Feedback; blocks.SuggestTags cleans them. Empty when the answer had none or got them wrong.
 	Tags []string
@@ -188,6 +191,7 @@ func (w *Writer) Feedback(ctx context.Context, b blocks.Brief, doc blocks.Docume
 	out := searched(req, res, a)
 	out.FeedbackNote = oneLine(a.note)
 	out.MenuBoardExclude = a.exclude
+	out.SlotOrder = a.order
 	out.Tags = a.tags
 	return out, nil
 }
@@ -430,13 +434,14 @@ func Parse(text string) (blocks.Document, error) {
 	return a.doc, err
 }
 
-/* answer is a writer's answer read: the draft, its web facts, its photo plan, its feedback note, the menu board lines to take out and its tags. */
+/* answer is a writer's answer read: the draft, its web facts, its photo plan, its feedback note, the menu board lines to take out, the slot order and its tags. */
 type answer struct {
 	doc     blocks.Document
 	facts   []blocks.WebFact
 	plan    []blocks.PhotoNote
 	note    string
 	exclude []string
+	order   []string
 	tags    []string
 }
 
@@ -451,6 +456,7 @@ func parse(text string) (answer, error) {
 		PhotoPlan    json.RawMessage  `json:"photoPlan"`
 		FeedbackNote json.RawMessage  `json:"feedbackNote"`
 		Exclude      json.RawMessage  `json:"menuBoardExclude"`
+		Order        json.RawMessage  `json:"slotOrder"`
 		Tags         json.RawMessage  `json:"tags"`
 	}
 	if err := json.Unmarshal(raw, &d); err != nil {
@@ -469,6 +475,9 @@ func parse(text string) (answer, error) {
 	}
 	if json.Unmarshal(d.Tags, &a.tags) != nil {
 		a.tags = nil
+	}
+	if json.Unmarshal(d.Order, &a.order) != nil {
+		a.order = nil
 	}
 	var exclude []string
 	if json.Unmarshal(d.Exclude, &exclude) == nil {
@@ -588,9 +597,10 @@ var rules = []string{
 	"시킨 메뉴 목록의 메뉴 이름은 목록에 적힌 그대로 쓰고, 메뉴마다 본문에 한 번 이상 쓴다. 사진 속 음식이 어느 메뉴인지는 이 목록에서 짝지어 쓴다. 목록에 없는 메뉴 이름을 지어내지 않는다. 어느 메뉴인지 알 수 없는 음식은 메뉴 이름 없이 보이는 대로만 쓴다.",
 	MenuDepthRule,
 	"사진 목록에 \"메뉴: 이름(사람이 지정)\"이 붙은 사진은 사람이 고른 것이니 사진을 보고 짐작하지 말고 반드시 그 메뉴 이름 그대로 소개하고, 그 메뉴 문단 바로 곁에 둔다. \"메뉴: 메뉴 아님(사람이 지정)\"이 붙은 사진은 메뉴로 소개하지 않고 보이는 장면(매장, 메뉴판 등)대로 쓴다. 지정이 없는 사진만 시킨 메뉴 목록에서 짝짓는다.",
-	"쓰기 전에 세 단계로 일한다. (가) 사진마다 종류(외관·내부·메뉴판·음식·기타)를 정하고, 음식이면 시킨 메뉴 중 무엇인지(알 수 없으면 \"모름\"), 그리고 눈에 띄는 것 한 줄을 정한다. 사람이 메뉴를 지정한 사진은 그 지정이 이긴다. (나) 그 결과로 사진의 배치 순서를 정한다. (다) 각 사진 바로 앞뒤 글은 그 사진에 실제로 보이는 것만 말한다. 다른 메뉴 이야기를 그 사진 곁에 쓰지 않는다. \"모름\"인 음식 사진에는 메뉴 이름을 지어 붙이지 않는다. 사진 목록에 \"분석:\"이 붙은 사진은 서버가 미리 살펴본 결과(종류 · 메뉴 · 점수 · 눈에 띄는 것, 사람이 지정한 것은 이미 반영됨)이니 (가)를 다시 하지 말고 그 종류와 메뉴를 그대로 쓴다. \"메뉴 모름\"은 \"모름\"과 같다. (가)의 결과는 답의 photoPlan에 \"분석:\"이 없는 사진마다 하나씩 적는다(모두 있으면 빈 배열). 자료에 \"사진 배치 계획\"이 있으면 (가)와 (나)는 서버가 이미 했으니 (다)만 한다.",
+	"쓰기 전에 세 단계로 일한다. (가) 사진마다 종류(외관·내부·메뉴판·밑반찬·음식·기타)를 정하고, 음식이면 시킨 메뉴 중 무엇인지(알 수 없으면 \"모름\"), 그리고 눈에 띄는 것 한 줄을 정한다. 사람이 메뉴를 지정한 사진은 그 지정이 이긴다. (나) 그 결과로 사진의 배치 순서를 정한다. (다) 각 사진 바로 앞뒤 글은 그 사진에 실제로 보이는 것만 말한다. 다른 메뉴 이야기를 그 사진 곁에 쓰지 않는다. \"모름\"인 음식 사진에는 메뉴 이름을 지어 붙이지 않는다. 사진 목록에 \"분석:\"이 붙은 사진은 서버가 미리 살펴본 결과(종류 · 메뉴 · 점수 · 눈에 띄는 것, 사람이 지정한 것은 이미 반영됨)이니 (가)를 다시 하지 말고 그 종류와 메뉴를 그대로 쓴다. \"메뉴 모름\"은 \"모름\"과 같다. (가)의 결과는 답의 photoPlan에 \"분석:\"이 없는 사진마다 하나씩 적는다(모두 있으면 빈 배열). 자료에 \"사진 배치 계획\"이 있으면 (가)와 (나)는 서버가 이미 했으니 (다)만 한다.",
 	PlanRule,
-	"사진 배치 계획이 없을 때만: 사진 블록은 주어진 파일 이름을 그대로 쓰고, 사진마다 한 번씩 모두 넣는다. 사진 목록의 순서는 업로드 순서일 뿐 의미가 없다. 사진을 보고 글 흐름에 맞게 다시 배치한다. 기본 흐름은 외관·간판 → 매장 내부·분위기 → 메뉴판 → 시킨 메뉴 순서대로 음식 → 디저트·마무리다. 사람이 메뉴를 지정한 사진은 그 메뉴 문단 곁에, \"메뉴 아님\"으로 지정한 사진은 매장·분위기 쪽에 둔다. 이미지가 없는 사진은 이름과 설명만으로 다룬다.",
+	"사진 배치 계획이 없을 때만: 사진 블록은 주어진 파일 이름을 그대로 쓰고, 사진마다 한 번씩 모두 넣는다. 사진 목록의 순서는 업로드 순서일 뿐 의미가 없다. 사진을 보고 글 흐름에 맞게 다시 배치한다. 흐름은 외관·간판 → 매장 내부·분위기 → 메뉴판 → 밑반찬 → 시킨 메뉴 순서대로 음식 → 메뉴 모름 음식(디저트·음료 등) → 기타다. 사람이 메뉴를 지정한 사진은 그 메뉴 문단 곁에, \"메뉴 아님\"으로 지정한 사진은 매장·분위기 쪽에 둔다(밑반찬이면 밑반찬 자리에). 이미지가 없는 사진은 이름과 설명만으로 다룬다.",
+	OrderRule,
 	sponsorRule,
 	guideRule,
 	examplesRule,
@@ -658,11 +668,19 @@ var MenuDepthRule = fmt.Sprintf("시킨 메뉴는 이 글에서 가장 중요하
 	"근거 없는 맛을 지어내 분량을 채우지 않는다. 쓸 것이 모자라면 사진에 보이는 것, 포인트, 사진 분석을 더 자세히 풀어 쓴다.", blocks.MenuDepthBlocks, blocks.MenuDepthChars)
 
 /*
+OrderRule is the order of a store review's story (T-40dp, the owner's call of 2026-12-30: the side
+dishes come before the ordered ones). The writer's rules, which every draft, fix and rewrite carries,
+and the editor's checklist hold the same words. It stands over the style guide's structure and the
+concept; only the owner's feedback, or a draft the owner placed by hand, has another order.
+*/
+const OrderRule = "이야기 순서: 글과 사진은 외관 → 매장 내부 → 메뉴판 → 밑반찬 → 시킨 메뉴(목록에 적힌 순서) → 메뉴 모름 음식 → 기타 순서로 쓴다. 이 순서는 말투 가이드의 글 구성과 포스팅 컨셉보다 먼저다. 밑반찬은 시키지 않아도 함께 나오는 반찬, 기본 상차림, 소스, 국물이고, 시킨 메뉴 목록에 있는 것은 밑반찬처럼 보여도 그 메뉴다. 밑반찬 이야기는 글 블록 1~2개로 짧게 쓰고 그 안에서 시킨 메뉴를 소개하지 않는다. 밑반찬 사진이 없어도 포인트나 주인 의견에 밑반찬 이야기가 있으면 첫 시킨 메뉴 앞에 쓴다. 사진도 말도 없으면 밑반찬을 지어내지 않는다. 주인 의견이 다른 순서를 말하면 그 의견이 이긴다. 사진 배치 계획의 칸 순서가 이 순서와 다르면 주인 의견으로 바꾼 것이니 계획을 따른다. 자료에 \"주인이 직접 고친 초안\"이라고 적혀 있으면 지금 순서를 그대로 둔다."
+
+/*
 PlanRule is the writer's rule on the photo plan (T-40bl): the server picked the photos and their
 order, and the writer only writes around them. A dish of several photos is several slots in a row
 (its lead photo alone first), and the words go between them.
 */
-const PlanRule = planKeep + " 칸마다 바로 앞이나 뒤 글 블록에 그 칸의 사진을 쓴다: 메뉴 칸 곁의 글은 그 메뉴 이름을 목록 그대로 말하고 다른 메뉴 이야기를 하지 않는다. 외관·내부·메뉴판·기타 칸 곁에서는 메뉴 맛 이야기를 하지 않는다. 같은 메뉴의 칸이 여러 개 이어지면(대표 사진 낱장, 그다음 낱장·콜라주·슬라이드) 칸을 합치지 말고 칸 사이사이에 그 메뉴 글 블록을 두어, 앞 칸 곁에는 첫인상·생김새·담음새를, 뒤 칸 곁에는 맛·식감·양·구성 이야기를 나눠 쓴다." + planSeen
+const PlanRule = planKeep + " 칸마다 바로 앞이나 뒤 글 블록에 그 칸의 사진을 쓴다: 메뉴 칸 곁의 글은 그 메뉴 이름을 목록 그대로 말하고 다른 메뉴 이야기를 하지 않는다. 외관·내부·메뉴판·기타 칸 곁에서는 메뉴 맛 이야기를 하지 않는다. 밑반찬 칸 곁의 글은 밑반찬 이야기만 글 블록 1~2개로 짧게 하고 시킨 메뉴를 소개하지 않는다. 같은 메뉴의 칸이 여러 개 이어지면(대표 사진 낱장, 그다음 낱장·콜라주·슬라이드) 칸을 합치지 말고 칸 사이사이에 그 메뉴 글 블록을 두어, 앞 칸 곁에는 첫인상·생김새·담음새를, 뒤 칸 곁에는 맛·식감·양·구성 이야기를 나눠 쓴다." + planSeen
 
 /* planKeep and planSeen are the parts of PlanRule a vlog shares. */
 const (
@@ -672,7 +690,7 @@ const (
 
 const minLength = "본문(글·인용구·소제목 글자, 공백 포함, 맨 위 협찬 코드 제외)은 %d자 이상 쓴다. 1번 규칙이 먼저다. 맛·가격처럼 사진으로 알 수 없는 사실을 지어내 분량을 채우지 않는다. 분량은 사진에 보이는 것 묘사, 분위기, 포인트를 풀어 쓰기, 컨셉 말투로 채운다."
 
-const systemTail = answerShape + `photoPlan은 "분석:"이 없는 사진마다 하나, 사진 목록의 파일 이름 그대로 쓴다. kind는 외관·내부·메뉴판·음식·기타 중 하나다. menu는 음식이면 시킨 메뉴 목록의 이름 그대로(사람이 지정했으면 그 이름, 알 수 없으면 "모름"), 음식이 아니면 null이다.
+const systemTail = answerShape + `photoPlan은 "분석:"이 없는 사진마다 하나, 사진 목록의 파일 이름 그대로 쓴다. kind는 외관·내부·메뉴판·밑반찬·음식·기타 중 하나다. menu는 음식이면 시킨 메뉴 목록의 이름 그대로(사람이 지정했으면 그 이름, 알 수 없으면 "모름"), 음식이 아니면(밑반찬도) null이다.
 ` + answerBlocks + `지도(장소)와 스티커는 넣지 않는다. 지도는 서버가 맨 끝에 붙이고, 스티커는 주인이 직접 넣는다.
 %s`
 
@@ -793,6 +811,9 @@ func WriteFacts(s *strings.Builder, b blocks.Brief) {
 	} else {
 		writePhotos(s, b)
 	}
+	if b.KeepPhotos && !b.Vlog() {
+		s.WriteString(ownersOrder)
+	}
 	if len(b.PhotoPlan) > 0 && (b.Plan == nil || b.KeepPhotos) {
 		s.WriteString("\n## 작가가 사진을 보고 파악한 것 (사진 곁의 글은 이것과 맞아야 한다. 사람이 지정한 메뉴가 먼저다)\n")
 		for _, n := range b.PhotoPlan {
@@ -822,6 +843,9 @@ func WriteFacts(s *strings.Builder, b blocks.Brief) {
 	}
 	s.WriteByte('\n')
 }
+
+/* ownersOrder is OrderRule's exception: the draft being rewritten was placed by the owner's hand. */
+const ownersOrder = "\n## 글과 사진의 순서\n주인이 직접 고친 초안이다. 이야기 순서 규칙과 달라도 글과 사진의 순서는 지금 초안 그대로 둔다(주인 의견이 바꾸라고 한 것만 바꾼다).\n"
 
 /* writeStore is the store and the ordered dishes of a store review. */
 func writeStore(s *strings.Builder, b blocks.Brief) {
@@ -991,7 +1015,7 @@ func RevisePrompt(b blocks.Brief, doc blocks.Document, issues []string) (string,
 const reviseOnly = " 그 밖의 지적은 지적된 부분만 고치고, 지적이 없는 블록은 글자 하나 바꾸지 않는다. 근거 없는 사실을 지우라는 지적이면 그 내용을 지우고 새 사실로 채우지 않는다."
 
 /* reviseStoreRule is how a fix of a store review treats each kind of issue. */
-const reviseStoreRule = " 주소나 거리 지적이면 주소와 미터·킬로미터 거리를 지우고, 위치는 가까운 역·동네에서 걸어서 몇 분 정도(자료에 없으면 역·동네 이름만)로만 남긴다. 가격 지적이면 시킨 메뉴 목록과 메뉴판 목록에 없는 가격을 지우고 다른 가격으로 채우지 않는다. 메뉴판 사진 바로 뒤의 메뉴 목록 블록은 서버가 넣은 것이니 글자 하나 바꾸지 않는다. 마크다운 기호 지적이면 *, #, 줄 앞 -, 백틱 없이 쓰고 강조는 굵게 서식으로만 한다. 사진 자리 지적이면 사진 블록을 그 사진이 보여 주는 메뉴·장면 문단 곁으로 옮기고, 글쓴이 작업을 말하는 문장(\"사진 한 장 놓을게요\" 같은)은 지운다. 사진 설명 글이나 분량 지적, 시킨 메뉴 설명이 모자라다는 지적이면 글 블록을 더하거나 늘려도 되지만, 사진에 보이는 것과 자료에 있는 것만으로 쓴다. 시킨 메뉴 설명을 늘릴 때는 그 메뉴 사진 블록 앞뒤와 사이사이에 글 블록을 더한다. 이번에는 검색하지 않는다. place 블록은 서버가 붙이는 지도이니 고치지 않는다. " + KeepOrder
+const reviseStoreRule = " 주소나 거리 지적이면 주소와 미터·킬로미터 거리를 지우고, 위치는 가까운 역·동네에서 걸어서 몇 분 정도(자료에 없으면 역·동네 이름만)로만 남긴다. 가격 지적이면 시킨 메뉴 목록과 메뉴판 목록에 없는 가격을 지우고 다른 가격으로 채우지 않는다. 메뉴판 사진 바로 뒤의 메뉴 목록 블록은 서버가 넣은 것이니 글자 하나 바꾸지 않는다. 마크다운 기호 지적이면 *, #, 줄 앞 -, 백틱 없이 쓰고 강조는 굵게 서식으로만 한다. 사진 자리 지적이면 사진 블록을 그 사진이 보여 주는 메뉴·장면 문단 곁으로 옮기고, 글쓴이 작업을 말하는 문장(\"사진 한 장 놓을게요\" 같은)은 지운다. 사진 설명 글이나 분량 지적, 시킨 메뉴 설명이 모자라다는 지적이면 글 블록을 더하거나 늘려도 되지만, 사진에 보이는 것과 자료에 있는 것만으로 쓴다. 시킨 메뉴 설명을 늘릴 때는 그 메뉴 사진 블록 앞뒤와 사이사이에 글 블록을 더한다. 이야기 순서가 틀렸다는 지적이면(블록 순서를 바꾸지 말라는 위 말의 예외다) 글 블록을 글자는 그대로 두고 이야기 순서 규칙의 자리로 옮긴다. 이번에는 검색하지 않는다. place 블록은 서버가 붙이는 지도이니 고치지 않는다. " + KeepOrder
 
 /*
 ReviseKeepLength tells every fix not to shorten the draft (T-40cw: a fix of items 3 and 4 cut a body
@@ -1025,7 +1049,7 @@ const ReviseAnswer = "초안 전체를 다시 쓰지 말고 바꾼 블록만 한
 KeepOrder tells every fix to keep the photo order the first draft chose: the photo list is in
 upload order, and a fix that put the photos back in it would undo the flow.
 */
-const KeepOrder = "사진 블록의 순서는 사진 배치 계획(없으면 첫 초안이 글 흐름에 맞게 정한 것)이니 그대로 둔다. 사진 목록(업로드 순서)대로 되돌리지 않는다. 메뉴와 사진의 짝이 틀렸다는 지적이면, 사진 배치 계획이 있으면 사진 블록은 그대로 두고 글을 그 칸에 맞게 고치거나 옮기고, 없으면 그 사진 블록만 맞는 메뉴 문단 곁으로 옮기고 다른 사진은 움직이지 않는다."
+const KeepOrder = "사진 블록의 순서는 사진 배치 계획(없으면 첫 초안이 글 흐름에 맞게 정한 것)이니 그대로 둔다. 사진 목록(업로드 순서)대로 되돌리지 않는다. 메뉴와 사진의 짝이 틀렸다는 지적이면, 사진 배치 계획이 있으면 사진 블록은 그대로 두고 글을 그 칸에 맞게 고치거나 옮기고, 없으면 그 사진 블록만 맞는 메뉴 문단 곁으로 옮기고 다른 사진은 움직이지 않는다. 계획이 없을 때 이야기 순서가 틀렸다는 지적이면 그 사진 블록을 곁의 글과 함께 맞는 자리로 옮긴다."
 
 // Answer is how every fix answers: the whole draft in the same shape, without a new photo plan.
 const Answer = "고친 초안 전체를 같은 JSON 모양으로, 한 줄로, 기본값 서식 없이 답하고 photoPlan과 webFacts는 빈 배열로 두며 tags는 쓰지 않는다."
@@ -1034,7 +1058,7 @@ const Answer = "고친 초안 전체를 같은 JSON 모양으로, 한 줄로, �
 FeedbackRules is how the feedback run treats the owner's feedback: do what it asks, keep the rest,
 and let the rules win where they clash. Its %s is the line on searching.
 */
-const FeedbackRules = feedbackLead + "상세 주소나 미터·킬로미터 거리를 쓰라는 의견, 마크다운 기호(*, #, 줄 앞 -, 백틱)를 쓰라는 의견, 시킨 메뉴 목록에 없는 가격이나 웹에서 찾은 가격을 쓰라는 의견, 협찬 문구·협찬 코드를 맨 위가 아닌 자리에 두거나 빼라는 의견, 사람이 메뉴를 지정한 사진을 다른 메뉴로 소개하라는 의견, 자료·사진·출처 있는 웹 정보에 없는 맛이나 사실을 지어내라는 의견은 그 부분을 따르지 않는다. 의견이 더 써 달라는 이야기는 사진에 보이는 것과 자료에 있는 것, 출처 있는 웹 정보로만 쓴다. %s 의견이 사진 자리를 옮기라고 하지 않으면 사진 블록의 순서는 그대로 둔다. 사진 목록(업로드 순서)대로 되돌리지 않는다. place 블록은 서버가 붙이는 지도이니 고치지 않는다." + feedbackNoteRule
+const FeedbackRules = feedbackLead + "상세 주소나 미터·킬로미터 거리를 쓰라는 의견, 마크다운 기호(*, #, 줄 앞 -, 백틱)를 쓰라는 의견, 시킨 메뉴 목록에 없는 가격이나 웹에서 찾은 가격을 쓰라는 의견, 협찬 문구·협찬 코드를 맨 위가 아닌 자리에 두거나 빼라는 의견, 사람이 메뉴를 지정한 사진을 다른 메뉴로 소개하라는 의견, 자료·사진·출처 있는 웹 정보에 없는 맛이나 사실을 지어내라는 의견은 그 부분을 따르지 않는다. 의견이 더 써 달라는 이야기는 사진에 보이는 것과 자료에 있는 것, 출처 있는 웹 정보로만 쓴다. %s 의견이 순서를 바꾸라고 하지 않으면 사진 블록은 사진 배치 계획의 칸 순서(계획이 없으면 이야기 순서 규칙)대로 둔다. 지금 초안이 그 순서와 다르면(밑반찬이 시킨 메뉴 뒤에 있는 앞 초안처럼) 의견에 없어도 그 사진 블록을 곁의 글과 함께 맞는 자리로 옮기고, 옮기는 글은 글자를 바꾸지 않는다. 주인이 직접 고친 초안이면 옮기지 않는다. 사진 목록(업로드 순서)대로 되돌리지 않는다. place 블록은 서버가 붙이는 지도이니 고치지 않는다." + feedbackNoteRule
 
 /* feedbackLead and feedbackNoteRule are the parts of FeedbackRules a vlog shares. */
 const (
@@ -1121,6 +1145,13 @@ in this version and the next ones.
 const FeedbackMenuBoard = "주인 의견이 메뉴판 뒤 메뉴 목록 블록에서 어떤 메뉴나 종류(예: 술)를 빼라고 하면 그 블록은 고치지 말고, 뺄 메뉴 이름을 모두 목록에 적힌 그대로 답의 \"menuBoardExclude\":[\"이름\"]에 적는다. 서버가 목록에서 그 줄을 빼고 다음 버전에도 뺀 채로 둔다. 빼라는 의견이 없으면 menuBoardExclude는 빈 배열이다."
 
 /*
+FeedbackSlotOrder is the feedback run's line on another order of the story (T-40dp), given only when
+the plan places the photos: the writer names the slots in the order the owner asked for and the server
+plans them so, in this version and the next ones. Its %s is the slots' names now.
+*/
+const FeedbackSlotOrder = "주인 의견이 이야기나 사진 칸의 순서를 바꾸라고 하면(예: 밑반찬을 맨 뒤로) 계획의 칸 이름을 바라는 순서대로 모두 답의 \"slotOrder\":[\"칸 이름\"]에 적고, 사진 블록과 글도 그 순서로 쓴다. 지금 칸 이름은 순서대로 %s이다. 서버가 그 순서로 배치하고 다음 버전에도 지킨다. 의견이 순서를 말하지 않으면 slotOrder는 빈 배열이다."
+
+/*
 FeedbackPrompt asks for the next version of doc from the owner's feedback: the guide, the facts
 (with the photo plan and the verified web facts of the draft it starts from), the draft, the
 owner's extra request when the review has one (WriteExtraRequest), the feedbacks in their own
@@ -1155,6 +1186,9 @@ func FeedbackPrompt(b blocks.Brief, doc blocks.Document) (string, error) {
 	s.WriteString(fmt.Sprintf(rules, search) + " " + FeedbackFacts(b))
 	if _, ok := b.Plan.MenuBoardBlock(); (ok || (b.Plan != nil && len(b.Plan.MenuBoardExcluded) > 0)) && !b.KeepPhotos {
 		s.WriteString(" " + FeedbackMenuBoard)
+	}
+	if names := b.Plan.SlotNames(); len(names) > 1 && !b.KeepPhotos && !b.Vlog() {
+		fmt.Fprintf(&s, " "+FeedbackSlotOrder, `"`+strings.Join(names, `", "`)+`"`)
 	}
 	s.WriteString(" " + FeedbackTags + " " + FeedbackAnswer)
 	return s.String(), nil

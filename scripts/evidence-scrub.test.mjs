@@ -164,7 +164,7 @@ test('토큰 모양을 한 스크립트에만 더하면 드러난다', () => {
   assert.match(String(scrubTokens), /\{\s*return replaceTokens\(String\(text\), \(\) => '<token>'\);\s*\}$/);
   const evidence = readFileSync(new URL('./evidence-scrub.mjs', import.meta.url), 'utf8');
   assert.match(evidence, /^const hideTokens = \(text\) => replaceTokens\(text, fill, \{ overlap: true \}\);\r?$/m);
-  assert.deepEqual(rulesIn(evidence), ["'%20'", '/[.*+?^${}()|[\\]\\\\]/g', '/[_-]/g', '/^[\\da-f]{2}/i', '/^[nrt]/', 'AUTH_LINE', 'BASIC', 'BEARER', 'COOKIE_LINE', 'FILL', 'QUERY_VALUE', 'QUERY_VALUE_ENCODED', 'STRICT_FIELD', 'USERINFO', 'new', 's']);
+  assert.deepEqual(rulesIn(evidence), ["'%20'", '/[.*+?^${}()|[\\]\\\\]/g', '/[_-]/g', '/^[\\da-f]{2}/i', '/^[nrt]/', 'API_KEY_ARG', 'AUTH_LINE', 'BASIC', 'BEARER', 'COOKIE_LINE', 'FILL', 'QUERY_VALUE', 'QUERY_VALUE_ENCODED', 'STRICT_FIELD', 'USERINFO', 'new', 's']);
 });
 
 test('화면 검사가 토큰 모양으로 보는 글자는 증거에서도 가린다', () => {
@@ -180,7 +180,7 @@ test('짝이 없는 서로게이트 글자가 든 값도 가린다', () => {
 });
 
 test('긴 입력에서도 빨리 끝난다', () => {
-  const repeated = ['a', 'A', '0', '-', '_', ' ', '"', '\\', '{', ':', '=', '%3D', '가', 'verif', 'invite', 'reset', 'login', 'token', 'cookie', 'token ', 'code:', '"a":', '-eyJ', 'eyJaaaaaaaa.', '-eyJaaaaaaaa', '://', '://a:', 'pin: a ', 'pin=\\', "pin:'", 'pin:[', 'a, ', '=', '?key=', '&key=Q', '%26key%3DQ', 'p256dh endpoint:', 'endpoint: auth: '];
+  const repeated = ['a', 'A', '0', '-', '_', ' ', '"', '\\', '{', ':', '=', '%3D', '가', 'verif', 'invite', 'reset', 'login', 'token', 'cookie', 'token ', 'code:', '"a":', '-eyJ', 'eyJaaaaaaaa.', '-eyJaaaaaaaa', '://', '://a:', 'pin: a ', 'pin=\\', "pin:'", 'pin:[', 'a, ', '=', '?key=', '&key=Q', '%26key%3DQ', 'p256dh endpoint:', 'endpoint: auth: ', 'mwk_', 'mwk_a\n', 'mwk_a ', 'm\n', '%25', '\\n', 'X-Api-Key ', 'X-Api-Key "', 'keyPrefix key: '];
   for (const length of [1_000, 4_000, 100_000]) {
     for (const unit of repeated) {
       const long = unit.repeat(Math.ceil(length / unit.length));
@@ -267,6 +267,14 @@ test('자리로 알아보는 값: 쿼리에서는 낱말이 아닌 값만 가린
   }
 });
 
+test('자리로 알아보는 값: 더한 예', () => {
+  const row = { p256dh: `${tail}1`, auth: `${tail}2` };
+  assert.deepEqual(scrubEvidence({ request: row }), { request: { p256dh: MASK, auth: MASK } });
+  const out = scrubEvidence({ response: JSON.stringify(row) }).response;
+  assert.ok(out.includes(MASK) && !out.includes(tail), out);
+  assert.equal(scrubEvidence('/x?key=fake%zz&n=1'), `/x?key=${MASK}&n=1`);
+});
+
 test('값 속의 가린 자리 글자는 값을 끊지 않는다', () => {
   for (const gap of ['\n', ' \n  ']) {
     const out = scrubEvidence(`refresh_token:${gap}ab\uE000${tail}`);
@@ -288,4 +296,103 @@ test('넓힌 범위에서도 다음 칸과 빈 값은 남는다', () => {
 test('이미 가린 기록을 다시 가려도 그대로다', () => {
   const once = scrubEvidence(wide);
   assert.deepEqual(scrubEvidence(once), once);
+});
+
+/* 개인 API 키의 시험 자료. 모두 지어낸 것이다. 낱말을 되풀이해 만들어 실제 키와 헷갈리지 않는다 */
+const apiBody = 'FAKE'.repeat(11).slice(0, 43);
+const apiKeyValue = `mwk_${apiBody}`;
+const percent = (s) => [...s].map((c) => `%${c.charCodeAt(0).toString(16).toUpperCase().padStart(2, '0')}`).join('');
+const unicode = (s) => [...s].map((c) => `\\u${c.charCodeAt(0).toString(16).padStart(4, '0')}`).join('');
+const cut = (s, mark, ...at) => [0, ...at].map((from, i) => s.slice(from, at[i])).join(mark);
+const apiShapes = {
+  '글': `만든 키 ${apiKeyValue} 를 씀`,
+  'JSON 글': `{"note":"${apiKeyValue}","n":1}`,
+  '주소의 경로': `/api/v1/users/me/api-keys/${apiKeyValue}`,
+  '주소의 쿼리': `/x?k=${apiKeyValue}&n=1`,
+  '헤더 줄': `X-Api-Key: ${apiKeyValue}`,
+  '명령줄': `curl -H "X-Api-Key: ${apiKeyValue}" http://localhost`,
+  '명령줄의 인자': `node send.mjs --k ${apiKeyValue} --n 1`,
+  '잘린 키': `앞 ${apiKeyValue.slice(0, 20)}`,
+  '줄바꿈': `앞 ${cut(apiKeyValue, '\n', 20)} 뒤`,
+  '로그인 값 이름 뒤의 줄바꿈': `token=${cut(apiKeyValue, '\n', 20)}`,
+  '여러 줄과 들여 쓰기': cut(apiKeyValue, '\r\n    ', 2, 6, 8, 30),
+  '명령줄 줄 잇기': cut(apiKeyValue, '\\\n', 17),
+  '적어 둔 줄바꿈': `{"m":"${cut(apiKeyValue, '\\n', 25)}"}`,
+  '주소에 맞게 바꾼 줄바꿈': cut(apiKeyValue, '%0D%0A', 25),
+  '주소 인코딩': `next=${percent(apiKeyValue)}&n=1`,
+  '밑줄만 인코딩': apiKeyValue.replace('_', '%5F'),
+  '두 번 인코딩': percent(percent(apiKeyValue)),
+  '따옴표': `key '${apiKeyValue}'`,
+  '이스케이프한 따옴표': JSON.stringify(JSON.stringify({ note: apiKeyValue })),
+  '유니코드 이스케이프': `"${unicode(apiKeyValue)}"`,
+};
+for (const [shape, given] of Object.entries(apiShapes)) {
+  test(`개인 API 키를 가린다: ${shape}`, () => {
+    for (const scrub of [(s) => scrubEvidence({ response: s }).response, scrubTokens]) {
+      const out = scrub(given);
+      const plain = decodeURIComponent(decodeURIComponent(out)).replace(/\\+u00([\da-f]{2})/gi, (_, hex) => String.fromCharCode(parseInt(hex, 16))).replace(/\\+[rn]|[\s\\]/g, '');
+      assert.ok(out !== given && !plain.includes(apiBody.slice(4, 12)), out);
+    }
+  });
+}
+
+test('개인 API 키 만들기의 답: key 칸은 모양이 달라도 가리고 keyPrefix 는 남긴다', () => {
+  for (const value of [apiKeyValue, 'fake-other.shape']) {
+    const data = { id: '01FAKE', name: '지어낸 키', keyPrefix: 'mwk_FAKE', scopes: ['notify:send'], key: value };
+    const masked = { ...data, key: MASK };
+    assert.deepEqual(scrubEvidence({ response: { data }, note: `받은 값 ${value}` }), { response: { data: masked }, note: `받은 값 ${MASK}` });
+    assert.deepEqual(JSON.parse(scrubEvidence({ response: JSON.stringify(data) }).response), masked);
+    /* 스모크가 손으로 가린 기록과 같은 결과다 */
+    assert.deepEqual(scrubEvidence({ data }), scrubEvidence({ data: masked }));
+  }
+});
+
+test('X-Api-Key 헤더의 값은 모양이 달라도 가린다', () => {
+  const value = 'fake-other.shape';
+  for (const given of [`X-Api-Key: ${value}`, `curl -H 'x-api-key:${value}'`, `X-Api-Key=${value}`, `set("X-Api-Key", "${value}")`, `--header "X-Api-Key" "${value}"`, `X-Api-Key\t${value}`, `X-Api-Key => "${value}"`]) {
+    const out = scrubEvidence({ response: given }).response;
+    assert.ok(out.includes(MASK) && !out.includes(value), out);
+  }
+  assert.deepEqual(scrubEvidence({ headers: { 'X-Api-Key': value } }), { headers: { 'X-Api-Key': MASK } });
+});
+
+test('개인 API 키의 앞 8자와 그 둘레는 남는다', () => {
+  const plain = [
+    { data: [{ id: '01FAKE', keyPrefix: 'mwk_FAKE', lastUsedDt: null }] },
+    { log: 'keyPrefix mwk_FAKE\nstatus: 200' },
+    { log: '{"keyPrefix":"mwk_FAKE"}\nnext line', serviceKey: 'fake-name' },
+  ];
+  for (const given of plain) assert.deepEqual(scrubEvidence(given), given);
+});
+
+test('개인 API 키: 더한 예 1', () => {
+  const head = 'mwk_FAKE';
+  const marks = ['\n', '\r\n  ', '\\n', '%0A', '\\\n', ''];
+  for (const given of [...marks.map((mark) => `${head}${mark}${apiKeyValue}`), `${head}\nX${apiKeyValue}`, `${apiKeyValue.slice(0, 30)}\n${apiKeyValue}`, `${head}\nmw\n${apiKeyValue.slice(2)}`]) {
+    for (const out of [scrubEvidence({ response: given }).response, scrubTokens(given)]) assert.ok(!out.includes(apiBody.slice(4, 12)), out);
+  }
+});
+
+test('개인 API 키: 더한 예 2', () => {
+  const tailText = 'Qz7tail';
+  const jwtLike = [`eyJ${'a'.repeat(12)}`, `bbbb${apiKeyValue.slice(0, 20)}`, 'c'.repeat(12)].join('.');
+  for (const [given, gone] of [
+    [`token=${apiKeyValue}.${tailText}`, tailText],
+    [`token=${apiKeyValue},${tailText}`, tailText],
+    [`Bearer ${'d'.repeat(8)}.${apiKeyValue}.${tailText}`, tailText],
+    [`Bearer ddd${apiKeyValue.slice(0, 7)}`, 'ddd'],
+    [jwtLike, 'eyJaaaa'],
+    [jwtLike, 'cccc'],
+  ]) {
+    const out = scrubTokens(given);
+    assert.ok(!out.includes(gone), out);
+  }
+});
+
+test('개인 API 키: 더한 예 3', () => {
+  assert.equal(scrubEvidence(`${apiKeyValue}\nnext line`), `${MASK}\nnext line`);
+  assert.equal(scrubTokens(`${apiKeyValue}\nnext line`), '<token>\nnext line');
+  assert.equal(scrubEvidence(`mwk_FAKE\n${apiKeyValue}`), `mwk_FAKE\n${MASK}`);
+  const out = scrubTokens(apiKeyValue.replace('_', '%2525255F'));
+  assert.equal(out, '<token>');
 });
