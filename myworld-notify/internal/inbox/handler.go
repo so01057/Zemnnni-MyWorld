@@ -11,10 +11,11 @@ import (
 
 // Handler is the HTTP layer of the inbox.
 type Handler struct {
-	svc *Service
+	svc   *Service
+	limit sendLimiter
 }
 
-func NewHandler(svc *Service) *Handler { return &Handler{svc: svc} }
+func NewHandler(svc *Service, limit sendLimiter) *Handler { return &Handler{svc: svc, limit: limit} }
 
 const maxJSON = 4 << 10
 
@@ -27,6 +28,7 @@ func (h *Handler) Routes(r chi.Router) {
 		r.Get("/rooms/{service}/notifications", h.list)
 		r.Post("/rooms/{service}/read", h.read)
 		r.Delete("/notifications/{id}", h.remove)
+		r.Post("/send", h.send)
 	})
 }
 

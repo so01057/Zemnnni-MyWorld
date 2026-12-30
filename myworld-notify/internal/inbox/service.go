@@ -84,6 +84,8 @@ type store interface {
 	MarkRead(ctx context.Context, userID, service, upTo string, at time.Time) error
 	Unread(ctx context.Context, userID, service string) (int64, error)
 	Delete(ctx context.Context, userID, id string) (bool, error)
+	IDByKey(ctx context.Context, userID, service, dedupeKey string) (string, bool, error)
+	TrimType(ctx context.Context, userID, service, typ string, keep int) (int64, error)
 	DeleteUser(ctx context.Context, userID string) (int64, error)
 	DeleteBefore(ctx context.Context, cutoff time.Time) (int64, error)
 	One(ctx context.Context, userID, id string) (Notification, bool, error)
@@ -95,13 +97,19 @@ type store interface {
 type Service struct {
 	repo store
 	out  Announcer
-	now  func() time.Time
+	/* How many of a user's own notifications (POST /send) are kept. */
+	sendKeep int
+	now      func() time.Time
 }
 
-// NewService builds the inbox. out is told about every stored change; nil tells no one.
-func NewService(repo store, out Announcer) *Service {
-	return &Service{repo: repo, out: out, now: func() time.Time { return time.Now().UTC() }}
+// NewService builds the inbox. out is told about every stored change; nil tells no one. sendKeep
+// is how many of a user's own notifications (POST /send) are kept, from 1.
+func NewService(repo store, out Announcer, sendKeep int) *Service {
+	return &Service{repo: repo, out: out, sendKeep: sendKeep, now: func() time.Time { return time.Now().UTC() }}
 }
+
+/* trimTimeout bounds the removal of older notifications after a save, so it cannot hold the answer back for long. */
+const trimTimeout = 2 * time.Second
 
 var servicePattern = regexp.MustCompile(`^[a-z0-9_-]{1,20}$`)
 
@@ -111,16 +119,41 @@ is not an error: it reports false and the caller treats the message as done. Ope
 are told only after the row is stored, and only about a new row.
 */
 func (s *Service) Save(ctx context.Context, e notifyevent.Event) (bool, error) {
+	_, stored, err := s.save(ctx, e, 0)
+	return stored, err
+}
+
+/*
+save is Save with the id of the new row. The id means nothing when nothing was stored. With keep
+above zero, only that many of the user's newest notifications of the event's service and type stay.
+The older ones go before the connections are told, so the counts they get are already right.
+*/
+func (s *Service) save(ctx context.Context, e notifyevent.Event, keep int) (string, bool, error) {
 	now := s.now()
 	id := newID(e.OccurredAt, now)
 	stored, err := s.repo.Insert(ctx, id, e, now)
 	if err != nil {
-		return false, err
+		return "", false, err
 	}
 	if stored {
-		s.announce(ctx, KindNotification, e.UserID, id)
+		/* The row is there from here on, so a caller that goes away does not stop what follows it. */
+		after := context.WithoutCancel(ctx)
+		if keep > 0 {
+			s.trim(after, e, keep)
+		}
+		s.announce(after, KindNotification, e.UserID, id)
 	}
-	return stored, nil
+	return id, stored, nil
+}
+
+/* trim never fails the save it follows: what it could not remove, the next one does. */
+func (s *Service) trim(ctx context.Context, e notifyevent.Event, keep int) {
+	ctx, cancel := context.WithTimeout(ctx, trimTimeout)
+	defer cancel()
+	if _, err := s.repo.TrimType(ctx, e.UserID, e.Service, e.Type, keep); err != nil {
+		slog.WarnContext(ctx, "[inbox] 한도를 넘은 옛 알림을 지우지 못함, 다음 저장 때 다시 지운다",
+			"userId", e.UserID, "service", e.Service, "type", e.Type, "error", err.Error())
+	}
 }
 
 /*

@@ -51,6 +51,10 @@ type Config struct {
 	StreamLogoutCheck time.Duration
 	// StreamMaxPerUser is how many realtime connections one user may hold on one pod.
 	StreamMaxPerUser int
+	// SendDailyLimit is how many times a user may call POST /send in one day (Asia/Seoul).
+	SendDailyLimit int
+	// SendKeep is how many notifications made by POST /send are kept per user. Older ones go.
+	SendKeep int
 }
 
 // Defaults of the realtime connection.
@@ -59,6 +63,12 @@ const (
 	DefaultStreamMaxAge      = 15 * time.Minute
 	DefaultStreamLogoutCheck = 10 * time.Second
 	DefaultStreamMaxPerUser  = 5
+)
+
+// Defaults of a user's own notifications (POST /send).
+const (
+	DefaultSendDailyLimit = 1000
+	DefaultSendKeep       = 1000
 )
 
 // LoadConfig reads the environment, with local-stack defaults for everything that is not secret.
@@ -79,6 +89,9 @@ func LoadConfig() Config {
 		StreamMaxAge:      millis("NOTIFY_STREAM_MAX_AGE_MS", DefaultStreamMaxAge),
 		StreamLogoutCheck: millis("NOTIFY_STREAM_LOGOUT_CHECK_MS", DefaultStreamLogoutCheck),
 		StreamMaxPerUser:  whole("NOTIFY_STREAM_MAX_PER_USER", DefaultStreamMaxPerUser),
+
+		SendDailyLimit: whole("NOTIFY_SEND_DAILY_LIMIT", DefaultSendDailyLimit),
+		SendKeep:       whole("NOTIFY_SEND_KEEP", DefaultSendKeep),
 	}
 }
 

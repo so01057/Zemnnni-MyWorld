@@ -494,7 +494,7 @@ await step('yuunnmy: 정회원이 아닌 사용자의 협찬 템플릿 목록은
 });
 
 /* 알림(notify)은 로그인한 사용자 누구나 쓴다. 토큰은 Authorization 헤더로만 받고 ?access_token= 쿼리는 통하지 않는다.
- * 알림은 다른 서비스가 Redis 스트림에 보내야 생기므로 여기서는 새 사용자의 빈 방 목록까지만 본다 */
+ * 여기서는 새 사용자의 빈 방 목록까지 보고, 알림이 생기는 것은 다음 단계가 본다 */
 await step('notify: 토큰 없이 401, 쿼리 토큰만으로도 401, 로그인하면 빈 방 목록', async () => {
   const path = '/api/v1/notify/rooms';
   const anonymous = await call('GET', path, undefined, { auth: false });
@@ -508,6 +508,26 @@ await step('notify: 토큰 없이 401, 쿼리 토큰만으로도 401, 로그인�
   expect(ok(mine) && mine.json.data.unreadCount === 0 && Array.isArray(mine.json.data.rooms) && mine.json.data.rooms.length === 0,
     `내 방 목록 status ${mine.status} ${JSON.stringify(mine.json?.data ?? null)}`);
   return `${anonymous.status} / ${res.status} / 방 ${mine.json.data.rooms.length}개`;
+});
+
+await step('notify: 나에게 알림 보내기 → 시스템 방에 하나 → 같은 키는 앞의 알림 → 모르는 칸 400 → 지움', async () => {
+  const path = '/api/v1/notify/send';
+  const message = { title: '스모크 알림', body: '지어낸 본문', dedupeKey: 'smoke:1' };
+  const anonymous = await call('POST', path, message, { auth: false });
+  expect(anonymous.status === 401, `토큰 없이 status ${anonymous.status}`);
+  const sent = await call('POST', path, message);
+  const id = sent.json?.data?.id;
+  expect(sent.status === 201 && id, `보내기 status ${sent.status}`);
+  const again = await call('POST', path, message);
+  expect(again.status === 200 && again.json?.data?.id === id, `같은 키 status ${again.status}`);
+  const unknown = await call('POST', path, { ...message, userId: '01smokeother00000000000000' });
+  expect(unknown.status === 400 && unknown.json?.errors?.userId, `모르는 칸 status ${unknown.status}`);
+  const room = await call('GET', '/api/v1/notify/rooms/system/notifications');
+  const items = room.json?.data?.items ?? [];
+  expect(ok(room) && items.length === 1 && items[0].id === id && items[0].title === message.title, `시스템 방 status ${room.status}, ${items.length}개`);
+  const removed = await call('DELETE', `/api/v1/notify/notifications/${id}`);
+  expect(ok(removed), `지우기 status ${removed.status}`);
+  return `${anonymous.status} / ${sent.status} / ${again.status} / ${unknown.status}`;
 });
 
 /* 관리자 API는 관리자 계정이 있어야 하는데 스모크에는 없다. 로컬 스택에서만 서비스 내부 포트를 게이트웨이처럼 헤더를 넣어 부른다 */
