@@ -12,8 +12,8 @@ import (
 
 // PhotoInput is the photo PATCH body. Every field is raw so no key (keep) differs from null or an
 // empty string (clear). Menu is one of the review's menus names, or blocks.NoMenu ("__none__") for
-// a photo that is no dish. Kind is one of the vision kinds (exterior, interior, menuboard, food,
-// other) and wins over the analysis. Use is IN or OUT: whether the photo goes into the draft.
+// a photo that is no dish. Kind is one of the vision kinds (exterior, interior, menuboard, side,
+// food, other) and wins over the analysis. Use is IN or OUT: whether the photo goes into the draft.
 type PhotoInput struct {
 	Caption json.RawMessage `json:"caption"`
 	Menu    json.RawMessage `json:"menu"`
@@ -76,7 +76,7 @@ func (in PhotoInput) edit(menus []blocks.Menu) (PhotoEdit, error) {
 	e.SetMenu, e.Menu = sent, m
 	k, sent, ok := rawText(in.Kind)
 	if !ok || (k != nil && !vision.ValidKind(*k)) {
-		fields["kind"] = "exterior, interior, menuboard, food, other 중 하나나 null을 넣어 주세요."
+		fields["kind"] = "exterior, interior, menuboard, side, food, other 중 하나나 null을 넣어 주세요."
 	}
 	e.SetKind, e.Kind = sent, k
 	u, sent, ok := rawText(in.Use)

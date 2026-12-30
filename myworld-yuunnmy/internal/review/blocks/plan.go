@@ -54,6 +54,7 @@ const (
 	KindExterior  = "외관"
 	KindInterior  = "내부"
 	KindMenuboard = "메뉴판"
+	KindSide      = "밑반찬"
 	KindOther     = "기타"
 )
 
@@ -74,7 +75,7 @@ type MenuLine struct {
 }
 
 /*
-Slot is one place for photos in the plan: Kind (외관, 내부, 메뉴판, 음식, 기타), Menu the ordered dish
+Slot is one place for photos in the plan: Kind (외관, 내부, 메뉴판, 밑반찬, 음식, 기타), Menu the ordered dish
 of a dish slot (MenuUnknown for food whose dish is not known, empty otherwise), Shape the photo
 block it becomes (TypeImage, TypeImageGroup or TypeImageStrip) and Files its photos in order.
 */
@@ -195,7 +196,7 @@ photo the owner did not leave out has no analysis; the writer then places every 
     PlanMaxPhotos the worst ones
   - always in: the owner's IN, the best photo of each ordered dish that has one (a photo the owner
     tagged with it first) and the best menu board
-  - slots: 외관, 내부, 메뉴판, then each ordered dish in the owner's order, food of no known dish,
+  - slots: 외관, 내부, 메뉴판, 밑반찬, then each ordered dish in the owner's order, food of no known dish,
     기타; empty slots go. In a slot the owner's tagged photos come first, then the better ones.
   - shapes: a menu board of two or more pages is a strip; any other slot is an image for one
     photo, a collage (imageGroup) for two or three and a strip for four or more. An ordered
@@ -276,16 +277,16 @@ func rankedFiles(chosen []*candidate) []string {
 	return out
 }
 
-/* slotOrder is the place of each slot key in the plan: 외관, 내부, 메뉴판, the dishes, unknown food, 기타. */
+/* slotOrder is the place of each slot key in the plan: 외관, 내부, 메뉴판, 밑반찬 (T-40dp), the dishes, unknown food, 기타. */
 func slotOrder(menus []Menu) map[string]int {
-	o := map[string]int{KindExterior: 0, KindInterior: 1, KindMenuboard: 2}
+	o := map[string]int{KindExterior: 0, KindInterior: 1, KindMenuboard: 2, KindSide: 3}
 	for i, m := range menus {
 		if _, ok := o[key(KindFood, oneLine(m.Name))]; !ok {
-			o[key(KindFood, oneLine(m.Name))] = 3 + i
+			o[key(KindFood, oneLine(m.Name))] = 4 + i
 		}
 	}
-	o[key(KindFood, MenuUnknown)] = 3 + len(menus)
-	o[KindOther] = 4 + len(menus)
+	o[key(KindFood, MenuUnknown)] = 4 + len(menus)
+	o[KindOther] = 5 + len(menus)
 	return o
 }
 
@@ -560,6 +561,63 @@ func (p *Plan) WithoutMenus(names []string) (out *Plan, applied, unknown []strin
 		unknown = append(unknown, boardName(n))
 	}
 	return &c, applied, unknown
+}
+
+/* name is what a slot is called when the owner's feedback orders the slots: its dish, 메뉴 모름, or its kind. */
+func (s Slot) name() string {
+	switch {
+	case s.Kind != KindFood || s.Menu == "":
+		return s.Kind
+	case s.Menu == MenuUnknown:
+		return "메뉴 모름"
+	}
+	return s.Menu
+}
+
+// SlotNames are the names of the plan's slots in order, each once: a dish of several slots is one.
+func (p *Plan) SlotNames() []string {
+	var out []string
+	if p != nil {
+		for _, s := range p.Slots {
+			out = appendNew(out, s.name())
+		}
+	}
+	return out
+}
+
+/*
+WithOrder is p with its slots in the order of names (SlotNames), which the owner's feedback asked for
+(T-40dp): the slots of one name stay together in their order, and a name left out follows the one
+planned before it. Names compare without spaces and case. ok is false, and p comes back as it is,
+when names hold fewer than two of the plan's, which orders nothing.
+*/
+func (p *Plan) WithOrder(names []string) (out *Plan, ok bool) {
+	planned := p.SlotNames()
+	var order []string
+	for _, n := range names {
+		if i := slices.IndexFunc(planned, func(x string) bool { return squash(x) == squash(n) }); i >= 0 {
+			order = appendNew(order, planned[i])
+		}
+	}
+	if len(order) < 2 {
+		return p, false
+	}
+	for i, n := range planned {
+		if slices.Contains(order, n) {
+			continue
+		}
+		at := 0
+		if i > 0 {
+			at = slices.Index(order, planned[i-1]) + 1
+		}
+		order = slices.Insert(order, at, n)
+	}
+	c := *p
+	c.Slots = slices.Clone(p.Slots)
+	slices.SortStableFunc(c.Slots, func(a, b Slot) int {
+		return cmp.Compare(slices.Index(order, a.name()), slices.Index(order, b.name()))
+	})
+	return &c, true
 }
 
 /* boardSlot is the index of the last menu board slot (a board of over MaxGroupPhotos pages is several), -1 when none. */
@@ -1078,6 +1136,7 @@ photo block, as PHOTO_TEXT reads them):
   - a dish slot needs a neighbour that names its dish and no other ordered dish
   - a slot that is no dish (외관, 내부, 메뉴판, 기타) fails when every neighbour with words names a
     dish that no dish slot next to those words shows
+  - a side dish slot (밑반찬) is held tighter (sideWords): no neighbour may introduce an ordered dish
 
 The server's menu list after the menu board is no one's words here. Food of no known dish is left
 alone. It replaces PHOTO_MENU_TAG while the plan holds the draft: a
@@ -1106,6 +1165,11 @@ func photoPlanText(d Document, c Context) Finding {
 		case s.Kind == KindFood && s.Menu == MenuUnknown:
 		case s.Kind == KindFood:
 			if issue := dishWords(d, c, s, k, near); issue != "" {
+				f.Pass = false
+				f.Issues = append(f.Issues, issue)
+			}
+		case s.Kind == KindSide:
+			if issue := sideWords(d, c, slotAt, i, near); issue != "" {
 				f.Pass = false
 				f.Issues = append(f.Issues, issue)
 			}
@@ -1149,6 +1213,57 @@ func dishWords(d Document, c Context, s Slot, k int, near []int) string {
 	return fmt.Sprintf("%s 사진 곁의 글이 그 메뉴를 말하지 않습니다. 바로 앞이나 뒤 문단에서 목록 이름 그대로(%q) 소개해 주세요.", s.label(k), s.Menu)
 }
 
+// SideMaxBlocks is the most text blocks right after a side dish photo that are about the side dishes.
+const SideMaxBlocks = 2
+
+/*
+sideWords is the issue of the side dish slot at block i, empty when its words fit (T-40dp): a
+neighbour names an ordered dish no dish slot beside those words shows, no neighbour is about the side
+dishes (each names an ordered dish, or there is none), or more than SideMaxBlocks text blocks that
+name no ordered dish follow the photo.
+*/
+func sideWords(d Document, c Context, slotAt map[int]int, i int, near []int) string {
+	label := c.Plan.Slots[slotAt[i]].label(slotAt[i])
+	own := false
+	var stray []string
+	for _, j := range near {
+		own = own || len(namedMenus(bodyText(d.Blocks[j]), c.Menus)) == 0
+		stray = appendNew(stray, strayDishes(d, c, slotAt, i, j)...)
+	}
+	after := 0
+	for j := i + 1; j < len(d.Blocks) && isWords(d, c, j) && len(namedMenus(bodyText(d.Blocks[j]), c.Menus)) == 0; j++ {
+		after++
+	}
+	rule := fmt.Sprintf("이 칸 곁에는 밑반찬 이야기만 글 블록 1~%d개로 짧게 쓰고, 메뉴 이야기는 그 메뉴 칸 곁에 씁니다.", SideMaxBlocks)
+	switch {
+	case len(stray) > 0:
+		return fmt.Sprintf("%s 사진 곁의 글이 시킨 메뉴(%s)를 소개합니다. %s", label, strings.Join(stray, ", "), rule)
+	case !own:
+		return fmt.Sprintf("%s 사진 곁에 밑반찬 이야기가 없습니다. %s", label, rule)
+	case after > SideMaxBlocks:
+		return fmt.Sprintf("%s 사진 뒤 밑반찬 이야기가 글 블록 %d개입니다. %s", label, after, rule)
+	}
+	return ""
+}
+
+/* strayDishes are the ordered dishes block j names that no dish slot beside it, other than block i, shows. */
+func strayDishes(d Document, c Context, slotAt map[int]int, i, j int) []string {
+	var left []string
+	for _, m := range namedMenus(bodyText(d.Blocks[j]), c.Menus) {
+		shown := false
+		for _, x := range []int{j - 1, j + 1} {
+			if k, ok := slotAt[x]; ok && x != i && c.Plan.Slots[k].Kind == KindFood &&
+				(c.Plan.Slots[k].Menu == MenuUnknown || c.Plan.Slots[k].Menu == m) {
+				shown = true
+			}
+		}
+		if !shown {
+			left = append(left, m)
+		}
+	}
+	return left
+}
+
 /* slotClaims are the dishes every neighbour of the slot that is no dish names and no dish slot beside it shows. */
 func slotClaims(d Document, c Context, slotAt map[int]int, i int, near []int) []string {
 	if len(near) == 0 {
@@ -1156,19 +1271,7 @@ func slotClaims(d Document, c Context, slotAt map[int]int, i int, near []int) []
 	}
 	var out []string
 	for _, j := range near {
-		var left []string
-		for _, m := range namedMenus(bodyText(d.Blocks[j]), c.Menus) {
-			shown := false
-			for _, x := range []int{j - 1, j + 1} {
-				if k, ok := slotAt[x]; ok && x != i && c.Plan.Slots[k].Kind == KindFood &&
-					(c.Plan.Slots[k].Menu == MenuUnknown || c.Plan.Slots[k].Menu == m) {
-					shown = true
-				}
-			}
-			if !shown {
-				left = append(left, m)
-			}
-		}
+		left := strayDishes(d, c, slotAt, i, j)
 		if len(left) == 0 {
 			return nil
 		}
