@@ -79,3 +79,14 @@ test('달력을 여는 단추와 이전 달·다음 달 단추의 누를 곳은 
   /* react-datepicker의 기본 overflow: hidden은 넓힌 곳을 잘라 낸다 */
   assert.equal(valueOf(css.slice(0, phoneAt), '.myworld-datepicker .react-datepicker__navigation', 'overflow'), 'visible');
 });
+
+/* 넓은 화면의 plan 기프티콘·앨범 칸은 마지막 조각이 달력 단추에 붙어 있어, 왼쪽으로 8px 넓힌 누를 곳이 조각과 같은 자리다.
+   그 자리를 누르면 달력이 열리고, 두 번 누르면 날짜가 바뀌었다(#523). 조각이 위에 쌓여 누름을 받아야 한다 */
+test('달력 단추의 넓힌 누를 곳은 조각을 덮지 않는다', () => {
+  assert.equal(valueOf(css, '.myworld-seg', 'position'), 'relative');
+  assert.ok(Number(valueOf(css, '.myworld-seg', 'z-index')) >= 1);
+  /* 쌓는 순서는 날짜 칸 안에서만 겨룬다 */
+  assert.equal(valueOf(css, '.myworld-segmented-date', 'isolation'), 'isolate');
+  const raised = rules(css).filter((r) => r.selector.includes('.myworld-seg-calendar-btn') && /z-index/.test(r.body));
+  assert.deepEqual(raised.map((r) => r.selector), []);
+});

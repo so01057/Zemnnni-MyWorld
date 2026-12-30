@@ -11,6 +11,8 @@
   /* 조각과 달력 버튼이 다 들어가는 폭보다 좁아지지 않는다. withPortal인 react-datepicker는 바깥 상자에 클래스를 주지 않아
      우리가 그리는 이 상자에 건다 */
   min-width: max-content;
+  /* 조각의 z-index가 이 칸 밖의 요소와 겨루지 않게 한다 */
+  isolation: isolate;
   border: 1px solid var(--color-border);
   border-radius: var(--radius-sm);
   background: var(--color-bg-base);
@@ -41,6 +43,9 @@
 }
 
 .myworld-seg {
+  /* 달력 버튼의 넓힌 누를 곳(::before)보다 위에 둔다. 자리가 빡빡한 칸에서도 조각을 누르면 조각이 받는다 */
+  position: relative;
+  z-index: 1;
   border: none;
   background: transparent;
   text-align: center;
@@ -107,7 +112,8 @@
   color: var(--color-primary);
 }
 
-/* 보이는 크기는 두고 누를 곳만 44px로 넓힌다. 칸의 폭과 줄바꿈은 바뀌지 않는다 */
+/* 보이는 크기는 두고 누를 곳만 44px로 넓힌다. 칸의 폭과 줄바꿈은 바뀌지 않는다.
+   왼쪽으로 넓힌 곳에 조각이 있으면 조각이 위에 있어 그만큼 좁아진다 */
 .myworld-seg-calendar-btn::before {
   content: '';
   position: absolute;

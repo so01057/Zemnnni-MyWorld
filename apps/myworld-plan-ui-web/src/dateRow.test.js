@@ -49,3 +49,11 @@ test('글자 100%, 폭 360px에서 기프티콘 만료일과 "비우기"는 한 
   /* 글자를 키운 기기(150%부터)에서는 만료일 숫자가 잘리지 않게 158px보다 좁아지지 않는다 */
   assert.ok(px(24) >= 158 && px(32) >= 158);
 });
+
+/* 기프티콘·앨범 칸은 마지막 조각이 달력 단추에 붙어 있다. ui-common이 조각을 단추의 넓힌 누를 곳보다 위에 쌓은 것을 앱이 풀면,
+   조각의 끝을 눌렀을 때 달력이 열리고 두 번 누르면 날짜가 바뀐다(#523) */
+test('날짜 조각과 달력 단추를 쌓는 순서는 앱이 바꾸지 않는다', () => {
+  const touching = [...css.matchAll(/([^{}]*\.myworld-seg[^{}]*)\{([^{}]*)\}/g)];
+  assert.ok(touching.length > 0);
+  for (const [, selector, body] of touching) assert.doesNotMatch(body, /(?:^|[;\s])(?:position|z-index|pointer-events|isolation)\s*:/, selector.trim());
+});
