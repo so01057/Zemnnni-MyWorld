@@ -3,19 +3,20 @@
  * 문서의 scroll-padding을 둘의 지금 높이에 맞추고(안내 글이 뜨거나 글자를 키워 높아지면 따라간다),
  * Tab으로 옮긴 칸은 통째로 보이게 한 번 더 내린다(브라우저는 여러 줄 입력칸에서 커서만 보이게 옮긴다).
  * 반쯤 가린 글 칸을 눌렀을 때와, 쓰는 중에 안내가 떠 높아진 바가 그 칸을 덮을 때도 내린다(브라우저는 이때 옮기지 않는다).
- * bar가 없으면(null) 머리만 본다. 돌려주는 함수는 모두 되돌린다.
+ * bar가 없거나(null) 화면에 붙어 있지 않으면(큰 글자의 좁은 화면, index.css) 머리만 본다. 돌려주는 함수는 모두 되돌린다.
  */
 /* 포커스 테두리(2px, 바깥 2px)가 바에 닿지 않을 틈 */
 const GAP = 8;
 const isTextField = (el) => Boolean(el?.matches?.('input, textarea'));
 
-export function keepFocusClear(bar, { doc = document, Observer = window.ResizeObserver } = {}) {
+export function keepFocusClear(bar, { doc = document, Observer = window.ResizeObserver, styleOf = (el) => window.getComputedStyle(el) } = {}) {
   const root = doc.documentElement;
   const header = doc.querySelector('.app-header');
   const room = (el) => (el ? `${Math.ceil(el.getBoundingClientRect().height) + GAP}px` : '');
+  const sticks = () => Boolean(bar) && parseFloat(styleOf(bar).bottom) >= 0;
   const apply = () => {
     root.style.scrollPaddingTop = room(header);
-    root.style.scrollPaddingBottom = room(bar);
+    root.style.scrollPaddingBottom = room(sticks() ? bar : null);
   };
   const show = (el) => el.scrollIntoView({ block: 'nearest', inline: 'nearest' });
   let barHeight = bar ? bar.getBoundingClientRect().height : 0;
@@ -27,7 +28,7 @@ export function keepFocusClear(bar, { doc = document, Observer = window.ResizeOb
     const grown = height - barHeight;
     barHeight = height;
     const el = doc.activeElement;
-    if (grown <= 0 || !isTextField(el)) return;
+    if (grown <= 0 || !sticks() || !isTextField(el)) return;
     const { bottom } = el.getBoundingClientRect();
     if (bottom > top && bottom <= top + grown) show(el);
   };

@@ -186,6 +186,12 @@ export function draftBlockText({ busy, waitingUploads }) {
   return waitingUploads ? '사진을 올리는 중이라 지금은 누를 수 없어요. 다 올리면 초안을 만들어요.' : '';
 }
 
+/* "저장"을 누를 수 없는 까닭. 사진을 올리는 동안에는 누를 수 있다. 저장됐는지 모르는 동안(late)에는 옆 단추가 "다시 확인"이다 */
+export function saveBlockText({ busy, late }) {
+  if (late === 'waiting' || late === 'unread') return '저장됐는지 아직 몰라 지금은 누를 수 없어요. "다시 확인"을 눌러 주세요.';
+  return draftBlockText({ busy: late ?? busy });
+}
+
 /* 오래 기다릴 때 바에 보일 한 줄 */
 export const SLOW_TEXT = { draft: '요청하는 중이에요. 잠시만 기다려 주세요.', check: '상태를 확인하는 중이에요. 잠시만 기다려 주세요.' };
 

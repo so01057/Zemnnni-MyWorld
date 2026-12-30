@@ -1001,7 +1001,25 @@ const EDIT_TOPIC = { fill: ['input[required]', '지어낸 고친 주제'] };
 const ONE_IN_LIST = (name) => [{ click: '← 내 리뷰' }, SEEN({ css: `text=${name}` }), SEEN({ css: 'xpath=//body[count(//a[contains(@href, "/reviews/01JFAKELISTREVIEW")]) = 1]' })];
 const ONE_REVIEW_MADE = { method: 'POST', match: /\/review\/reviews$/, count: 1 };
 const ONE_SAVE = { method: 'PATCH', match: /\/reviews\/[^/]+$/, count: 1 };
-const SAVE_BLOCKED = { css: '.action-bar .btn-secondary:disabled', shown: true };
+const SAVE_BUTTON = '.action-bar .btn-secondary';
+/* 막힌 "저장"도 disabled 가 아니라 aria-disabled 이고, aria-describedby 가 까닭을 가리킨다(T-154) */
+const SAVE_BLOCKED = { css: 'xpath=//div[@class="action-bar"]//button[contains(@class, "btn-secondary")][not(@disabled)][@aria-disabled="true"][@aria-describedby = //*[contains(., "지금은 누를 수 없어요")]/@id]', shown: true };
+/*
+ * 글자 200%(T-154). BIG_TEXT 처럼 뿌리 글자 크기를 키우고, 계산된 글자 크기와 화면 바닥에서의 자리를 속성(data-font, data-bottom)으로 적어 선택자로 볼 수 있게 한다.
+ * 알림, 단추, 입력 칸이 16px 의 두 배인 32px 이어야 한다. body 가 px 이면 16px 로 남는다
+ */
+const YUUNNMY_BIG_TEXT = {
+  match: /^\/src\/main\.jsx$/, method: 'GET',
+  respond: async (route) => {
+    const res = await route.fetch();
+    const mark = "for (const el of document.querySelectorAll('.action-bar, .notice-text, .btn, .input')) { const s = getComputedStyle(el); el.dataset.font = s.fontSize; el.dataset.bottom = s.bottom; }";
+    return route.fulfill({ response: res, body: `${await res.text()}\n;document.documentElement.style.fontSize = '200%';\nsetInterval(() => { ${mark} }, 100);\n` });
+  },
+};
+const FIELDS_DOUBLED = { css: 'form:has(.input[data-font="32px"]):not(:has(.input:not([data-font="32px"])))', shown: true };
+/* 바가 화면 바닥에 붙지 않고 내용 끝에 놓인다(bottom 이 음수) */
+const BAR_FLOWS = { css: '.action-bar[data-bottom^="-"]:has(.btn[data-font="32px"]):not(:has(.btn:not([data-font="32px"])))', shown: true };
+const BAR_NOTICE_DOUBLED = { css: '.action-bar .notice-text[data-font="32px"]', shown: true };
 const SAVE_THEN_30S = [{ css: OPEN_VLOG }, { wait: 800 }, { clock: 0 }, { fill: [FIRST_POINT, '지어낸 보낸 일'] }, { click: '저장' }, { wait: 300 }, { clock: 30000 }];
 const PHOTO_LOCKED = { css: 'button[aria-label="1번째 사진 지우기"]:disabled', shown: true };
 const PHOTOS_NOT_SAVED = BAR_WARNING('사진에서 바꾼 것을 저장하지 못해 초안을 만들지 않았어요.');
@@ -4249,8 +4267,16 @@ const APPS = {
         ],
       },
       {
-        name: 'vlog-draft-fails-big-text', only: 'mobile', width: 320, seed: 'yuunnmy-vlog', fulfill: [BIG_TEXT(200), ...fakeSavedReview({ photoMs: { order: 500 }, refusedPhotos: ['order'] })],
-        actions: [{ css: OPEN_VLOG }, { wait: 800 }, ...SWAP_PHOTOS, ...PRESS(DRAFT_BUTTON), PHOTOS_NOT_SAVED, { lines: { css: '.action-bar .notice-text', max: 3 } }],
+        name: 'vlog-draft-fails-big-text', only: 'mobile', width: 320, seed: 'yuunnmy-vlog', fulfill: [YUUNNMY_BIG_TEXT, ...fakeSavedReview({ photoMs: { order: 500 }, refusedPhotos: ['order'] })],
+        actions: [{ css: OPEN_VLOG }, { wait: 800 }, ...SWAP_PHOTOS, ...PRESS(DRAFT_BUTTON), PHOTOS_NOT_SAVED, BAR_NOTICE_DOUBLED, FIELDS_DOUBLED, BAR_FLOWS, { fitsWidth: true }],
+      },
+      { name: 'vlog-big-text-360', only: 'mobile', width: 360, seed: 'yuunnmy-vlog', fulfill: [YUUNNMY_BIG_TEXT], actions: [{ css: OPEN_VLOG }, { wait: 800 }, FIELDS_DOUBLED, BAR_FLOWS, { fitsWidth: true }] },
+      { name: 'review-big-text', only: 'mobile', seed: 'yuunnmy-photo-menu', fulfill: [YUUNNMY_BIG_TEXT], actions: [{ click: '가상 짬뽕집' }, { wait: 800 }, FIELDS_DOUBLED, BAR_FLOWS, { fitsWidth: true }] },
+      { name: 'list-big-text', only: 'mobile', width: 320, expectText: '2번째 리뷰', fulfill: [YUUNNMY_BIG_TEXT, ...SAME_STORE_FULFILL], actions: [{ css: '.page-head .btn[data-font="32px"]', shown: true }, { fitsWidth: true }] },
+      /* 저장하는 동안 "저장"이 포커스를 지키고 까닭을 읽어 준다 */
+      {
+        name: 'vlog-save-keeps-focus', only: 'mobile', seed: 'yuunnmy-vlog', fulfill: slowSave(), requestCount: ONE_SAVE,
+        actions: [{ css: OPEN_VLOG }, { wait: 800 }, { fill: [FIRST_POINT, '지어낸 보낸 일'] }, ...PRESS(SAVE_BUTTON), SAVE_BLOCKED, { focusedOn: SAVE_BUTTON }, { press: 'Enter' }, SEEN(BAR_SAYS('저장했어요.')), { focusedOn: `${SAVE_BUTTON}:not([aria-disabled])` }],
       },
       {
         name: 'draft-revise-use-late', seed: 'yuunnmy-photo-menu', expectText: '초안 만드는 중이에요.', fulfill: [...draftFulfill(FAKE_DRAFT_PHOTO_PLAN), ...fakeSavedReview({ start: withAnalysis, photoMs: { use: 3500 }, draftNeeds: USED })],
