@@ -381,16 +381,17 @@ How it works:
 
 #### Make the key (once, on the owner's PC)
 
-In Git Bash, which has `gpg`. Use a passphrase. The key must not expire: an expired key stops the backup.
+In Git Bash, which has `gpg`. The first line makes a new folder for `gpg`, so the default `gpg` folder's settings do not matter. Use a passphrase. The key must not expire: an expired key stops the backup.
 
 ```bash
+mkdir -p ~/myworld-db-key/gnupg && cd ~/myworld-db-key && export GNUPGHOME=~/myworld-db-key/gnupg
 gpg --quick-generate-key 'myworld db backup' default default never
 gpg --fingerprint 'myworld db backup'
 gpg --armor --export 'myworld db backup' > myworld-db-backup.pub.asc
 gpg --armor --export-secret-keys 'myworld db backup' > myworld-db-backup.sec.asc
 ```
 
-Keep `myworld-db-backup.sec.asc` and its passphrase in two places that are not the server, then delete the file from the PC folder. **If both are lost, no backup can be opened.** Only `myworld-db-backup.pub.asc` goes to whoever applies it. Neither file is committed. When the key is changed, keep the old private key until every backup made with it is gone (about 6 months).
+Keep `myworld-db-backup.sec.asc` and its passphrase in two places that are not the server, then delete the file from `~/myworld-db-key`. The folder `gnupg` there keeps one more copy of the key, locked with the passphrase: run `gpg --decrypt` with the same `GNUPGHOME` when restoring. **If every copy or the passphrase is lost, no backup can be opened.** Only `myworld-db-backup.pub.asc` goes to whoever applies it. Neither file is committed. When the key is changed, keep the old private key until every backup made with it is gone (about 6 months).
 
 #### Install, change, check
 
@@ -434,9 +435,10 @@ ssh myworld-srv 'sudo k3s kubectl -n myworld get jobs -l app=myworld-db-backup'
    CREATE DATABASE <new database> OWNER <account>;
    ```
 
-4. Decrypt and restore as that account, with `pg_restore` 14 or later. The plain dump never becomes a file. `--single-transaction` leaves the database empty if anything fails. Do not add `-j`: it cannot read from a pipe.
+4. Decrypt and restore as that account, with `pg_restore` 14 or later. The plain dump never becomes a file. `--single-transaction` leaves the database empty if anything fails. Do not add `-j`: it cannot read from a pipe. `GNUPGHOME` is the folder the key was made in. On another PC, make an empty one the same way and put the kept key in it first: `gpg --import myworld-db-backup.sec.asc`.
 
    ```bash
+   export GNUPGHOME=~/myworld-db-key/gnupg
    gpg --decrypt <file> | pg_restore --no-owner --no-privileges --exit-on-error --single-transaction -h <host> -p <port> -U <account> -d <new database>
    ```
 

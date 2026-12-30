@@ -235,6 +235,14 @@ t_apply() {
   ok "공개키, 스크립트, 매니페스트를 적용한다" '[ $RC = 0 ] && grep -q "BEGIN PGP PUBLIC KEY" "$D/applied" && grep -q "kind: CronJob" "$D/applied"'
   ok "DB 주소와 포트를 바꿔 넣고 자리 이름이 남지 않는다" 'grep -q "cidr: 10.0.0.9/32" "$D/applied" && grep -q "port: 15432" "$D/applied" && ! grep -qE "(cidr|port): HOST_" "$D/applied"'
   ok "주소를 화면에 찍지 않는다" '! grep -q "10\.0\.0" "$D/log"'
+  # 읽지 못하는 설정이 든 gpg 폴더: 이 폴더를 쓰면 gpg 가 실패한다.
+  (umask 077 && mkdir "$D/broken") && echo 'no-such-option' > "$D/broken/gpg.conf"
+  GNUPGHOME="$D/broken" apply --public-key "$BASE/pub.asc"
+  ok "기본 gpg 폴더의 설정에 기대지 않는다" '! GNUPGHOME="$D/broken" gpg --batch --show-keys "$BASE/pub.asc" >/dev/null 2>&1 && [ $RC = 0 ]'
+  mkdir "$D/slow" && printf '#!/bin/bash\nexec sleep 60\n' > "$D/slow/gpg" && chmod +x "$D/slow/gpg"
+  PATH="$D/slow:$PATH" GPG_TIMEOUT=1 apply --public-key "$BASE/pub.asc"
+  ok "gpg 가 멈추면 기다리지 않고 실패한다" '[ $RC = 1 ] && [ ! -s "$D/applied" ] && grep -q "끝나지 않아" "$D/log"'
+  ok "gpg 의 임시 폴더를 지운다" '[ -z "$(ls -A "$D/tmp")" ]'
   FAKE_KEY_FOUND=configmap/myworld-db-backup-public-key apply
   ok "공개키가 있으면 그대로 두고 나머지를 적용한다" '[ $RC = 0 ] && ! grep -q "BEGIN PGP" "$D/applied"'
   sed -i 's/^\(myworld-blog-config .*\)10.0.0.9/\110.0.0.8/' "$D/config"

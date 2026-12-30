@@ -1,4 +1,4 @@
-<!-- source: .claude/skills/myworld-deploy/SKILL.md sha256:7bd9b25886cc -->
+<!-- source: .claude/skills/myworld-deploy/SKILL.md sha256:c512c77f37fd -->
 ---
 name: myworld-deploy
 description: myworld를 k3s 클러스터에 배포하고 운영 상태를 확인한다. 배포, 롤아웃, 이미지 반영, 파드 로그, 인증서, 도메인 변경을 다룰 때 쓴다.
@@ -382,16 +382,17 @@ CronJob `myworld-db-backup`이 하루에 한 번 모든 서비스의 DB를 떠�
 
 #### 키 만들기 (한 번, 주인의 PC에서)
 
-`gpg`가 들어 있는 Git Bash에서 한다. 암호를 건다. 키에 기한을 두지 않는다: 기한이 지나면 백업이 멈춘다.
+`gpg`가 들어 있는 Git Bash에서 한다. 첫 줄은 `gpg`가 쓸 새 폴더를 만들어, 기본 `gpg` 폴더의 설정에 기대지 않게 한다. 암호를 건다. 키에 기한을 두지 않는다: 기한이 지나면 백업이 멈춘다.
 
 ```bash
+mkdir -p ~/myworld-db-key/gnupg && cd ~/myworld-db-key && export GNUPGHOME=~/myworld-db-key/gnupg
 gpg --quick-generate-key 'myworld db backup' default default never
 gpg --fingerprint 'myworld db backup'
 gpg --armor --export 'myworld db backup' > myworld-db-backup.pub.asc
 gpg --armor --export-secret-keys 'myworld db backup' > myworld-db-backup.sec.asc
 ```
 
-`myworld-db-backup.sec.asc`와 그 암호는 서버가 아닌 곳 두 군데에 두고, PC 폴더의 파일은 지운다. **둘 다 잃으면 어떤 백업도 열 수 없다.** 적용하는 쪽에는 `myworld-db-backup.pub.asc`만 준다. 두 파일 모두 커밋하지 않는다. 키를 바꾸면 옛 키로 잠근 백업이 모두 없어질 때까지(6달쯤) 옛 푸는 키를 버리지 않는다.
+`myworld-db-backup.sec.asc`와 그 암호는 서버가 아닌 곳 두 군데에 두고, `~/myworld-db-key`의 파일은 지운다. 그 안의 폴더 `gnupg`에는 암호로 잠긴 키가 한 벌 더 남는다: 되살려 볼 때 같은 `GNUPGHOME`으로 `gpg --decrypt`를 돌린다. **키를 모두 잃거나 암호를 잃으면 어떤 백업도 열 수 없다.** 적용하는 쪽에는 `myworld-db-backup.pub.asc`만 준다. 두 파일 모두 커밋하지 않는다. 키를 바꾸면 옛 키로 잠근 백업이 모두 없어질 때까지(6달쯤) 옛 푸는 키를 버리지 않는다.
 
 #### 설치, 바꾸기, 확인
 
@@ -435,9 +436,10 @@ ssh myworld-srv 'sudo k3s kubectl -n myworld get jobs -l app=myworld-db-backup'
    CREATE DATABASE <새 DB> OWNER <계정>;
    ```
 
-4. 그 계정으로 풀면서 되살린다. `pg_restore`는 14 이상이다. 잠그지 않은 덤프는 파일이 되지 않는다. `--single-transaction`이라 하나라도 실패하면 DB는 빈 채로 남는다. `-j`는 붙이지 않는다: 파이프에서는 읽지 못한다.
+4. 그 계정으로 풀면서 되살린다. `pg_restore`는 14 이상이다. 잠그지 않은 덤프는 파일이 되지 않는다. `--single-transaction`이라 하나라도 실패하면 DB는 빈 채로 남는다. `-j`는 붙이지 않는다: 파이프에서는 읽지 못한다. `GNUPGHOME`은 키를 만든 폴더다. 다른 PC라면 같은 식으로 빈 폴더를 만들고, 보관한 키를 먼저 넣는다: `gpg --import myworld-db-backup.sec.asc`.
 
    ```bash
+   export GNUPGHOME=~/myworld-db-key/gnupg
    gpg --decrypt <파일> | pg_restore --no-owner --no-privileges --exit-on-error --single-transaction -h <호스트> -p <포트> -U <계정> -d <새 DB>
    ```
 

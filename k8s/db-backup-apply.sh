@@ -22,6 +22,8 @@ KEY_OBJECT="myworld-db-backup-public-key"
 SERVICES=(auth portfolio invest plan blog yuunnmy notify)
 REMOTE=""
 PUBLIC_KEY=""
+# 공개키를 읽는 gpg 의 시간 제한(초). 시험할 때만 바꾼다.
+GPG_TIMEOUT="${GPG_TIMEOUT:-30}"
 MODE="apply"
 
 fail() { echo "  [실패: $*]" >&2; exit 1; }
@@ -45,14 +47,22 @@ render_configmap() {
   tr -d '\r' < "$2" | sed 's/^\(.\)/    \1/'
 }
 
-# 공개키 하나만 들어 있고 잠글 수 있는지 본다. 지문을 찍어 키를 만든 사람이 견줄 수 있게 한다.
+# 공개키 하나만 들어 있고 잠글 수 있는지 본다. 기본 gpg 폴더의 설정에 기대지 않게 빈 임시 폴더에서 돌리고, 멈추면 시간 제한으로 끝낸다.
+# 지문을 찍어 키를 만든 사람이 견줄 수 있게 한다.
 check_public_key() {
-  local info
+  local info rc=0
   [ -s "$PUBLIC_KEY" ] || fail "공개키 파일이 없거나 비었다"
   if grep -q 'PRIVATE KEY' "$PUBLIC_KEY"; then fail "푸는 키가 든 파일이다. 서버에 넣지 않았다"; fi
   grep -q '^-----BEGIN PGP PUBLIC KEY BLOCK-----' "$PUBLIC_KEY" || fail "공개키 글 파일(gpg --armor --export)이 아니다"
   command -v gpg >/dev/null 2>&1 || fail "이 PC 에 gpg 가 없어 공개키를 확인하지 못했다(Git Bash 에 들어 있다)"
-  info=$(gpg --batch --show-keys --with-colons "$PUBLIC_KEY" 2>/dev/null) || fail "공개키를 읽지 못했다"
+  KEY_HOME=$(mktemp -d) || fail "임시 폴더를 만들지 못했다"
+  trap 'rm -rf "$KEY_HOME"' EXIT
+  info=$(GNUPGHOME="$KEY_HOME" timeout -k 5 "$GPG_TIMEOUT" gpg --batch --no-autostart --show-keys --with-colons "$PUBLIC_KEY" 2>/dev/null) || rc=$?
+  case "$rc" in
+    0) ;;
+    124 | 137) fail "gpg 가 ${GPG_TIMEOUT}초 안에 끝나지 않아 공개키를 확인하지 못했다. 서버에 넣지 않았다" ;;
+    *) fail "공개키를 읽지 못했다" ;;
+  esac
   if grep -q '^sec' <<< "$info"; then fail "푸는 키가 든 파일이다. 서버에 넣지 않았다"; fi
   [ "$(grep -c '^pub' <<< "$info")" = 1 ] || fail "공개키 파일에 키가 하나가 아니다"
   awk -F: '$1 == "pub" { ok = ($12 ~ /E/ && $2 !~ /[erdi]/ && $7 == "") } END { exit !ok }' <<< "$info" \
