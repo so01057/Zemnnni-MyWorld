@@ -15,10 +15,10 @@ import { withoutPhotos } from './readGate.js';
 import { STATE_RETRY_MS } from './draftStart.js';
 import { errorText } from './messages.js';
 import { cleanMenus, menuErrors, menusFromReview, sameMenus } from './menus.js';
-import { cleanPlace, followStoreName, manualPlaceErrors, placeToSave, placeView, samePlace, settledManual, usesManualText, withoutUndo } from './place.js';
+import { cleanPlace, namingError, placeToSave, samePlace } from './place.js';
 import { cleanPoints, pointErrors, pointsFromReview, samePoints } from './points.js';
 import { sponsorCreateFields, sponsorErrors, sponsorFormFromReview, sponsorPatchFields } from './sponsors.js';
-import { DAY_WHAT, PLACE_WHAT, POST_REVIEW, droppedPlacesText, headSlot, isEmptySlot, isVlog, otherPlaceCount, placesErrors, placesToSave, samePlaces, slotField, slotToSave, slotsAfterSave, slotsFromPlaces } from './vlog.js';
+import { DAY_WHAT, POST_REVIEW, droppedPlacesText, editHead, headSlot, isEmptySlot, isVlog, otherPlaceCount, placesErrors, placesToSave, samePlaces, slotsAfterSave, slotsFromPlaces } from './vlog.js';
 
 export { placeToSave };
 
@@ -61,21 +61,17 @@ export function formFromReview(review) {
 }
 
 /* 맛집 리뷰의 장소 칸에서 저장에 쓸 값 */
-const headToSave = (form) => {
-  const head = headSlot(form);
-  return placeToSave({ ...head, storeName: form.storeName }, head.mode);
-};
-const headUsesText = (form) => usesManualText(headSlot(form), headSlot(form).mode);
+const headToSave = (form) => placeToSave({ ...headSlot(form), storeName: form.storeName });
 
 /*
  * 서버 값으로 새로 채운 폼(next)에, 보내지 않아 서버에는 없는 것을 지금 폼(cur)에서 옮긴다:
- * 저장에 쓰지 않은 직접 넣기 글과 고르지 않은 글 종류의 칸. 맛집 리뷰는 서버가 한 곳만 두므로 두 번째 곳부터는 버린다
+ * 적어 둔 검색어와 고르지 않은 글 종류의 칸. 맛집 리뷰는 서버가 한 곳만 두므로 두 번째 곳부터는 버린다
  * (저장된 뒤와 처음 읽을 때만 부른다. 저장할 것이 없으면 formWhenSame이 남긴다)
  */
 export function keepUnsent(next, cur) {
   if (!isVlog(next)) {
     const [head] = cur.places;
-    return head ? { ...next, places: [{ ...head, place: next.places[0]?.place ?? null }] } : next;
+    return head ? { ...next, places: [{ ...head, place: next.places[0]?.place ?? null, naming: null }] } : next;
   }
   const places = next.places.map((slot, i) => (cur.places[i] && samePlace(cur.places[i].place, slot.place) ? cur.places[i] : slot));
   return { ...next, places, category: cur.category || next.category };
@@ -84,24 +80,16 @@ export function keepUnsent(next, cur) {
 /* 저장 뒤의 폼: 서버 값으로 맞추되, 보내지 않은 것은 남긴다 */
 export function formAfterSave(review, current) {
   const next = formFromReview(review);
-  if (isVlog(next)) return keepUnsent(next, { ...clearUndo(current), places: slotsAfterSave(current.places) });
-  const cleared = clearUndo(current);
-  if (!cleared.places.length) return keepUnsent(next, cleared);
-  const [head] = cleared.places;
-  const manualPlace = headUsesText(current) ? settledManual(head.manualPlace, head.place, headToSave(current)) : head.manualPlace;
-  return keepUnsent(next, { ...cleared, places: [{ ...head, manualPlace }] });
+  return keepUnsent(next, isVlog(next) ? { ...current, places: slotsAfterSave(current.places) } : current);
 }
 
 /*
- * 저장할 것이 없을 때의 폼. 되돌리기는 사라지고, 칸의 글 대신 저장된 장소가 남은 때는 카드를 그 장소로 되돌린다.
- * vlog는 빈 장소 칸과, 저장된 것과 같은 직접 넣기 칸도 접는다. 맛집 리뷰는 저장한 것이 없으므로 두 번째 곳부터를 버리지 않는다
+ * 저장할 것이 없을 때의 폼. 이름 칸을 닫고, vlog는 빈 장소 칸도 접는다.
+ * 맛집 리뷰는 저장한 것이 없으므로 두 번째 곳부터를 버리지 않는다
  */
-export function formWhenSame(review, form) {
-  if (isVlog(form)) return { ...clearUndo(form), places: slotsAfterSave(form.places) };
-  const cleared = clearUndo(form);
-  if (!keptPlaceText(review, form)) return cleared;
-  const settled = formAfterSave(review, form);
-  return { ...settled, places: [...settled.places.slice(0, 1), ...cleared.places.slice(1)] };
+export function formWhenSame(form) {
+  if (isVlog(form)) return { ...form, places: slotsAfterSave(form.places) };
+  return headSlot(form).naming ? editHead(form, { place: headToSave(form), naming: null }) : form;
 }
 
 /*
@@ -149,59 +137,13 @@ export function isTouched(form) {
   return bare(form) !== bare(formFromReview(null));
 }
 
-const mapManual = (form, change) => ({
-  ...form,
-  places: form.places.map((slot, i) => {
-    const manualPlace = change(slot.manualPlace, slot, i);
-    return manualPlace === slot.manualPlace ? slot : { ...slot, manualPlace };
-  }),
-});
-export const clearUndo = (form) => mapManual(form, withoutUndo);
-
-/*
- * 사람이 폼을 고친 뒤(prev → next) 장소의 "되돌리기"를 맞춘다. 다른 칸을 고치면 사라진다. 빈 장소 칸을 더하는 것은 고친 것이 아니다.
- * 맛집 리뷰에서 가게 이름을 따라가던 장소 이름은 가게 이름과 함께 바뀌므로, 그때 빠진 지도 링크의 되돌리기를 둔다
- */
-export function settleUndo(prev, next) {
-  const changed = Object.keys(next).filter((k) => next[k] !== prev[k]);
-  const before = new Map(prev.places.map((slot) => [slot.key, slot]));
-  const changedSlots = next.places.filter((slot) => before.has(slot.key) && before.get(slot.key) !== slot);
-  return mapManual(next, (manual, slot, i) => {
-    if (i === 0 && !isVlog(next) && changed.length === 1 && changed[0] === 'storeName' && manual.name === null) return followStoreName(manual, prev.storeName, next.storeName);
-    const elsewhere = changed.some((k) => k !== 'places') || changedSlots.some((other) => other.key !== slot.key);
-    return elsewhere ? withoutUndo(manual) : manual;
-  });
-}
-
-/*
- * 칸의 글이 이미 저장된 장소와 같아 보낼 장소가 없는데, 위에는 다른 카드가 있던 때의 안내. 그런 장소가 없으면 빈 글자.
- * 저장 뒤 카드는 저장된 장소로 돌아온다(formAfterSave)
- */
-export function keptPlaceText(review, form) {
-  const saved = isVlog(review) ? review.places ?? [] : [review?.place];
-  const rows = isVlog(form) ? form.places.map((slot) => ({ ...slot, sent: slotToSave(slot) })) : [{ ...headSlot(form), sent: headToSave(form) }];
-  const kept = rows.filter((row) => row.sent && usesManualText(row, row.mode) && !samePlace(row.place, row.sent) && saved.some((place) => samePlace(place, row.sent)));
-  if (kept.length === 0) return '';
-  return `장소는 저장된 그대로예요: ${kept.map(({ sent }) => `${sent.name}, ${placeView(sent).address}`).join(' / ')}`;
-}
-
-/* 장소 칸의 오류를 저장에 쓰는지와 상관없이 본다(이미 보인 오류가 아직 맞는지 볼 때) */
-function manualErrors(form) {
-  if (!isVlog(form)) return manualPlaceErrors(headSlot(form).manualPlace, form.storeName);
-  const errors = {};
-  for (const slot of form.places) {
-    for (const [name, text] of Object.entries(manualPlaceErrors(slot.manualPlace, '', PLACE_WHAT))) errors[slotField(slot, name)] = text;
-  }
-  return errors;
-}
-
 /*
  * 폼을 고친 뒤 보이던 오류 가운데 바르게 채운 칸의 것만 지운다. 새 오류는 더하지 않는다.
  * 화면 검사에 없는 오류(서버가 준 것)는 그 칸의 값이 바뀌면 지운다. 지울 것이 없으면 받은 객체 그대로
  */
 export function settleErrors(errors, prev, next, options) {
-  const before = { ...manualErrors(prev), ...validateForm(prev, options) };
-  const now = { ...manualErrors(next), ...validateForm(next, options) };
+  const before = validateForm(prev, options);
+  const now = validateForm(next, options);
   let changed = false;
   const left = {};
   for (const [key, text] of Object.entries(errors)) {
@@ -280,7 +222,9 @@ export function validateForm(form, { concepts = [] } = {}) {
   else if (form.storeName.trim().length > LIMITS.storeName) errors.storeName = `${vlog ? '주제는' : '가게 이름은'} ${LIMITS.storeName}자까지예요.`;
   if (vlog) Object.assign(errors, placesErrors(form.places));
   else {
-    if (headUsesText(form)) Object.assign(errors, manualPlaceErrors(headSlot(form).manualPlace, form.storeName));
+    const { naming } = headSlot(form);
+    const wrong = naming && namingError(naming, form.storeName);
+    if (wrong) errors.placeName = wrong;
     if (form.category.trim().length > LIMITS.category) errors.category = `카테고리는 ${LIMITS.category}자까지예요.`;
   }
   if (!vlog || cleanMenus(form.menus).length > 0) Object.assign(errors, menuErrors(form.menus));
@@ -292,11 +236,11 @@ export function validateForm(form, { concepts = [] } = {}) {
 }
 
 /*
- * 폼 오류 중 화면에서 가장 위에 있는 칸(포커스를 옮길 곳). 폰 화면 순서: 가게 → 장소 직접 넣기(이름 → 주소) → 카테고리 → 협찬(고르기 → 붙여 넣기) → 메뉴 → 포인트 → 컨셉 → 추가 요청.
- * vlog는 주제 → 간 곳(칸마다 이름 → 주소) → 포인트 → 컨셉 → 메뉴 → 추가 요청 → 협찬.
+ * 폼 오류 중 화면에서 가장 위에 있는 칸(포커스를 옮길 곳). 폰 화면 순서: 가게 → 장소 이름 → 카테고리 → 협찬(고르기 → 붙여 넣기) → 메뉴 → 포인트 → 컨셉 → 추가 요청.
+ * vlog는 주제 → 간 곳(칸마다 이름) → 포인트 → 컨셉 → 메뉴 → 추가 요청 → 협찬.
  * 메뉴는 줄마다 이름(menus.N)과 가격(menuPrice.N)이 있어 줄 번호가 앞선 칸이 먼저다.
  */
-const FIELD_ORDER = ['storeName', 'placeName', 'placeAddress', 'category', 'sponsorTemplateId', 'sponsorCode', 'menus', 'points', 'conceptId', 'extraRequest'];
+const FIELD_ORDER = ['storeName', 'placeName', 'category', 'sponsorTemplateId', 'sponsorCode', 'menus', 'points', 'conceptId', 'extraRequest'];
 const VLOG_FIELD_ORDER = ['storeName', 'places', 'points', 'conceptId', 'menus', 'extraRequest', 'sponsorTemplateId', 'sponsorCode'];
 const lineOf = (keys, name) => keys.filter((k) => k.startsWith(`${name}.`)).map((k) => Number(k.slice(name.length + 1))).sort((a, b) => a - b)[0];
 export function firstErrorField(errors, postType = POST_REVIEW) {

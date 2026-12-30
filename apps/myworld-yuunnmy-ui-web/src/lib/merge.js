@@ -6,17 +6,16 @@
  *        답을 받지 못한 저장(lost)은 저장됐는지 모른다. 다시 읽은 값이 그때 보낸 값과 같으면 이 화면이 저장한 것이다(T-128i).
  */
 import { DAY_WHAT, PLACES_MAX, isEmptySlot, isVlog, newSlot, samePlaces, switchPostType } from './vlog.js';
-import { cleanPlace, manualPlaceErrors, placeToSave, samePlace, usesManualText } from './place.js';
+import { cleanPlace, namingError, placeToSave, samePlace } from './place.js';
 import { sameMenus } from './menus.js';
 import { samePoints } from './points.js';
 import { sponsorState } from './sponsors.js';
 import { cleanExtraRequest, formAfterSave, formFromReview, patchBody, resolveConceptId } from './review.js';
 
-/* 화면의 장소. 적다 만 칸은 null이라 저장된 어느 장소와도 같지 않다(카드 위에 적다 만 글도 고친 것이다). 빈 칸은 뺀다 */
+/* 화면의 장소. 이름을 적다 만 칸은 null이라 저장된 어느 장소와도 같지 않다. 빈 칸은 뺀다 */
 const shownPlaces = (form) => form.places.filter((slot) => !isEmptySlot(slot)).map((slot) => {
   const storeName = isVlog(form) || slot !== form.places[0] ? '' : form.storeName;
-  const unfinished = usesManualText(slot, slot.mode) && Object.keys(manualPlaceErrors(slot.manualPlace, storeName)).length > 0;
-  return unfinished ? null : cleanPlace(placeToSave({ ...slot, storeName }, slot.mode));
+  return slot.naming && namingError(slot.naming, storeName) ? null : cleanPlace(placeToSave({ ...slot, storeName }));
 });
 
 const sameText = (key) => (a, b) => a[key].trim() === b[key].trim();
@@ -70,7 +69,7 @@ export function savedForm(review, concepts) {
 export function loadSavedPlaces(review, form) {
   const left = [...form.places];
   const places = shownPlaces(formFromReview(review)).map((place) => {
-    const at = left.findIndex((slot) => !usesManualText(slot, slot.mode) && samePlace(slot.place, place));
+    const at = left.findIndex((slot) => !slot.naming && samePlace(slot.place, place));
     return at < 0 ? newSlot({ place }) : left.splice(at, 1)[0];
   });
   return { ...form, places: [...places, ...left.filter(isEmptySlot)].slice(0, Math.max(PLACES_MAX, places.length)) };
