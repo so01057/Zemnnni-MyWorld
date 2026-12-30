@@ -244,6 +244,9 @@ func (s *Service) Replace(ctx context.Context, calendarID, photoID string, data 
 			if _, err := calendar.RequireMembership(ctx, tx, calendarID, userID); err != nil {
 				return err
 			}
+			if err := calendar.Hold(ctx, tx, calendarID); err != nil {
+				return err
+			}
 			if err := lockDay(ctx, tx, calendarID, p.Date); err != nil {
 				return err
 			}
@@ -253,9 +256,6 @@ func (s *Service) Replace(ctx context.Context, calendarID, photoID string, data 
 			}
 			p.CoverYn, p.ImageVersion = old.CoverYn, old.ImageVersion+1
 			p.ImageFolder, p.ImageFolderVersion = &name, platform.Ptr(p.ImageVersion)
-			if err := calendar.Hold(ctx, tx, calendarID); err != nil {
-				return err
-			}
 			now := platform.Now()
 			if err := updateImage(ctx, tx, p, userID, now); err != nil {
 				return err

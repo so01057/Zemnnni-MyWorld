@@ -3,6 +3,7 @@ package app
 import (
 	"fmt"
 	"net/http"
+	"strings"
 	"testing"
 	"time"
 
@@ -186,6 +187,48 @@ func TestIntegrationDeleteSeries(t *testing.T) {
 			}
 		})
 
+		t.Run(kind.name+": deleting one occurrence holds the calendar first", func(t *testing.T) {
+			_, _, _, _, s := made(t)
+			for i, q := range s.writes {
+				if q.method != "DELETE" {
+					continue
+				}
+				_, calID, owner, _, s := made(t)
+				q = s.writes[i]
+				events := func() int64 {
+					n, err := platform.Count(a.ctx, a.pool, `SELECT count(*) FROM pl_events WHERE calendar_id = $1`, calID)
+					if err != nil {
+						t.Fatal(err)
+					}
+					return n
+				}
+				/* An occurrence without a row gets one below, so it is not counted here. */
+				ruleID, date, virtual := strings.Cut(strings.TrimPrefix(q.path, "/api/v1/plan/events/"), "~")
+				want := events()
+				if !virtual {
+					want--
+				}
+				if got := a.while(t, calID, "FOR KEY SHARE", owner, q, func(tx platform.DB) error {
+					if virtual {
+						if _, err := tx.Exec(a.ctx, `INSERT INTO pl_events (id, calendar_id, title, start_dt, end_dt, all_day_yn, recurrence_rule_id, original_locdate)
+							SELECT $1, calendar_id, title, start_dt, end_dt, all_day_yn, recurrence_rule_id, $3::text::date FROM pl_events WHERE recurrence_rule_id = $2`,
+							platform.NewID(), ruleID, date); err != nil {
+							return err
+						}
+					}
+					_, err := tx.Exec(a.ctx, `INSERT INTO pl_event_comments (id, event_id, content, creator)
+						SELECT id, id, '늦은 댓글', $2 FROM pl_events WHERE calendar_id = $1`, calID, owner.ID)
+					return err
+				}); got != 200 {
+					t.Errorf("%s = %d, want 200", q.path, got)
+				}
+				if n := events(); n != want {
+					t.Errorf("%s: %d events left, want %d", q.path, n, want)
+				}
+				a.nothingLoose(t, "")
+			}
+		})
+
 		for _, beside := range []struct {
 			name string
 			/* ok is what the delete of the series may answer besides 200. */
@@ -241,4 +284,57 @@ func TestIntegrationDeleteSeries(t *testing.T) {
 			t.Errorf("after the calendar went = %d, want 404", got)
 		}
 	})
+}
+
+// TestIntegrationPhotosWithDeletes changes the photos of one date together with deleting events: the
+// calendar is held first.
+func TestIntegrationPhotosWithDeletes(t *testing.T) {
+	a := newAssigning(t, "myworld_plan_it_photos_deletes", "01itpd")
+	contentType, body := photoForm(testImage("png", 20, 10))
+	/* made is a new calendar with an event and two photos of one date; the second one is not the cover. */
+	made := func(t *testing.T) (owner authheader.User, calID string, remove, upload, replace, cover request) {
+		c := client{t: t, url: a.url}
+		owner = a.person(c)
+		calID = a.shared(c, owner)
+		calendarPath := "/api/v1/plan/calendars/" + calID
+		day := calendarPath + "/days/2026-12-14"
+		event := data(c.call(owner, "POST", "/api/v1/plan/events", item(calID, "일정", owner.ID), 200))["id"].(string)
+		var photoID string
+		for range 2 {
+			photoID = data(c.upload(owner, "POST", day+"/photos", testImage("png", 8, 8), 200))["id"].(string)
+		}
+		return owner, calID, request{method: "DELETE", path: "/api/v1/plan/events/" + event},
+			request{"POST", day + "/photos", contentType, body},
+			request{"PUT", calendarPath + "/photos/" + photoID, contentType, body},
+			request{"PUT", day + "/cover", "application/json", fmt.Sprintf(`{"photoId":%q}`, photoID)}
+	}
+	for _, name := range []string{"upload", "cover"} {
+		t.Run(name, func(t *testing.T) {
+			owner, calID, remove, upload, replace, cover := made(t)
+			other := upload
+			if name == "cover" {
+				other = cover
+			}
+			requests := []request{other, remove, replace}
+			statuses := make([]chan int, len(requests))
+			if err := platform.InTx(a.ctx, a.pool, func(tx platform.DB) error {
+				if _, err := tx.Exec(a.ctx, `SELECT id FROM pl_calendars WHERE id = $1 FOR UPDATE`, calID); err != nil {
+					return err
+				}
+				for i, q := range requests {
+					statuses[i] = make(chan int, 1)
+					go func() { statuses[i] <- client{t: t, url: a.url}.send(owner, q) }()
+					waitFor(t, func() bool { return lockWaiters(a.ctx, a.pool) == int64(i+1) }, q.method+" "+q.path+" waits for the calendar")
+				}
+				return nil
+			}); err != nil {
+				t.Fatal(err)
+			}
+			for i, q := range requests {
+				if got := <-statuses[i]; got != http.StatusOK {
+					t.Errorf("%s %s = %d, want 200", q.method, q.path, got)
+				}
+			}
+		})
+	}
 }
