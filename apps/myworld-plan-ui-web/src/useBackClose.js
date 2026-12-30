@@ -11,7 +11,7 @@ import { createBackLayers } from './backLayers.js';
 
 const backLayers = createBackLayers(window);
 
-/* 창이 떠 있다가 세션이 끊겨 로그인 화면으로 보낼 때 먼저 부른다 */
+/* 창이 떠 있다가 다른 페이지로 떠날 때(로그인 화면으로 보내기, 계정이 바뀌어 새로 열기) 먼저 부른다 */
 export const abandonBackEntry = () => backLayers.abandon();
 
 export function useBackClose(onBack, active = true) {

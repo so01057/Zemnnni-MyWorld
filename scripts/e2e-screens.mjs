@@ -1741,6 +1741,24 @@ const OPEN_DAY_PHOTOS = [{ css: '.calendar-cell.selected' }, { css: '.day-sheet-
 /* 앞서 한 주간 → 월간 바꾸기가 앞 페이지 구실을 한다. 창을 닫은 뒤의 뒤로 가기 한 번에 주간으로 돌아가면 기록에 헛도는 칸이 없다 */
 const WEEK_THEN_MONTH = [{ css: '.calendar-view-switch [role="radio"]:has-text("주간")' }, { css: '.calendar-view-switch [role="radio"]:has-text("월간")' }];
 const LEFT_TO_WEEK = [{ back: true }, { focus: '.calendar-view-switch [role="radio"][aria-checked="true"]:has-text("주간")' }];
+/* 일정 저장이 401을 받고 다시 받은 토큰은 다른 사용자의 것이다. 새로 연 화면은 처음 토큰으로 로그인돼 진짜 API를 쓴다 */
+const USER_CHANGES = () => {
+  let first;
+  const other = `h.${Buffer.from(JSON.stringify({ sub: 'e2e-fake-other' })).toString('base64url')}.s`;
+  return [
+    {
+      match: /\/plan\/events$/, method: 'POST',
+      respond: (route) => {
+        first = (route.request().headers().authorization ?? '').replace(/^Bearer /, '');
+        return route.fulfill({ status: 401, contentType: 'application/problem+json', body: JSON.stringify({ status: 401, code: 'E2E401' }) });
+      },
+    },
+    {
+      match: /\/api\/v1\/auth\/silent$/, method: 'POST',
+      respond: (route, calls) => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ success: true, data: { accessToken: calls === 1 ? other : first } }) }),
+    },
+  ];
+};
 const NO_DIALOG = 'body:not(:has([role="dialog"])) [aria-label="캘린더 옵션"]';
 const OPEN_WEEK = { css: '.calendar-view-switch [role="radio"]:has-text("주간")' };
 /* 지어낸 Pink 기간. 내 기록(어제~오늘)에 예정(내일~모레)이 이어지고, 상대 기간은 앞 주에서 넘어와 오늘 겹친다 */
@@ -2353,6 +2371,12 @@ const APPS = {
           OPEN_NEW_EVENT, { fill: [EVENT_TITLE, '지어낸 모르는 일정'] }, { click: '저장' },
           { focus: '[role="dialog"]:has([role="alert"]:has-text("저장됐는지 알 수 없어요. 달력에서 확인해 주세요.")) .btn-primary:enabled' }, { back: true }, { focused: '계속 쓰기' },
         ],
+      },
+      /* 창을 띄운 채 계정이 바뀌면 화면이 새로 열린다. 창이 쌓은 기록을 되돌리다 새로 열기를 취소하면 5초 안에 알림이 보이지 않는다 */
+      {
+        name: 'new-event-user-changed', seed: true, expectText: '다른 계정으로 로그인되어 화면을 새로 열었어요.', noText: ['지어낸 앞사람 일정', '연결이 늦어지고 있어요'],
+        fulfill: USER_CHANGES(),
+        actions: [OPEN_NEW_EVENT, { fill: [EVENT_TITLE, '지어낸 앞사람 일정'] }, { click: '저장' }, { css: '.mw-toast', shown: true }, { focus: NO_DIALOG }],
       },
       /* 별명을 적고 뒤로 가기나 Escape로 닫아도 저장돼, 다시 열면 남아 있다 */
       {
