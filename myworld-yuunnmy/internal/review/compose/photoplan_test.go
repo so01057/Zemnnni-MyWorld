@@ -62,7 +62,7 @@ func TestTheWriterPlacesPhotosByTheFlowAndTheFixesKeepItsOrder(t *testing.T) {
 
 	write := s.reqs[0]
 	for _, want := range []string{"사진 목록의 순서는 업로드 순서일 뿐 의미가 없다", "글 흐름에 맞게 다시 배치한다",
-		"외관·간판 → 매장 내부·분위기 → 메뉴판 → 시킨 메뉴 순서대로 음식 → 디저트·마무리", "세 단계로 일한다", `알 수 없으면 "모름"`,
+		"외관·간판 → 매장 내부·분위기 → 메뉴판 → 밑반찬 → 시킨 메뉴 순서대로 음식 → 메뉴 모름 음식(디저트·음료 등) → 기타", "세 단계로 일한다", `알 수 없으면 "모름"`,
 		"다른 메뉴 이야기를 그 사진 곁에 쓰지 않는다", "메뉴 이름을 지어 붙이지 않는다", "그 지정이 이긴다", `"photoPlan":[{"file":`,
 		"사람이 메뉴를 지정한 사진은 그 메뉴 문단 곁에", `"메뉴 아님"으로 지정한 사진은 매장·분위기 쪽에 둔다`} {
 		if !strings.Contains(write.System, want) {

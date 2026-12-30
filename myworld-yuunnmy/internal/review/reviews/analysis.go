@@ -16,6 +16,7 @@ import (
 const (
 	AnalysisNoCalls = "오늘 남은 Claude 호출을 초안 쓰기에 남겨 두느라 사진 %d장은 분석하지 못했어요. 작가가 사진을 직접 봅니다."
 	AnalysisFailed  = "사진 분석이 실패해 사진 %[2]d장은 분석 없이 작가가 직접 봅니다. (%[1]s)"
+	AnalysisSides   = "메뉴를 모르는 음식 사진 %d장은 밑반찬인지 다시 보지 못해 메뉴 모름으로 두었어요."
 	AnalysisSkipped = "분석 답에서 사진 %d장이 빠져 그 사진은 작가가 직접 봅니다."
 )
 
@@ -74,7 +75,8 @@ func (s *Service) lockAnalysis(id string) func() {
 
 /*
 analyze reads the review's photos that have no analysis made for its post type, BatchSize to a call,
-keeping each answer as it lands, then (but for a vlog, which lists no menu) reads the menu boards among the analysed photos whose names and prices are not
+keeping each answer as it lands, then (but for a vlog, which lists no menu) looks once more at old food
+photos of no known dish (readSides) and reads the menu boards among the analysed photos whose names and prices are not
 read yet. reserve is how many of today's calls must stay for what comes after (the draft): a call
 is made only while more than reserve remain. A failed call ends the run; the photos it did not
 reach stay without analysis and the report says so. It never fails: the draft goes on regardless.
@@ -91,10 +93,13 @@ func (s *Service) analyze(ctx context.Context, id, postType string, menus []bloc
 		return rep
 	}
 	rep.Total = len(photos)
-	var pending []Photo
+	var pending, sides []Photo
 	for _, p := range photos {
 		if p.AnalysisAt != nil && p.Analysis != nil && p.Analysis.For(postType) {
 			rep.Reused++
+			if sideUnchecked(p) {
+				sides = append(sides, p)
+			}
 		} else {
 			pending = append(pending, p)
 		}
@@ -133,14 +138,66 @@ func (s *Service) analyze(ctx context.Context, id, postType string, menus []bloc
 			rep.Analyzed++
 		}
 	}
-	if !stopped && rep.Note == "" && postType != blocks.PostVlog {
-		s.readMenus(ctx, id, reserve, &rep)
-	}
+	goOn := !stopped && rep.Note == "" && postType != blocks.PostVlog
 	rep.Missing = rep.Total - rep.Reused - rep.Analyzed
 	if rep.Missing > 0 && rep.Note == "" {
 		rep.Note = fmt.Sprintf(AnalysisSkipped, rep.Missing)
 	}
+	if goOn {
+		s.readSides(ctx, id, postType, sides, menus, reserve, &rep)
+		s.readMenus(ctx, id, reserve, &rep)
+	}
 	return rep
+}
+
+/*
+sideUnchecked reports whether p is a photo the analysis called food of no known dish before it could
+say side dish (T-40dp). A kind or a dish the owner set is never read again.
+*/
+func sideUnchecked(p Photo) bool {
+	e := p.Effective
+	return !p.Analysis.SideChecked && e.Kind != nil && *e.Kind == vision.KindFood && e.KindBy == vision.ByAnalysis && e.Menu == nil
+}
+
+/*
+readSides reads sides, the photos sideUnchecked found, once more, since they may be side dishes. An
+answer replaces the old analysis and marks it checked, so it happens once. A photo without an answer
+(no calls left, a failed call, left out) keeps the analysis it had, and the note says so.
+*/
+func (s *Service) readSides(ctx context.Context, id, postType string, sides []Photo, menus []blocks.Menu, reserve int, rep *compose.PhotoAnalysis) {
+	left := len(sides)
+	for start := 0; start < len(sides); start += vision.BatchSize {
+		batch := sides[start:min(start+vision.BatchSize, len(sides))]
+		if s.gone(ctx, id) || !s.callsLeft(ctx, reserve) {
+			break
+		}
+		in := s.inputs(ctx, id, batch, thumb.Thumb)
+		if len(in) == 0 {
+			continue
+		}
+		rep.Calls++
+		got, err := s.vision.AnalyzeFor(ctx, postType, in, menus)
+		if err != nil {
+			slog.WarnContext(ctx, "[Service] 밑반찬인지 다시 보기 실패, 메뉴 모름으로 둠", "reviewId", id, "err", truncate(err.Error(), 500))
+			break
+		}
+		for _, p := range batch {
+			x, ok := got[p.PhotoID]
+			if !ok {
+				continue
+			}
+			if err := s.store.SaveAnalysis(ctx, id, p.PhotoID, x); err != nil {
+				slog.WarnContext(ctx, "[Service] 사진 분석을 저장하지 못함", "reviewId", id, "photoId", p.PhotoID, "err", err)
+				continue
+			}
+			rep.Reused--
+			rep.Analyzed++
+			left--
+		}
+	}
+	if left > 0 && rep.Note == "" {
+		rep.Note = fmt.Sprintf(AnalysisSides, left)
+	}
 }
 
 /*

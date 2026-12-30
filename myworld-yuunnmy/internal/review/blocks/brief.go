@@ -94,7 +94,7 @@ type Photo struct {
 }
 
 /*
-PhotoInsight is a photo's analysis as the models read it: Kind is one of 외관, 내부, 메뉴판, 음식, 기타
+PhotoInsight is a photo's analysis as the models read it: Kind is one of 외관, 내부, 메뉴판, 밑반찬, 음식, 기타
 (empty when unknown), Menu the ordered dish (empty when none or unknown), each marked when the
 owner set it; Score is 1 to 5 and Note one line. A menu board read for names and prices has its lines.
 */
@@ -122,7 +122,7 @@ const (
 )
 
 /*
-PhotoNote is the writer's reading of one photo before it places it: Kind is one of 외관, 내부, 메뉴판, 음식, 기타,
+PhotoNote is the writer's reading of one photo before it places it: Kind is one of 외관, 내부, 메뉴판, 밑반찬, 음식, 기타,
 Menu the ordered dish it shows (MenuUnknown when the writer cannot tell), nil when it is no dish,
 and Note one line about what stands out.
 */
