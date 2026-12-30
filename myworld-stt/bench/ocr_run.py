@@ -74,7 +74,8 @@ ASK = "이 사진에 있는 글을 보이는 그대로 모두 옮겨 적어 줘.
 def vlm(pin, model, mmproj, prompt, extra=()):
     d = fetch(pin, WORK / "vlm")
     server = subprocess.Popen([str(BIN / "llama-server"), "-m", str(d / model), "--mmproj", str(d / mmproj), "-t", "4", "-c", "8192", "-np", "1",
-                               "--port", "8091", "--temp", "0", "--jinja", *extra], stdout=subprocess.DEVNULL, stderr=open(WORK / "server.log", "w"))
+                               "--port", "8091", "--temp", "0", "--jinja",
+                               "--cache-ram", "0", "--ctx-checkpoints", "0", "--no-cache-prompt", *extra], stdout=subprocess.DEVNULL, stderr=open(WORK / "server.log", "w"))
     for _ in range(300):
         try:
             urllib.request.urlopen("http://127.0.0.1:8091/health", timeout=5)
