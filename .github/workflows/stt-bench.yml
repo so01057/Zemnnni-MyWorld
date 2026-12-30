@@ -20,7 +20,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: stt-bench-${{ github.ref }}
+  group: stt-bench-${{ github.sha }}
   cancel-in-progress: false
 
 env:
@@ -34,7 +34,7 @@ defaults:
 
 jobs:
   plan:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 10
     outputs:
       asr: ${{ steps.pick.outputs.asr }}
@@ -58,7 +58,7 @@ jobs:
         id: pick
         working-directory: myworld-stt/bench
         env:
-          ONLY: ${{ inputs.only || 'asr:(small|cohere-nano|qwen3-asr-0.6b|buzz|funasr).*/(d|long10)$|diar:|ocr:(ppocr|tess|paddle|glm)' }}
+          ONLY: ${{ inputs.only || 'asr:cohere-nano.*/(d|long10)$|ocr:(ppocr|tess|paddle|glm)' }}
         run: |
           python - <<'PY' >> "$GITHUB_OUTPUT"
           import json, os, re
@@ -79,7 +79,7 @@ jobs:
   engines:
     needs: plan
     if: needs.plan.outputs.asr != '[]' || contains(needs.plan.outputs.ocr, 'vl') || contains(needs.plan.outputs.ocr, 'glm') || contains(needs.plan.outputs.ocr, 'qwen')
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 45
     strategy:
       matrix:
@@ -124,7 +124,7 @@ jobs:
   speech-data:
     needs: plan
     if: needs.plan.outputs.asr != '[]' || needs.plan.outputs.diar != '[]'
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
@@ -148,7 +148,7 @@ jobs:
   ocr-data:
     needs: plan
     if: needs.plan.outputs.ocr != '[]'
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
@@ -173,7 +173,7 @@ jobs:
   convert:
     needs: [plan, engines]
     if: needs.plan.outputs.asr != '[]'
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 60
     strategy:
       fail-fast: false
@@ -223,7 +223,7 @@ jobs:
     needs: [plan, engines, speech-data, convert]
     # 모델 하나가 바뀌지 못해도 나머지는 잰다
     if: ${{ !cancelled() && needs.speech-data.result == 'success' && needs.plan.outputs.asr_parts != '[]' }}
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 350
     strategy:
       fail-fast: false
@@ -270,7 +270,7 @@ jobs:
   diar:
     needs: [plan, speech-data]
     if: needs.plan.outputs.diar != '[]'
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 350
     strategy:
       fail-fast: false
@@ -323,7 +323,7 @@ jobs:
   talk:
     needs: [plan, engines, speech-data, convert, diar]
     if: ${{ !cancelled() && needs.plan.outputs.talk != '[]' && needs.speech-data.result == 'success' }}
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 90
     strategy:
       fail-fast: false
@@ -373,7 +373,7 @@ jobs:
   ocr:
     needs: [plan, engines, ocr-data]
     if: ${{ !cancelled() && needs.ocr-data.result == 'success' }}
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 350
     strategy:
       fail-fast: false
@@ -423,7 +423,7 @@ jobs:
   report:
     needs: [asr, diar, talk, ocr]
     if: ${{ !cancelled() }}
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
