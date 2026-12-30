@@ -28,12 +28,12 @@
 
 *, *::before, *::after { box-sizing: border-box; }
 
+/* 글자 크기를 px로 박지 않는다. html이 브라우저의 글자 설정을 따르고, 나머지는 물려받거나 rem·em으로 쓴다 */
 html, body {
   margin: 0;
   background: var(--mw-color-bg-base);
   color: var(--mw-color-text-primary);
   font-family: 'Pretendard', -apple-system, BlinkMacSystemFont, sans-serif;
-  font-size: 16px;
   line-height: 1.6;
   -webkit-text-size-adjust: 100%;
 }
@@ -59,7 +59,8 @@ a { color: var(--mw-color-primary-text); }
   padding: var(--space-md);
 }
 
-/* 글자를 키우면 칸이 글보다 좁아지지 않게 하고, 모자라면 묶음 안에서 넘긴다 */
+/* 글자를 키우면 칸이 글보다 좁아지지 않게 하고, 모자라면 다음 줄로 넘긴다(공통 묶음은 가로로 밀려 글이 잘려 보인다) */
+.app-main .mw-segmented { flex-wrap: wrap; }
 .app-main .mw-segmented-stretch .mw-segmented-option { min-width: max-content; }
 
 .stack { display: flex; flex-direction: column; gap: var(--space-md); }
@@ -165,7 +166,7 @@ a { color: var(--mw-color-primary-text); }
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 22px; height: 22px;
+  width: 1.375rem; height: 1.375rem;
   margin-top: 1px;
   border-radius: 50%;
   border: 2px solid currentColor;
@@ -234,6 +235,7 @@ a { color: var(--mw-color-primary-text); }
 }
 .review-link:hover .review-name { text-decoration: underline; }
 .review-name { font-weight: 700; font-size: 1.05rem; word-break: break-word; }
+.review-meta .chip { white-space: normal; overflow-wrap: anywhere; }
 .review-meta { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-sm); color: var(--mw-color-text-muted); font-size: 0.9rem; }
 /* 같은 가게 구분·만든 때·지우기(T-40cz) */
 .review-nth { font-weight: 600; color: var(--mw-color-text-secondary); font-size: 0.95rem; }
@@ -312,9 +314,9 @@ a { color: var(--mw-color-primary-text); }
 .input[aria-invalid="true"] { border-color: var(--mw-color-warning); }
 .input:disabled, .input[readonly] { background: var(--mw-color-bg-raised); color: var(--mw-color-text-secondary); }
 .textarea { resize: vertical; line-height: 1.5; }
-.mono { font-family: var(--font-mono); font-size: 0.88rem; }
-/* 입력칸 글자는 16px 이상(iOS가 16px 아래 입력칸에 초점을 주면 화면을 확대한다) */
-.input.mono { font-size: 16px; }
+.mono { font-family: var(--font-mono); font-size: 0.88rem; overflow-wrap: anywhere; }
+/* 입력칸 글자는 1rem(16px) 이상(iOS가 16px 아래 입력칸에 초점을 주면 화면을 확대한다) */
+.input.mono { font-size: 1rem; }
 .select { width: auto; min-width: 140px; }
 .form-actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-sm); margin-top: var(--space-md); }
 
@@ -324,16 +326,17 @@ a { color: var(--mw-color-primary-text); }
 .stack-sm { display: flex; flex-direction: column; gap: var(--space-sm); }
 .points { display: flex; flex-direction: column; gap: var(--space-sm); margin-top: var(--space-sm); }
 .point-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--space-xs); }
-.point-row { display: grid; grid-template-columns: 1.6em 1fr auto; align-items: start; gap: var(--space-xs); }
-.point-bullet { line-height: var(--tap); text-align: right; color: var(--mw-color-text-muted); font-size: 0.85rem; }
-.point-field { min-width: 0; }
+/* 글자를 키워 칸이 8rem보다 좁아지면 지우기(✕)가 아랫줄로 간다 */
+.point-row, .menu-row { display: flex; flex-wrap: wrap; align-items: flex-start; gap: var(--space-xs); }
+.point-row > .btn-icon, .menu-row > .btn-icon { margin-left: auto; }
+.point-bullet { flex: none; width: 1.6rem; line-height: calc(var(--tap) + (1rem - 16px) * 1.6); text-align: right; color: var(--mw-color-text-muted); font-size: 0.85rem; }
+.point-field, .menu-fields { flex: 1 1 min(8rem, 100% - 1.6rem - var(--space-xs)); min-width: 0; }
 .points-foot { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-sm); }
 /* 시킨 메뉴 줄: 이름(넓게)과 가격(짧게)을 한 줄에. 폰에서도 나란히 */
 .menus { display: flex; flex-direction: column; gap: var(--space-sm); margin-top: var(--space-sm); }
 .menu-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--space-xs); }
-.menu-row { display: grid; grid-template-columns: 1.6em 1fr auto; align-items: start; gap: var(--space-xs); }
 /* 글자를 키워 이름 칸이 8em보다 좁아지면 가격이 아랫줄로 간다 */
-.menu-fields { display: flex; flex-wrap: wrap; gap: var(--space-xs); min-width: 0; }
+.menu-fields { display: flex; flex-wrap: wrap; gap: var(--space-xs); }
 .menu-fields .input { min-width: 0; }
 .menu-fields .menu-name { flex: 1 1 8em; width: auto; }
 .menu-fields .menu-price { flex: 0 1 6.5em; }
@@ -432,15 +435,19 @@ a { color: var(--mw-color-primary-text); }
 .concept-card:hover, .concept-card:has(input:checked) { background: var(--mw-color-bg-raised); }
 .concept-card:has(input:focus-visible) { outline: 2px solid var(--mw-color-primary-text); outline-offset: 2px; }
 .concept-card:has(input:disabled) { cursor: not-allowed; color: var(--mw-color-text-muted); }
-.concept-card input { width: 20px; height: 20px; margin: 3px 0 0; flex: none; accent-color: var(--mw-color-primary); }
+.concept-card input { width: 1.25rem; height: 1.25rem; margin: 0.1875rem 0 0; flex: none; accent-color: var(--mw-color-primary); }
 .concept-text { display: flex; flex-direction: column; min-width: 0; }
 .concept-name { font-weight: 700; word-break: break-word; }
 .concept-desc { color: var(--mw-color-text-secondary); font-size: 0.9rem; }
 
-/* 하단 고정 바: 페이지 끝까지 화면 바닥에 붙어 있다(sticky라 마지막 내용을 가리지 않는다) */
+/*
+ * 하단 고정 바: 페이지 끝까지 화면 바닥에 붙어 있다(sticky라 마지막 내용을 가리지 않는다).
+ * 화면이 글자 16개 폭보다 좁으면(글자 200%의 폰. 100%에서는 256px) 안내가 뜬 바가 화면의 40%를 넘게 덮으므로, bottom이 음수가 되어 붙지 않고
+ * 내용 끝에 놓인다(lib/scrollPadding.js가 이 값을 읽는다). @media의 em은 앱의 글자 크기를 따르지 않고, 본문을 @container로 만들면 내용이 바뀔 때 스크롤 자리가 달라진다
+ */
 .action-bar {
   position: sticky;
-  bottom: 0;
+  bottom: min(0px, (100vw - 16rem) * 999);
   z-index: 5;
   margin: 0 calc(-1 * var(--space-md)) calc(-1 * var(--space-md));
   padding: var(--space-sm) var(--space-md) calc(var(--space-sm) + env(safe-area-inset-bottom, 0px));
@@ -536,7 +543,7 @@ a { color: var(--mw-color-primary-text); }
 /* 사진마다 메뉴 고르기(T-40be): 폰 두 칸에서도 손가락으로 누르기 쉬운 높이, 긴 메뉴 이름은 select 안에서 말줄임 */
 .photo-menu { display: flex; align-items: center; gap: var(--space-xs); min-width: 0; }
 .photo-menu-label { flex: none; font-size: 0.8rem; color: var(--mw-color-text-secondary); }
-.photo-menu-select { flex: 1; min-width: 0; min-height: var(--tap); padding: 8px 10px; font-size: 16px; text-overflow: ellipsis; }
+.photo-menu-select { flex: 1; min-width: 0; min-height: var(--tap); padding: 8px 10px; font-size: 1rem; text-overflow: ellipsis; }
 /* 사진 칸은 어느 폭에서나 좁아 라벨을 위로 올린다. select가 한 줄 전체를 써 말줄임이 덜 생긴다 */
 .photo-grid .photo-menu { flex-direction: column; align-items: stretch; gap: 2px; }
 .photo-grid .photo-menu-select { flex: none; padding-inline: 8px; }
@@ -550,7 +557,8 @@ a { color: var(--mw-color-primary-text); }
 /* 휴대폰: 사진은 두 칸, 바깥 여백을 줄인다 */
 @media (max-width: 520px) {
   .app-main { padding: var(--space-sm); }
-  .photo-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  /* 두 칸. 글자를 키워 한 칸이 7rem보다 좁아지면 한 칸 */
+  .photo-grid { grid-template-columns: repeat(auto-fill, minmax(max(50% - var(--space-sm), min(7rem, 100%)), 1fr)); }
   .concept-grid { grid-template-columns: 1fr; }
   .action-bar { margin: 0 calc(-1 * var(--space-sm)) calc(-1 * var(--space-sm)); padding-left: var(--space-sm); padding-right: var(--space-sm); }
 }
@@ -762,13 +770,13 @@ a { color: var(--mw-color-primary-text); }
 .autopost-progress { margin-top: var(--space-sm); }
 .autopost-bar { height: 8px; border-radius: var(--radius-sm); background: var(--mw-color-bg-raised); border: 1px solid var(--mw-color-border); overflow: hidden; }
 .autopost-bar-fill { display: block; height: 100%; background: var(--mw-color-primary); transition: width 0.2s linear; }
-.autopost-steps { margin: var(--space-sm) 0 0; padding-left: 1.4em; display: flex; flex-direction: column; gap: var(--space-xs); line-height: 1.6; }
+.autopost-steps { overflow-wrap: anywhere; margin: var(--space-sm) 0 0; padding-left: 1.4em; display: flex; flex-direction: column; gap: var(--space-xs); line-height: 1.6; }
 @media (max-width: 720px) { .autopost-pc-only { display: block; } }
 @media (prefers-reduced-motion: reduce) { .autopost-bar-fill { transition: none; } }
 /* 작가에게 의견(T-40br) */
 .feedback-card { display: flex; flex-direction: column; gap: var(--space-sm); }
 .feedback-card .section-title { margin: 0; }
-.feedback-input { font-size: 16px; min-height: 6em; }
+.feedback-input { font-size: 1rem; min-height: 6em; }
 .feedback-foot { display: flex; }
 .owner-feedback { white-space: pre-wrap; overflow-wrap: anywhere; margin: var(--space-xs) 0; }
 .draft-toolbar .select { max-width: 100%; }

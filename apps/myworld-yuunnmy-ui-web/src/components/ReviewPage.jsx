@@ -35,7 +35,7 @@ import {
 import { FIELD_NAMES, bodyToSend, clashText, loadClash, lostSave, mergeAnswer, seeClash, sentFields, shownClash, unsavedFields } from '../lib/merge.js';
 import { DRAFT_HELD_TEXT, photoSaves } from '../lib/photoSaves.js';
 import {
-  SLOW_TEXT, UNREAD_TEXT, WRITE_WAITING_TEXT, draftBlockText, findCreated, isRefused, isSaved, isStartUnsure, refusedStart, sendWrite, settleWrite, startResult, tellWhenSlow, unsureSave, withDeadlines,
+  SLOW_TEXT, UNREAD_TEXT, WRITE_WAITING_TEXT, draftBlockText, saveBlockText, findCreated, isRefused, isSaved, isStartUnsure, refusedStart, sendWrite, settleWrite, startResult, tellWhenSlow, unsureSave, withDeadlines,
 } from '../lib/draftStart.js';
 import { createPhotoGate, createReadGate, withoutPhotos } from '../lib/readGate.js';
 import { summary } from '../lib/uploadQueue.js';
@@ -1254,7 +1254,12 @@ export function ReviewPage({ reviews: api, accessToken, reviewId }) {
             <p className="saved" role="status">{slowText || (barError || draftError || unread || canCheck ? '' : barText)}</p>
           </div>
           <div className="action-bar-buttons">
-            <button type="button" className="btn btn-secondary" disabled={!!busy} onClick={save}>{busy === 'save' ? '저장 중…' : '저장'}</button>
+            {/* disabled면 저장하는 동안 포커스를 잃는다 */}
+            <button type="button" className="btn btn-secondary" aria-disabled={busy ? true : undefined} aria-describedby={busy ? fid('save-block') : undefined}
+                    onClick={() => { if (!busy) save(); }}>
+              {busy === 'save' ? '저장 중…' : '저장'}
+            </button>
+            {busy && <span className="visually-hidden" id={fid('save-block')}>{saveBlockText({ busy, late })}</span>}
             <button type="button" className="btn btn-primary action-main" aria-disabled={blocked || undefined}
                     aria-describedby={drafting && !canCheck ? 'drafting-reason' : blockText ? fid('draft-block') : undefined}
                     onClick={() => { if (!blocked) (canCheck ? nudge.current : unread ? checkAgain : makeDraft)(); }}>

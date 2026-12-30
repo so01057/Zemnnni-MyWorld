@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { ANSWER_WAIT_MS, NOT_STARTED_TEXT, SLOW_ASK_MS, draftBlockText, isStartUnsure, refusedStart, startResult, tellWhenSlow, withDeadline, withDeadlines } from './draftStart.js';
+import { ANSWER_WAIT_MS, NOT_STARTED_TEXT, SLOW_ASK_MS, draftBlockText, isStartUnsure, refusedStart, saveBlockText, startResult, tellWhenSlow, withDeadline, withDeadlines } from './draftStart.js';
 import { errorText } from './messages.js';
 import { createPhotoSaves } from './photoSaves.js';
 import { createReadGate } from './readGate.js';
@@ -151,6 +151,12 @@ test('막힌 단추에는 늘 까닭이 있고, 누를 수 있으면 없다', ()
   for (const busy of ['draft', 'check', 'save']) assert.match(draftBlockText({ busy, waitingUploads: false }), /지금은 누를 수 없어요/);
   assert.match(draftBlockText({ busy: null, waitingUploads: true }), /사진을 올리는 중/);
   assert.equal(draftBlockText({ busy: null, waitingUploads: false }), '');
+});
+
+test('"저장"이 막힌 동안에는 언제나 까닭이 있다', () => {
+  for (const late of [null, 'check', 'waiting', 'unread']) for (const busy of ['draft', 'check', 'save']) assert.match(saveBlockText({ busy, late }), /지금은 누를 수 없어요/);
+  assert.match(saveBlockText({ busy: 'save', late: 'unread' }), /다시 확인/);
+  assert.equal(saveBlockText({ busy: null, late: null }), '');
 });
 
 test('기다리는 글은 1초가 되어야 보이고, 그전에 끝나면 보이지 않는다', async (t) => {
