@@ -1,6 +1,7 @@
 package com.zemnnni.gateway;
 
 import com.zemnnni.common.util.JwtUtils;
+import com.zemnnni.gateway.filter.HeaderSanitizerFilter;
 import io.jsonwebtoken.Claims;
 import io.netty.handler.codec.http.HttpHeaders;
 import org.junit.jupiter.api.AfterAll;
@@ -9,11 +10,14 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.mock.mockito.MockBean;
 import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.data.redis.core.ReactiveStringRedisTemplate;
 import org.springframework.data.redis.core.ReactiveValueOperations;
+import org.springframework.mock.http.server.reactive.MockServerHttpRequest;
+import org.springframework.mock.web.server.MockServerWebExchange;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.web.reactive.socket.WebSocketMessage;
@@ -38,7 +42,9 @@ import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.atomic.AtomicReference;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.startsWith;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.Mockito.mock;
 
@@ -56,6 +62,9 @@ class GatewayHeaderDeliveryTest {
     private static final String OTHER = "01KQZ4V8T9W2X3Y4Z5A6B7C8DB";
     private static final String BODY = "{\"upTo\":\"1\"}";
     private static final List<String> IDENTITY_NAMES = List.of("x-user-id", "x-user-role", "x-user-token-iat", "x-user-token-exp");
+    private static final List<String> API_KEY_NAMES = List.of("x-auth-method", "x-api-key-id");
+    private static final String API_KEY = "mwk_" + "a".repeat(43);
+    private static final String API_KEY_ID = "01KQZ4V8T9W2X3Y4Z5A6B7C8DD";
 
     private static final List<Map<String, List<String>>> RECEIVED = new CopyOnWriteArrayList<>();
     private static final List<String> RECEIVED_BODIES = new CopyOnWriteArrayList<>();
@@ -98,6 +107,9 @@ class GatewayHeaderDeliveryTest {
         ReactiveValueOperations<String, String> values = mock(ReactiveValueOperations.class);
         given(reactiveStringRedisTemplate.opsForValue()).willReturn(values);
         given(values.get(anyString())).willReturn(Mono.empty());
+        given(values.get(startsWith("auth:apikey:"))).willReturn(Mono.just(
+                "{\"userId\":\"" + USER + "\",\"keyId\":\"" + API_KEY_ID + "\",\"scopes\":[\"notify:send\"]}"));
+        given(values.set(anyString(), anyString(), any(Duration.class))).willReturn(Mono.just(true));
         RECEIVED.clear();
         RECEIVED_BODIES.clear();
         token = JwtUtils.generateToken(USER, "USER");
@@ -147,9 +159,49 @@ class GatewayHeaderDeliveryTest {
 
     @ParameterizedTest
     @EnumSource(ConnectionStyle.class)
+    @DisplayName("개인 API 키로 온 요청에 게이트웨이가 붙인 헤더가 모두 서비스에 닿고, 키는 닿지 않는다")
+    void apiKeyHeadersReachService(final ConnectionStyle style) throws IOException {
+        assertThat(sendByKey(List.of("Connection: keep-alive"))).startsWith("HTTP/1.1 200");
+        Map<String, List<String>> expected = RECEIVED.get(0);
+        assertThat(expected)
+                .containsEntry("x-user-id", List.of(USER))
+                .containsEntry("x-auth-method", List.of("api-key"))
+                .containsEntry("x-api-key-id", List.of(API_KEY_ID))
+                .doesNotContainKeys("x-api-key", "x-user-role", "x-user-token-iat", "x-user-token-exp");
+
+        List<String> options = new ArrayList<>(List.of("keep-alive", "x-api-key"));
+        options.addAll(expected.keySet());
+        List<String> outside = new ArrayList<>(style.lines(options));
+        outside.addAll(List.of("x-user-id: " + OTHER, "X-AUTH-METHOD: token", "x-auth-method: x", "X-Api-Key-Id: forged"));
+        assertThat(sendByKey(outside)).startsWith("HTTP/1.1 200");
+
+        assertThat(RECEIVED).hasSize(2);
+        assertThat(RECEIVED.get(1)).isEqualTo(expected);
+        assertThat(RECEIVED_BODIES).containsExactly(BODY, BODY);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"Close", "Keep-Alive", "Upgrade", "CLOSE", "close"})
+    @DisplayName("Connection에는 연결 관리용 이름만 대소문자와 상관없이 남긴다")
+    void connectionOptionsAreKeptInAnyCase(final String option) {
+        MockServerWebExchange exchange = MockServerWebExchange.from(
+                MockServerHttpRequest.get("/notify/health").header("Connection", option + ", X-Trace-Id"));
+        AtomicReference<List<String>> kept = new AtomicReference<>();
+
+        new HeaderSanitizerFilter().filter(exchange, passed -> {
+            kept.set(passed.getRequest().getHeaders().getConnection());
+            return Mono.empty();
+        }).block();
+
+        assertThat(kept.get()).containsExactly(option);
+    }
+
+    @ParameterizedTest
+    @EnumSource(ConnectionStyle.class)
     @DisplayName("밖에서 보낸 식별 헤더는 버려지고, 로그인한 요청에는 토큰의 값만 닿는다")
     void outsideIdentityIsDropped(final ConnectionStyle style) throws IOException {
         List<String> outside = new ArrayList<>(style.lines(IDENTITY_NAMES));
+        outside.addAll(List.of("x-auth-method: api-key", "X-AUTH-METHOD: x", "X-Api-Key-Id: forged"));
         outside.addAll(List.of("x-user-id: " + OTHER, "X-USER-ID: " + OTHER, "X-User-Role: ADMIN",
                 "X-User-Token-Iat: 1", "X-User-Token-Exp: 9999999999"));
 
@@ -164,6 +216,7 @@ class GatewayHeaderDeliveryTest {
                 .containsEntry("x-user-token-iat", List.of(String.valueOf(claims.getIssuedAt().getTime() / 1000L)))
                 .containsEntry("x-user-token-exp", List.of(String.valueOf(claims.getExpiration().getTime() / 1000L)));
         assertThat(RECEIVED.get(1)).doesNotContainKeys(IDENTITY_NAMES.toArray(String[]::new));
+        assertThat(RECEIVED).allSatisfy(received -> assertThat(received).doesNotContainKeys(API_KEY_NAMES.toArray(String[]::new)));
     }
 
     @ParameterizedTest
@@ -219,6 +272,13 @@ class GatewayHeaderDeliveryTest {
                 "Content-Type: application/json", "Content-Length: " + BODY.length()));
         lines.addAll(extraLines);
         return send("POST /api/v1/notify/rooms/plan/read HTTP/1.1", lines, BODY);
+    }
+
+    private String sendByKey(final List<String> extraLines) throws IOException {
+        List<String> lines = new ArrayList<>(List.of("X-Api-Key: " + API_KEY, "X-Trace-Id: delivery-test-1",
+                "Content-Type: application/json", "Content-Length: " + BODY.length()));
+        lines.addAll(extraLines);
+        return send("POST /api/v1/notify/send HTTP/1.1", lines, BODY);
     }
 
     private String send(final String requestLine, final List<String> lines, final String body) throws IOException {

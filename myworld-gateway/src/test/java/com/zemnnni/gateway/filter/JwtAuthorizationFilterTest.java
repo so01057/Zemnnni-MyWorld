@@ -101,7 +101,10 @@ class JwtAuthorizationFilterTest {
         ResourceBundleMessageSource messageSource = new ResourceBundleMessageSource();
         messageSource.setBasenames("common-messages");
         messageSource.setDefaultEncoding("UTF-8");
-        return new JwtAuthorizationFilter(reactiveStringRedisTemplate, new GatewayProblemWriter(messageSource),
+        RedisValueLookup lookup = new RedisValueLookup(reactiveStringRedisTemplate);
+        ApiKeyAuthenticator apiKeys = new ApiKeyAuthenticator(lookup, reactiveStringRedisTemplate,
+                new ApiKeyRateLimitProperties(60, 20, 1000), System::nanoTime);
+        return new JwtAuthorizationFilter(lookup, apiKeys, new GatewayProblemWriter(messageSource),
                 investOwnerCheckEnabled, investOwnerUserId, yuunnmyAllowedCheckEnabled, yuunnmyAllowedUserIds);
     }
 
@@ -1402,7 +1405,7 @@ class JwtAuthorizationFilterTest {
         stubNoLogout(USER_ID);
         GatewayFilterChain chain = mock(GatewayFilterChain.class);
         IllegalStateException upstreamError = new IllegalStateException("뒤 서비스 오류");
-        given(chain.filter(any())).willReturn(Mono.delay(LogoutMarkerLookup.LIMIT.plusMillis(500)).then())
+        given(chain.filter(any())).willReturn(Mono.delay(RedisValueLookup.LIMIT.plusMillis(500)).then())
                 .willReturn(Mono.error(upstreamError));
 
         MockServerWebExchange slow = exchangeWithToken("/api/v1/portfolios", USER_ID, "USER");

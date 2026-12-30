@@ -20,7 +20,7 @@ import java.util.concurrent.atomic.AtomicInteger;
  * @작성자 : zemnnni
  * @파일명 : FakeRedis
  * @작성일 : 2026-12-27
- * @설명 : 게이트웨이가 쓰는 만큼(연결 인사, PING, GET)만 답하는 가짜 Redis. 멈춤(연결은 받고 답하지 않음), 꺼짐(연결 거절), 느림을 흉내 낸다.
+ * @설명 : 게이트웨이가 쓰는 만큼(연결 인사, PING, GET, SET)만 답하는 가짜 Redis. 멈춤(연결은 받고 답하지 않음), 꺼짐(연결 거절), 느림을 흉내 낸다.
  *        같은 포트로 다시 켤 수 있다.
  */
 final class FakeRedis {
@@ -28,11 +28,14 @@ final class FakeRedis {
     private final int port;
     private final Map<String, String> values = new ConcurrentHashMap<>();
     private final Set<Socket> connections = ConcurrentHashMap.newKeySet();
+    private final Map<String, String> expirySeconds = new ConcurrentHashMap<>();
+    private final AtomicInteger sets = new AtomicInteger();
     private final AtomicInteger gets = new AtomicInteger();
     private final Object pauseLock = new Object();
     private ServerSocket server;
     private boolean paused;
     private volatile long delayMs;
+    private volatile boolean refusingSets;
 
     FakeRedis() {
         try (ServerSocket probe = new ServerSocket(0, 1, InetAddress.getLoopbackAddress())) {
@@ -53,6 +56,28 @@ final class FakeRedis {
 
     void put(final String key, final String value) {
         values.put(key, value);
+    }
+
+    String value(final String key) {
+        return values.get(key);
+    }
+
+    void remove(final String key) {
+        values.remove(key);
+    }
+
+    /* 받은 SET의 수. 거절한 것도 센다 */
+    int sets() {
+        return sets.get();
+    }
+
+    /* SET에 함께 온 EX 값(초). 없으면 null */
+    String expirySeconds(final String key) {
+        return expirySeconds.get(key);
+    }
+
+    void refuseSets(final boolean refuse) {
+        refusingSets = refuse;
     }
 
     void delay(final long millis) {
@@ -143,6 +168,17 @@ final class FakeRedis {
                 gets.incrementAndGet();
                 String value = values.get(command[1]);
                 yield value == null ? "$-1\r\n" : "$" + value.length() + "\r\n" + value + "\r\n";
+            }
+            case "SET" -> {
+                sets.incrementAndGet();
+                if (refusingSets) {
+                    yield "-ERR refused\r\n";
+                }
+                values.put(command[1], command[2]);
+                if (command.length > 4 && "EX".equalsIgnoreCase(command[3])) {
+                    expirySeconds.put(command[1], command[4]);
+                }
+                yield "+OK\r\n";
             }
             default -> "+OK\r\n";
         };

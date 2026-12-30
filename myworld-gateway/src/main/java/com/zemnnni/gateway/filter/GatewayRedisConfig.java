@@ -35,7 +35,7 @@ class GatewayRedisConfig {
     private static final Duration CONNECT_LIMIT = Duration.ofSeconds(2);
     private static final Duration COMMAND_LIMIT = Duration.ofSeconds(2);
 
-    /* 답을 기다리는 명령의 상한(넘치면 바로 거절). 멈춘 Redis에는 LogoutMarkerLookup이 확인하는 명령 하나씩만 보내므로 마지막 안전장치다 */
+    /* 답을 기다리는 명령의 상한(넘치면 바로 거절). 멈춘 Redis에는 RedisValueLookup이 확인하는 명령 하나씩만 보내므로 마지막 안전장치다 */
     private static final int MAX_PENDING_COMMANDS = 10_000;
 
     private static final Duration RECONNECT_INTERVAL = Duration.ofMillis(500);

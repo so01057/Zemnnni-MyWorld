@@ -39,9 +39,8 @@ public class GatewayProblemWriter {
     public Mono<Void> write(final ServerWebExchange exchange, final ErrorCode errorCode, final HttpStatusCode status) {
         String detail = messageSource.getMessage(errorCode.getMessageKey(), null, null, resolveLocale(exchange));
         String traceId = exchange.getRequest().getHeaders().getFirst(TraceId.HEADER);
-        /* instance는 디코드하지 않은 경로로 쓴다(디코드한 값은 주소로 쓸 수 없는 글자를 담을 수 있다) */
-        ProblemDetail problem = ProblemDetails.of(errorCode, detail, exchange.getRequest().getURI().getRawPath(),
-                traceId != null ? traceId : TraceId.generate());
+        /* 요청의 주소를 되돌려 주지 않는다(instance 없음) */
+        ProblemDetail problem = ProblemDetails.of(errorCode, detail, null, traceId != null ? traceId : TraceId.generate());
         problem.setStatus(status.value());
         byte[] body = ProblemDetails.toJsonBytes(problem);
 
