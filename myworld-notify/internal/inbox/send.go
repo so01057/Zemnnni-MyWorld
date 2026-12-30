@@ -33,7 +33,7 @@ const (
 
 	maxSendBody = 16 << 10
 
-	/* Bounds the storing of one request, which goes on when the caller goes away. */
+	/* Bounds the storing of one request whose caller stays. One whose caller left ends sooner (leftGrace). */
 	sendStoreTimeout = 10 * time.Second
 )
 
@@ -94,8 +94,7 @@ func (s *Service) Send(ctx context.Context, userID string, in SendInput) (*Sent,
 	if err := e.Validate(); err != nil {
 		return nil, false, contractError(err)
 	}
-	/* A caller that leaves halfway must not leave a stored notification nobody was told about. */
-	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), sendStoreTimeout)
+	ctx, cancel := context.WithTimeout(ctx, sendStoreTimeout)
 	defer cancel()
 	/* A second round only when the earlier one was deleted between the insert and the lookup. */
 	for range 2 {

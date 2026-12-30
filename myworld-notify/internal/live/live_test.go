@@ -107,8 +107,16 @@ func (f *fakeFeed) Events(_ context.Context, s Signal) ([]Event, error) {
 	}
 	return []Event{
 		{Name: "thing", ID: s.ID, Data: map[string]string{"user": s.UserID, "pad": f.pad}},
-		{Name: "count", Data: map[string]int{"n": 1}},
 	}, nil
+}
+
+func (f *fakeFeed) State(context.Context, string) ([]Event, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.evErr != nil {
+		return nil, f.evErr
+	}
+	return []Event{{Name: "count", Data: map[string]int{"n": 1}}}, nil
 }
 
 /* pod is one Live behind an HTTP server, the way app mounts it. */
@@ -498,7 +506,7 @@ func TestAFullBufferEndsOnlyThatConnection(t *testing.T) {
 func TestAWindowThatStopsReadingIsDropped(t *testing.T) {
 	logs := captureLogs(t)
 	bus, feed := newMemBus(), &fakeFeed{pad: strings.Repeat("x", 256<<10)}
-	p := startPod(t, bus, feed, Options{Buffer: 1024, WriteTimeout: 200 * time.Millisecond})
+	p := startPod(t, bus, feed, Options{Buffer: 1024, WriteTimeout: 200 * time.Millisecond, StateEvery: time.Millisecond})
 	reading := open(t, p, userA, "")
 	reading.next(t)
 	/* The stalled window never reads its body. Its buffer is too large to fill here, so what ends it is a write that runs out of time. */

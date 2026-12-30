@@ -14,13 +14,20 @@ const Channel = "myworld:notify:live"
 
 type redisTransport struct {
 	rdb *redis.Client
+	/* Shares rdb's connections, and stops waiting for an answer when the ctx ends. go-redis does not by itself. */
+	pub *redis.Client
 }
 
 // NewRedisTransport carries signals over Redis Pub/Sub.
-func NewRedisTransport(rdb *redis.Client) Transport { return redisTransport{rdb: rdb} }
+func NewRedisTransport(rdb *redis.Client) Transport {
+	/* WithTimeout gives the copy its own options, so this changes nothing for rdb. */
+	pub := rdb.WithTimeout(rdb.Options().ReadTimeout)
+	pub.Options().ContextTimeoutEnabled = true
+	return redisTransport{rdb: rdb, pub: pub}
+}
 
 func (t redisTransport) Publish(ctx context.Context, payload string) error {
-	return t.rdb.Publish(ctx, Channel, payload).Err()
+	return t.pub.Publish(ctx, Channel, payload).Err()
 }
 
 /*

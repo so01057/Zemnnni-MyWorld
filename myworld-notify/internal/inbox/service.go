@@ -78,7 +78,7 @@ type ReadResult struct {
 
 /* store is what the service needs from the data layer (Repository). */
 type store interface {
-	Insert(ctx context.Context, id string, e notifyevent.Event, at time.Time) (bool, error)
+	Insert(ctx, write context.Context, id string, e notifyevent.Event, at time.Time) (bool, error)
 	Rooms(ctx context.Context, userID string) ([]Room, error)
 	List(ctx context.Context, userID, service, before string, limit int) ([]Notification, error)
 	MarkRead(ctx context.Context, userID, service, upTo string, at time.Time) error
@@ -111,6 +111,33 @@ func NewService(repo store, out Announcer, sendKeep int) *Service {
 /* trimTimeout bounds the removal of older notifications after a save, so it cannot hold the answer back for long. */
 const trimTimeout = 2 * time.Second
 
+/* leftGrace is how long the writes of a save may still hold a database connection after its caller went away. */
+const leftGrace = 3 * time.Second
+
+/*
+outlive returns a context for work that a caller who goes away must not cut off at once: it ends
+leftGrace after ctx was canceled. A deadline of ctx stays as it is.
+*/
+func outlive(ctx context.Context) (context.Context, context.CancelFunc) {
+	out, cancel := context.WithCancel(context.WithoutCancel(ctx))
+	stopDeadline := func() {}
+	if at, ok := ctx.Deadline(); ok {
+		out, stopDeadline = context.WithDeadline(out, at)
+	}
+	stop := context.AfterFunc(ctx, func() {
+		select {
+		case <-time.After(leftGrace):
+			cancel()
+		case <-out.Done():
+		}
+	})
+	return out, func() {
+		stop()
+		stopDeadline()
+		cancel()
+	}
+}
+
 var servicePattern = regexp.MustCompile(`^[a-z0-9_-]{1,20}$`)
 
 /*
@@ -127,21 +154,24 @@ func (s *Service) Save(ctx context.Context, e notifyevent.Event) (bool, error) {
 save is Save with the id of the new row. The id means nothing when nothing was stored. With keep
 above zero, only that many of the user's newest notifications of the event's service and type stay.
 The older ones go before the connections are told, so the counts they get are already right.
+A caller that goes away before the insert has a connection stops the save. After that the row is
+written and told about all the same, but the writes get only leftGrace more.
 */
 func (s *Service) save(ctx context.Context, e notifyevent.Event, keep int) (string, bool, error) {
 	now := s.now()
 	id := newID(e.OccurredAt, now)
-	stored, err := s.repo.Insert(ctx, id, e, now)
+	write, cancel := outlive(ctx)
+	defer cancel()
+	stored, err := s.repo.Insert(ctx, write, id, e, now)
 	if err != nil {
 		return "", false, err
 	}
 	if stored {
-		/* The row is there from here on, so a caller that goes away does not stop what follows it. */
-		after := context.WithoutCancel(ctx)
 		if keep > 0 {
-			s.trim(after, e, keep)
+			s.trim(write, e, keep)
 		}
-		s.announce(after, KindNotification, e.UserID, id)
+		/* The row is there, so neither a caller that went away nor the time the writes took stops the telling. */
+		s.announce(context.WithoutCancel(ctx), KindNotification, e.UserID, id)
 	}
 	return id, stored, nil
 }

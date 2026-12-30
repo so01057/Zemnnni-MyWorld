@@ -39,14 +39,26 @@ type fakeStore struct {
 	earlierID string
 	/* Runs inside Insert, once the row counts as stored. */
 	onInsert func()
+	/* When set, Insert's wait for a connection, its statement, and TrimType. They get the ctx that bounds each. */
+	connect, write, trimming func(context.Context) error
 	/* The TrimType calls as "user service type keep", and what they answer. */
 	trims   []string
 	trimErr error
 }
 
-func (f *fakeStore) Insert(_ context.Context, _ string, e notifyevent.Event, _ time.Time) (bool, error) {
+func (f *fakeStore) Insert(ctx, write context.Context, _ string, e notifyevent.Event, _ time.Time) (bool, error) {
 	f.calls++
 	f.inserted = e
+	if f.connect != nil {
+		if err := f.connect(ctx); err != nil {
+			return false, err
+		}
+	}
+	if f.write != nil {
+		if err := f.write(write); err != nil {
+			return false, err
+		}
+	}
 	if f.onInsert != nil {
 		f.onInsert()
 	}
@@ -78,6 +90,9 @@ func (f *fakeStore) Delete(_ context.Context, _, id string) (bool, error) {
 }
 func (f *fakeStore) TrimType(ctx context.Context, userID, service, typ string, keep int) (int64, error) {
 	f.trims = append(f.trims, fmt.Sprint(userID, " ", service, " ", typ, " ", keep))
+	if f.trimming != nil {
+		return 0, f.trimming(ctx)
+	}
 	return 0, errors.Join(ctx.Err(), f.trimErr)
 }
 func (f *fakeStore) DeleteUser(context.Context, string) (int64, error) { return 0, nil }
