@@ -359,6 +359,10 @@ func TestIntegration(t *testing.T) {
 
 	testSend(t, ctx, pool, rdb, cfg, srv.URL)
 	testSendKeep(t, ctx, pool, rdb, cfg, srv.URL)
+	testRoomQueries(t, ctx, pool)
+	testBurst(t, ctx, pool, rdb, cfg)
+	testSlowUser(t, ctx, pool, rdb, cfg)
+	testCallerLeaves(t, ctx, pool)
 
 	/* Retention: older than 90 days goes, the rest stays. An occurredAt ahead of the time of receipt
 	   counts from the time of receipt, so one from the far future goes too once it was kept 90 days. */
@@ -687,7 +691,7 @@ func seed(t *testing.T, ctx context.Context, pool *pgxpool.Pool, userID, service
 		made[i] = ulid.MustNew(ulid.Timestamp(at), rand.Reader).String()
 		e := event(userID, service, "미리 넣은 알림", "seed:"+made[i], at)
 		e.Type = typ
-		if stored, err := repo.Insert(ctx, made[i], e, at); err != nil || !stored {
+		if stored, err := repo.Insert(ctx, ctx, made[i], e, at); err != nil || !stored {
 			t.Fatalf("seed = %v, %v", stored, err)
 		}
 	}

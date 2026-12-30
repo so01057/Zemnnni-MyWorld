@@ -18,11 +18,16 @@ import (
 type fakeAnnouncer struct {
 	signals []live.Signal
 	err     error
+	/* Runs before the signal is recorded. */
+	onPublish func()
 }
 
 func (f *fakeAnnouncer) Publish(ctx context.Context, s live.Signal) error {
 	if err := errors.Join(ctx.Err(), f.err); err != nil {
 		return err
+	}
+	if f.onPublish != nil {
+		f.onPublish()
 	}
 	f.signals = append(f.signals, s)
 	return nil
@@ -190,25 +195,36 @@ func TestOpening(t *testing.T) {
 	}
 }
 
-func TestEvents(t *testing.T) {
+func TestEventsAreTheNotificationAndStateIsTheCounts(t *testing.T) {
 	ctx := context.Background()
 	fs := &fakeStore{items: []Notification{{ID: "01", Service: "plan", Title: "제목"}}, unread: []RoomUnread{{Service: "plan", UnreadCount: 1}}}
 	s := NewService(fs, nil, testKeep)
 	events, err := s.Events(ctx, live.Signal{Kind: KindNotification, UserID: "u", ID: "01"})
-	if err != nil || names(events) != "notification,unread" || events[0].ID != "01" {
+	if err != nil || names(events) != "notification" || events[0].ID != "01" {
 		t.Fatalf("stored = %s, %v", names(events), err)
 	}
-	/* Deleted before it could be read: the counts only. */
-	if events, err = s.Events(ctx, live.Signal{Kind: KindNotification, UserID: "u", ID: "02"}); err != nil || names(events) != "unread" {
-		t.Fatalf("gone = %s, %v", names(events), err)
+	/* Deleted before it could be read, and a signal that is about no notification. */
+	for _, sig := range []live.Signal{{Kind: KindNotification, UserID: "u", ID: "02"}, {Kind: KindUnread, UserID: "u"}} {
+		if events, err = s.Events(ctx, sig); err != nil || len(events) != 0 {
+			t.Fatalf("%+v = %s, %v", sig, names(events), err)
+		}
 	}
-	if events, err = s.Events(ctx, live.Signal{Kind: KindUnread, UserID: "u"}); err != nil || names(events) != "unread" {
-		t.Fatalf("unread = %s, %v", names(events), err)
+	state := func(want string) {
+		t.Helper()
+		events, err := s.State(ctx, "u")
+		if err != nil || names(events) != "unread" {
+			t.Fatalf("state = %s, %v", names(events), err)
+		}
+		if b, _ := json.Marshal(events[0].Data); string(b) != want {
+			t.Fatalf("state = %s, want %s", b, want)
+		}
 	}
+	state(`{"unreadCount":1,"rooms":[{"service":"plan","unreadCount":1}]}`)
 	/* No rooms is an empty list, not null. */
 	fs.unread = nil
-	events, _ = s.Events(ctx, live.Signal{Kind: KindUnread, UserID: "u"})
-	if b, _ := json.Marshal(events[0].Data); string(b) != `{"unreadCount":0,"rooms":[]}` {
-		t.Fatalf("no rooms = %s", b)
+	state(`{"unreadCount":0,"rooms":[]}`)
+	fs.unreadErr = errors.New("database down")
+	if _, err := s.State(ctx, "u"); err == nil {
+		t.Fatal("a failed read must fail the state")
 	}
 }

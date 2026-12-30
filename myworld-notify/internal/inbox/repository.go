@@ -19,10 +19,16 @@ func NewRepository(pool *pgxpool.Pool) *Repository { return &Repository{pool: po
 
 /*
 Insert stores one notification, or does nothing when the user already has one with the same
-service and dedupe key. It reports whether a row was written.
+service and dedupe key. It reports whether a row was written. ctx bounds only the wait for a
+connection. Once there is one, write bounds the statement.
 */
-func (r *Repository) Insert(ctx context.Context, id string, e notifyevent.Event, at time.Time) (bool, error) {
-	tag, err := r.pool.Exec(ctx, `INSERT INTO nt_notification (id, user_id, service, type, title, body, path, level,
+func (r *Repository) Insert(ctx, write context.Context, id string, e notifyevent.Event, at time.Time) (bool, error) {
+	conn, err := r.pool.Acquire(ctx)
+	if err != nil {
+		return false, err
+	}
+	defer conn.Release()
+	tag, err := conn.Exec(write, `INSERT INTO nt_notification (id, user_id, service, type, title, body, path, level,
 			dedupe_key, occurred_at, creator, create_dt, modifier, modify_dt)
 		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $11, $12)
 		ON CONFLICT (user_id, service, dedupe_key) DO NOTHING`,

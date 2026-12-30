@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"math"
+	"net"
 	"sync"
 	"testing"
 	"time"
@@ -126,5 +127,29 @@ func TestRedisLogoutsReadsWhatAuthWrote(t *testing.T) {
 	mr.Close()
 	if _, err := logouts.LoggedOutAt(ctx, users); err == nil {
 		t.Fatal("Redis down must be an error, not an empty answer")
+	}
+}
+
+/* Redis takes the connection and never answers: publishing ends with its ctx, not with the client's read timeout. */
+func TestPublishingToASilentRedisEndsWithItsContext(t *testing.T) {
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = ln.Close() }()
+	rdb := redis.NewClient(&redis.Options{Addr: ln.Addr().String()})
+	defer func() { _ = rdb.Close() }()
+	const limit = 200 * time.Millisecond
+	ctx, cancel := context.WithTimeout(context.Background(), limit)
+	defer cancel()
+	start := time.Now()
+	if err := NewRedisTransport(rdb).Publish(ctx, "x"); err == nil {
+		t.Fatal("a silent Redis must be an error")
+	}
+	if took := time.Since(start); took > limit+time.Second {
+		t.Fatalf("gave up after %s", took)
+	}
+	if rdb.Options().ContextTimeoutEnabled {
+		t.Fatal("the shared client was changed")
 	}
 }

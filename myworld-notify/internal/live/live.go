@@ -32,7 +32,8 @@ const EventReset = "reset"
 // HeaderLastEventID is the id of the last event the screen got before it reconnected.
 const HeaderLastEventID = "Last-Event-ID"
 
-// Signal says that something of one user changed. ID is the id of the stored thing, when there is one.
+// Signal says that something of one user changed. ID is the id of the stored thing. Without it only
+// the state changed (Feed.State).
 type Signal struct {
 	Kind   string `json:"k"`
 	UserID string `json:"u"`
@@ -50,8 +51,10 @@ type Event struct {
 type Feed interface {
 	/* Opening is what a new connection gets first: what was stored after lastID (empty: nothing to continue from), then the state now. */
 	Opening(ctx context.Context, userID, lastID string) ([]Event, error)
-	/* Events turns a Signal into the events for that user's connections. */
+	/* Events turns a Signal with an ID into the events for that user's connections, without the state. */
 	Events(ctx context.Context, s Signal) ([]Event, error)
+	/* State is the events that show how things are now. It is read once for many signals, after them. */
+	State(ctx context.Context, userID string) ([]Event, error)
 }
 
 // Transport carries payloads between pods.
@@ -81,8 +84,10 @@ type Options struct {
 	Buffer int
 	/* WriteTimeout bounds one write to a connection. */
 	WriteTimeout time.Duration
-	/* LoadTimeout bounds the database reads for one Signal or one new connection. */
+	/* LoadTimeout bounds the database reads for one Signal, one State or one new connection. */
 	LoadTimeout time.Duration
+	/* StateEvery is how long after one State read of a user the next one may start. */
+	StateEvery time.Duration
 }
 
 // Defaults of Options.
@@ -94,6 +99,7 @@ const (
 	defaultBuffer      = 64
 	defaultWrite       = 10 * time.Second
 	defaultLoad        = 5 * time.Second
+	defaultStateEvery  = 200 * time.Millisecond
 )
 
 /* While the logout times cannot be read, one warning a minute is enough. */
@@ -120,6 +126,9 @@ func (o Options) withDefaults() Options {
 	}
 	if o.LoadTimeout <= 0 {
 		o.LoadTimeout = defaultLoad
+	}
+	if o.StateEvery <= 0 {
+		o.StateEvery = defaultStateEvery
 	}
 	return o
 }
@@ -157,7 +166,9 @@ func (l *Live) Run(ctx context.Context, feed Feed) {
 	if l.logouts != nil {
 		watch.Go(func() { l.watchLogouts(watchCtx) })
 	}
-	l.bus.Listen(ctx, func(payload string) { l.deliver(ctx, feed, payload) }, l.lost)
+	out := newDelivery(l.hub, feed, l.opts)
+	l.bus.Listen(ctx, func(payload string) { l.deliver(ctx, out, payload) }, l.lost)
+	out.close()
 	stop()
 	watch.Wait()
 	l.hub.close()
@@ -215,7 +226,8 @@ func (l *Live) checkLogouts(ctx context.Context) error {
 	return nil
 }
 
-func (l *Live) deliver(ctx context.Context, feed Feed, payload string) {
+/* deliver runs on the one goroutine that reads the channel, so it only sorts: nothing here waits. */
+func (l *Live) deliver(ctx context.Context, out *delivery, payload string) {
 	var s Signal
 	if err := json.Unmarshal([]byte(payload), &s); err != nil || s.UserID == "" {
 		slog.Warn("[live.Live] 읽을 수 없는 신호를 버림")
@@ -228,19 +240,7 @@ func (l *Live) deliver(ctx context.Context, feed Feed, payload string) {
 	if !l.hub.has(s.UserID) {
 		return
 	}
-	loadCtx, cancel := context.WithTimeout(ctx, l.opts.LoadTimeout)
-	defer cancel()
-	events, err := feed.Events(loadCtx, s)
-	if err != nil {
-		if ctx.Err() == nil {
-			slog.Error("[live.Live] 신호의 내용을 읽지 못해 다시 읽기를 알림", "kind", s.Kind, "id", s.ID, "error", err.Error())
-			l.hub.send(s.UserID, resetFrame)
-		}
-		return
-	}
-	if frame := encode(events); len(frame) > 0 {
-		l.hub.send(s.UserID, frame)
-	}
+	out.add(ctx, s)
 }
 
 /* lost runs when the channel was reconnected: signals published meanwhile are gone, so every screen reads again. */

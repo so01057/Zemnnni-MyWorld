@@ -48,12 +48,17 @@ type Unread struct {
 	Rooms       []RoomUnread `json:"rooms"`
 }
 
+/* announceTimeout bounds the telling after a change, apart from the change itself: past it the signal is given up. */
+const announceTimeout = 2 * time.Second
+
 /* announce never fails the change it follows: the change is stored, and a screen that missed the signal reads it on its next load. */
 func (s *Service) announce(ctx context.Context, kind, userID, id string) {
 	if s.out == nil {
 		return
 	}
-	if err := s.out.Publish(ctx, live.Signal{Kind: kind, UserID: userID, ID: id}); err != nil && ctx.Err() == nil {
+	pubCtx, cancel := context.WithTimeout(ctx, announceTimeout)
+	defer cancel()
+	if err := s.out.Publish(pubCtx, live.Signal{Kind: kind, UserID: userID, ID: id}); err != nil && ctx.Err() == nil {
 		slog.WarnContext(ctx, "[inbox] 실시간 연결에 알리지 못함", "kind", kind, "userId", userID, "id", id, "error", err.Error())
 	}
 }
@@ -90,24 +95,25 @@ func (s *Service) Opening(ctx context.Context, userID, lastID string) ([]live.Ev
 	return append(events, unread), nil
 }
 
-/* Events is live.Feed: a stored notification becomes the notification and the new counts, anything else the counts. */
+/* Events is live.Feed: the notification a signal is about. It is nothing when it was deleted in between. */
 func (s *Service) Events(ctx context.Context, sig live.Signal) ([]live.Event, error) {
-	var events []live.Event
-	if sig.Kind == KindNotification {
-		n, found, err := s.repo.One(ctx, sig.UserID, sig.ID)
-		if err != nil {
-			return nil, err
-		}
-		/* Deleted in between: only the counts are left to tell. */
-		if found {
-			events = append(events, pushed(n))
-		}
+	if sig.Kind != KindNotification {
+		return nil, nil
 	}
-	unread, err := s.unread(ctx, sig.UserID)
+	n, found, err := s.repo.One(ctx, sig.UserID, sig.ID)
+	if err != nil || !found {
+		return nil, err
+	}
+	return []live.Event{pushed(n)}, nil
+}
+
+/* State is live.Feed: the unread counts now. */
+func (s *Service) State(ctx context.Context, userID string) ([]live.Event, error) {
+	unread, err := s.unread(ctx, userID)
 	if err != nil {
 		return nil, err
 	}
-	return append(events, unread), nil
+	return []live.Event{unread}, nil
 }
 
 func pushed(n Notification) live.Event {
