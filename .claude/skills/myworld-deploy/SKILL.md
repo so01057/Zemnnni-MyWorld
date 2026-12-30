@@ -241,7 +241,7 @@ What this does not protect against:
 - A compromised server or cluster: anything that can run a root pod can reach the copy.
 - Content overwritten in place (kept only by versioning on the main disk), and anything uploaded after the last run.
 - MinIO's own users, policies, and bucket settings. They are not in the copy: recreate them with `k8s/minio-buckets.sh` and the app-key procedure.
-- The databases. They are not on this server, and `db-dumps/` only holds the dumps someone took by hand before deploys.
+- The databases. They are not on this server, and `db-dumps/` only holds the dumps someone took by hand before deploys. The daily database backup is a separate CronJob ("Daily database backup" below).
 
 Deleting the PVC still deletes MinIO's data at once (`local-path` reclaim policy `Delete`). The copy makes that recoverable up to the last run, not harmless.
 
@@ -354,6 +354,124 @@ ssh myworld-srv 'sudo k3s kubectl -n myworld delete secret myworld-minio-backup-
 With the Secret gone, `deploy.sh --apply` skips the backup again. The copy stays on the disk until the owner removes the folder as root. Confirm with the user before any of this.
 
 Verified on a local MinIO from the production image (one container, every capability dropped, read-only root file system): `run`, the 30-day removal with shifted dates, `restore-test`, `restore`, the empty-bucket guard, a refused key, a missing marker as uid 0, `stage-dumps` as another uid reading `600` files that root without capabilities could not read, and `backup-key`, `backup-key-status`, `backup-key-remove`, a key rotation, that the key cannot make a service account or change its own secret (without the Deny it could), and that `backup-key` and `backup-key-remove` withdraw the keys under the user. Known limit: a downloaded object is compared with the listing by size only, not by hash. Verified on production: a root without capabilities writing to the `hostPath`, the init container reading the `600` dumps, that the dumps fit in the 4Gi `emptyDir`, the schedule with `timeZone` (it really started at 04:30 KST and finished in 9 seconds, on a day with no new photo to copy), the first full backup in 56 seconds (about 1 GB), a restore test of one made-up object, that a Job made by hand also updates `lastSuccessfulTime`, and making the Secret from standard input with `kubectl create secret --from-env-file=/dev/stdin`. Not seen yet: the delayed removal and the retry, whether ntfs-3g stores names with forbidden characters (the container test was not on NTFS; if it does not, the count comparison fails the run), and keys that differ only in case.
+
+### Daily database backup (T-166)
+
+CronJob `myworld-db-backup` dumps the database of every service once a day, encrypts each dump, and keeps it on the second disk. It brings back plans, investments, blog posts, reviews, and accounts up to the last run. Like the photo copy, it does not protect against losing the server.
+
+| | |
+|---|---|
+| When | Every day 03:00 KST (`k8s/36-db-backup.yaml`). The Job is failed at 04:10 at the latest, before auth's cleanup (04:20) and the photo backup (04:30) |
+| What | `pg_dump -Fc` of auth, portfolio, invest, plan, blog, yuunnmy, and notify, one by one, with each service's own ConfigMap and Secret. Roles are not in it: an app account cannot dump them |
+| Where | `db-daily/<service>/<service>-YYYYMMDD-HHMMSS.dump.gpg` (KST) in the folder `myworld-backup`, with a `.sha256` beside it. `db-dumps/` and the photo copy are never read or changed |
+| Kept | Per service: the last 14 days that have a backup, plus the first backup of each of the last 6 months. **So data a user deleted, or that a withdrawal removed, stays in the encrypted dumps for up to about 6 months** |
+| Encryption | `gpg` with a public key in ConfigMap `myworld-db-backup-public-key`. The private key is never on the server: without it nobody can read a backup, the server included |
+| Logic | `k8s/db-backup.sh` in ConfigMap `myworld-db-backup-script`. `k8s/db-backup.test.sh` tests its rules with a fake `pg_dump`, and `k8s/db-backup-restore.test.sh` runs the real manifest in a temporary kind cluster in CI (`db-backup` workflow): dump, encrypt, decrypt, restore into a new server, compare every row. `k8s/db-backup-ntfs.test.sh` runs `store` on an NTFS disk like the second one |
+| Image | The official `postgres:14-bookworm`, pinned by digest. It has `pg_dump` of the server's version and `gpg`, so no image is built |
+
+How it works:
+
+- **Two containers.** `dump` (not root) has the database passwords and never sees the disk. `store` (uid 0 without capabilities, because the disk is root-only) sees only encrypted files. A NetworkPolicy lets the pod reach the database and the cluster DNS, nothing else, and nothing reaches the pod.
+- **No plain dump is ever a file.** `pg_dump` is piped into `gpg`, and `pg_restore` reads the same stream (`--list` and from start to end). Encrypted files wait in an `emptyDir` (4Gi at most) that goes away with the pod. If the encrypted dumps outgrow it, the pod is evicted and the Job fails: raise `sizeLimit`.
+- **A half-written file never looks whole.** It is written as `.incoming`, flushed, its hash is checked, and only then is it renamed.
+- **One failure does not stop the rest.** Each failed service is a `✗` line, the others are still stored, and the Job ends as failed. A table or sequence the account cannot read, a database without tables, a missing Secret, and a dump longer than 8 minutes all count as failures. The Job is retried once, from the start, so a day can have two files.
+- **Old files go only after a new one is stored**, per service, at most 3 a run, counted by days that exist and not by age. A wrong clock or a long pause cannot remove them in bulk. When a file with a later date than the new one exists, nothing is removed and a `주의:` line says so on every run: check the clock, then the owner removes the wrongly dated file as root. Files with other names are not counted or removed.
+- **A backup that suddenly shrank is a failure.** When the new file is smaller than half of the largest daily backup still kept for that service, the new file stays, nothing of that service is removed, and the Job fails every day until someone looks. Tables that are there but empty look like this. Files kept only as the first of a month are not compared. Known limit: when a database is small, most of its dump is structure, so losing its rows may not halve it.
+- **Marker and lock.** The marker file `.myworld-backup-disk` is shared with the photo backup and only read. The lock is its own (`db-daily/state/lock`), because the two never write the same folder. It is a kernel file lock (`flock`), so it is gone the moment a run dies, however it dies, and a wrong clock does not matter. The empty file `lock` always stays.
+- **The log** has service names, sizes, times, the failed step, and the fingerprint of the public key. `last-success` and `history.log` have the fingerprint too, so it is known which key opens which backup.
+
+#### Make the key (once, on the owner's PC)
+
+In Git Bash, which has `gpg`. The first line makes a new folder for `gpg`, so the default `gpg` folder's settings do not matter. Use a passphrase. The key must not expire: an expired key stops the backup.
+
+```bash
+mkdir -p ~/myworld-db-key/gnupg && cd ~/myworld-db-key && export GNUPGHOME=~/myworld-db-key/gnupg
+gpg --quick-generate-key 'myworld db backup' default default never
+gpg --fingerprint 'myworld db backup'
+gpg --armor --export 'myworld db backup' > myworld-db-backup.pub.asc
+gpg --armor --export-secret-keys 'myworld db backup' > myworld-db-backup.sec.asc
+```
+
+Keep `myworld-db-backup.sec.asc` and its passphrase in two places that are not the server, then delete the file from `~/myworld-db-key`. The folder `gnupg` there keeps one more copy of the key, locked with the passphrase: run `gpg --decrypt` with the same `GNUPGHOME` when restoring. **If every copy or the passphrase is lost, no backup can be opened.** Only `myworld-db-backup.pub.asc` goes to whoever applies it. Neither file is committed. When the key is changed, keep the old private key until every backup made with it is gone (about 6 months).
+
+#### Install, change, check
+
+1. Confirm with the user, then preview and apply. The script reads the database address from the services' ConfigMaps, refuses a file with a private key, and prints the key's fingerprint: compare it with the one above. Never paste the `--render` output anywhere: it has the address.
+
+   ```bash
+   ./k8s/db-backup-apply.sh --remote myworld-srv --render | ssh myworld-srv 'sudo k3s kubectl diff -f -'
+   ./k8s/db-backup-apply.sh --remote myworld-srv --public-key myworld-db-backup.pub.asc
+   ```
+
+2. Run the first backup by hand and read its whole log. It must end with `DB 백업 성공:` and `서비스=7`, and `키지문=` must be the fingerprint of the key the owner made (`gpg --fingerprint` prints it with spaces).
+
+   ```bash
+   ssh myworld-srv 'sudo k3s kubectl -n myworld create job --from=cronjob/myworld-db-backup myworld-db-backup-first'
+   ssh myworld-srv 'sudo k3s kubectl -n myworld wait --for=condition=complete job/myworld-db-backup-first --timeout=4200s'
+   ssh myworld-srv 'sudo k3s kubectl -n myworld logs job/myworld-db-backup-first --all-containers'
+   ```
+
+3. Restore one service into an empty database that is not production (below), and look at the next day's scheduled run.
+
+`deploy.sh` does not apply this. After `k8s/db-backup.sh` or `k8s/36-db-backup.yaml` changes, or the database address changes, run the script again without `--public-key`. A new service with a database must be added to the two scripts and the manifest: `k8s/db-backup.test.sh` fails until it is.
+
+Part of the morning check. The last success must be less than two days old:
+
+```bash
+last=$(ssh myworld-srv "sudo k3s kubectl -n myworld get cronjob myworld-db-backup -o jsonpath='{.status.lastSuccessfulTime}'")
+if [ -n "$last" ] && [ $(( $(date -u +%s) - $(date -u -d "$last" +%s) )) -lt 172800 ]; then echo "db backup ok: last success $last"; else echo "DB BACKUP NEEDS A LOOK: last success ${last:-never}"; fi
+ssh myworld-srv 'sudo k3s kubectl -n myworld get jobs -l app=myworld-db-backup'
+ssh myworld-srv 'sudo k3s kubectl -n myworld logs job/<job name> --all-containers --tail=40'
+```
+
+- `키지문=` in the last line must be the fingerprint of the key the owner made.
+- **"절반보다 작다" (smaller than half)**: first find out why. Count the rows of the service's main tables. If data was lost, stop the service and restore: the older backups are all still there. If the data was reduced on purpose, name the service and the first day of the smaller backups. Backups before that day are no longer compared, and the next run removes old files as usual:
+
+  ```bash
+  ssh myworld-srv 'sudo k3s kubectl -n myworld set env cronjob/myworld-db-backup -c store BACKUP_ACCEPT_SMALLER=<service>=<YYYYMMDD>'
+  ```
+
+  For several services, quote them with a space between. If that day also has a large file, use the next day. The value can stay: a further drop after that day is still caught. The next `db-backup-apply.sh` empties it, which is fine once the larger backups are gone (about two weeks); if they are not, the Job fails again and the value is set again.
+- Avoid deploys with a migration around 03:00: an `ALTER TABLE` waits until the running dump of that service ends.
+
+#### Restore a database
+
+**Stop and confirm with the user first**: which service, which backup, and that everything written after it is lost. Restore into a new empty database, never over the damaged one.
+
+1. Suspend the CronJob (`"suspend":true`, as for the photo backup) and stop the service (`scale deploy/myworld-<service> --replicas=0`).
+2. As root on the server, copy the chosen file and its `.sha256` out of `db-daily/<service>/`, bring them to the PC that has the private key, and check them: `sha256sum -c <file>.sha256`.
+3. As the database administrator, make what the dump does not have: the service's login role with its password (only if the server was lost), and an empty database it owns.
+
+   ```sql
+   CREATE ROLE <account> LOGIN PASSWORD '<password>';
+   CREATE DATABASE <new database> OWNER <account> ENCODING 'UTF8' TEMPLATE template0;
+   ```
+
+   The dump does not have the database's encoding or settings made with `ALTER DATABASE ... SET` and `ALTER ROLE ... SET`. If there were any, set them again.
+
+4. Decrypt and restore as that account, with `pg_restore` 14 or later. The plain dump never becomes a file. `--single-transaction` leaves the database empty if anything fails. Do not add `-j`: it cannot read from a pipe. With `pipefail` the command also fails when only `gpg` failed: check `echo $?` is 0. `GNUPGHOME` is the folder the key was made in. On another PC, make an empty one the same way and put the kept key in it first: `gpg --import myworld-db-backup.sec.asc`.
+
+   ```bash
+   set -o pipefail
+   export GNUPGHOME=~/myworld-db-key/gnupg
+   gpg --decrypt <file> | pg_restore --no-owner --no-privileges --exit-on-error --single-transaction -h <host> -p <port> -U <account> -d <new database>
+   ```
+
+   `--no-owner --no-privileges` makes the account own everything, which is what the services need. Rights given to any other role must be given again.
+5. Compare row counts of the main tables with what is expected, then point the service at the new database: rename the databases, or change the ConfigMap.
+6. **plan: match the database and the storage before starting it.** plan's cleanup runs as soon as it starts and deletes the sources of event extractions (`plan/extractions/`) that are older than a day and have no row. With an older database, every source uploaded after the dump is one of those. Before starting plan, copy the newer files somewhere else, or bring the bucket to the same time as the dump ("Restore after a loss" above). Day photos and gifticons uploaded after the dump are not deleted, but no row points to them, so nobody sees them. Photos deleted after the dump have rows and no file: look in `deleted/` of the photo copy. The same goes for yuunnmy's review photos.
+7. Accounts that withdrew after the dump are back in it. List them for the owner before opening the service: their data has to be deleted again.
+8. Start the service, check it with a test account, resume the CronJob, and run one backup by hand.
+
+If all databases were lost, restore auth first.
+
+#### Remove
+
+```bash
+ssh myworld-srv 'sudo k3s kubectl -n myworld delete cronjob/myworld-db-backup networkpolicy/myworld-db-backup configmap/myworld-db-backup-script configmap/myworld-db-backup-public-key'
+```
+
+The files stay on the disk until the owner removes `db-daily/` as root. Confirm with the user before any of this.
 
 ## Secrets
 
