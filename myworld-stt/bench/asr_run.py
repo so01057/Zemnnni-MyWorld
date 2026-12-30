@@ -154,7 +154,8 @@ def measure(name, part, data, model, dest):
                 item["made_up"] = len(normalize(hyp, False))
             res["items"].append(item)
         errs = [i["cer"] for i in res["items"] if i["set"] == s]
-        print(f"{name} {s}: CER {100 * sum(e for e, _ in errs) / max(1, sum(n for _, n in errs)):.2f}% 실시간 대비 {sec / max(1, audio):.2f}배 {mem:.0f}MB", flush=True)
+        how = f"없는 말을 지어낸 것 {sum(i['made_up'] > 0 for i in res['items'])}/{len(sub)}" if s == "silence" else f"CER {100 * sum(e for e, _ in errs) / max(1, sum(n for _, n in errs)):.2f}%"
+        print(f"{name} {s}: {how} 실시간 대비 {sec / max(1, audio):.2f}배 {mem:.0f}MB", flush=True)
     dest.write_text(json.dumps(res, ensure_ascii=False), encoding="utf-8")
 
 

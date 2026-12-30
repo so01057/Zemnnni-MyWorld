@@ -58,17 +58,17 @@ jobs:
         id: pick
         working-directory: myworld-stt/bench
         env:
-          ONLY: ${{ inputs.only || 'asr:(voxtral|cohere-2|qwen3-asr-1.7|batisay).*/silence|ocr:qwen' }}
+          ONLY: ${{ inputs.only || '' }}
         run: |
           python - <<'PY' >> "$GITHUB_OUTPUT"
           import json, os, re
           import asr_run, diar_run, ocr_run
           only = re.compile(os.environ["ONLY"])
-          # 양자화 정도만 다른 두 모델은 60분 음성을 재지 않는다. 시간은 같은 크기의 다른 판으로 안다
-          skip = {("large-v3-f16", "long60"), ("large-v3-turbo-q8_0", "long60")}
+          # 양자화만 다른 두 판은 날짜 문장과 10분 음성만 잰다. 하나에 10시간 넘게 걸려 나머지는 같은 모델의 q5_0 으로 본다
+          skip = {(m, p) for m in ("large-v3-f16", "large-v3-turbo-q8_0") for p in asr_run.PARTS if p not in ("dates", "dates_phone", "long10")}
           parts = [{"model": m, "part": p} for m in asr_run.MODELS for p in asr_run.PARTS if only.search(f"asr:{m}/{p}") and (m, p) not in skip]
           models = sorted({x["model"] for x in parts})
-          diar = [{"system": s, "shard": f"{k}/{n}", "k": k} for s in diar_run.SYSTEMS if only.search(f"diar:{s}") for n in [4 if "diarizen" in s else 1] for k in range(n)]
+          diar = [{"system": s, "shard": f"{k}/{n}", "k": k} for s in diar_run.SYSTEMS if only.search(f"diar:{s}") for n in [5 if "diarizen" in s else 2 if "eres2net" in s or "resnet" in s else 1] for k in range(n)]
           vlm = lambda e: not e.startswith(("ppocr", "tess"))
           ocr = [{"engine": e, "shard": f"{k}/{n}", "k": k} for e in ocr_run.ENGINES if only.search(f"ocr:{e}") for n in [5 if vlm(e) else 1] for k in range(n)]
           # 이어 돌려 보는 조합. 분리는 하나로 고정하고 받아쓰기만 바꾼다
@@ -205,7 +205,7 @@ jobs:
           chmod +x bin/*
           case "$MODEL" in
             buzzasr*|cohere*|qwen3*|funasr*|voxtral*)
-              pip install -q --extra-index-url "$TORCH_INDEX" torch==2.9.1+cpu transformers==5.27.1 gguf==0.19.0 safetensors sentencepiece protobuf jinja2 librosa==0.11.0 soundfile pyyaml tiktoken mistral-common==1.8.6
+              pip install -q --extra-index-url "$TORCH_INDEX" torch==2.9.1+cpu transformers==5.27.1 gguf==0.19.0 safetensors sentencepiece protobuf jinja2 librosa==0.11.0 soundfile pyyaml tiktoken mistral-common==1.9.1
               for e in whisper.cpp transcribe.cpp whisper; do
                 read -r url commit < <(jq -r --arg e "$e" '.git[$e] | join(" ")' myworld-stt/bench/pins.json)
                 git init -q "src/$e" && git -C "src/$e" fetch -q --depth 1 "$url" "$commit" && git -C "src/$e" checkout -q FETCH_HEAD
@@ -229,7 +229,7 @@ jobs:
     timeout-minutes: 350
     strategy:
       fail-fast: false
-      max-parallel: 11
+      max-parallel: 10
       matrix:
         include: ${{ fromJSON(needs.plan.outputs.asr_parts) }}
     env:
@@ -382,7 +382,7 @@ jobs:
     timeout-minutes: 350
     strategy:
       fail-fast: false
-      max-parallel: 3
+      max-parallel: 2
       matrix:
         include: ${{ fromJSON(needs.plan.outputs.ocr) }}
     env:

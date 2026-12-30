@@ -60,6 +60,9 @@ def pypi_diarize():
 def diarizen(pin):
     from diarizen.pipelines.inference import DiariZenPipeline
     hub = fetch(pin, WORK / "hub")
+    # 한 번에 32조각이면 3분 음성에도 13GB 를 쓴다. 결과는 같고 메모리만 준다
+    conf = hub / "config.toml"
+    conf.write_text(conf.read_text().replace("batch_size = 32", "batch_size = 4"))
     emb = fetch("wespeaker-pyannote", WORK / "emb") / "pytorch_model.bin"
     pipe = DiariZenPipeline(diarizen_hub=hub, embedding_model=str(emb))
     return lambda wav, _: ([(t.start, t.end, s) for t, _, s in pipe(str(wav), sess_name="x").itertracks(yield_label=True)], self_peak_mb()), [None]
@@ -81,6 +84,8 @@ def main():
     name, data, dest = sys.argv[1], pathlib.Path(sys.argv[2]).resolve(), pathlib.Path(sys.argv[3])
     k, n = map(int, (sys.argv[4] if len(sys.argv) > 4 else "0/1").split("/"))
     rows = read_jsonl(data / "diar.jsonl")
+    if name.startswith("diarizen"):  # 실시간의 3배가 걸려 60분 음성은 재지 않는다
+        rows = [r for r in rows if r["split"] != "long60"]
     go, options = SYSTEMS[name]()
     res = {"system": name, "setting": options[0], "dev": {}, "items": []}
     if len(options) > 1:
