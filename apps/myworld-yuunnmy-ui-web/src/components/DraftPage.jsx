@@ -22,9 +22,11 @@
  *        블록을 고치거나 지워 대표가 저절로 풀리면 "대표사진이 블록에서 빠져 풀렸어요."를 대표사진 칸과 알림 칸에 보인다(직접 풀면 보이지 않는다).
  *        저장하지 않은 변경 경고에 태그·대표도 든다. 고치지 않을 때·확정 뒤는 읽기 전용 요약, 미리보기의 대표사진에 "대표" 표시.
  *        주인이 지운 버전을 가리키는 바탕 버전·갈라짐 줄은 "지운 n번째"로 쓰고 그 버전으로 가는 링크는 두지 않는다(lib/revise.js versionName).
+ *        버전은 리뷰 화면과 함께 쓰는 메뉴(ReviewNav.jsx, T-40dr)에서 고른다. 버전 고르기(select)는 메뉴가 한 줄인 좁은 화면에만 있다.
+ *        리뷰 화면에서 올리던 사진은 여기서 이어 보낸다. 그동안은 확정과 의견 보내기를 막는다(남은 장이 거절된다).
  *        의견은 사진 배치에서 바꾼 것이 저장된 뒤에 보낸다(T-128j, lib/photoSaves.js). 못 보냈거나 그사이 이 화면을 떠나면 적은 의견을 남긴다.
  */
-import { useCallback, useEffect, useId, useRef, useState } from 'react';
+import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { ProgressBar, userStorageKey } from '@myworld/ui-common';
 import { CHECK_LABELS, DRAFT_STATUS_LABELS, draftCheckErrors, errorText } from '../lib/messages.js';
 import {
@@ -37,7 +39,10 @@ import { usageTotalLine, usageView } from '../lib/usage.js';
 import { DROPPED_WARNING, MISSING_MENUS_HINT, confirmWarningView, draftReportView, remainingIssues, reviewVerdict, unreviewedEditView } from '../lib/draftReport.js';
 import { keepFocusClear } from '../lib/scrollPadding.js';
 import { REVISE_HELD_TEXT, photoSaves } from '../lib/photoSaves.js';
-import { SLOW_DRAFT_TEXT, draftPath, isLocked, lockedNotice, reviewPath } from '../lib/review.js';
+import { SLOW_DRAFT_TEXT, draftPath, formFromReview, isLocked, lockedNotice, parseRoute, reviewPath } from '../lib/review.js';
+import { draftEntries, fieldEntries, runState } from '../lib/reviewNav.js';
+import { SPONSOR_NONE, sponsorChoice } from '../lib/sponsors.js';
+import { summary } from '../lib/uploadQueue.js';
 import { afterDraftDeletePath, draftDeleteState, draftDeletedText } from '../lib/reviewDelete.js';
 import { clearFlash, peekFlash, setFlash } from '../lib/flash.js';
 import { DraftDeleteDialog } from './DeleteDialogs.jsx';
@@ -50,7 +55,10 @@ import { CoverPicker, DraftMetaView, TagsField } from './DraftMeta.jsx';
 import { Modal } from './Modal.jsx';
 import { Notice } from './Notice.jsx';
 import { PhotoPlan } from './PhotoPlan.jsx';
+import { NavSlot, useFocusPicked, useIsNavNarrow, useReviewNav } from './ReviewNav.jsx';
 import { useDraftPolling } from './useDraftPolling.js';
+import { confirmDropUploads, useSendUploads, useUnloadWarning } from './useSendUploads.js';
+import { useUploads } from './useUploads.js';
 
 function WebInfo({ view }) {
   if (!view.searched && view.facts.length === 0) return null;
@@ -480,8 +488,6 @@ export function DraftPage({ reviews, accessToken, reviewId, version }) {
   const [flashed] = useState(() => peekFlash()); /* 앞 버전을 지우고 넘어왔으면 그 알림 */
   const [notice, setNotice] = useState(() => flashed?.text ?? '');
   useEffect(() => { clearFlash(); }, []);
-  /* 키보드 포커스가 위 머리에 가려지지 않게 한다. 이 화면에는 아래 고정 바가 없다 */
-  useEffect(() => keepFocusClear(null), []);
   const [deleting, setDeleting] = useState(false);
   const [dirty, setDirty] = useState(false);
   const [reviseBusy, setReviseBusy] = useState(false);
@@ -516,6 +522,10 @@ export function DraftPage({ reviews, accessToken, reviewId, version }) {
   /* 의견으로 새 버전이 열렸으면 포커스를 새 버전 제목으로(안 옮기면 화면이 바뀌며 포커스가 body로 간다) */
   const ready = !!data;
   useEffect(() => { if ((arrived || flashed) && ready) titleRef.current?.focus(); }, [arrived, flashed, ready]);
+  useFocusPicked(titleRef, ready);
+  /* 키보드 포커스가 위 머리와 한 줄 메뉴에 가려지지 않게 한다. 이 화면에는 아래 고정 바가 없다 */
+  const narrow = useIsNavNarrow();
+  useEffect(() => keepFocusClear(null), [ready, narrow]);
   const seenKey = userStorageKey(SEEN_KEY, accessToken);
   useEffect(() => { if (data?.draft) rememberSeen(reviewId, version, seenKey); }, [!!data?.draft, reviewId, version, seenKey]);
 
@@ -524,6 +534,32 @@ export function DraftPage({ reviews, accessToken, reviewId, version }) {
     revised.key = sent.current ? `${reviewId}/${next.latestDraftVersion}` : null;
     sent.current = false;
     navigate(draftPath(reviewId, next.latestDraftVersion));
+  });
+
+  /* 리뷰 화면에서 올리던 사진을 이어 보낸다. 한 장이 끝날 때마다 새로 생긴 사진만 더한다(사진 배치에서 바꾸는 중인 값은 그대로) */
+  const upload = useUploads(reviewId);
+  const sum = summary(upload.queue);
+  const locked = isLocked(data?.review.status);
+  useSendUploads(reviewId, { on: !locked, reviews, onUploaded: () => {} });
+  const progress = `${upload.uploaded}/${sum.total}`;
+  const lastProgress = useRef(progress);
+  useEffect(() => {
+    if (!ready || lastProgress.current === progress) return;
+    lastProgress.current = progress;
+    reviews.get(reviewId).then(({ photos = [] }) => setData((d) => {
+      const had = d.review.photos ?? [];
+      return { ...d, review: { ...d.review, photos: [...had, ...photos.filter((p) => !had.some((h) => h.photoId === p.photoId))] } };
+    })).catch(() => {});
+  }, [ready, progress, reviews, reviewId]);
+  useEffect(() => setLeaveGuard((to) => parseRoute(to).id === reviewId || confirmDropUploads(reviewId)), [reviewId]);
+  useUnloadWarning(sum.active);
+
+  const form = useMemo(() => formFromReview(data?.review), [data?.review]);
+  useReviewNav(data && {
+    drafts: draftEntries(data.drafts), run: runState(data.review),
+    fields: fieldEntries(form, {
+      photos: { count: data.review.photos?.length ?? 0, active: sum.active, failed: sum.failed }, readOnly: locked, hasSponsor: sponsorChoice(form) !== SPONSOR_NONE,
+    }),
   });
 
   /*
@@ -643,9 +679,9 @@ export function DraftPage({ reviews, accessToken, reviewId, version }) {
   const { review, drafts, draft } = data;
   const photos = review.photos ?? [];
   const latestDraft = latestVersion(drafts, review.latestDraftVersion);
-  const reviewConfirmed = isLocked(review.status);
   const drafting = review.draftingYn === 'Y';
-  const editable = draft.status === 'DRAFT' && !reviewConfirmed;
+  const editable = draft.status === 'DRAFT' && !locked;
+  const confirmLock = drafting ? '초안을 만드는 중이라 끝난 뒤 확정하거나 지울 수 있어요.' : sum.active ? '사진을 올리는 중이라 다 올린 뒤 확정할 수 있어요.' : '';
   const checkErrors = draftCheckErrors(confirmError);
   const view = draftReportView(draft.editorReport, review);
   const warnings = confirmWarningView(draft.editorReport);
@@ -668,16 +704,10 @@ export function DraftPage({ reviews, accessToken, reviewId, version }) {
     return reports[`${reviewId}:${d.version}`] ?? reportCache.get(`${reviewId}:${d.version}`);
   }
 
-  return (
-    <div className="stack">
-      <section className="card">
-        <Link to={reviewPath(reviewId)} className="back-link">← {review.storeName}</Link>
-        <div className="page-head">
-          <h1 className="page-title" ref={titleRef} tabIndex={-1}>{version}번째 초안</h1>
-          <span className={`chip chip-${String(draft.status).toLowerCase()}`}>{DRAFT_STATUS_LABELS[draft.status] ?? draft.status}</span>
-          {drafting && poll?.outcome === 'wait' && <ProgressBar label="의견대로 다시 쓰는 중" placement="inline" className="head-progress" />}
-        </div>
-        <div className="draft-toolbar">
+  const tools = (
+    <>
+      <div className="draft-toolbar">
+        <div className="version-pick">
           <label className="field-label" htmlFor={selectId}>버전</label>
           <select id={selectId} className="input select version-select" value={picked} disabled={editing}
                   title={pickedDraft ? optionText(pickedDraft) : undefined}
@@ -688,43 +718,64 @@ export function DraftPage({ reviews, accessToken, reviewId, version }) {
           </select>
           <button type="button" className="btn btn-secondary" disabled={editing || picked === version}
                   onClick={() => navigate(draftPath(reviewId, picked))}>열기</button>
-          {editable && !editing && (
-            <>
-              <button type="button" className="btn btn-secondary" onClick={() => { setNotice(''); setSaveError(null); setEditing(true); }}>고치기</button>
-              <button type="button" className="btn btn-primary" aria-disabled={drafting || undefined} aria-describedby={drafting ? 'confirm-lock' : undefined}
-                      onClick={() => { if (drafting) return; setConfirmError(null); setConfirming(true); }}>이 초안으로 확정</button>
-            </>
-          )}
-          {del.show && !editing && (
-            <button type="button" className="btn btn-text btn-danger-text" aria-disabled={del.reason ? true : undefined}
-                    aria-describedby={del.reason ? 'confirm-lock' : undefined}
-                    onClick={() => { if (!del.reason) setDeleting(true); }}>이 초안 지우기</button>
-          )}
         </div>
-        {fork && <p className="muted small fork-line">{fork}</p>}
-        {pickedDraft && !(picked === version && fork) && <p className="version-line muted small">{optionText(pickedDraft)}</p>}
-        {drafting && editable && <p className="lock-reason" id="confirm-lock">초안을 만드는 중이라 끝난 뒤 확정하거나 지울 수 있어요.</p>}
-        <UsageBox usage={draft.editorReport?.usage} total={draft.usageTotal} />
-        <MissingMenusWarning menus={view.missingMenus} editable={editable} />
-        {view.menuFill && <p className="muted small menu-fill">{view.menuFill}</p>}
-        {draft.status === 'CONFIRMED' && <Notice tone="info">{review.status === 'CONFIRMED' ? '확정한 초안이에요. 리뷰 전체가 읽기 전용이에요.' : `확정한 초안이에요. ${lockedNotice(review.status)}`}</Notice>}
-        {reviewConfirmed && draft.status !== 'CONFIRMED' && <Notice tone="info">{review.status === 'CONFIRMED' ? '이 리뷰는 다른 버전으로 확정했어요. 이 초안은 볼 수만 있어요.' : lockedNotice(review.status)}</Notice>}
-        {arrived && <Notice tone="info">의견대로 고친 {version}번째 초안이에요. 앞 버전은 그대로 남아 있어요.</Notice>}
-        {notice && <Notice tone="info">{notice}</Notice>}
-        {confirmError && !confirming && (
-          <Notice>
-            {checkErrors.length > 0 ? (
-              <>
-                <p>확정 전 검사를 통과하지 못했어요. 초안을 고친 뒤 다시 확정해 주세요.</p>
-                <ul className="failure-list">{checkErrors.map((c) => <li key={c.code}><b>{c.label}</b>{c.detail ? `: ${c.detail}` : ''}</li>)}</ul>
-              </>
-            ) : errorText(confirmError)}
-          </Notice>
+        {editable && !editing && (
+          <>
+            <button type="button" className="btn btn-secondary" onClick={() => { setNotice(''); setSaveError(null); setEditing(true); }}>고치기</button>
+            <button type="button" className="btn btn-primary" aria-disabled={confirmLock ? true : undefined} aria-describedby={confirmLock ? 'confirm-lock' : undefined}
+                    onClick={() => { if (confirmLock) return; setConfirmError(null); setConfirming(true); }}>이 초안으로 확정</button>
+          </>
         )}
+        {del.show && !editing && (
+          <button type="button" className="btn btn-text btn-danger-text" aria-disabled={del.reason ? true : undefined}
+                  aria-describedby={del.reason ? 'confirm-lock' : undefined}
+                  onClick={() => { if (!del.reason) setDeleting(true); }}>이 초안 지우기</button>
+        )}
+      </div>
+      {fork && <p className="muted small fork-line">{fork}</p>}
+      {pickedDraft && !(picked === version && fork) && <p className="version-line muted small">{optionText(pickedDraft)}</p>}
+      {confirmLock && editable && <p className="lock-reason" id="confirm-lock">{confirmLock}</p>}
+      {upload.autoDraft && <Notice tone="info">사진을 다 올린 뒤 만들기로 한 초안은 리뷰 화면으로 돌아가면 시작해요.</Notice>}
+      <UsageBox usage={draft.editorReport?.usage} total={draft.usageTotal} />
+      <MissingMenusWarning menus={view.missingMenus} editable={editable} />
+      {view.menuFill && <p className="muted small menu-fill">{view.menuFill}</p>}
+      {draft.status === 'CONFIRMED' && <Notice tone="info">{review.status === 'CONFIRMED' ? '확정한 초안이에요. 리뷰 전체가 읽기 전용이에요.' : `확정한 초안이에요. ${lockedNotice(review.status)}`}</Notice>}
+      {locked && draft.status !== 'CONFIRMED' && <Notice tone="info">{review.status === 'CONFIRMED' ? '이 리뷰는 다른 버전으로 확정했어요. 이 초안은 볼 수만 있어요.' : lockedNotice(review.status)}</Notice>}
+      {arrived && <Notice tone="info">의견대로 고친 {version}번째 초안이에요. 앞 버전은 그대로 남아 있어요.</Notice>}
+      {notice && <Notice tone="info">{notice}</Notice>}
+      {confirmError && !confirming && (
+        <Notice>
+          {checkErrors.length > 0 ? (
+            <>
+              <p>확정 전 검사를 통과하지 못했어요. 초안을 고친 뒤 다시 확정해 주세요.</p>
+              <ul className="failure-list">{checkErrors.map((c) => <li key={c.code}><b>{c.label}</b>{c.detail ? `: ${c.detail}` : ''}</li>)}</ul>
+            </>
+          ) : errorText(confirmError)}
+        </Notice>
+      )}
+    </>
+  );
+
+  return (
+    <div className="stack">
+      <section className="card">
+        <Link to={reviewPath(reviewId)} className="back-link">← {review.storeName}</Link>
+        <div className="page-head">
+          <h1 className="page-title" ref={titleRef} tabIndex={-1}>{version}번째 초안</h1>
+          <span className={`chip chip-${String(draft.status).toLowerCase()}`}>{DRAFT_STATUS_LABELS[draft.status] ?? draft.status}</span>
+          {drafting && poll?.outcome === 'wait' && <ProgressBar label="의견대로 다시 쓰는 중" placement="inline" className="head-progress" />}
+        </div>
+        {!narrow && tools}
       </section>
+      {narrow && (
+        <>
+          <NavSlot />
+          <section className="card" aria-label="초안 도구">{tools}</section>
+        </>
+      )}
       <Report report={draft.editorReport} view={view} versions={kept} />
       <PhotoPlan reviews={reviews} reviewId={reviewId} report={draft.editorReport} photos={photos} accessToken={accessToken} vlog={isVlog(review)}
-                 readOnly={reviewConfirmed} setPhotos={setPhotos} starting={reviseBusy} />
+                 readOnly={locked} setPhotos={setPhotos} starting={reviseBusy} />
       <DroppedWarning dropped={view.dropped} />
       {editing ? (
         <DraftEditor draft={draft} vlog={isVlog(review)} photos={photos} accessToken={accessToken} saving={saving} saveError={saveError}
@@ -741,7 +792,7 @@ export function DraftPage({ reviews, accessToken, reviewId, version }) {
         </>
       )}
       <FeedbackForm accessToken={accessToken} vlog={isVlog(review)} reviewId={reviewId} version={version} latest={latestDraft} onOpenLatest={() => navigate(draftPath(reviewId, latestDraft))} drafting={drafting} elsewhere={drafting && !sent.current} poll={poll} draftError={review.draftError} busy={reviseBusy} error={reviseError}
-                    blocked={feedbackBlockReason({ reviewConfirmed, draftStatus: draft.status, drafting, dirty: editing && dirty })}
+                    blocked={feedbackBlockReason({ reviewConfirmed: locked, draftStatus: draft.status, drafting, uploading: sum.active, dirty: editing && dirty })}
                     onSubmit={revise} />
       {deleting && (
         <DraftDeleteDialog reviews={reviews} reviewId={reviewId} version={version} title={draft.title}

@@ -1308,6 +1308,39 @@ const FAKE_DRAFT_UNREVIEWED_PASSED = {
   },
 };
 const OPEN_DRAFT_1 = [{ click: '가상 국수집' }, { click: '1번째 초안' }, { wait: 800 }];
+/* 리뷰 메뉴(T-40dr): 초안이 count개인 리뷰. review는 리뷰 응답에 덮어쓸 값, last는 마지막 초안의 값 */
+const NAV_FULFILL = (count, { review = {}, last = {} } = {}) => {
+  const list = Array.from({ length: count }, (_, i) => ({
+    version: count - i, status: 'DRAFT', title: `지어낸 ${count - i}번째 제목`, rounds: 1,
+    ownerFeedback: i < count - 1 ? { fromVersion: count - i - 1, feedback: '지어낸 의견: 국물 이야기를 더 해 줘' } : null, ...(i === 0 ? last : {}),
+  }));
+  return [
+    { match: /\/reviews\/[^/]+\/drafts$/, method: 'GET', data: list },
+    ...list.map((d) => ({ match: new RegExp(`/reviews/[^/]+/drafts/${d.version}$`), method: 'GET', data: { ...FAKE_DRAFT, version: d.version, status: d.status, title: d.title } })),
+    {
+      match: /\/api\/v1\/yuunnmy\/review\/reviews\/[^/]+$/, method: 'GET',
+      respond: async (route) => {
+        const read = await reviewJson(route);
+        Object.assign(read.review, { latestDraftVersion: count || null, status: count ? 'DRAFTED' : 'UPLOADED', draftingYn: 'N', draftError: null }, review);
+        return route.fulfill({ response: read.res, json: read.json });
+      },
+    },
+  ];
+};
+const NAV_LINK = (text) => `.review-nav a:has(.nav-label:text-is("${text}"))`;
+const NAV_HERE = (text) => ({ css: `.review-nav a[aria-current]:has(.nav-label:text-is("${text}"))`, shown: true });
+const DRAFT_TITLE = (n) => `h1.page-title:has-text("${n}번째 초안")`;
+const OPEN_NAV = [{ click: '가상 국수집' }, { wait: 800 }];
+const MENUS_TITLE = '[id$="menus-label"]';
+const POINT_1 = 'input[aria-label="포인트 1번째 줄"]';
+/* 사진 한 장이 2.5초 걸려 올라간다. 올리는 것은 진짜 서버다 */
+const SLOW_PHOTO = {
+  match: /\/reviews\/[^/]+\/photos$/, method: 'POST',
+  respond: async (route) => {
+    await new Promise((r) => { setTimeout(r, 2500); });
+    return route.fallback();
+  },
+};
 
 /* 예전에 직접 적은 위치가 있는 리뷰(T-40an 전). 실제 리뷰 응답에 위치만 지어낸 값으로 넣는다 */
 const OLD_LOCATION = '지어낸시 지어낸구 지어낸로 1';
@@ -3339,6 +3372,41 @@ const APPS = {
         actions: [{ click: '가상 국수집' }, { wait: 600 }, { tabClear: '.action-bar' }, { click: '저장' }, { wait: 600 }, { tabClear: '.action-bar' }],
       },
       { name: 'draft-tab-clear', seed: true, only: 'mobile', fulfill: draftFulfill(FAKE_DRAFT_COPY), actions: [...OPEN_DRAFT_1, { click: '고치기' }, { wait: 300 }, { tabClear: '.app-header' }] },
+      /* 리뷰 메뉴(T-40dr). 넓은 화면(폭 1280)은 왼쪽에 붙고, 초안과 입력 칸을 옮겨 다녀도 남는다. 뒤로 가기도 그 칸으로 온다 */
+      {
+        name: 'nav-wide-moves', seed: true, only: 'mobile', width: 1280, expectText: '시킨 메뉴 (필수)', fulfill: NAV_FULFILL(7),
+        actions: [...OPEN_NAV, { css: '.review-nav button:text-is("이전 초안 2개 더 보기")' }, { css: NAV_LINK('1번째 초안') }, { wait: 800 },
+          { focusedOn: DRAFT_TITLE(1) }, NAV_HERE('1번째 초안'), { css: NAV_LINK('시킨 메뉴') }, { wait: 1000 }, { focusedOn: MENUS_TITLE }, NAV_HERE('시킨 메뉴'),
+          { back: true }, { wait: 800 }, { css: DRAFT_TITLE(1), shown: true }, { css: NAV_LINK('추가 요청') }, { wait: 1000 }, { css: NAV_LINK('시킨 메뉴') }, { css: NAV_LINK('포인트') }, { back: true }, { focusedOn: MENUS_TITLE }],
+      },
+      { name: 'nav-width-900', seed: true, only: 'mobile', width: 900, fulfill: NAV_FULFILL(1, { last: { status: 'CONFIRMED' }, review: { status: 'CONFIRMED' } }), actions: [...OPEN_NAV, { css: '.review-nav .nav-state:text-is("확정")', shown: true }, { fitsWidth: true }] },
+      /* 휴대폰과 좁은 화면은 제목 아래에 붙는 한 줄. "초안 n개"를 눌러 고른다 */
+      {
+        name: 'nav-strip-drafts', seed: true, only: 'mobile', fulfill: NAV_FULFILL(7),
+        actions: [...OPEN_NAV, { css: '.strip-drafts' }, { css: '.strip-panel a:has-text("7번째 초안")', shown: true }, { press: 'Escape' }, { focusedOn: '.strip-drafts' }, { press: 'Enter' }, { wait: 200 }, { fitsWidth: true }],
+      },
+      {
+        name: 'nav-strip-moves', seed: true, only: 'mobile', expectText: '포스팅 컨셉', fulfill: NAV_FULFILL(7),
+        actions: [...OPEN_NAV, { css: '.strip-drafts' }, { css: '.strip-panel a:has-text("5번째 초안")' }, { wait: 800 }, { focusedOn: DRAFT_TITLE(5) },
+          { css: '.strip-link:has-text("컨셉")' }, { wait: 1000 }, { focusedOn: '[id$="conceptId-label"]' }, { css: '.strip-link[aria-current]:has-text("컨셉")', shown: true }],
+      },
+      { name: 'nav-strip-320-large-text', seed: true, only: 'mobile', width: 320, fulfill: [...NAV_FULFILL(3), YUUNNMY_BIG_TEXT], actions: [...OPEN_NAV, { fitsWidth: true }, { css: '.strip-drafts' }, { fitsWidth: true }] },
+      /* 만드는 중과 실패는 메뉴와 맨 위의 초안 칸에 글로 */
+      { name: 'nav-drafting', seed: true, only: 'mobile', width: 1280, fulfill: NAV_FULFILL(1, { review: { draftingYn: 'Y' } }), actions: [...OPEN_NAV, { css: '.review-nav .nav-state:text-is("만드는 중")', shown: true }] },
+      { name: 'nav-failed', seed: true, only: 'mobile', fulfill: NAV_FULFILL(0, { review: { draftError: '지어낸 실패 까닭' } }), actions: [...OPEN_NAV, { css: '.review-strip .nav-state:text-is("실패")', shown: true }] },
+      /* 저장하지 않은 내용: 칸을 옮길 때는 묻지 않고, 초안으로 갈 때 묻는다(장면은 확인 창을 "취소"로 닫는다) */
+      {
+        name: 'nav-unsaved', seed: true, only: 'mobile', width: 1280, fulfill: NAV_FULFILL(2),
+        actions: [...OPEN_NAV, { fill: [POINT_1, '지어낸 고친 포인트'] }, { css: NAV_LINK('추가 요청') }, { wait: 300 }, NAV_HERE('추가 요청'), { css: NAV_LINK('2번째 초안') }, { wait: 500 }, { valueIs: [POINT_1, '지어낸 고친 포인트'] }],
+      },
+      /* 올리는 중에 초안으로 옮겨도 사진은 끝까지 올라간다 */
+      {
+        name: 'nav-uploading', seed: true, only: 'mobile', width: 1280, fulfill: [SLOW_PHOTO, ...NAV_FULFILL(2)],
+        actions: [...OPEN_NAV, { files: ['input[type="file"]', [{ name: 'nav.png', mimeType: 'image/png', buffer: solidPng([94, 53, 177]) }]] }, { css: NAV_LINK('2번째 초안') }, { wait: 300 },
+          { css: DRAFT_TITLE(2), shown: true }, { css: '.review-nav .nav-state:text-is("올리는 중")', shown: true }, { css: NAV_LINK('사진 3장'), shown: true }],
+      },
+      { name: 'nav-vlog', seed: 'yuunnmy-vlog', only: 'mobile', width: 1280, expectText: '협찬 코드 (선택)', actions: [{ css: OPEN_VLOG }, { wait: 800 }, { css: NAV_LINK('협찬 코드') }, { wait: 500 }, { focusedOn: '[id$="sponsor-label"]' }, NAV_HERE('협찬 코드')] },
+      { name: 'nav-new-review', only: 'mobile', width: 1280, noText: ['아직 없어요'], actions: [{ click: '새 리뷰' }, { wait: 500 }, { css: NAV_LINK('시킨 메뉴') }, { wait: 500 }, { focusedOn: MENUS_TITLE }] },
       /* 고른 장소를 지우고 저장하면 보낼 것이 없다 */
       {
         name: 'place-cleared-save', seed: true, only: 'mobile', expectText: '바뀐 것이 없어요.', noText: ['네이버 지도에서 보기'], fulfill: PLACES_FULFILL,
