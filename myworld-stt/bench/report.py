@@ -54,8 +54,10 @@ def asr(files):
 
 
 def diar(files):
-    rows = []
+    rows, whole = [], {}
     for f in files:
+        whole.setdefault(f["system"], {**f, "items": []})["items"] += f["items"]
+    for f in whole.values():
         t = [i for i in f["items"] if i["split"] == "test"]
 
         def d(sub, key="collar"):
@@ -87,18 +89,17 @@ def ocr(files):
         when = t["date_ok"] + t["time_ok"], t["date"] + t["time"]
         rows.append((when[0] / when[1], t["when_all_ok"], [
             name, len(s), pct(*when), pct(t["when_all_ok"], len(s)), pct(t["char_errors"], t["chars"]), pct(t["line_ok"], t["lines"]), pct(t["phone_ok"], t["phone"]),
-            pct(t["money_ok"], t["money"]), pct(t["pairs_ok"], t["pairs"]), f"{t['out_chars'] / t['chars']:.2f}배",
+            pct(t["money_ok"], t["money"]), pct(t["pairs_ok"], t["pairs"]), pct(t["pairs_level_ok"], t["pairs"]), f"{t['out_chars'] / t['chars']:.2f}배",
             f"{sorted(i['wall_s'] for i in items)[len(items) // 2]:.1f}초", f"{max(i['wall_s'] for i in items):.1f}초", f"{max(i['peak_mb'] for i in items):.0f}MB"]))
         by = []
-        for k in KINDS:
-            sub = [x for x in s if x["kind"] == k]
+        for sub in [[x for x in s if x["kind"] == k] for k in KINDS] + [[x for x in s if x["hard"] == h] for h in (False, True)]:
             by.append(pct(sum(x["date_ok"] + x["time_ok"] for x in sub), sum(x["date"] + x["time"] for x in sub)))
         kinds.append((when[0] / when[1], [name, *by]))
     print("## 사진 글 읽기\n")
-    table(["엔진", "장", "날짜·시각 맞음", "한 장의 날짜·시각이 모두 맞음", "글자 오류율", "줄 전체 맞음", "전화번호", "금액", "날짜와 내용의 짝", "읽은 글의 양", "한 장(가운데값)", "한 장(가장 긴 것)",
+    table(["엔진", "장", "날짜·시각 맞음", "한 장의 날짜·시각이 모두 맞음", "글자 오류율", "줄 전체 맞음", "전화번호", "금액", "날짜와 내용의 짝", "기울기를 되돌린 짝", "읽은 글의 양", "한 장(가운데값)", "한 장(가장 긴 것)",
            "최고 메모리"], [r for *_, r in sorted(rows, key=lambda r: r[:2], reverse=True)])
     print("날짜·시각이 맞은 비율을 사진 종류로 나눈 것:\n")
-    table(["엔진", *KINDS.values()], [r for _, r in sorted(kinds, reverse=True, key=lambda r: r[0])])
+    table(["엔진", *KINDS.values(), "또렷한 50장", "흐리거나 작은 50장"], [r for _, r in sorted(kinds, reverse=True, key=lambda r: r[0])])
 
 
 def talk(files):

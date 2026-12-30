@@ -264,7 +264,7 @@ def main():
         diar.append({"id": id_, "split": sp, "cond": cond, "speakers": n, "wav": f"diar/{id_}.wav", "segments": segs, "turns": turns,
                      "seconds": round(len(x) / RATE, 2)})
 
-    for sp, times in (("dev", 1), ("test", 3)):
+    for sp, times in (("dev", 1), ("test", 6)):
         for n in (2, 3, 5):
             for cond in ("clean", "overlap", "far", "phone"):
                 for k in range(times):

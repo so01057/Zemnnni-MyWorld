@@ -79,6 +79,13 @@ class Ocr(unittest.TestCase):
         swapped = lines(("3/15(월)", 0, .1), ("치과 예약", .5, .3), ("3/16(화)", 0, .3), ("팀 회의", .5, .1))
         self.assertEqual(ocr_score.score(self.item("row"), swapped)["pairs_ok"], 0)
 
+    def test_tilted_paper(self):
+        """오른쪽으로 갈수록 0.3만큼 내려가는 종이. 기울기를 되돌려야 짝이 맞는다."""
+        rows = [("3/15(월)", 0, .1), ("치과 예약", .8, .1), ("3/16(화)", 0, .3), ("팀 회의", .8, .3)]
+        out = {"lines": [{"text": t, "slope": .3, "box": [x, y + .3 * x, .1, .05]} for t, x, y in rows]}
+        s = ocr_score.score(self.item("row"), out)
+        self.assertEqual((s["pairs_ok"], s["pairs_level_ok"]), (1, 2))
+
     def test_text_tables(self):
         row = {"text": "| 3/15(월) | 치과 예약 |\n|---|---|\n| 3/16(화) | 팀 회의 |"}
         col = {"text": "<table>\n<tr><td>3/15(월)</td><td>3/16(화)</td></tr>\n<tr><td>치과 예약</td><td>팀 회의</td></tr>\n</table>"}

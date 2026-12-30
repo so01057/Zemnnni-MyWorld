@@ -34,9 +34,11 @@ MODELS = {
     "cohere-nano-q8_0": (T, "cohere-nano", "same-as-original", "Q8_0", []),
     "qwen3-asr-1.7b-q8_0": (T, "qwen3-asr-1.7b", "convert-qwen3_asr.py", "Q8_0", []),
     "qwen3-asr-0.6b-q8_0": (T, "qwen3-asr-0.6b", "convert-qwen3_asr.py", "Q8_0", []),
+    "voxtral-rt-4b-q8_0": (T, "voxtral-rt", "convert-voxtral_realtime.py", "Q8_0", []),
     "funasr-mlt-q8_0": (T, "funasr-mlt", "convert-funasr_nano.py", "Q8_0", []),
 }
-PARTS = {"a": ["fleurs", "silence"], "b": ["zeroth"], "c": ["far", "phone"], "d": ["dates", "dates_phone"], "long10": ["long10"], "long60": ["long60"]}
+# whisper large 계열은 문장 하나에 1분쯤 걸린다. job 하나가 6시간을 넘지 않게 자료마다 나눈다
+PARTS = {**{s: [s] for s in ("fleurs", "zeroth", "far", "phone", "dates", "dates_phone", "silence")}, "long10": ["long10"], "long60": ["long60"]}
 BIN = pathlib.Path(os.environ.get("BIN", "bin"))
 
 

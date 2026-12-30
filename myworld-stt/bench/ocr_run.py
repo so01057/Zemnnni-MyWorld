@@ -42,7 +42,8 @@ def ppocr(det):
         lines = []
         for box, text, conf in zip(got.boxes if got.boxes is not None else [], got.txts or [], got.scores or []):
             x0, y0, x1, y1 = box[:, 0].min(), box[:, 1].min(), box[:, 0].max(), box[:, 1].max()
-            lines.append({"text": text, "confidence": round(float(conf), 3), "box": [round(float(v), 4) for v in (x0 / w, y0 / h, (x1 - x0) / w, (y1 - y0) / h)]})
+            dx, dy = box[1] - box[0]
+            lines.append({"text": text, "confidence": round(float(conf), 3), "slope": round(float(dy / h / (dx / w)), 4) if dx > 0 else 0.0, "box": [round(float(v), 4) for v in (x0 / w, y0 / h, (x1 - x0) / w, (y1 - y0) / h)]})
         return {"lines": lines}, self_peak_mb()
     return go
 

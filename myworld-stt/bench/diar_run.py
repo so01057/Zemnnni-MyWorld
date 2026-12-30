@@ -1,4 +1,4 @@
-"""발화자 분리를 잰다: python diar_run.py <방식> <자료> <결과.json>
+"""발화자 분리를 잰다: python diar_run.py <방식> <자료> <결과.json> [조각 번호/조각 수]
 
 설정값(묶는 문턱)이 필요한 방식은 화자가 겹치지 않는 dev 자료에서만 고르고 test 로 견준다.
 """
@@ -79,6 +79,7 @@ SYSTEMS = {
 
 def main():
     name, data, dest = sys.argv[1], pathlib.Path(sys.argv[2]).resolve(), pathlib.Path(sys.argv[3])
+    k, n = map(int, (sys.argv[4] if len(sys.argv) > 4 else "0/1").split("/"))
     rows = read_jsonl(data / "diar.jsonl")
     go, options = SYSTEMS[name]()
     res = {"system": name, "setting": options[0], "dev": {}, "items": []}
@@ -88,7 +89,7 @@ def main():
             res["dev"][str(o)] = sum(got) / len(got)
             print(f"{name} dev 문턱 {o}: DER {100 * res['dev'][str(o)]:.2f}%", flush=True)
         res["setting"] = min(options, key=lambda o: res["dev"][str(o)])
-    for r in sorted((r for r in rows if r["split"] != "dev"), key=lambda r: r["seconds"]):
+    for r in sorted((r for r in rows if r["split"] != "dev"), key=lambda r: r["seconds"])[k::n]:
         t = time.time()
         segs, mem = go(data / r["wav"], res["setting"])
         item = {k: r[k] for k in ("id", "split", "cond", "speakers", "seconds")}

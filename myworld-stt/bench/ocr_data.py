@@ -38,17 +38,23 @@ table{{border-collapse:collapse;width:100%}} td{{border:1px solid {fg};padding:1
 </style><body>{body}</body>"""
 
 
-def photograph(img, rng):
-    """비스듬히 찍은 종이: 책상 위에 놓고 기울임, 원근, 그림자, 흐림, 잡음을 더한다."""
+def resent(img, rng):
+    """메신저로 여러 번 돌려 받은 캡처: 작게 줄이고 세게 누른다."""
+    img = cv2.resize(img, None, fx=(f := rng.uniform(0.42, 0.55)), fy=f, interpolation=cv2.INTER_AREA)
+    return cv2.imdecode(cv2.imencode(".jpg", img, [cv2.IMWRITE_JPEG_QUALITY, 35])[1], cv2.IMREAD_COLOR)
+
+
+def photograph(img, rng, hard):
+    """비스듬히 찍은 종이: 책상 위에 놓고 기울임, 원근, 그림자, 흐림, 잡음을 더한다. hard 는 더 기울고 흐리고 작다."""
     h, w = img.shape[:2]
     pad = int(0.12 * max(h, w))
     H, W = h + 2 * pad, w + 2 * pad
     desk = np.full((H, W, 3), rng.integers(70, 140, 3), np.uint8)
     src = np.float32([[0, 0], [w, 0], [w, h], [0, h]])
-    a = np.deg2rad(rng.uniform(2, 7) * rng.choice([-1, 1]))
+    a = np.deg2rad(rng.uniform(*((6, 12) if hard else (2, 7))) * rng.choice([-1, 1]))
     c = np.array([W / 2, H / 2])
     rot = np.array([[np.cos(a), -np.sin(a)], [np.sin(a), np.cos(a)]])
-    dst = (src - [w / 2, h / 2]) @ rot.T + c + rng.uniform(-0.035, 0.035, (4, 2)) * max(h, w)
+    dst = (src - [w / 2, h / 2]) @ rot.T + c + rng.uniform(-1, 1, (4, 2)) * (0.05 if hard else 0.035) * max(h, w)
     m = cv2.getPerspectiveTransform(src, np.float32(dst))
     out = cv2.warpPerspective(img, m, (W, H), desk, borderMode=cv2.BORDER_TRANSPARENT, flags=cv2.INTER_AREA).astype(np.float32)
     yy, xx = np.mgrid[0:H, 0:W]
@@ -56,8 +62,10 @@ def photograph(img, rng):
     ramp = ((xx / W - 0.5) * np.cos(t) + (yy / H - 0.5) * np.sin(t))
     edge = 1 / (1 + np.exp(-(ramp - rng.uniform(-0.1, 0.2)) * 25))
     out *= (1 - rng.uniform(0.25, 0.45) * edge - 0.2 * (ramp + 0.5))[..., None]
-    out = cv2.GaussianBlur(out, (0, 0), rng.uniform(0.8, 1.5))
-    return np.clip(out + rng.normal(0, 5, out.shape), 0, 255).astype(np.uint8)
+    out = cv2.GaussianBlur(out, (0, 0), rng.uniform(*((1.8, 2.6) if hard else (0.8, 1.5))))
+    if hard:
+        out = cv2.resize(out, None, fx=0.5, fy=0.5, interpolation=cv2.INTER_AREA)
+    return np.clip(out + rng.normal(0, 9 if hard else 5, out.shape), 0, 255).astype(np.uint8)
 
 
 def main():
@@ -75,8 +83,10 @@ def main():
             tab.close()
             rng = np.random.default_rng(it["seed"])
             if it["kind"] == "paper":
-                img = photograph(img, rng)
-            cv2.imwrite(str(out / f"{it['id']}.jpg"), img, [cv2.IMWRITE_JPEG_QUALITY, 70 if it["kind"] == "paper" else 82])
+                img = photograph(img, rng, it["hard"])
+            elif it["hard"]:
+                img = resent(img, rng)
+            cv2.imwrite(str(out / f"{it['id']}.jpg"), img, [cv2.IMWRITE_JPEG_QUALITY, (50 if it["hard"] else 70) if it["kind"] == "paper" else 82])
             it["height"], it["width"] = img.shape[:2]
         browser.close()
     write_jsonl(out / "ocr.jsonl", [{k: v for k, v in it.items() if k not in ("data", "palette", "serif", "size", "seed")} for it in items])

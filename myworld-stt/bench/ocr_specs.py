@@ -84,5 +84,5 @@ def build(n=100, seed=1630):
         data, lines, pairs, layout = made
         items.append({"id": f"{i:03d}-{kind}", "kind": kind, "shape": shape, "data": data, "lines": lines, "pairs": pairs, "layout": layout,
                       "palette": ["#ffffff", "#222222", "#444444"] if kind == "paper" else list(PALETTES[r.randrange(4)]),
-                      "serif": r.random() < 0.3, "size": r.choice([15, 17, 20]), "seed": r.randrange(10**6)})
+                      "hard": turn // 2 % 2 == 1, "serif": r.random() < 0.3, "size": r.choice([15, 17, 20]), "seed": r.randrange(10**6)})
     return items
