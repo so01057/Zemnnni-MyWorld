@@ -2,7 +2,7 @@
  * @작성자 : zemnnni
  * @파일명 : gifticon
  * @작성일 : 2026-12-26
- * @설명 : 기프티콘 보관함의 규칙. 만료 표시, 쓴 사람 글, 목록 새로 읽기와 합치기, 한 줄 찾기, 날짜 조각 읽기, 안내 글.
+ * @설명 : 기프티콘 보관함의 규칙. 만료 표시, 쓴 사람 글, 목록 새로 읽기와 합치기, 한 줄 찾기, 안내 글.
  *        React와 네트워크 없이 판단만 두어 node:test로 확인한다. 순서는 서버가 준 대로 두고 화면에서 바꾸지 않는다.
  */
 import { imageExtension } from './album.js';
@@ -115,14 +115,6 @@ export const editedValues = ({ title, expireDate }, edits) => ({ title, expireDa
 
 /* 저장 직전에 다시 읽지 못해 저장하지 않았을 때의 글. 캘린더에서 빠졌으면 그 까닭을 붙인다 */
 export const unsavedMessage = ({ code, detail }) => `저장하지 못했어요. ${(code === ACCESS_DENIED_CODE && detail) || '잠시 뒤 다시 시도해 주세요.'}`;
-
-/* 날짜 칸의 조각(연, 월, 일) 글자. 'empty' | 'full' | 'partial'(덜 적었거나 없는 날짜) */
-export function datePartsState([y, m, d]) {
-  if (!y && !m && !d) return 'empty';
-  if (y.length !== 4 || m.length !== 2 || d.length !== 2) return 'partial';
-  const date = new Date(Date.UTC(Number(y), Number(m) - 1, Number(d)));
-  return date.getUTCMonth() === Number(m) - 1 && date.getUTCDate() === Number(d) ? 'full' : 'partial';
-}
 
 export const gifticonImagePath = (calendarId, gifticon, kind) => `/api/v1/plan/calendars/${calendarId}/gifticons/${gifticon.id}/${kind}`;
 

@@ -4,22 +4,9 @@
  */
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
-import { createRequire } from 'node:module';
-import { tmpdir } from 'node:os';
-import { dirname, join } from 'node:path';
-import { fileURLToPath, pathToFileURL } from 'node:url';
-import { build } from 'esbuild';
+import { readFileSync } from 'node:fs';
+import { bundle } from './testing/bundle.js';
 
-const here = dirname(fileURLToPath(import.meta.url));
-const reactDir = dirname(createRequire(createRequire(import.meta.url).resolve('react-dom/package.json')).resolve('react/package.json'));
-/* package.json이 type: module인 여기서 부르면 esbuild가 react-datepicker의 default를 한 겹 싼 객체로 준다. Vite처럼 ES 묶음을 읽는다 */
-const pickerEsm = {
-  name: 'react-datepicker-esm',
-  setup: ({ onResolve }) => onResolve({ filter: /^react-datepicker$/ }, () => ({
-    path: join(dirname(createRequire(import.meta.url).resolve('react-datepicker/package.json')), 'dist', 'es', 'index.js'),
-  })),
-};
 const css = readFileSync(new URL('./datepicker.css', import.meta.url), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
 const phoneAt = css.indexOf('@media (max-width: 480px)');
 
@@ -33,31 +20,13 @@ function valueOf(text, selector, property) {
 }
 
 async function renderDatePicker(props) {
-  const out = await build({
-    stdin: {
-      contents: `
-        import { createElement } from 'react';
-        import { renderToStaticMarkup } from 'react-dom/server';
-        import DatePicker from './DatePicker.jsx';
-        export default (props) => renderToStaticMarkup(createElement(DatePicker, props));
-      `,
-      resolveDir: here,
-      loader: 'jsx',
-    },
-    bundle: true, write: false, format: 'esm', platform: 'browser', jsx: 'automatic', logLevel: 'silent',
-    define: { 'process.env.NODE_ENV': '"production"' },
-    loader: { '.css': 'empty' },
-    alias: { react: reactDir },
-    plugins: [pickerEsm],
-  });
-  const dir = mkdtempSync(join(tmpdir(), 'ui-common-datepicker-'));
-  try {
-    const file = join(dir, 'bundle.mjs');
-    writeFileSync(file, out.outputFiles[0].text);
-    return (await import(pathToFileURL(file).href)).default(props);
-  } finally {
-    rmSync(dir, { recursive: true, force: true });
-  }
+  const { default: render } = await bundle(`
+    import { createElement } from 'react';
+    import { renderToStaticMarkup } from 'react-dom/server';
+    import DatePicker from './DatePicker.jsx';
+    export default (props) => renderToStaticMarkup(createElement(DatePicker, props));
+  `);
+  return render(props);
 }
 
 test('최소 폭 규칙은 DatePicker가 그리는 날짜 칸 상자에 걸린다', async () => {
@@ -87,4 +56,26 @@ test('조각의 폭은 글자 100%와 200%에서 "YYYY"와 "MM"보다 넓다', (
       assert.ok(px(valueOf(text, '.myworld-seg--year', 'width'), em) - padding >= 2.54 * em, `YYYY ${em}px`);
     }
   }
+});
+
+/* "MM"의 폭은 Pretendard를 못 받은 Firefox(대체 글꼴)에서 잰 값이다. 글자 크기마다 비율이 다르다. 빈 조각은 양옆 틈이 없다 */
+test('빈 조각의 "MM"은 대체 글꼴에서도 잘리지 않는다', () => {
+  assert.equal(valueOf(css, '.myworld-seg:placeholder-shown', 'padding-inline'), '0');
+  const small = Number(/^([\d.]+)em$/.exec(valueOf(css, '.myworld-seg::placeholder', 'font-size'))[1]);
+  for (const [text, em, mm] of [[css.slice(0, phoneAt), 14.4, 28.3], [css.slice(0, phoneAt), 28.8, 54.5], [css.slice(phoneAt), 16, 33.1]]) {
+    const [, px, times, extra] = /^max\((\d+)px, calc\(([\d.]+)em \+ (\d+)px\)\)$/.exec(valueOf(text, '.myworld-seg', 'width'));
+    assert.ok(Math.max(Number(px), Number(times) * em + Number(extra)) >= mm * small, `${em}px`);
+  }
+});
+
+test('달력을 여는 단추와 이전 달·다음 달 단추의 누를 곳은 44px이다', () => {
+  for (const selector of ['.myworld-seg-calendar-btn', '.myworld-datepicker .react-datepicker__navigation']) {
+    for (const text of [css.slice(0, phoneAt), css.slice(phoneAt)]) {
+      const size = parseInt(valueOf(text, selector, 'width'), 10);
+      const [top, right = top, bottom = top, left = right] = valueOf(text, `${selector}::before`, 'inset').split(' ').map((v) => -parseInt(v, 10));
+      assert.ok(size + left + right >= 44 && size + top + bottom >= 44, `${selector} ${size}px + ${top} ${right} ${bottom} ${left}`);
+    }
+  }
+  /* react-datepicker의 기본 overflow: hidden은 넓힌 곳을 잘라 낸다 */
+  assert.equal(valueOf(css.slice(0, phoneAt), '.myworld-datepicker .react-datepicker__navigation', 'overflow'), 'visible');
 });

@@ -134,7 +134,7 @@ import { DatePicker } from '@myworld/ui-common';
 <DatePicker
   mode="date"          /* 'date' 또는 'datetime'(30분 간격 시간 선택 포함) */
   selected={dateObj}   /* Date 또는 null */
-  onChange={(date) => setDate(date)}
+  onChange={(date) => setDate(date)}   /* 조각을 모두 지우면 null */
   minDate={...}
   maxDate={...}
   locale="ko"          /* 생략하면 navigator.language로 판단. ko/en/ja/zh */
@@ -153,6 +153,14 @@ import { DatePicker } from '@myworld/ui-common';
   - 달력 머리와 달 넘김 알림의 연월은 로케일 어순을 따른다(`formatYearMonth`, `Intl.DateTimeFormat`: ko `2026년 11월`, en `November 2026`, ja·zh `2026年11月`). react-datepicker의 달 넘김 알림은 순서가 고정이라 숨기고 같은 자리에 다시 그린다. 날짜 목록(`role="listbox"`) 이름 뒤 연월(`달력 11월, 2026`)은 react-datepicker가 `MMMM, yyyy`로 고정해 아직 바꾸지 못한다.
 - `withPortal`이 기본 `true`라 `overflow`가 걸린 모달 안에서도 잘리지 않는다.
 - 입력은 연·월·일(`datetime`이면 시·분까지) 조각 input 여러 개다. 조각마다 `aria-label`로 로케일에 맞는 이름(ko `연도`·`월`·`일`·`시`·`분`)이 붙는다(placeholder는 이름이 되지 않는다).
+- 손으로 고칠 때의 규칙(`src/segmentValue.js`, `segmentedDateInput.test.js`):
+  - 조각이 다 차고 있는 날짜면 `onChange(Date)`, 모두 비면(스페이스나 글자로 지워도) `onChange(null)`이 불린다. 앱이 조각의 글자를 직접 읽지 않는다.
+  - 값이 꼭 있어야 하는 칸은 `null`을 무시한다(`onChange={(d) => d && setDate(d)}`). 칸을 떠날 때 조각이 `selected`로 되돌아온다.
+  - 덜 적었거나 없는 날짜인 채 칸을 떠나거나 Enter를 누르면 조각이 `selected`로 되돌아온다(이때 Enter는 폼을 보내지 않는다). 화면에 반쯤 빈 날짜가 남은 채 옛 값이 저장되지 않는다.
+  - `onIncomplete`를 넘긴 칸만 되돌리지 않는다. 조각이 덜 적은 상태가 될 때마다 인자 없이 불린다. 넘기는 쪽이 덜 적었다고 알리고 그동안 저장을 막는다(plan 기프티콘 만료일 `ExpiryField.jsx`).
+  - 찬 조각을 누르고 바로 숫자를 적으면 값이 바뀐다. 브라우저가 마우스를 떼며 고른 글자를 풀어도 다시 고른다.
+- 키보드: Tab으로 달력 단추에 닿고 Enter나 Space로 연다. 포커스는 고른 날짜(없으면 오늘)로 가고, 화살표로 날짜, Home·End로 주의 처음과 끝, PageUp·PageDown으로 달(Shift와 함께면 해)을 옮기며 Enter나 Space로 고른다. Tab은 달력 안에서 돈다. 고르거나 Escape를 누르거나 바깥을 누르면 포커스가 달력 단추로 돌아온다. `datetime`은 날짜를 골라도 달력이 남으므로 Escape로 닫는다.
+- 달력 단추와 달력 안 이전 달·다음 달 단추는 보이는 크기(28·30px, 480px 이하 40px)를 두고 `::before`로 누를 곳만 44px로 넓힌다. 달력 단추 옆에 다른 단추를 놓을 때는 4px 이상 띄운다.
 - 칸 이름과 오류는 아래 속성으로 붙인다. 넘기지 않은 속성은 붙지 않는다.
   - `aria-labelledby`: 칸 제목 `<label>`의 id. 조각을 감싼 div가 그 이름의 `role="group"`이 된다.
   - `aria-label`: 보이는 제목이 없을 때 쓰는 칸 이름. 역시 group 이름이 된다. 둘 다 없으면 group 역할도 붙지 않는다.

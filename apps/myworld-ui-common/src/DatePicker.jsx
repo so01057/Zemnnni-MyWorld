@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import ReactDatePicker, { registerLocale } from 'react-datepicker';
 import { ko, enUS, ja, zhCN } from 'date-fns/locale';
 import SegmentedDateInput from './SegmentedDateInput.jsx';
-import { calendarReturnFocus, isCalendarEscape } from './calendarEscape.js';
+import { calendarReturnFocus, followCalendarDay, isCalendarEscape, isHeldPick } from './calendarEscape.js';
 import { DATE_PICKER_LABELS_BY_LOCALE, TIME_LIST_FORMAT, datePickerLabels, formatSelectedAnnouncement, formatYearMonth } from './datePickerLabels.js';
 import { SAME_DAY_PICK_PROPS, createSelectedAnnouncer } from './selectedAnnouncer.js';
 import 'react-datepicker/dist/react-datepicker.css';
@@ -72,8 +72,16 @@ const TIME_CAPTION_BY_LOCALE = { ko: '시간', ja: '時間', zh: '时间', en: '
 const CALENDAR_CONTAINER_BY_LOCALE = Object.fromEntries(
   Object.entries(DATE_PICKER_LABELS_BY_LOCALE).map(([code, labels]) => {
     function LocalizedCalendarContainer({ className, children, showTime = false }) {
+      const boxRef = useRef(null);
+      const openedRef = useRef(false);
+      useEffect(() => {
+        followCalendarDay(boxRef.current, !openedRef.current);
+        openedRef.current = true;
+      });
+      /* 포털이어도 React 이벤트는 감싼 모달까지 올라간다. 모달의 Tab 가두기가 달력 안의 포커스를 가져가지 않게 여기서 멈춘다 */
+      const keepTab = (e) => { if (e.key === 'Tab') e.stopPropagation(); };
       return (
-        <div className={className} role="dialog" aria-label={showTime ? labels.dialogDateTime : labels.dialogDate} aria-modal="true">
+        <div ref={boxRef} onKeyDown={keepTab} className={className} role="dialog" aria-label={showTime ? labels.dialogDateTime : labels.dialogDate} aria-modal="true">
           {children}
         </div>
       );
@@ -98,7 +106,10 @@ function ChevronIcon({ direction = 'left' }) {
  * Props:
  *   mode             — 'date'(날짜만) | 'datetime'(날짜+시간). 기본 'date'
  *   selected          — 선택된 Date 객체 (또는 null)
- *   onChange          — (date: Date | null) => void
+ *   onChange          — (date: Date | null) => void. 조각을 모두 지우면 null을 받는다. 값이 꼭 있어야 하는 칸은 null을 무시하면
+ *                       칸을 떠날 때 조각이 selected로 되돌아온다
+ *   onIncomplete      — () => void. 조각을 덜 적은 상태(없는 날짜 포함)가 될 때마다 불린다. 넘기면 덜 적은 채 떠나도 되돌리지
+ *                       않으므로, 부모가 덜 적었다고 알리고 그동안 저장을 막는다. 넘기지 않으면 떠날 때 selected로 되돌린다
  *   locale            — 'ko' | 'en' | 'ja' | 'zh' (생략 시 navigator.language로 자동 판별)
  *   minDate / maxDate — 선택 가능 범위 제한
  *   timeIntervals     — datetime 모드에서 시간 목록 간격(분), 기본 30
@@ -115,7 +126,8 @@ function ChevronIcon({ direction = 'left' }) {
  *    이 이름들을 자기 값으로 덮어쓰기 때문이다. aria-label은 덮어쓰지 않아 customInput에 바로 넘긴다)
  *
  * 달력 안팎의 접근성 이름(달력 열기 버튼, 조각 이름, 달력 dialog, 이전·다음 달, 날짜 칸)은 모두 locale을 따른다.
- * 달력이 열려 있으면 Escape로 닫고 포커스를 달력을 연 자리(연도 조각 또는 달력 버튼)로 돌린다.
+ * 달력을 열면 포커스가 고른 날짜(없으면 오늘)로 간다. 화살표로 날짜, PageUp·PageDown으로 달을 옮기고 Enter나 Space로 고른다.
+ * 고르거나 Escape를 누르거나 바깥을 눌러 달력이 닫히면 포커스는 달력을 연 자리(달력 버튼)로 돌아온다.
  */
 export default function DatePicker({
   mode = 'date',
@@ -135,6 +147,7 @@ export default function DatePicker({
   'aria-label': ariaLabel,
   onCalendarOpen,
   onCalendarClose,
+  onIncomplete,
   ...rest
 }) {
   const resolvedLocale = useMemo(() => resolveLocale(locale), [locale]);
@@ -144,11 +157,13 @@ export default function DatePicker({
   const containerRef = useRef(null);
   const openerRef = useRef(null);
   const [open, setOpen] = useState(false);
+  const [picks, setPicks] = useState(0);
   const [announcement, announcer] = useSelectedAnnouncement();
 
   const handlePick = (date, event) => {
     announcer.announce(formatSelectedAnnouncement(date, resolvedLocale, isDatetime));
     onChange?.(date, event);
+    setPicks((n) => n + 1);
   };
 
   /* 포커스가 칸(달력 버튼)에 있든 portal 달력 안에 있든 Escape를 먼저 받아 닫는다.
@@ -156,12 +171,11 @@ export default function DatePicker({
   useEffect(() => {
     if (!open) return undefined;
     const onKeyDown = (event) => {
-      if (!isCalendarEscape(event, true)) return;
+      const escape = isCalendarEscape(event, true);
+      if (!escape && !isHeldPick(event)) return;
       event.preventDefault();
       event.stopPropagation();
-      pickerRef.current?.setOpen(false);
-      const target = calendarReturnFocus(openerRef.current, containerRef.current);
-      setTimeout(() => target?.focus({ preventScroll: true }));
+      if (escape) pickerRef.current?.setOpen(false);
     };
     document.addEventListener('keydown', onKeyDown, true);
     return () => document.removeEventListener('keydown', onKeyDown, true);
@@ -172,8 +186,11 @@ export default function DatePicker({
     setOpen(true);
     onCalendarOpen?.();
   };
+  /* 닫힌 달력에 있던 포커스는 body로 빠진다. 이미 다른 칸으로 옮겨 갔으면 빼앗지 않는다 */
   const handleCalendarClose = () => {
     setOpen(false);
+    const active = document.activeElement;
+    if (!active || active === document.body) calendarReturnFocus(openerRef.current, containerRef.current)?.focus({ preventScroll: true });
     onCalendarClose?.();
   };
 
@@ -209,6 +226,8 @@ export default function DatePicker({
             selected={selected}
             onCommit={onChange}
             onEdit={announcer.clear}
+            onIncomplete={onIncomplete}
+            picks={picks}
             disabled={disabled}
             className={className}
             containerRef={containerRef}

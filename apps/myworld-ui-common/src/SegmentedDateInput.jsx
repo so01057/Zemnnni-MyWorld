@@ -1,7 +1,7 @@
 import { forwardRef, useEffect, useRef, useState } from 'react';
-import { pad2 } from './format/date.js';
 import { datePickerLabels } from './datePickerLabels.js';
 import { groupAria, segmentAria } from './segmentAria.js';
+import { segmentsFromDate, showsValue, valueOfSegments } from './segmentValue.js';
 
 function CalendarIcon() {
   return (
@@ -12,19 +12,6 @@ function CalendarIcon() {
       <line x1="3" y1="10" x2="21" y2="10" />
     </svg>
   );
-}
-
-const daysInMonth = (y, m) => new Date(y, m, 0).getDate(); /* m: 1-12 */
-
-function segmentsFromDate(date) {
-  if (!date) return { y: '', mo: '', d: '', h: '', mi: '' };
-  return {
-    y: String(date.getFullYear()),
-    mo: pad2(date.getMonth() + 1),
-    d: pad2(date.getDate()),
-    h: pad2(date.getHours()),
-    mi: pad2(date.getMinutes()),
-  };
 }
 
 /**
@@ -38,10 +25,13 @@ function segmentsFromDate(date) {
  * aria-labelledby(react-datepicker의 ariaLabelledBy가 주입)나 aria-label(DatePicker가 직접 넘김)을 받으면
  * 감싸는 div가 칸 제목으로 이름 붙은 group이 된다(groupAria). containerRef는 DatePicker가 Escape 뒤 포커스를 돌릴 때 쓴다.
  * onEdit은 조각 글자가 바뀔 때마다(값이 다 차지 않았거나 지워져도) 불린다. DatePicker가 이전 선택 알림을 비울 때 쓴다.
+ * onCommit은 다 찬 날짜면 Date, 조각을 모두 지웠으면 null을 받는다. 덜 적은 채(또는 없는 날짜인 채) 칸을 떠나거나
+ * Enter를 누르면 조각을 selected로 되돌린다. onIncomplete를 넘긴 칸은 되돌리지 않고, 덜 적은 상태가 될 때마다 그 함수를 부른다.
+ * picks는 달력에서 고른 횟수다. 같은 날짜를 다시 골라도 조각을 selected로 맞춘다.
  */
 const SegmentedDateInput = forwardRef(function SegmentedDateInput(
   {
-    mode = 'date', selected, onCommit, onEdit, onClick, disabled, className = '', id, containerRef, labels = datePickerLabels('ko'),
+    mode = 'date', selected, onCommit, onEdit, onIncomplete, picks = 0, onClick, disabled, className = '', id, containerRef, labels = datePickerLabels('ko'),
     'aria-invalid': ariaInvalid, 'aria-describedby': ariaDescribedBy, 'aria-labelledby': ariaLabelledBy, 'aria-label': ariaLabel,
   },
   ref
@@ -50,46 +40,69 @@ const SegmentedDateInput = forwardRef(function SegmentedDateInput(
   const [seg, setSeg] = useState(() => segmentsFromDate(selected));
   const refs = { y: useRef(null), mo: useRef(null), d: useRef(null), h: useRef(null), mi: useRef(null) };
 
-  /* 팝업에서 날짜를 클릭해 selected가 바뀌면 세그먼트도 동기화 */
+  /* 값이 바뀌거나 달력에서 고르면 조각도 맞춘다. 부모가 다시 그리며 같은 날짜를 새 Date로 넘겨도 적던 조각은 그대로 둔다 */
+  const selectedTime = selected ? selected.getTime() : null;
   useEffect(() => {
     setSeg(segmentsFromDate(selected));
-  }, [selected]);
+  }, [selectedTime, picks]);
 
-  /* 각 자리가 "완전히" 채워졌을 때만 커밋 — 첫 자리만 입력된 상태에서 섣불리
-     확정하면(예: "1" → 1일) 다음 자리 입력 도중 부모 재렌더로 값이 꼬인다 */
-  const tryCommit = (next) => {
-    const { y, mo, d, h, mi } = next;
-    if (y.length !== 4 || mo.length !== 2 || d.length !== 2) return;
-    const year = Number(y), month = Number(mo), day = Number(d);
-    if (month < 1 || month > 12) return;
-    const maxDay = daysInMonth(year, month);
-    if (day < 1 || day > maxDay) return;
-    if (isDatetime) {
-      if (h.length !== 2 || mi.length !== 2) return;
-      const hour = Number(h), minute = Number(mi);
-      if (hour > 23 || minute > 59) return;
-      onCommit(new Date(year, month - 1, day, hour, minute));
-    } else {
-      onCommit(new Date(year, month - 1, day));
-    }
-  };
+  const revertible = () => !onIncomplete && !showsValue(seg, selected, isDatetime);
+  const revert = () => setSeg(segmentsFromDate(selected));
 
   const update = (key, raw, maxLen, nextKey) => {
     const digits = raw.replace(/\D/g, '').slice(0, maxLen);
     const next = { ...seg, [key]: digits };
     setSeg(next);
-    if (digits !== seg[key]) onEdit?.();
+    if (digits === seg[key]) return;
+    onEdit?.();
     if (digits.length === maxLen && nextKey && refs[nextKey].current) {
       refs[nextKey].current.focus();
       refs[nextKey].current.select();
     }
-    tryCommit(next);
+    const value = valueOfSegments(next, isDatetime);
+    if (value === undefined) onIncomplete?.();
+    else onCommit?.(value);
   };
 
-  const handleBackspace = (key, prevKey) => (e) => {
-    if (e.key === 'Backspace' && !e.currentTarget.value && prevKey && refs[prevKey].current) {
+  const handleKeyDown = (prevKey) => (e) => {
+    const input = e.currentTarget;
+    if (e.key === 'Backspace' && !input.value && prevKey && refs[prevKey].current) {
       refs[prevKey].current.focus();
     }
+    /* 덜 적은 채 Enter로 폼을 보내면 화면과 다른 옛 값이 간다. 보내지 않고 되돌려 보인다 */
+    if (e.key === 'Enter' && revertible()) {
+      e.preventDefault();
+      revert();
+      setTimeout(() => input.select());
+    }
+  };
+
+  /* 마우스를 떼면 브라우저가 포커스 때 고른 글자를 푼다(WebKit은 늘, 다른 브라우저는 이미 포커스가 있던 조각에서). 찬 조각은
+     maxLength에 걸려 새 숫자가 들어가지 않으므로 고른 채로 둔다. 끌어서 일부만 고른 것은 건드리지 않는다 */
+  const keepFullSelected = (e) => {
+    const input = e.currentTarget;
+    const picked = input.selectionEnd - input.selectionStart;
+    if (input.value.length < input.maxLength || (picked > 0 && picked < input.value.length)) return;
+    e.preventDefault();
+    input.select();
+  };
+
+  /* 조각 사이를 옮기거나 다른 창에 다녀오는 것은(activeElement가 남는다) 떠난 것이 아니다 */
+  const handleBlur = (e) => {
+    const box = e.currentTarget;
+    if (box.contains(e.relatedTarget) || box.contains(document.activeElement)) return;
+    if (revertible()) revert();
+  };
+
+  /* Safari는 버튼을 눌러도 포커스를 주지 않는다. 달력을 닫을 때 여기로 돌아오도록 먼저 준다 */
+  const handleCalendarClick = (e) => {
+    e.currentTarget.focus();
+    onClick?.(e);
+  };
+
+  /* 달력에서 Enter를 누르고 있으면 닫힌 뒤 이 버튼이 이어받아 달력을 다시 연다 */
+  const ignoreHeldKey = (e) => {
+    if (e.repeat && (e.key === 'Enter' || e.key === ' ')) e.preventDefault();
   };
 
   const setContainer = (el) => {
@@ -106,12 +119,13 @@ const SegmentedDateInput = forwardRef(function SegmentedDateInput(
     inputMode: 'numeric',
     autoComplete: 'off',
     onChange: (e) => update(key, e.target.value, maxLen, nextKey),
-    onKeyDown: handleBackspace(key, prevKey),
+    onKeyDown: handleKeyDown(prevKey),
+    onMouseUp: keepFullSelected,
     onFocus: (e) => e.target.select(),
   });
 
   return (
-    <div ref={setContainer} {...groupAria({ ariaLabelledBy, ariaLabel })} className={`myworld-segmented-date ${className}`.trim()}>
+    <div ref={setContainer} onBlur={handleBlur} {...groupAria({ ariaLabelledBy, ariaLabel })} className={`myworld-segmented-date ${className}`.trim()}>
       <input {...segProps('y', 4, 'mo', null)} className="myworld-seg myworld-seg--year" placeholder="YYYY" maxLength={4} />
       <span className="myworld-seg-sep">-</span>
       <input {...segProps('mo', 2, 'd', 'y')} className="myworld-seg" placeholder="MM" maxLength={2} />
@@ -125,7 +139,7 @@ const SegmentedDateInput = forwardRef(function SegmentedDateInput(
           <input {...segProps('mi', 2, null, 'h')} className="myworld-seg" placeholder="mm" maxLength={2} />
         </>
       )}
-      <button type="button" className="myworld-seg-calendar-btn" onClick={onClick} disabled={disabled} tabIndex={-1} aria-label={labels.openCalendar}>
+      <button type="button" className="myworld-seg-calendar-btn" onClick={handleCalendarClick} onKeyDown={ignoreHeldKey} disabled={disabled} aria-label={labels.openCalendar}>
         <CalendarIcon />
       </button>
     </div>

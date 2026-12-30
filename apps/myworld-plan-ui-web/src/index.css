@@ -991,6 +991,8 @@ span.photo-viewer-img { display: flex; background: transparent; border: none; co
 .gifticon-expiry-row .myworld-seg { padding-inline: 0; }
 .gifticon-expiry-row .myworld-seg:nth-of-type(2) { width: max(30px, 1.65em); flex-shrink: 0; }
 .gifticon-expiry-row .myworld-seg::placeholder { font-size: 0.875em; }
+/* 720px 이하는 조각 글자가 16px로 고정이다. 그보다 넓으면 글자를 따라 커지므로, 칸이 줄 때 연도가 "YYYY"보다 좁아지지 않게 한다 */
+@media (min-width: 721px) { .gifticon-expiry-row .myworld-seg--year { min-width: 2.45em; } }
 
 /* 기프티콘 크게 보기: 사진 크게 보기의 자리에 밝은 색을 넣는다 */
 .gifticon-viewer {

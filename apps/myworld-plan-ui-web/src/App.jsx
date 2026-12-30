@@ -1213,7 +1213,7 @@ function PeriodMarkerModal({ markers, settingsKnown, settingsUnread, periodDaysL
           </div>
           <div className="form-row">
             <label className="form-label" id={dateLabelId}>날짜</label>
-            <DatePicker mode="date" aria-labelledby={dateLabelId} selected={stringToDate(date)} onChange={(d) => setDate(dateToString(d, 'date'))} />
+            <DatePicker mode="date" aria-labelledby={dateLabelId} selected={stringToDate(date)} onChange={(d) => d && setDate(dateToString(d, 'date'))} />
           </div>
         </div>
 
@@ -1799,7 +1799,7 @@ function EventModal({ mode, initial, candidate, calendars, myUserId, api, onClos
               aria-labelledby={startLabelId}
               mode={form.allDayYn === 'Y' ? 'date' : 'datetime'}
               selected={stringToDate(form.startDt)}
-              onChange={(date) => set('startDt', form.allDayYn === 'Y'
+              onChange={(date) => date && set('startDt', form.allDayYn === 'Y'
                 ? `${dateToString(date, 'date')}T00:00`
                 : dateToString(date, 'datetime'))}
             />
@@ -1810,7 +1810,7 @@ function EventModal({ mode, initial, candidate, calendars, myUserId, api, onClos
               aria-labelledby={endLabelId}
               mode={form.allDayYn === 'Y' ? 'date' : 'datetime'}
               selected={stringToDate(form.endDt)}
-              onChange={(date) => set('endDt', form.allDayYn === 'Y'
+              onChange={(date) => date && set('endDt', form.allDayYn === 'Y'
                 ? `${dateToString(date, 'date')}T23:59`
                 : dateToString(date, 'datetime'))}
             />

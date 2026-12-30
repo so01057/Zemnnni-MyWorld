@@ -22,6 +22,14 @@ test('기프티콘 만료일의 월 칸은 글자 크기를 따라 넓어진다'
   assert.ok(Number(width[1]) >= 1.7 * 0.875);
 });
 
+/* WebKit 대체 글꼴의 "YYYY"는 자리 글자 크기(0.875em)의 2.68배다. 글자 200%, 폭 721px 이상에서 1.2px 잘렸다(#506) */
+test('넓은 폭에서 기프티콘 만료일의 연도 칸은 "YYYY"보다 좁아지지 않는다', () => {
+  const width = /@media \(min-width: 721px\) \{ \.gifticon-expiry-row \.myworld-seg--year \{ min-width: ([\d.]+)em; \} \}/.exec(css);
+  assert.ok(width, '연도 칸의 최소 폭을 읽지 못했다');
+  assert.ok(Number(width[1]) >= 2.68 * 0.875);
+  assert.ok(Number(width[1]) * 14.4 <= 42, '글자 100%에서는 걸리지 않는다');
+});
+
 /*
  * 폭 360px 휴대폰에서 올리기 창의 만료일 줄은 222px이고 "비우기"는 대체 글꼴에서 62px까지 된다.
  * 날짜 칸의 바탕 폭과 틈이 160px을 넘으면 "비우기"가 아래 줄로 내려가 창이 길어진다(#506에서 158px로 올렸다가 되돌렸다).
