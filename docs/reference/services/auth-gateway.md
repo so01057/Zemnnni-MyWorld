@@ -247,7 +247,7 @@
 | `/api/v1/plan/**` | plan (`localhost:8084`) | `PLAN_SERVICE_URL` | JWT |
 | `/api/v1/blog/**` | blog (`localhost:8085`) | `BLOG_SERVICE_URL` | 공개(토큰이 있으면 헤더를 붙인다) |
 | `/api/v1/yuunnmy/**` | yuunnmy (`localhost:8086`) | `YUUNNMY_SERVICE_URL` | JWT (+ yuunnmy 허용 사용자 검사, 목록 밖은 404. 운영은 켬·로컬은 끔). 정회원 검사는 yuunnmy가 한다 |
-| `/api/v1/notify/**` | notify (`localhost:8087`) | `NOTIFY_SERVICE_URL` | JWT. 로그인한 사용자 누구나(허용 목록 없음). 토큰은 `Authorization` 헤더로만 받는다 |
+| `/api/v1/notify/**` | notify (`localhost:8087`) | `NOTIFY_SERVICE_URL` | JWT. 로그인한 사용자 누구나(허용 목록 없음). 토큰은 `Authorization` 헤더로만 받는다. `POST /api/v1/notify/send`는 개인 API 키로도 된다 |
 | `/<서비스>/health` | 각 서비스의 `/health`로 RewritePath | 위와 같음 | 공개 |
 
 ## 게이트웨이가 서비스에 넘기는 헤더
@@ -261,7 +261,15 @@
 | `X-User-Token-Iat` | 토큰 발급 시각 `iat`. 초 단위 유닉스 시각, 숫자만 | `JwtAuthorizationFilter.HEADER_USER_TOKEN_IAT` |
 | `X-User-Token-Exp` | 토큰 만료 시각 `exp`. 초 단위 유닉스 시각, 숫자만 | `JwtAuthorizationFilter.HEADER_USER_TOKEN_EXP` |
 
-- 밖에서 이 이름으로 보낸 헤더는 `HeaderSanitizerFilter`가 맨 앞에서 모두 지운다. 토큰이 없거나 틀린 요청, 공개 경로도 같다. 이름의 대소문자가 다르거나 같은 이름이 여러 번 와도 지워진다(`HttpHeaders`는 이름의 대소문자를 가리지 않고 `remove`는 그 이름의 값을 전부 지운다). 인증된 요청에서는 `JwtAuthorizationFilter`가 값을 하나로 덮어쓰고, 토큰에 `iat`나 `exp`가 없으면 그 헤더를 지운다. 그래서 서비스에는 헤더마다 값이 하나이거나 없다.
+개인 API 키로 온 요청(아래 "gateway가 개인 API 키를 받는 법")에는 셋만 붙인다. `X-User-Role`과 토큰 시각 헤더는 없다.
+
+| 헤더 | 값 | 이름을 둔 곳 |
+|---|---|---|
+| `X-User-Id` | 키 주인(사용자 ULID) | `AuthConstants.HEADER_USER_ID` |
+| `X-Auth-Method` | `api-key`. 토큰으로 온 요청에는 이 헤더가 없다 | `JwtAuthorizationFilter.HEADER_AUTH_METHOD` |
+| `X-Api-Key-Id` | 키 id | `JwtAuthorizationFilter.HEADER_API_KEY_ID` |
+
+- 밖에서 이 이름으로 보낸 헤더는 `HeaderSanitizerFilter`가 맨 앞에서 모두 지운다. 토큰이 없거나 틀린 요청, 공개 경로도 같다. 이름의 대소문자가 다르거나 같은 이름이 여러 번 와도 지워진다(`HttpHeaders`는 이름의 대소문자를 가리지 않고 `remove`는 그 이름의 값을 전부 지운다). 인증된 요청에서는 `JwtAuthorizationFilter`가 값을 하나로 덮어쓰고, 토큰에 `iat`나 `exp`가 없으면 그 헤더를 지운다. 그래서 서비스에는 헤더마다 값이 하나이거나 없다. 밖에서 온 `Connection` 헤더에 이 이름들이 적혀 있으면 그것도 뺀다. Spring Cloud Gateway가 `Connection`에 적힌 헤더를 넘기기 직전에 지우기 때문이다.
 - 발급·만료 시각은 오래 열려 있는 연결(SSE)을 받는 서비스가 쓴다. 게이트웨이는 연결을 열 때 한 번만 토큰을 검사하므로, 서비스가 만료 시각에 맞춰 연결을 끊고 발급 시각을 로그아웃 시각과 비교해야 만료되거나 로그아웃된 토큰으로 연 연결이 남지 않는다(T-57n). 단위에 주의한다: 헤더는 초, Redis의 로그아웃 시각(`auth:logout:{userId}`)은 밀리초다. JJWT가 `iat`를 초로 적어서 게이트웨이의 비교(`iat` 밀리초 값 <= 로그아웃 시각)는 초 아래를 버린 값으로 한다. 서비스도 `헤더 값 * 1000 <= 로그아웃 시각`이면 끊는다.
 - Go 서비스는 `go-common/authheader`의 `TokenIssuedAt(r)`, `TokenExpiresAt(r)`로 읽는다. 둘 다 `(time.Time, bool)`을 돌려주고, 헤더가 없거나 여러 번 왔거나 숫자만으로 된 양수가 아니면 `false`("모름")다. 오류를 내지 않는다. 모를 때 어떻게 할지(예: 연결을 받지 않거나 짧게만 연다)는 읽는 서비스가 정한다. 게이트웨이를 거친 로그인 요청이면 늘 값이 있다.
 - 값은 비밀이 아니지만 로그에 남기지 않는다.
@@ -311,7 +319,7 @@
   - `Accept`에 `text/html`이 `q=0`이 아닌 값으로 있는 요청(브라우저가 주소를 직접 연 경우)에는 짧은 안내 화면("요청을 처리할 수 없어요")을 준다. `text/*`, `*/*` 같은 묶음 값만 있거나 `text/html;q=0`이면 아래 JSON이다. 요청에서 온 값과 오류 내용은 화면에 싣지 않는다.
   - 그 밖의 요청에는 필터 거절과 같은 ProblemDetail JSON(`application/problem+json`, `code`·`traceId`)을 준다. 상태 코드는 그대로다. 상태별 공통 코드가 없는 상태(502·504 등)는 `COMMON500`의 문구를 쓰고 `status`는 그 상태다.
 - 받지 않는 경로 모양: `JwtAuthorizationFilter`는 라우트에 맞은 요청의 경로를 공개 여부 판정 전에 먼저 본다(`GatewayRequestPaths`). 점 조각(`.`, `..`), 겹친 빗금(`//`), 인코딩된 빗금·점·역빗금(`%2f`, `%2e`, `%5c`. 대소문자 모두), 역빗금, NUL(`%00`), 세미콜론(`;`, `%3b`), 디코드한 뒤에도 남는 퍼센트(`%25`)가 든 경로는 토큰이 있든 없든 400 `COMMON400` ProblemDetail로 거절한다. 공개 여부는 이 검사를 지난 경로를 디코드한 값으로만 판정한다. 그래서 글자를 인코딩한 경로(`%70ending` 등)는 원래 경로와 같게 본다. 그 밖의 퍼센트 인코딩(한글, 공백 등)은 받는다. 모든 라우트가 같으므로, 경로 조각에 `;`나 `%`가 들어가는 값(등급 코드, 글 주소 등)은 만들지 않는다. 쿼리의 값은 상관없다. 라우트에 맞지 않는 경로는 필터에 오지 않고 404다.
-- 게이트웨이가 직접 쓰는 오류 응답(필터의 400·401·403·404 거절과 위 오류)에는 `Cache-Control: no-store`와 `X-Content-Type-Options: nosniff`가 실린다(`GatewayProblemWriter`). 서비스가 준 응답은 건드리지 않는다. ProblemDetail의 `instance`는 디코드하지 않은 경로다.
+- 게이트웨이가 직접 쓰는 오류 응답(필터의 400·401·403·404 거절과 위 오류)에는 `Cache-Control: no-store`와 `X-Content-Type-Options: nosniff`가 실린다(`GatewayProblemWriter`). 서비스가 준 응답은 건드리지 않는다. 게이트웨이가 쓰는 ProblemDetail에는 `instance`가 없다(T-159b). 받은 주소를 되돌려 주지 않는다.
 - 게이트웨이가 직접 쓰는 로그에 남는 주소에서 일회용 값을 가린다(`GatewayLogPaths`). `JwtAuthorizationFilter`의 거절·차단·검증 실패 줄과 `GatewayErrorHandler`의 줄이 이 함수를 거친다. 규칙은 공통 오류 로그(`GlobalExceptionHandler.redactPath`, T-69)와 같다: 쿼리 문자열과 `;` 뒤 경로 매개변수는 남기지 않고, 영문·숫자·`-`·`_`가 20자 이상 이어진 값이 든 경로 조각은 `{redacted}`로 바꾼다. gateway는 WebFlux라 서블릿용 공통 핸들러를 쓰지 않으므로 같은 규칙의 함수를 gateway 안에 두었다. 규칙을 바꾸면 두 곳을 함께 바꾼다(`GatewayLogPathsTest`가 공통 쪽과 같은 입력 표를 쓴다).
 - 프레임워크 로거(Spring `HttpWebHandlerAdapter`, reactor-netty `HttpServerOperations`, Spring의 자원 처리 로거 `ResourceHandlerUtils`와 `PathResourceResolver`)가 WARN·ERROR로 남기는 줄도 가린다(`FrameworkLogRedactor`, logback TurboFilter. `GatewayFilterConfig`가 기동 때 붙인다). 줄을 없애지 않고 같은 로거에 같은 수준으로 바꿔 남긴다.
   - 응답이 시작된 뒤의 오류(`HttpWebHandlerAdapter`): 메서드, `GatewayLogPaths`로 가린 경로, 이미 보낸 상태 코드, 예외 종류만 남긴다. 같은 오류에 `HttpServerOperations`의 `Error finishing response` ERROR 줄이 하나 더 남는다(전부터 두 줄이다).
@@ -363,7 +371,7 @@
 
 ## 개인 API 키 (T-159a)
 
-계정마다 만드는 API 키다. 밖(사용자의 스크립트 등)에서 그 사용자로 API를 부르는 데 쓴다. 쓰는 쪽의 안내(헤더, scope, 오류)는 [open-api.md](../open-api.md)에 있다. auth는 키를 만들고 끊고 Redis에 두는 것까지만 한다. 키로 온 요청을 사용자로 바꾸는 것은 gateway의 일이고 아직 없다(T-159b).
+계정마다 만드는 API 키다. 밖(사용자의 스크립트 등)에서 그 사용자로 API를 부르는 데 쓴다. 쓰는 쪽의 안내(헤더, scope, 오류)는 [open-api.md](../open-api.md)에 있다. auth는 키를 만들고 끊고 Redis에 두는 것까지만 한다. 키로 온 요청을 사용자로 바꾸는 것은 gateway의 일이다(아래 "gateway가 개인 API 키를 받는 법").
 
 | API (로그인 필요, 늘 자기 것만) | 답 |
 |---|---|
@@ -375,7 +383,7 @@
 - 거절: 살아 있는 키가 10개면 409 `AUTH053`, 모르는 scope 400 `AUTH055`, 이름이나 scope가 비면 400 `AUTH020`, 이름은 40자까지(400 `AUTH046`)이고 화면에 보이는 값의 문자 검사(400 `AUTH047`)를 거친다. 정지된 계정은 만들 수 없다(403 `AUTH013`).
 - 만들기는 사용자마다 1시간에 10번까지다(T-159e, `ApiKeyCreateLimiter`). 넘으면 429 `AUTH056`과 `Retry-After`(초, 가장 오래된 만들기가 1시간을 지날 때까지)다. 끊어도 횟수는 돌아오지 않는다. 위의 거절에 걸린 요청은 세지 않고, 센 뒤에 실패한 만들기는 센 채로 둔다. 살아 있는 키가 10개이면 429가 아니라 409다. 세는 곳은 Redis라 auth가 여럿이어도 맞다. 만들다가 Redis를 쓰지 못하면 503 `AUTH057`이고 아무것도 만들지 않는다.
 - 오류 답은 받은 값을 되돌려 주지 않는다(T-159e). 이 API의 오류 답은 `instance`가 늘 `/api/v1/users/me/api-keys`이고(`ApiKeyProblemAdvice`), 그 아래의 없는 주소와 메서드도 404 `AUTH054`다. 공통 핸들러의 로그는 주소에서 20자 이상 이어진 값을 가린다.
-- 키로 인증한 요청이 이 API에 닿지 못하게 막는 것은 gateway의 일이다(T-159b). auth는 `X-User-Id`만 보므로 둘을 가리지 못한다.
+- 키로 인증한 요청이 이 API에 닿지 못하게 막는 것은 gateway다(403). auth는 `X-User-Id`만 보므로 둘을 가리지 못한다.
 - 키는 `mwk_` 뒤에 난수 32바이트를 base62로 적은 43자다. 표 `auth_api_key`(V12)에는 원문의 SHA-256 hex(`key_hash`)와 앞 8자(`key_prefix`)만 둔다. 끊은 키의 행은 `revoked_dt`를 적고 30일 동안 남긴다. `ApiKeyCleanupScheduler`가 매일 04:40(KST)에 끊은 지 30일이 지난 행을 1,000개씩, 하루에 100묶음까지 지운다. 남은 것은 다음 날 지운다. 다른 트랜잭션이 잠근 행은 건너뛰므로(`FOR UPDATE SKIP LOCKED`) auth가 둘이어도 괜찮다.
 - scope의 아는 값은 `ApiKeyScope` 한 곳에 있다. 지금은 `notify:send` 하나다.
 
@@ -384,7 +392,7 @@
 | 키 (`AuthConstants`) | 값 | TTL | 쓰는 쪽 → 읽는 쪽 |
 |---|---|---|---|
 | `auth:apikey:{key_hash}` | `{"userId","keyId","scopes":[...]}` | 15분 | auth → gateway |
-| `auth:apikey:used:{keyId}` | 마지막으로 쓴 시각, epoch 밀리초의 글자 | gateway가 정한다. auth의 주기(5분)보다 길어야 한다 | gateway(T-159b) → auth |
+| `auth:apikey:used:{keyId}` | 마지막으로 쓴 시각, epoch 밀리초의 글자 | 1일(gateway가 정한다. auth의 주기 5분보다 길어야 한다) | gateway → auth |
 | `auth:apikey:removed:{userId}` | 그 사용자의 키를 마지막으로 지운 표시. 지울 때마다 다른 값 | 1시간 | auth만(`ApiKeyRedisStore`) |
 | `auth:apikey:creates:{userId}` | 지난 1시간에 만든 시각들(sorted set) | 1시간 | auth만(`ApiKeyCreateLimiter`) |
 
@@ -397,6 +405,28 @@
 - `last_used_dt`는 5분 주기에 옮긴 값이라 실제보다 늦을 수 있다. DB의 값보다 이른 시각과 숫자가 아닌 값은 옮기지 않고, auth의 지금보다 뒤의 시각은 지금으로 적는다.
 - 로그에는 키 id와 결과만 남긴다. 원문도 해시도 남기지 않는다. 해시는 Redis의 키 이름에 들어 있으므로 Redis 키 이름도 로그에 적지 않는다.
 - 테스트: `ApiKeyScenarios`(메모리 DB는 `ApiKeyServiceTest`, 실제 PostgreSQL과 V12는 `ApiKeyPostgresTest`. 둘 다 Redis는 흉내다), `ApiKeyRedisPostgresTest`(실제 Redis와 PostgreSQL: 횟수 제한, 늦게 닿는 쓰기. Redis는 `127.0.0.1:${MYWORLD_REDIS_PORT:-56379}`의 12번 DB), `ApiKeyControllerTest`, `ApiKeyGeneratorTest`, 스모크의 "개인 API 키" 단계.
+
+### gateway가 개인 API 키를 받는 법 (T-159b)
+
+`X-Api-Key`가 실린 요청은 `JwtAuthorizationFilter`가 경로 모양 검사(400) 바로 뒤에 `ApiKeyAuthenticator`에 맡긴다. 공개 경로도 같다. 차례는 이렇다.
+
+1. 헤더가 여러 번 왔거나 `Authorization`과 함께 왔으면 400 `COMMON400`. 쿼리의 키는 읽지 않는다.
+2. 모양이 틀린 키, 모르는 키, 끊긴 키, 빈 값은 모두 같은 401 `COMMON401`. 모양이 틀리면 Redis를 보지 않는다.
+3. 원문의 SHA-256으로 `auth:apikey:{해시}`를 읽는다. 읽지 못하거나 값이 이상하면 503 `COMMON503`과 `Retry-After: 2`. 로그아웃 시각과 같은 조회(`RedisValueLookup`)를 써서 2초까지만 기다린다.
+4. 키의 한도를 넘었으면 429 `GATEWAY429`.
+5. `ApiKeyPermission`의 표에 방식과 경로가 정확히 있고 키에 그 scope가 있어야 지나간다. 아니면 403 `COMMON403`.
+6. 지나간 요청은 토큰으로 온 요청과 같은 길(`passAsUser`)에서 invest 주인 검사와 yuunnmy 허용 사용자 검사를 받는다. `X-Api-Key`는 여기서 지운다.
+
+| scope | 부를 수 있는 것 |
+|---|---|
+| `notify:send` | `POST /api/v1/notify/send` |
+
+- 표는 `ApiKeyPermission` 한 곳이다. 경로를 더할 때 그 서비스가 `X-User-Role`을 보는지 먼저 확인한다. 키로 온 요청에는 역할이 없다. scope를 더하면 auth의 `ApiKeyScope`에도 더한다.
+- 한도(`ApiKeyRateLimitProperties`, `myworld.gateway.api-key-rate-limit.*`): 키마다 분당 60번(`per-key-per-minute`, 403으로 끝난 요청도 센다), 틀린 키는 클라이언트 주소마다 분당 20번(`rejected-per-minute`). 토큰 버킷, 메모리, `ClientAddress`는 위 "공개 인증 경로의 요청 수 제한"과 같고, 버킷은 따로라 서로 줄지 않는다. 틀린 키의 한도를 넘긴 주소에서도 맞는 키는 통한다. 기본값이 운영 값이고 `application*.yml`에는 적지 않았다.
+- 키가 통하면 `auth:apikey:used:{keyId}`에 지금 시각을 적는다. 키마다 1분에 한 번이고, 요청은 이 쓰기를 기다리지 않는다. 실패하면 경고 로그만 남는다.
+- 키를 로그에 남기지 않는다. 남기는 것은 키 id, 가린 경로, 결과다. `ApiKeyLogMask`(logback TurboFilter)가 로거와 수준을 가리지 않고 `mwk_`로 시작하는 값의 앞 8자 뒤를 `{redacted}`로 바꾼다. Redis의 키 이름에는 해시가 들어 있으므로 그것도 적지 않는다.
+- CORS 설정은 바꾸지 않았다. 브라우저에서 부르는 길이 아니다.
+- 테스트: `ApiKeyRouteTest`(게이트웨이와 실제 Redis 클라이언트, 가짜 Redis: 경로, 헤더, 401·403·503, 한도, 로그, `instance`), `ApiKeyAuthenticatorTest`(멈춘 시계로 61번째와 21번째), `ApiKeyLogMaskTest`, 스모크의 "notify: 나에게 알림 보내기" 단계(키로 201, 키 관리 API 403, 끊은 키 401).
 
 ## Redis (`k8s/23-redis.yaml`)
 
@@ -419,7 +449,7 @@ auth와 gateway가 로그아웃 시각(`auth:logout:{userId}`, TTL은 토큰 최
 
 ### Redis가 답하지 않을 때의 gateway (T-111)
 
-- gateway는 토큰이 실린 요청마다 로그아웃 시각을 Redis에서 읽는다(`LogoutMarkerLookup`). 2초까지만 기다리고, 넘기거나 읽지 못하면 503 `COMMON503` ProblemDetail과 `Retry-After: 2`로 답한다. 로그아웃됐는지 모르는 토큰은 통과시키지 않는다. 공개 경로(blog 읽기, 로그아웃 등)도 토큰이 실려 있으면 같다. 사용자 헤더 없이 넘기지 않는다. 401로 답하지 않는 까닭은 화면이 로그인이 끝난 줄 알기 때문이다. 토큰이 없는 요청은 Redis를 보지 않는다.
+- gateway는 토큰이 실린 요청마다 로그아웃 시각을 Redis에서 읽는다(`RedisValueLookup`). 2초까지만 기다리고, 넘기거나 읽지 못하면 503 `COMMON503` ProblemDetail과 `Retry-After: 2`로 답한다. 로그아웃됐는지 모르는 토큰은 통과시키지 않는다. 공개 경로(blog 읽기, 로그아웃 등)도 토큰이 실려 있으면 같다. 사용자 헤더 없이 넘기지 않는다. 401로 답하지 않는 까닭은 화면이 로그인이 끝난 줄 알기 때문이다. 토큰이 없는 요청은 Redis를 보지 않는다.
 - 제한은 이 조회에만 건다. 뒤에 이어지는 `chain.filter`까지 감싸면 SSE와 큰 업로드가 끊기고 뒤 서비스의 오류가 503으로 바뀐다. 이미 열린 SSE와 업로드는 Redis가 꺼져도 이어진다. 저장된 값이 숫자가 아니면 전처럼 500이다.
 - 조회가 한 번 실패하면 Redis가 다시 답할 때까지 확인하는 조회를 한 번에 하나만 보내고, 나머지 요청은 그 결과를 함께 기다린다. 멈춘 Redis에 요청마다 명령이 쌓이지 않는다. 기다리던 요청이 끝나도 확인은 취소하지 않는다. 취소하면 맺던 연결이 버려지고 요청마다 스택이 로그에 남는다.
 - Redis 클라이언트 설정(`GatewayRedisConfig`): 연결 2초, 명령과 연결 뒤 첫 응답 2초, 끊긴 동안의 명령은 모으지 않고 바로 거절, 다시 잇는 간격 0.5초. Lettuce의 기본값은 끊긴 동안 명령을 한없이 모으고 다시 잇는 간격이 30초까지 늘어난다. 이 설정이 `ClientOptions`를 통째로 바꾸므로 `spring.data.redis.timeout`, `connect-timeout`, `ssl.bundle`을 `application.yml`에 적어도 듣지 않는다. 이 클래스에서 고친다.
@@ -486,6 +516,7 @@ auth와 gateway가 로그아웃 시각(`auth:logout:{userId}`, TTL은 토큰 최
 
 ## 이력
 
+- 2026-12-31 T-159b: gateway가 개인 API 키(`X-Api-Key`)를 받아 `POST /api/v1/notify/send`에만 키 주인으로 넘김. `X-Auth-Method`와 `X-Api-Key-Id`를 더함. 키마다 분당 60번, 틀린 키는 주소마다 분당 20번. 게이트웨이가 쓰는 오류 답에서 `instance`를 뺌. auth, notify, `application*.yml`, k8s는 그대로.
 - 2026-12-30 T-159e: 개인 API 키 만들기를 사용자마다 1시간에 10번으로 제한(429 `AUTH056`, Redis를 못 쓰면 503 `AUTH057`), 끊은 지 30일이 지난 행을 매일 04:40에 지움(`ApiKeyCleanupScheduler`), 늦게 닿는 쓰기가 지운 키를 다시 놓지 못하게 함, 오류 답이 받은 값을 되돌려 주지 않음. gateway가 읽는 값, 마이그레이션, `application*.yml`, k8s는 그대로.
 - 2026-12-30 T-159a: 계정의 개인 API 키를 더함(`/api/v1/users/me/api-keys`, V12 `auth_api_key`, 에러 코드 `AUTH053`~`AUTH055`). 살아 있는 키는 Redis `auth:apikey:{해시}`에 두고 5분마다 다시 씀. `AuthConstants`에 Redis 키와 헤더 `X-Api-Key`의 이름. gateway, `application*.yml`, k8s는 그대로.
 - 2026-12-30 T-145: jackson(2.21.10), tomcat(10.1.63), PostgreSQL 드라이버(42.7.15), netty(4.1.142)를 루트에서 올려 auth와 gateway가 같은 버전을 씀. 자원 처리 로그도 같은 규칙으로 가림(`FrameworkLogRedactor`, `ResourceLogRedactor`). gateway `application.yml`은 주석만 고침. API, 마이그레이션, k8s는 그대로.

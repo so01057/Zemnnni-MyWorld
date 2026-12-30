@@ -2,7 +2,8 @@
  * @작성자 : jaemin.shin
  * @파일명 : JwtAuthorizationFilter
  * @작성일 : 2026-06-02
- * @설명 : API Gateway 내부로 유입되는 JWT 토큰을 리액티브하게 검증하고 다운스트림용 연동 헤더를 바인딩하는 핵심 인가 글로벌 필터
+ * @설명 : API Gateway 내부로 유입되는 JWT 토큰을 리액티브하게 검증하고 다운스트림용 연동 헤더를 바인딩하는 핵심 인가 글로벌 필터.
+ *        X-Api-Key로 온 요청은 ApiKeyAuthenticator가 키의 주인으로 바꾸고, 사용자 검사는 토큰으로 온 요청과 같은 길을 지난다
  */
 package com.zemnnni.gateway.filter;
 
@@ -15,7 +16,6 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.cloud.gateway.filter.GatewayFilterChain;
 import org.springframework.cloud.gateway.filter.GlobalFilter;
 import org.springframework.core.Ordered;
-import org.springframework.data.redis.core.ReactiveStringRedisTemplate;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.server.PathContainer;
 import org.springframework.http.server.reactive.ServerHttpRequest;
@@ -27,6 +27,7 @@ import java.util.Arrays;
 import java.util.Date;
 import java.util.Optional;
 import java.util.Set;
+import java.util.function.Consumer;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
@@ -65,9 +66,15 @@ public class JwtAuthorizationFilter implements GlobalFilter, Ordered {
     public static final String HEADER_USER_TOKEN_IAT = "X-User-Token-Iat";
     public static final String HEADER_USER_TOKEN_EXP = "X-User-Token-Exp";
 
-    private static final String LOOKUP_FAILED_RETRY_AFTER_SECONDS = "2";
+    /* 개인 API 키로 온 요청에만 붙인다. 토큰으로 온 요청에는 없다. 밖에서 이 이름으로 온 헤더는 HeaderSanitizerFilter가 지운다 */
+    public static final String HEADER_AUTH_METHOD = "X-Auth-Method";
+    public static final String HEADER_API_KEY_ID = "X-Api-Key-Id";
+    static final String AUTH_METHOD_BY_KEY = "api-key";
 
-    private final LogoutMarkerLookup logoutMarkers;
+    static final long LOOKUP_FAILED_RETRY_AFTER_SECONDS = 2;
+
+    private final RedisValueLookup redisValues;
+    private final ApiKeyAuthenticator apiKeys;
     private final GatewayProblemWriter problemWriter;
     private final boolean investOwnerCheckEnabled;
     private final String investOwnerUserId;
@@ -75,12 +82,13 @@ public class JwtAuthorizationFilter implements GlobalFilter, Ordered {
     private final Set<String> yuunnmyAllowedUserIds;
 
     /* 수동 생성자 주입 표준 */
-    public JwtAuthorizationFilter(ReactiveStringRedisTemplate reactiveStringRedisTemplate, GatewayProblemWriter problemWriter,
+    public JwtAuthorizationFilter(RedisValueLookup redisValueLookup, ApiKeyAuthenticator apiKeyAuthenticator, GatewayProblemWriter problemWriter,
                                   @Value("${myworld.gateway.invest-owner-check-enabled:true}") boolean investOwnerCheckEnabled,
                                   @Value("${myworld.gateway.invest-owner-user-id:}") String investOwnerUserId,
                                   @Value("${myworld.gateway.yuunnmy-allowed-check-enabled:true}") boolean yuunnmyAllowedCheckEnabled,
                                   @Value("${myworld.gateway.yuunnmy-allowed-user-ids:}") String yuunnmyAllowedUserIds) {
-        this.logoutMarkers = new LogoutMarkerLookup(reactiveStringRedisTemplate);
+        this.redisValues = redisValueLookup;
+        this.apiKeys = apiKeyAuthenticator;
         this.problemWriter = problemWriter;
         this.investOwnerCheckEnabled = investOwnerCheckEnabled;
         this.investOwnerUserId = investOwnerUserId == null ? "" : investOwnerUserId.trim();
@@ -117,6 +125,21 @@ public class JwtAuthorizationFilter implements GlobalFilter, Ordered {
             return problemWriter.write(exchange, CommonErrorCode.INVALID_REQUEST);
         }
         String routeMatchPath = toRouteMatchPath(request);
+
+        /* 0-1. 개인 API 키가 실린 요청은 공개 경로라도 키로만 판정한다. 여기를 지나지 않고 키가 서비스에 닿는 길은 없다 */
+        if (request.getHeaders().containsKey(AuthConstants.API_KEY_HEADER)) {
+            Target target = new Target(path, routeMatchPath, logPath, false);
+            return apiKeys.authenticate(request, method, path, logPath)
+                    .flatMap(decision -> switch (decision) {
+                        case ApiKeyAuthenticator.Rejected rejected -> reject(exchange, rejected);
+                        case ApiKeyAuthenticator.Accepted accepted -> passAsUser(exchange, chain, target, accepted.userId(),
+                                builder -> builder.headers(headers -> {
+                                    headers.remove(AuthConstants.API_KEY_HEADER);
+                                    headers.set(HEADER_AUTH_METHOD, AUTH_METHOD_BY_KEY);
+                                    headers.set(HEADER_API_KEY_ID, accepted.keyId());
+                                }));
+                    });
+        }
 
         /* 1. CORS Preflight 및 화이트리스트 경로 여부 판별 */
         boolean isCorsPreflight = "OPTIONS".equalsIgnoreCase(method);
@@ -177,7 +200,7 @@ public class JwtAuthorizationFilter implements GlobalFilter, Ordered {
                         .flatMap(foundMarker -> {
                             /* 로그아웃됐는지 모르는 토큰은 공개 경로에서도 통과시키지 않는다. 401이면 화면이 로그인이 끝난 줄 알므로 503이다 */
                             if (foundMarker.isEmpty()) {
-                                exchange.getResponse().getHeaders().set(HttpHeaders.RETRY_AFTER, LOOKUP_FAILED_RETRY_AFTER_SECONDS);
+                                exchange.getResponse().getHeaders().set(HttpHeaders.RETRY_AFTER, String.valueOf(LOOKUP_FAILED_RETRY_AFTER_SECONDS));
                                 return problemWriter.write(exchange, CommonErrorCode.SERVICE_UNAVAILABLE);
                             }
                             String logoutMarker = foundMarker.get();
@@ -192,31 +215,12 @@ public class JwtAuthorizationFilter implements GlobalFilter, Ordered {
                                 return problemWriter.write(exchange, CommonErrorCode.UNAUTHORIZED);
                             }
 
-                            /* 3-2. invest API는 주인 한 명만 쓴다(2026-12-15 주인 결정). ADMIN도 예외 없고, 공개 경로(카카오 콜백)는 보지 않는다 */
-                            if (isInvestOwnerOnly(path, routeMatchPath, isWhitelisted) && !investOwnerUserId.equals(userId)) {
-                                log.info("[JwtAuthorizationFilter] invest 주인이 아닌 사용자 차단 userId={} path={}", userId, logPath);
-                                return problemWriter.write(exchange, CommonErrorCode.FORBIDDEN);
-                            }
-
-                            /* 3-3. yuunnmy API는 허용 목록의 사용자만 쓴다(2026-12-17 주인 결정). ADMIN도 목록에 있어야 지나간다.
-                               목록 밖이면 서비스가 있는지도 드러나지 않게 404로 답한다(2026-12-19 주인 요청) */
-                            if (isYuunnmyAllowedOnly(path, routeMatchPath, isWhitelisted) && !yuunnmyAllowedUserIds.contains(userId)) {
-                                log.info("[JwtAuthorizationFilter] yuunnmy 허용 목록에 없는 사용자 차단 userId={} path={}", userId, logPath);
-                                return problemWriter.write(exchange, CommonErrorCode.NOT_FOUND);
-                            }
-
-                            /* 4. 게이트웨이가 신뢰하여 해독해낸 식별 정보를 전방 헤더에 인젝션 주입 */
-                            ServerHttpRequest mutatedRequest = request.mutate()
-                                    .header(AuthConstants.HEADER_USER_ID, userId)
+                            return passAsUser(exchange, chain, new Target(path, routeMatchPath, logPath, isWhitelisted), userId, builder -> builder
                                     .header(AuthConstants.HEADER_USER_ROLE, userRole)
                                     .headers(headers -> {
                                         setEpochSeconds(headers, HEADER_USER_TOKEN_IAT, issuedAt);
                                         setEpochSeconds(headers, HEADER_USER_TOKEN_EXP, expiresAt);
-                                    })
-                                    .build();
-
-                            log.debug("[JwtAuthorizationFilter] 인증 성공 userId={} role={}", userId, userRole);
-                            return chain.filter(exchange.mutate().request(mutatedRequest).build());
+                                    }));
                         });
             }
 
@@ -229,7 +233,7 @@ public class JwtAuthorizationFilter implements GlobalFilter, Ordered {
             }
         }
 
-        /* 서명은 맞지만 sub가 없는 토큰은 주인일 수도, 허용 사용자일 수도 없다. yuunnmy는 3-3처럼 404 */
+        /* 서명은 맞지만 sub가 없는 토큰은 주인일 수도, 허용 사용자일 수도 없다. yuunnmy는 passAsUser처럼 404 */
         if (isInvestOwnerOnly(path, routeMatchPath, isWhitelisted)) {
             return problemWriter.write(exchange, CommonErrorCode.FORBIDDEN);
         }
@@ -239,10 +243,40 @@ public class JwtAuthorizationFilter implements GlobalFilter, Ordered {
         return chain.filter(exchange);
     }
 
+    /* 누구인지 확인된 요청이 토큰이든 개인 API 키든 똑같이 지나는 길: 사용자 검사를 하고 식별 헤더를 붙여 넘긴다 */
+    private Mono<Void> passAsUser(final ServerWebExchange exchange, final GatewayFilterChain chain, final Target target,
+                                  final String userId, final Consumer<ServerHttpRequest.Builder> identityHeaders) {
+        /* invest API는 주인 한 명만 쓴다(2026-12-15 주인 결정). ADMIN도 예외 없고, 공개 경로(카카오 콜백)는 보지 않는다 */
+        if (isInvestOwnerOnly(target.path(), target.routeMatchPath(), target.isWhitelisted()) && !investOwnerUserId.equals(userId)) {
+            log.info("[JwtAuthorizationFilter] invest 주인이 아닌 사용자 차단 userId={} path={}", userId, target.logPath());
+            return problemWriter.write(exchange, CommonErrorCode.FORBIDDEN);
+        }
+
+        /* yuunnmy API는 허용 목록의 사용자만 쓴다(2026-12-17 주인 결정). ADMIN도 목록에 있어야 지나간다.
+           목록 밖이면 서비스가 있는지도 드러나지 않게 404로 답한다(2026-12-19 주인 요청) */
+        if (isYuunnmyAllowedOnly(target.path(), target.routeMatchPath(), target.isWhitelisted()) && !yuunnmyAllowedUserIds.contains(userId)) {
+            log.info("[JwtAuthorizationFilter] yuunnmy 허용 목록에 없는 사용자 차단 userId={} path={}", userId, target.logPath());
+            return problemWriter.write(exchange, CommonErrorCode.NOT_FOUND);
+        }
+
+        /* 게이트웨이가 확인한 식별 정보를 헤더로 넣는다 */
+        ServerHttpRequest.Builder builder = exchange.getRequest().mutate().header(AuthConstants.HEADER_USER_ID, userId);
+        identityHeaders.accept(builder);
+        log.debug("[JwtAuthorizationFilter] 인증 성공 userId={}", userId);
+        return chain.filter(exchange.mutate().request(builder.build()).build());
+    }
+
+    private Mono<Void> reject(final ServerWebExchange exchange, final ApiKeyAuthenticator.Rejected rejected) {
+        if (rejected.retryAfterSeconds() > 0) {
+            exchange.getResponse().getHeaders().set(HttpHeaders.RETRY_AFTER, String.valueOf(rejected.retryAfterSeconds()));
+        }
+        return problemWriter.write(exchange, rejected.errorCode());
+    }
+
     /* 로그아웃 시각을 읽는다. 로그아웃한 적이 없으면 빈 문자열, 제한 시간 안에 확인하지 못했으면 빈 Optional이다.
        제한과 오류 처리는 이 조회에서 끝낸다. 뒤에 이어지는 chain.filter까지 감싸면 SSE와 큰 업로드가 끊기고 뒤 서비스의 오류가 503으로 바뀐다 */
     private Mono<Optional<String>> findLogoutMarker(final String userId, final String logPath) {
-        return logoutMarkers.find(userId)
+        return redisValues.find(AuthConstants.logoutKey(userId))
                 .map(Optional::of)
                 .onErrorResume(e -> {
                     log.warn("[JwtAuthorizationFilter] 로그아웃 시각을 확인하지 못해 503으로 거절 path={} reason={}", logPath, e.getClass().getSimpleName());
@@ -310,6 +344,10 @@ public class JwtAuthorizationFilter implements GlobalFilter, Ordered {
             }
         }
         return builder.toString();
+    }
+
+    /* 사용자 검사가 보는 경로(디코드한 값, 라우트가 맞추는 값)와 로그에 남길 값 */
+    private record Target(String path, String routeMatchPath, String logPath, boolean isWhitelisted) {
     }
 
     @Override

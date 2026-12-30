@@ -26,10 +26,11 @@ const evidence = [];
 let token = null;
 let failures = 0;
 
-async function call(method, path, body, { auth = true } = {}) {
+async function call(method, path, body, { auth = true, apiKey } = {}) {
   const headers = { Accept: 'application/json' };
   if (body !== undefined) headers['Content-Type'] = 'application/json';
-  if (auth && token) headers.Authorization = `Bearer ${token}`;
+  if (apiKey) headers['X-Api-Key'] = apiKey;
+  else if (auth && token) headers.Authorization = `Bearer ${token}`;
   const res = await fetch(gateway + path, { method, headers, body: body === undefined ? undefined : JSON.stringify(body) });
   const text = await res.text();
   let json = null;
@@ -510,7 +511,7 @@ await step('notify: 토큰 없이 401, 쿼리 토큰만으로도 401, 로그인�
   return `${anonymous.status} / ${res.status} / 방 ${mine.json.data.rooms.length}개`;
 });
 
-await step('notify: 나에게 알림 보내기 → 시스템 방에 하나 → 같은 키는 앞의 알림 → 모르는 칸 400 → 지움', async () => {
+await step('notify: 나에게 알림 보내기 → 시스템 방에 하나 → 같은 키는 앞의 알림 → 모르는 칸 400 → 지움 → 개인 API 키로도 201, 키 관리 API는 403, 끊으면 401', async () => {
   const path = '/api/v1/notify/send';
   const message = { title: '스모크 알림', body: '지어낸 본문', dedupeKey: 'smoke:1' };
   const anonymous = await call('POST', path, message, { auth: false });
@@ -527,7 +528,24 @@ await step('notify: 나에게 알림 보내기 → 시스템 방에 하나 → �
   expect(ok(room) && items.length === 1 && items[0].id === id && items[0].title === message.title, `시스템 방 status ${room.status}, ${items.length}개`);
   const removed = await call('DELETE', `/api/v1/notify/notifications/${id}`);
   expect(ok(removed), `지우기 status ${removed.status}`);
-  return `${anonymous.status} / ${sent.status} / ${again.status} / ${unknown.status}`;
+  const keys = '/api/v1/users/me/api-keys';
+  const created = await call('POST', keys, { name: '스모크 알림 키', scopes: ['notify:send'] });
+  const { id: keyId, key: apiKey } = created.json?.data ?? {};
+  /* 키 원문은 증거 파일에 남기지 않는다 */
+  if (apiKey) created.json.data.key = '<가림>';
+  expect(created.status === 201 && apiKey, `키 만들기 status ${created.status}`);
+  const viaKey = await call('POST', path, { ...message, dedupeKey: 'smoke:2' }, { apiKey });
+  const viaKeyId = viaKey.json?.data?.id;
+  expect(viaKey.status === 201 && viaKeyId, `키로 보내기 status ${viaKey.status}`);
+  /* 키 주인의 토큰으로 지워지므로 주인에게 간 것이다 */
+  const removedViaKey = await call('DELETE', `/api/v1/notify/notifications/${viaKeyId}`);
+  expect(ok(removedViaKey), `키로 보낸 알림 지우기 status ${removedViaKey.status}`);
+  const forbidden = await call('GET', keys, undefined, { apiKey });
+  expect(forbidden.status === 403 && forbidden.json?.code === 'COMMON403', `키로 키 목록 status ${forbidden.status}`);
+  expect(ok(await call('DELETE', `${keys}/${keyId}`)), '키 끊기 실패');
+  const revoked = await call('POST', path, message, { apiKey });
+  expect(revoked.status === 401, `끊은 키로 보내기 status ${revoked.status}`);
+  return `${anonymous.status} / ${sent.status} / ${again.status} / ${unknown.status} / 키 ${viaKey.status} ${forbidden.status} ${revoked.status}`;
 });
 
 /* 관리자 API는 관리자 계정이 있어야 하는데 스모크에는 없다. 로컬 스택에서만 서비스 내부 포트를 게이트웨이처럼 헤더를 넣어 부른다 */

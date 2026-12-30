@@ -85,42 +85,13 @@ NOTIFY_IT_ADMIN_URL="postgres://postgres@127.0.0.1:55432/postgres?sslmode=disabl
 
 `POST /api/v1/notify/send`(T-159c). 부른 사용자 자신의 "시스템" 방에 알림을 넣는다. 받는 사람은 늘 `X-User-Id`의 사용자이고, 다른 사람에게 보내는 길은 없다. 코드는 `internal/inbox/send.go`(본문 검사·저장)와 `limit.go`(요청 수)다.
 
-**토큰, 비밀번호, 인증 코드, API 키를 알림에 넣지 않는다.** 제목과 본문은 알림 DB에 암호화 없이 남는다([계약](../notification-events.md) "넣어도 되는 내용").
+보내는 법(주소, 개인 API 키 헤더, 본문 칸, 예시, 답, 오류)은 [open-api.md](../open-api.md) "나에게 알림 보내기"에 있다. 화면처럼 로그인한 토큰으로도 부를 수 있고 답은 같다. 아래는 서비스 안의 규칙이다.
 
-```bash
-# <개인 API 키> 자리에 내 키를 넣는다. 주소는 지어낸 것이다
-curl -X POST https://api.example.com/api/v1/notify/send \
-  -H "X-Api-Key: <개인 API 키>" \
-  -H "Content-Type: application/json" \
-  -d '{"title": "백업이 끝났다", "body": "파일 12개", "dedupeKey": "backup:2026-12-30"}'
-```
-
-`X-Api-Key`로 부르는 길은 gateway가 키를 받기 시작한 뒤(T-159b)부터 열린다. 그 전에는 `Authorization: Bearer <토큰>`으로만 부른다.
-
-| 칸 | 필수 | 규칙 |
-|---|---|---|
-| `title` | 예 | 200자까지, 공백만으로 채울 수 없음, 제어 문자 없음 |
-| `body` | 아니오 | 1000자까지, 줄바꿈 가능 |
-| `level` | 아니오 | `info`(기본) 또는 `important` |
-| `dedupeKey` | 아니오 | 100자까지, 공백만으로 채울 수 없음, 제어 문자 없음. 같은 일을 가리키는 키 |
-
-- 선택 칸의 `null`과 빈 문자열은 없는 것과 같다. 칸 이름은 대소문자를 가린다.
-- 모르는 칸은 무시하지 않고 거절한다. `path`와 `userId`도 모르는 칸이다. 보낸 사람이 그 칸이 먹혔다고 믿지 않게 하려는 것이다.
 - 저장되는 값: `service`는 `system`, `type`은 `api.message`, `path`는 빈 값, `occurredAt`은 서버 시각. `title`·`body`의 검사는 계약의 `Event.Validate`를 그대로 쓴다.
 - 저장은 스트림을 거치지 않고 `inbox.Service`가 받은 알림을 저장하는 길을 바로 쓴다. 그래서 실시간 연결에 `notification`과 `unread`가 그대로 간다.
 - `dedupeKey`는 앞에 `api:`를 붙여 저장한다. 서비스가 `system` 방에 보내는 알림의 키와 섞이지 않게 하려는 것이므로, 서비스는 `api:`로 시작하는 키를 쓰지 않는다. 키가 없으면 요청마다 새 값을 만든다.
-- 같은 `dedupeKey`를 다시 보내면 새로 만들지 않고 200에 앞의 알림 `id`를 준다. 제목이나 본문이 달라도 앞의 것이 그대로 남는다. 앞의 알림을 지웠거나, 보관 기간이 지났거나, 아래 개수 한도로 지워졌으면 새로 만든다.
 - **최근 1,000개만 남는다.** 이 API로 만든 알림(`type`이 `api.message`)이 계정마다 1,000개(`NOTIFY_SEND_KEEP`)를 넘으면 옛것부터 지워진다. 읽었는지는 보지 않는다. 서비스가 보낸 알림은 세지도 지우지도 않는다. 새 알림을 저장한 바로 뒤에 넘는 만큼만 지우고(`Repository.TrimType`), 그다음에 실시간 연결에 알리므로 함께 가는 `unread`는 지운 뒤의 수다. 지우지 못하면 로그만 남기고 다음 보내기 때 지운다.
 - 저장을 시작한 뒤에는 보낸 쪽이 연결을 끊어도 저장과 실시간 알리기를 끝까지 한다.
-
-| 상태 | `code` | 까닭 |
-|---|---|---|
-| 400 | `COMMON400` | 본문이 틀렸다. `errors`에 `{"칸": "까닭"}`이 있다. JSON 객체가 아니거나 UTF-8이 깨졌으면 `errors`가 없다 |
-| 401 | `COMMON401` | 로그인하지 않았다 |
-| 413 | `COMMON413` | 본문이 16KB를 넘는다 |
-| 429 | `COMMON429` | 1분에 60번을 넘었다. `Retry-After`(초)만큼 기다린다 |
-| 429 | `NOTIFY001` | 하루에 1,000번을 넘었다. `Retry-After`는 다음 날 0시(Asia/Seoul)까지 남은 초다 |
-| 503 | `COMMON503` | Redis를 읽지 못해 요청 수를 셀 수 없다. 저장하지 않았다 |
 
 - 요청 수는 Redis 키로 세므로 파드가 여럿이어도 맞다. 1분은 `myworld:notify:send:{userId}`, 하루는 `myworld:notify:send-day:{userId}:{yyyymmdd}`이고 둘 다 스스로 사라진다.
 - 1분 한도는 첫 요청부터 60초인 고정 창이라, 짧은 순간에는 한도의 두 배 가까이 받을 수 있다.
@@ -369,7 +340,7 @@ npm run dist                                         # dist/MyWorld-Notify-Setup
 
 ## 열린 과제
 
-- smoke: `scripts/e2e-smoke.mjs`가 `/notify/health` 200, 토큰 없이 `/api/v1/notify/rooms` 401, `?access_token=`만으로 401, 로그인한 새 사용자의 빈 방 목록을 보고(T-57i), 나에게 알림 보내기로 시스템 방에 알림이 하나 생기는 것을 본다(T-159c). 두 사용자가 각자 자기 알림만 보는지는 스모크에 없다. 그 확인은 `TestIntegration`이 한다.
+- smoke: `scripts/e2e-smoke.mjs`가 `/notify/health` 200, 토큰 없이 `/api/v1/notify/rooms` 401, `?access_token=`만으로 401, 로그인한 새 사용자의 빈 방 목록을 보고(T-57i), 나에게 알림 보내기로 시스템 방에 알림이 하나 생기는 것과(T-159c) 개인 API 키로도 보내지는 것을 본다(T-159b). 두 사용자가 각자 자기 알림만 보는지는 스모크에 없다. 그 확인은 `TestIntegration`이 한다.
 - 실시간 연결의 남은 일: 지워진 알림을 다른 창에 알리는 이벤트, 운영에서 Traefik과 중간 프록시가 heartbeat 25초로 연결을 유지하는지 확인.
 - 휴대폰 푸시.
 - 대화: `internal/chat`, 테이블 `nt_chat_*`.
