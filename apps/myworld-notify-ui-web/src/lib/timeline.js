@@ -68,13 +68,13 @@ export function appendLive(room, item) {
 }
 
 /*
- * before에는 없고 after에는 있는 안 읽은 알림 수: 맨 아래를 보고 있지 않을 때 "새 알림 n개" 표시에 쓴다.
+ * before에는 없고 after에는 있는 알림: 맨 아래를 보고 있지 않을 때 "새 알림 n개"에 셀 후보다(lib/arrivals.js createNewTally).
  * id 크기는 보지 않는다. id는 발생 시각을 따르므로 늦게 도착한 알림과 같은 초의 알림은 보던 목록의 가장 새 id보다 작을 수 있다.
  */
-export function countAdded(before, after) {
-  if (before.length === 0) return 0;
+export function addedItems(before, after) {
+  if (before.length === 0) return [];
   const seen = new Set(before.map((n) => n.id));
-  return after.filter((n) => !seen.has(n.id) && n.readYn !== 'Y').length;
+  return after.filter((n) => !seen.has(n.id));
 }
 
 /*

@@ -1,7 +1,8 @@
+import { createNewTally } from './arrivals.js';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  EMPTY_ROOM, ROOM_HARD_LIMIT, ROOM_LIMIT, appendLive, capAround, capNewest, countAdded, dayKey, dayLabel, groupByDay, isBeyond, lastLabel, mergeNewest, prependOlder, readUpTo, timeLabel,
+  EMPTY_ROOM, ROOM_HARD_LIMIT, ROOM_LIMIT, appendLive, capAround, addedItems, capNewest, dayKey, dayLabel, groupByDay, isBeyond, lastLabel, mergeNewest, prependOlder, readUpTo, timeLabel,
   toTimeline, unreadIds,
 } from './timeline.js';
 
@@ -237,13 +238,15 @@ test('appendLive: 빈 방에도 더한다', () => {
 
 const u = (id) => n(id, { readYn: 'N' });
 
-test('countAdded: 보던 목록에 없던 안 읽은 알림을 센다', () => {
-  assert.equal(countAdded([n('02'), n('03')], [n('02'), n('03'), u('04'), u('05')]), 2);
-  assert.equal(countAdded([n('02'), n('03')], [n('02'), n('03')]), 0);
-  assert.equal(countAdded([], [u('01')]), 0);
+const countNew = (before, after) => createNewTally().count(addedItems(before, after));
+
+test('addedItems: 보던 목록에 없던 안 읽은 알림을 센다', () => {
+  assert.equal(countNew([n('02'), n('03')], [n('02'), n('03'), u('04'), u('05')]), 2);
+  assert.equal(countNew([n('02'), n('03')], [n('02'), n('03')]), 0);
+  assert.equal(countNew([], [u('01')]), 0);
 });
 
-test('countAdded: 늦게 온 알림과 같은 초 알림은 id가 작아도 세고, 이미 읽은 것은 세지 않는다', () => {
-  assert.equal(countAdded([n('02'), n('05')], [u('01'), n('02'), u('04'), n('05')]), 2);
-  assert.equal(countAdded([n('02'), n('05')], [n('01'), n('02'), n('05'), n('06')]), 0);
+test('addedItems: 늦게 온 알림과 같은 초 알림은 id가 작아도 세고, 이미 읽은 것은 세지 않는다', () => {
+  assert.equal(countNew([n('02'), n('05')], [u('01'), n('02'), u('04'), n('05')]), 2);
+  assert.equal(countNew([n('02'), n('05')], [n('01'), n('02'), n('05'), n('06')]), 0);
 });
