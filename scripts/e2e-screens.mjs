@@ -459,31 +459,12 @@ const LOW_HOLDING = '.holding-open[data-position-key="K1|KRW|100018"]';
 const HOLDINGS_SORT = '.holdings-sort select';
 const STOCK_SEARCH = '[data-tour="stock-search"]';
 const DETAIL_NAME = '.stock-page-stock-name';
-const MANUAL_ADDRESS = '지어낸시 지어낸구 지어낸로 12, 2층';
-const MANUAL_SHARE = `[네이버 지도]\n지어낸 국수집\n${MANUAL_ADDRESS}\nhttps://naver.me/fake-share`;
-/* 이름이 두 줄이라 나누지 못하는 공유 글 */
-const MANUAL_SHARE_UNSPLIT = MANUAL_SHARE.replace('지어낸 국수집', '지어낸 국수집\n별관');
-/* 직접 넣기에 주소를 적고 검색 길로 돌아온다 */
-const MANUAL_THEN_SEARCH = [
-  { click: '가상 국수집' }, { wait: 600 }, { click: '직접 넣기' }, { wait: 300 }, { fill: ['input[id$="placeAddress"]', MANUAL_ADDRESS] }, { click: '검색해서 고르기' }, { wait: 300 },
-];
 const PICK_FIRST_PLACE = [{ click: '네이버에서 찾기' }, { wait: 500 }, { css: '.place-result' }, { wait: 300 }];
-/* 직접 넣기 칸을 열고 공유 글을 붙인다. 이름은 가게 이름을 따라가던 칸이라 붙이기 전 글이 있다 */
-const PASTE_SHARE = [{ click: '가상 국수집' }, { wait: 600 }, { click: '직접 넣기' }, { wait: 300 }, { paste: ['input[id$="placeAddress"]', MANUAL_SHARE] }, { wait: 300 }];
-const LINK_UNDO = '.place-picker button:has-text("지도 링크 되돌리기")';
-const PASTE_UNDO = '.place-picker button:has-text("붙여 넣기 전으로")';
-/* 단추만 가리킨다. 되돌린 뒤의 알림("붙여 넣기 전으로 되돌렸어요.")은 줄이 이어진다 */
-const PASTE_UNDO_LINE = '붙여 넣기 전으로\n';
-/* 직접 넣은 장소가 저장돼 있는 리뷰 */
-const MANUAL_PLACE_SAVED_FULFILL = [{
-  match: /\/api\/v1\/yuunnmy\/review\/reviews\/[^/]+$/, method: 'GET',
-  respond: async (route) => {
-    const res = await route.fetch();
-    const json = await res.json();
-    if (json?.data) json.data.place = { name: '가상 국수집', category: '', address: '', roadAddress: MANUAL_ADDRESS, mapx: '', mapy: '', link: '' };
-    return route.fulfill({ response: res, json });
-  },
-}];
+const PLACE_NAME = 'input[id$="placeName"]';
+/* 예전에 직접 넣어 저장한 장소(T-40do 전). 좌표가 없다 */
+const OLD_PLACE = { name: '가상 옛 국수집', category: '', address: '', roadAddress: '지어낸시 지어낸구 지어낸로 12, 2층', mapx: '', mapy: '', link: '' };
+const withOldPlace = (review) => ({ ...review, place: OLD_PLACE });
+const OLD_PLACE_CARD = { css: `.place-card:has-text("${OLD_PLACE.name}"):has-text("${OLD_PLACE.roadAddress}"):has-text("직접 넣음")`, shown: true };
 
 /*
  * vlog(T-128b). 주제·장소·주소는 지어낸 값이다. 만들기는 실제 서비스로 보내 받아 주는지 본다. 간 곳의 칸은 목록 안의 자리로 찾는다
@@ -492,11 +473,12 @@ const VLOG_TOPIC = '지어낸 비 오는 날 산책';
 const OPEN_VLOG = `.review-link:has-text("${VLOG_TOPIC}")`;
 const NEW_VLOG = [{ click: '새 리뷰' }, { wait: 400 }, { css: '.post-type [role="radio"]:has-text("vlog")' }, { wait: 300 }];
 const inPlace = (n, css) => `.place-list > li:nth-child(${n}) ${css}`;
-const ADD_MANUAL_PLACE = (n, name, address) => [
-  { click: '+ 장소 더하기' }, { wait: 200 }, { css: inPlace(n, '[role="radio"]:has-text("직접 넣기")') }, { wait: 200 },
-  { fill: [inPlace(n, 'input[id$="placeName"]'), name] }, { fill: [inPlace(n, 'input[id$="placeAddress"]'), address] },
+/* 간 곳을 하나 더해 주소로 찾고, 첫 결과를 고른 뒤 이름을 적는다. 이어서 Enter를 누르면 카드가 된다. 장면에 PLACES_FULFILL이 있어야 한다 */
+const FIND_VLOG_PLACE = (n) => [
+  { click: '+ 장소 더하기' }, { wait: 200 }, { fill: [inPlace(n, PLACE_QUERY), '지어낸로 1'] }, { press: 'Enter' }, { wait: 500 }, { press: 'Enter' }, { wait: 300 },
 ];
-const VLOG_FIND_ADDRESS = [...NEW_VLOG, { click: '+ 장소 더하기' }, { wait: 200 }, { fill: [inPlace(1, PLACE_QUERY), '지어낸로 1'] }, { press: 'Enter' }, { wait: 500 }, { press: 'Enter' }, { wait: 300 }];
+const ADD_PLACE = (n, name) => [...FIND_VLOG_PLACE(n), { fill: [inPlace(n, PLACE_NAME), name] }];
+const VLOG_FIND_ADDRESS = [...NEW_VLOG, ...FIND_VLOG_PLACE(1)];
 const VLOG_BASICS = [
   { fill: ['input[required]', '지어낸 새 vlog 주제'] }, { fill: ['input[aria-label="그날 있었던 일 1번째 줄"]', '지어낸 우산 하나로 둘이 걸었다'] }, { css: '.concept-card' },
 ];
@@ -522,80 +504,28 @@ const FAKE_VLOG_DRAFT = {
 const OPEN_VLOG_DRAFT = [{ css: OPEN_VLOG }, { click: '1번째 초안' }, { wait: 800 }];
 
 /* 직접 넣은 장소가 있는 확정 리뷰(읽기 전용): 카드와 "직접 넣음"만 보이고 고치기·지우기는 없다 */
-const MANUAL_PLACE_LOCKED_FULFILL = [{
+const OLD_PLACE_LOCKED_FULFILL = [{
   match: /\/api\/v1\/yuunnmy\/review\/reviews\/[^/]+$/, method: 'GET',
   respond: async (route) => {
     const res = await route.fetch();
     const json = await res.json();
-    const review = json && typeof json === 'object' && 'data' in json ? json.data : json;
-    if (review && typeof review === 'object') {
-      review.status = 'CONFIRMED';
-      review.place = { name: '가상 국수집', category: '', address: '', roadAddress: MANUAL_ADDRESS, mapx: '', mapy: '', link: '' };
-    }
-    return route.fulfill({ response: res, json });
+    return route.fulfill({ response: res, json: { ...json, data: { ...withOldPlace(json.data), status: 'CONFIRMED' } } });
   },
 }];
 const MENU_NAME = (n) => `input[aria-label="메뉴 ${n}번째 줄 이름"]`;
 /* 장소 둘로 저장한 vlog에서 하나를 지우고 저장하지 않은 채 맛집 리뷰로 바꿔 저장한다 */
 const VLOG_REFUSED = [
-  ...NEW_VLOG, ...VLOG_BASICS, ...ADD_MANUAL_PLACE(1, '가상 책방', '지어낸로 1'), ...ADD_MANUAL_PLACE(2, '가상 카페', '지어낸로 2'), { click: '저장' }, { wait: 1200 },
+  ...NEW_VLOG, ...VLOG_BASICS, ...ADD_PLACE(1, '가상 책방'), ...ADD_PLACE(2, '가상 카페'), { click: '저장' }, { wait: 1200 },
   { css: 'button[aria-label="1번째 장소 가상 책방 지우기"]' }, { wait: 200 }, { css: TYPE_RADIO('맛집 리뷰') }, { wait: 200 }, { fill: [MENU_NAME(1), '가상 국수'] }, { click: '저장' }, { wait: 800 },
 ];
-/* 맛집 리뷰의 직접 넣기(PlacePicker) */
-const STORE_MANUAL = (address) => [{ css: '.place-picker [role="radio"]:has-text("직접 넣기")' }, { wait: 200 }, { fill: ['.place-picker input[id$="placeAddress"]', address] }, { press: 'Enter' }, { wait: 300 }];
+/* 맛집 리뷰에서 주소로 찾아 첫 결과를 고른다 */
+const STORE_PLACE = [{ fill: [PLACE_QUERY, '지어낸로 1'] }, { press: 'Enter' }, { wait: 500 }, { press: 'Enter' }, { wait: 300 }];
 const DROPPED_LINE = '맛집 리뷰로 저장하면 사라져요.';
-/* 주소로 찾은 장소의 주소를 고쳐 좌표가 빠질 때의 안내(T-140c). 넣기 전, 넣은 뒤, 다시 찾아 좌표가 돌아오는 차례다 */
-const DROPPING_LINE = '주소가 바뀌어 지도 위치가 빠져요.';
-const LOST_LINE = '지도 위치가 빠졌어요.';
-/* 안내의 뒤 두 문장(T-140d). 주소 검색을 쓸 수 없으면 끝 문장이 바뀌고 "다시 찾기"가 없다 */
-const SPOT_RESULT = '블로그에 지도 대신 주소만 들어갈 수 있어요.';
-const SPOT_RETRY = `${SPOT_RESULT} 지도를 넣으려면 주소로 다시 찾아 주세요.`;
-const SPOT_NO_ADDRESS = `${SPOT_RESULT} 지금은 주소로 찾을 수 없어요.`;
-const KEPT_PLACE_LINE = '저장하면 위 장소가 들어가요. 고치던 내용은 저장되지 않아요.';
-const MOVED_ADDRESS = '지어낸시 지어낸구 다른로 9';
-const FIND_AGAIN = '.place-spot button:has-text("다시 찾기")';
-/* 알림 칸은 주소를 고치며 비운 뒤, 입력이 멈추면 같은 뜻의 글을 한 번 읽는다 */
-const DROPPING_HEARD = { heard: ['', `${DROPPING_LINE} ${SPOT_RETRY}`] };
-const STORE_DROPPING = [...FIND_IN_STORE('지어낸로 1'), { press: 'Enter' }, { wait: 300 }, { click: '고치기' }, { wait: 300 }, { watch: '.place-picker [role="status"]' },
-  { fill: ['input[id$="placeAddress"]', MOVED_ADDRESS] }, { wait: 1800 }, DROPPING_HEARD];
-const STORE_LOST = [...STORE_DROPPING, { press: 'Enter' }, { wait: 300 }];
-const VLOG_DROPPING = [...VLOG_FIND_ADDRESS, { fill: [inPlace(1, 'input[id$="placeName"]'), '가상 책방'] }, { press: 'Enter' }, { wait: 300 }, { css: inPlace(1, 'button:has-text("고치기")') }, { wait: 300 },
-  { watch: inPlace(1, '[role="status"]') }, { fill: [inPlace(1, 'input[id$="placeAddress"]'), MOVED_ADDRESS] }, { wait: 1800 }, DROPPING_HEARD];
-const VLOG_LOST = [...VLOG_DROPPING, { press: 'Enter' }, { wait: 300 }];
-/* 주소 칸 아래에 보이는 글. 읽어 주기 칸에도 같은 글이 있어 화면 글(expectText)만으로는 보이는 안내가 빠진 것을 모른다 */
-const SHOWN_UNDER_INPUT = (text) => ({ css: `.place-manual .place-spot .inline-warning:has-text("${text}")` });
-/* "다시 찾기"를 누르고 고르지 않으면 저장되는 것은 위 장소다 */
-const UNPICKED = (place = '') => [{ css: `${place} ${FIND_AGAIN}`.trim() }, { wait: 300 },
-  { focusedOn: `${place} input[id$="place-query-input"][aria-describedby*="-place-save"]`.trim() }, { css: `${place} .place-save-notice:has-text("${KEPT_PLACE_LINE}")`.trim() }];
-/* 첫 주소 검색은 결과를 주고 그 뒤에는 키가 없다고 답한다(503 REVIEW048). namesOff면 가게 이름 검색도 없다 */
-const ADDRESS_THEN_OFF = (namesOff = false) => [
-  namesOff ? PLACE_SEARCH_OFF(PLACE_BY_NAME, 'REVIEW030') : { match: PLACE_BY_NAME, method: 'GET', data: [] },
-  { match: PLACE_BY_ADDRESS, method: 'GET', respond: (route, n) => (n === 1
-    ? route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ success: true, data: FAKE_ADDRESSES }) })
-    : route.fulfill({ status: 503, contentType: 'application/problem+json', body: JSON.stringify({ status: 503, code: 'REVIEW048', detail: '검색을 쓸 수 없습니다.' }) })) },
-];
-const OFF_HEARD = { heard: ['', `${DROPPING_LINE} ${SPOT_NO_ADDRESS}`] };
-const NO_FIND_AGAIN = { css: '.place-spot:not(:has(button))' };
-/* 주소로 고른 뒤 다시 찾다가 주소 검색이 꺼진 것을 알고, 고치기로 주소를 바꾼다 */
-const STORE_OFF_DROPPING = [...FIND_IN_STORE('지어낸로 1'), { press: 'Enter' }, { wait: 300 }, { click: '다시 찾기' }, { wait: 300 }, { fill: [PLACE_QUERY, '지어낸로 2'] }, { press: 'Enter' }, { wait: 500 },
-  { click: '고치기' }, { wait: 300 }, { watch: '.place-picker [role="status"]' }, { fill: ['input[id$="placeAddress"]', MOVED_ADDRESS] }, { wait: 1800 }, OFF_HEARD];
-const STORE_OFF_LOST = [...STORE_OFF_DROPPING, { press: 'Enter' }, { wait: 300 }];
-const VLOG_OFF_DROPPING = [...VLOG_FIND_ADDRESS, { fill: [inPlace(1, 'input[id$="placeName"]'), '가상 책방'] }, { press: 'Enter' }, { wait: 300 }, { css: inPlace(1, 'button:has-text("바꾸기")') }, { wait: 300 },
-  { fill: [inPlace(1, PLACE_QUERY), '지어낸로 2'] }, { press: 'Enter' }, { wait: 500 }, { css: inPlace(1, 'button:has-text("고치기")') }, { wait: 300 },
-  { watch: inPlace(1, '[role="status"]') }, { fill: [inPlace(1, 'input[id$="placeAddress"]'), MOVED_ADDRESS] }, { wait: 1800 }, OFF_HEARD];
-const VLOG_OFF_LOST = [...VLOG_OFF_DROPPING, { press: 'Enter' }, { wait: 300 }];
-/* 둘째 칸이 주소 검색이 꺼진 것을 알게 된 뒤, 이미 열려 있던 첫째 칸의 주소를 고친다. 보이는 글과 읽는 글이 같아야 한다 */
-const VLOG_OFF_IN_OTHER = [...VLOG_FIND_ADDRESS, { fill: [inPlace(1, 'input[id$="placeName"]'), '가상 책방'] }, { press: 'Enter' }, { wait: 300 }, { click: '+ 장소 더하기' }, { wait: 200 },
-  { fill: [inPlace(2, PLACE_QUERY), '지어낸로 2'] }, { press: 'Enter' }, { wait: 500 }, { css: inPlace(2, '.place-query label:text-is("가게 이름")') }, { css: inPlace(1, 'button:has-text("고치기")') }, { wait: 300 },
-  { watch: inPlace(1, '[role="status"]') }, { fill: [inPlace(1, 'input[id$="placeAddress"]'), MOVED_ADDRESS] }, { wait: 1800 }, DROPPING_HEARD];
-/* "다시 찾기"는 검색 칸을 고친 주소로 채워 연다. Enter로 찾고 첫 결과에 선 포커스에서 Enter로 고른다 */
-const FIND_AGAIN_AND_PICK = (place = '') => [{ css: `${place} ${FIND_AGAIN}`.trim() }, { wait: 300 }, { focusedOn: `${place} input[id$="place-query-input"]`.trim() },
-  { valueIs: [`${place} input[id$="place-query-input"]`.trim(), MOVED_ADDRESS] }, { press: 'Enter' }, { wait: 500 }, { press: 'Enter' }, { wait: 300 }];
 /* 장소 한 곳인 새 맛집 리뷰를 만든 뒤 vlog에서 두 곳을 더하고 돌아온다. 바뀐 것 없음 → 저장 실패 → 저장 성공 차례로 저장한다 */
 const REVIEW_DROP_SAVE = [
   { click: '새 리뷰' }, { wait: 400 }, { fill: ['input[required]', '지어낸 새 국수집'] }, { fill: [MENU_NAME(1), '가상 국수'] }, { fill: ['input[aria-label="포인트 1번째 줄"]', '지어낸 국물이 따뜻했다'] }, { css: '.concept-card' },
-  ...STORE_MANUAL('지어낸로 1'), { click: '저장' }, { wait: 1200 },
-  { css: TYPE_RADIO('vlog') }, { wait: 200 }, ...ADD_MANUAL_PLACE(2, '가상 카페', '지어낸로 2'), { press: 'Enter' }, { wait: 200 }, ...ADD_MANUAL_PLACE(3, '가상 공원', '지어낸로 3'), { press: 'Enter' }, { wait: 200 },
+  ...STORE_PLACE, { click: '저장' }, { wait: 1200 },
+  { css: TYPE_RADIO('vlog') }, { wait: 200 }, ...ADD_PLACE(2, '가상 카페'), { press: 'Enter' }, { wait: 200 }, ...ADD_PLACE(3, '가상 공원'), { press: 'Enter' }, { wait: 200 },
   { css: TYPE_RADIO('맛집 리뷰') }, { wait: 200 }, { css: '.place-notice:has-text("다른 장소 2곳은 맛집 리뷰로 저장하면 사라져요.")' },
   { click: '저장' }, { wait: 500 }, { css: '.saved:has-text("바뀐 것이 없어요.")' }, { css: TYPE_RADIO('vlog') }, { wait: 200 }, { css: 'text=3/10곳' }, { css: TYPE_RADIO('맛집 리뷰') }, { wait: 200 },
   { fill: ['.store-more input >> nth=0', '지어낸 분류'] }, { click: '저장' }, { wait: 800 }, { css: TYPE_RADIO('vlog') }, { wait: 200 }, { css: 'text=3/10곳' }, { css: TYPE_RADIO('맛집 리뷰') }, { wait: 200 },
@@ -607,8 +537,8 @@ const FIRST_SAVE_FAILS = [{ match: /\/reviews\/[^/]+$/, method: 'PATCH', respond
   : route.fallback()) }];
 /* 간 곳 셋을 넣은 vlog에서 맛집 리뷰로 바꿔 첫 곳을 지우면 다음 곳이 올라오고 알린다(T-128c) */
 const VLOG_THREE_TO_REVIEW = [
-  ...NEW_VLOG, ...ADD_MANUAL_PLACE(1, '가상 책방', '지어낸로 1'), { press: 'Enter' }, { wait: 200 }, ...ADD_MANUAL_PLACE(2, '가상 카페', '지어낸로 2'), { press: 'Enter' }, { wait: 200 },
-  ...ADD_MANUAL_PLACE(3, '가상 공원', '지어낸로 3'), { press: 'Enter' }, { wait: 200 }, { css: TYPE_RADIO('맛집 리뷰') }, { wait: 200 },
+  ...NEW_VLOG, ...ADD_PLACE(1, '가상 책방'), { press: 'Enter' }, { wait: 200 }, ...ADD_PLACE(2, '가상 카페'), { press: 'Enter' }, { wait: 200 },
+  ...ADD_PLACE(3, '가상 공원'), { press: 'Enter' }, { wait: 200 }, { css: TYPE_RADIO('맛집 리뷰') }, { wait: 200 },
 ];
 /* 화면에 보이는 장소 안내 줄. 같은 글을 읽는 숨은 알림 칸(role="status")은 세지 않는다 */
 const PLACE_NOTICE = (text) => ({ css: `.place-notice:has-text("${text}")` });
@@ -671,7 +601,7 @@ const GROWN_THEN_BACK = (notice) => [
 ];
 /* 그 사이 이 화면에서도 장소를 하나 더했다 */
 const GROWN_CLASH = [
-  { css: OPEN_VLOG }, { wait: 800 }, { css: 'text=1/10곳' }, ...ADD_MANUAL_PLACE(2, '가상 빵집', '지어낸로 4'), { press: 'Enter' }, { wait: 200 },
+  { css: OPEN_VLOG }, { wait: 800 }, { css: 'text=1/10곳' }, ...ADD_PLACE(2, '가상 빵집'), { press: 'Enter' }, { wait: 200 },
   ...GROWN_THEN_BACK(CLASH_NOTICE('장소')), { css: `${inPlace(2, '.place-card')}:has-text("가상 빵집")` }, { css: 'text=2/10곳' },
 ];
 /*
@@ -2197,7 +2127,7 @@ const SUBMIT = 'form button:not([type="button"])';
  * 화면 목록. 화면 하나는 { name, path?, actions?, mock?, seed?, anonymous? }.
  *   actions: 순서대로 실행한다. { click: '텍스트' } | { css: '선택자' } | { noHash: true }(주소의 # 뒤에 값이 없는지 본다) | { fill: ['선택자', '값'] } | { press: '키' } | { wait: ms }
  *            | { files: ['선택자', [{ name, mimeType, buffer }]] } (파일 고르기 칸에 지어낸 파일을 넣는다)
- *            | { select: ['선택자', '항목 글'] } (select 에서 그 글의 항목을 고른다) | { selected: ['선택자', '항목 글'] } (고른 항목이 그 글인지 본다) | { paste: ['선택자', '글'] } (그 칸에 여러 줄 글을 붙여 넣는다)
+ *            | { select: ['선택자', '항목 글'] } (select 에서 그 글의 항목을 고른다) | { selected: ['선택자', '항목 글'] } (고른 항목이 그 글인지 본다)
  *            | { allDisabled: '선택자' } (그 안의 입력칸·select·textarea가 모두 disabled 이거나 readonly 인지 본다: 읽기 전용 화면)
  *            | { valueIs: ['선택자', '값'] } (입력칸의 값이 그 값인지 본다: 목록으로 나갔다 다시 열어 서버에 남은 값을 본다)
  *            | { scroll: 'bottom' | px } (창을 내린다. 이 조작이 있으면 전체 페이지가 아니라 보이는 화면만 찍어, 떠 있는 공통 머리가 본문 위에 놓인 모습을 남긴다)
@@ -3328,7 +3258,7 @@ const APPS = {
           { fill: ['input[id$="place-query-input"]', '지어낸동'] }, { click: '네이버에서 찾기' }, { wait: 500 }],
       },
       {
-        name: 'place-no-results', seed: true, only: 'mobile', expectText: '가게 이름으로 안 나오면 주소로 찾아 보세요.', noText: ['주소 직접 넣기'],
+        name: 'place-no-results', seed: true, only: 'mobile', expectText: '찾지 못했어요. 도로명과 번호까지 넣어 다시 찾아 보세요.', noText: ['직접 넣기'],
         fulfill: NO_PLACES_FULFILL,
         actions: [{ click: '가상 국수집' }, { wait: 600 }, { click: '네이버에서 찾기' }, { wait: 500 }, { focusedOn: PLACE_QUERY }],
       },
@@ -3347,62 +3277,24 @@ const APPS = {
         name: 'place-address-picked', seed: true, expectText: '네이버에서 찾음', noText: ['가상 빌딩', '가게 이름이나 주소'], fulfill: PLACES_FULFILL,
         actions: [...FIND_IN_STORE('지어낸로 1'), { press: 'Enter' }, { wait: 300 }, { css: '.place-card:has-text("가상 국수집")' }, { focus: ADDRESS_MAP_LINK('지어낸시 지어낸구 지어낸로 1') }],
       },
-      /* 층을 이어 적으면 "네이버에서 찾음"(좌표가 남는다), 다른 주소로 고치면 "직접 넣음"(좌표를 비운다) */
+      /* 카드의 "고치기"는 이름만 바꾼다. 주소는 "다시 찾기"로 바꾸고, 사람이 붙인 이름은 남는다(T-40do) */
       {
-        name: 'place-address-floor', seed: true, only: 'mobile', expectText: '네이버에서 찾음', noText: ['직접 넣음', '이 주소로 넣기'], fulfill: PLACES_FULFILL,
-        actions: [...FIND_IN_STORE('지어낸로 1'), { press: 'Enter' }, { wait: 300 }, { click: '고치기' }, { wait: 300 }, { focusedOn: 'input[id$="placeAddress"]' },
-          { fill: ['input[id$="placeAddress"]', '지어낸시 지어낸구 지어낸로 1, 2층'] }, { press: 'Enter' }, { wait: 300 }, { focus: ADDRESS_MAP_LINK('지어낸시 지어낸구 지어낸로 1, 2층') }],
+        name: 'place-rename', seed: true, expectText: '비우면 위의 가게 이름을 써요.', noText: ['다시 찾기'], fulfill: PLACES_FULFILL,
+        actions: [...FIND_IN_STORE('지어낸로 1'), { press: 'Enter' }, { wait: 300 }, { click: '고치기' }, { wait: 300 }, { focusedOn: PLACE_NAME }, { valueIs: [PLACE_NAME, '가상 국수집'] }, { fill: [PLACE_NAME, '가상 국수집 별관'] }],
       },
       {
-        name: 'place-address-moved', seed: true, only: 'mobile', expectText: '직접 넣음', noText: ['네이버에서 찾음', '이 주소로 넣기'], fulfill: PLACES_FULFILL,
-        actions: [...FIND_IN_STORE('지어낸로 1'), { press: 'Enter' }, { wait: 300 }, { click: '고치기' }, { wait: 300 },
-          { fill: ['input[id$="placeAddress"]', '지어낸시 지어낸구 다른로 9'] }, { press: 'Enter' }, { wait: 300 }],
+        name: 'place-renamed-refound', seed: true, only: 'mobile', expectText: '네이버에서 찾음', noText: ['직접 넣음', '이 이름으로 넣기'], fulfill: PLACES_FULFILL,
+        actions: [...FIND_IN_STORE('지어낸로 1'), { press: 'Enter' }, { wait: 300 }, { click: '고치기' }, { wait: 300 }, { fill: [PLACE_NAME, '가상 국수집 별관'] }, { press: 'Enter' }, { wait: 300 },
+          { focusedOn: '.place-actions button:has-text("고치기")' }, { css: '.place-card:has-text("가상 국수집 별관")' }, { focus: ADDRESS_MAP_LINK('지어낸시 지어낸구 지어낸로 1') },
+          { click: '다시 찾기' }, { wait: 300 }, { fill: [PLACE_QUERY, '지어낸로 1-2'] }, { press: 'Enter' }, { wait: 500 }, { css: '.place-result >> nth=1' }, { wait: 300 },
+          { css: '.place-card:has-text("가상 국수집 별관")' }, { focus: ADDRESS_MAP_LINK('지어낸시 지어낸구 지어낸로 1-2') }],
       },
-      /* 좌표가 빠지면 넣기 전과 뒤에 알리고, "다시 찾기"로 고르면 좌표가 돌아온다(T-140c). 주소 검색이 꺼지면 다시 찾을 길이 없다고 말한다(T-140d) */
-      ...[320, 390].flatMap((width) => [
-        { name: `place-address-dropping-${width}`, seed: true, only: 'mobile', width, expectText: SPOT_RETRY, fulfill: PLACES_FULFILL, actions: [...STORE_DROPPING, SHOWN_UNDER_INPUT(`${DROPPING_LINE} ${SPOT_RETRY}`)] },
-        { name: `vlog-address-dropping-${width}`, only: 'mobile', width, expectText: SPOT_RETRY, fulfill: PLACES_FULFILL, actions: [...VLOG_DROPPING, SHOWN_UNDER_INPUT(`${DROPPING_LINE} ${SPOT_RETRY}`)] },
-        { name: `place-address-lost-${width}`, seed: true, only: 'mobile', width, expectText: LOST_LINE, noText: ['이 주소로 넣기'], fulfill: PLACES_FULFILL, actions: STORE_LOST },
-        { name: `vlog-address-lost-${width}`, only: 'mobile', width, expectText: LOST_LINE, noText: ['이 주소로 넣기'], fulfill: PLACES_FULFILL, actions: VLOG_LOST },
-        { name: `place-address-off-dropping-${width}`, seed: true, only: 'mobile', width, expectText: SPOT_NO_ADDRESS, fulfill: ADDRESS_THEN_OFF(), actions: [...STORE_OFF_DROPPING, SHOWN_UNDER_INPUT(`${DROPPING_LINE} ${SPOT_NO_ADDRESS}`), NO_FIND_AGAIN] },
-        { name: `vlog-address-off-dropping-${width}`, only: 'mobile', width, expectText: SPOT_NO_ADDRESS, fulfill: ADDRESS_THEN_OFF(), actions: [...VLOG_OFF_DROPPING, SHOWN_UNDER_INPUT(`${DROPPING_LINE} ${SPOT_NO_ADDRESS}`), NO_FIND_AGAIN] },
-        { name: `place-address-off-lost-${width}`, seed: true, only: 'mobile', width, expectText: `${LOST_LINE} ${SPOT_NO_ADDRESS}`, noText: ['이 주소로 넣기'], fulfill: ADDRESS_THEN_OFF(), actions: [...STORE_OFF_LOST, NO_FIND_AGAIN] },
-        { name: `vlog-address-off-lost-${width}`, only: 'mobile', width, expectText: `${LOST_LINE} ${SPOT_NO_ADDRESS}`, noText: ['이 주소로 넣기'], fulfill: ADDRESS_THEN_OFF(), actions: [...VLOG_OFF_LOST, NO_FIND_AGAIN] },
-        { name: `vlog-address-off-other-${width}`, only: 'mobile', width, expectText: SPOT_RETRY, fulfill: ADDRESS_THEN_OFF(), actions: [...VLOG_OFF_IN_OTHER, SHOWN_UNDER_INPUT(`${DROPPING_LINE} ${SPOT_RETRY}`)] },
-        { name: `place-address-unpicked-${width}`, seed: true, only: 'mobile', width, expectText: KEPT_PLACE_LINE, fulfill: PLACES_FULFILL, actions: [...STORE_DROPPING, ...UNPICKED()] },
-        { name: `vlog-address-unpicked-${width}`, only: 'mobile', width, expectText: KEPT_PLACE_LINE, fulfill: PLACES_FULFILL, actions: [...VLOG_DROPPING, ...UNPICKED(inPlace(1, ''))] },
-      ]),
+      /* 가게를 고른 뒤 가게 이름을 비우고 주소를 골랐다가 취소하면 앞의 카드로 돌아가 "다시 찾기"에 포커스가 간다 */
       {
-        name: 'place-address-off-both', seed: true, only: 'mobile', width: 320, expectText: SPOT_NO_ADDRESS, fulfill: ADDRESS_THEN_OFF(true),
-        actions: [...STORE_OFF_DROPPING, SHOWN_UNDER_INPUT(`${DROPPING_LINE} ${SPOT_NO_ADDRESS}`), NO_FIND_AGAIN],
-      },
-      {
-        name: 'place-address-refound', seed: true, only: 'mobile', expectText: '네이버에서 찾음', noText: ['직접 넣음', LOST_LINE, DROPPING_LINE], fulfill: PLACES_FULFILL,
-        actions: [...STORE_LOST, ...FIND_AGAIN_AND_PICK()],
-      },
-      {
-        name: 'vlog-address-refound', only: 'mobile', expectText: '네이버에서 찾음', noText: ['직접 넣음', LOST_LINE, DROPPING_LINE, '이 주소로 넣기'], fulfill: PLACES_FULFILL,
-        actions: [...VLOG_LOST, ...FIND_AGAIN_AND_PICK(inPlace(1, '')), { css: `${inPlace(1, '.place-card')}:has-text("가상 책방")` }],
-      },
-      /* 번호 없는 동을 골라 번지를 적으면 다른 주소다(좌표를 비운다) */
-      {
-        name: 'place-address-numbered', seed: true, only: 'mobile', expectText: '직접 넣음', noText: ['네이버에서 찾음', '이 주소로 넣기'],
-        fulfill: placeSearch([], [{ address: '지어낸시 새빛동', roadAddress: '', building: '', mapx: '127.0000003', mapy: '37.5000003' }]),
-        actions: [...FIND_IN_STORE('지어낸시 새빛동'), { press: 'Enter' }, { wait: 300 }, { click: '고치기' }, { wait: 300 },
-          { fill: ['input[id$="placeAddress"]', '지어낸시 새빛동 31'] }, { press: 'Enter' }, { wait: 300 }],
-      },
-      /* 번호 뒤에 허용한 꼴(층·호·동, 괄호 안 동 이름, 건물 이름)이 아닌 말이 오면 끝이 "호"여도 좌표를 비운다 */
-      {
-        name: 'place-address-lot', seed: true, only: 'mobile', expectText: '직접 넣음', noText: ['네이버에서 찾음', '이 주소로 넣기'], fulfill: PLACES_FULFILL,
-        actions: [...FIND_IN_STORE('지어낸로 1'), { press: 'Enter' }, { wait: 300 }, { click: '고치기' }, { wait: 300 },
-          { fill: ['input[id$="placeAddress"]', '지어낸시 지어낸동 1-1 번지 2호'] }, { press: 'Enter' }, { wait: 300 }],
-      },
-      /* 가게를 고른 뒤 이름을 비우고 주소를 골랐다가 취소하면 검색 길로 돌아가 "다시 찾기"에 포커스가 간다 */
-      {
-        name: 'place-address-cancel', seed: true, only: 'mobile', expectText: '다시 찾기', noText: ['이 주소로 넣기'], fulfill: PLACES_FULFILL,
+        name: 'place-address-cancel', seed: true, only: 'mobile', expectText: '가상 국수집 본점', noText: ['이 이름으로 넣기'], fulfill: PLACES_FULFILL,
         actions: [{ click: '가상 국수집' }, { wait: 600 }, { click: '네이버에서 찾기' }, { wait: 500 }, { click: '가상 국수집 본점' }, { wait: 300 }, { fill: ['input[required]', ''] },
-          { click: '다시 찾기' }, { wait: 300 }, { fill: [PLACE_QUERY, '지어낸로 1'] }, { press: 'Enter' }, { wait: 500 }, { press: 'Enter' }, { wait: 300 }, { focusedOn: 'input[id$="placeName"]' },
-          { css: '.place-manual button:has-text("취소")' }, { wait: 300 }, { focusedOn: '.place-actions button:has-text("다시 찾기")' }],
+          { click: '다시 찾기' }, { wait: 300 }, { fill: [PLACE_QUERY, '지어낸로 1'] }, { press: 'Enter' }, { wait: 500 }, { press: 'Enter' }, { wait: 300 }, { focusedOn: PLACE_NAME },
+          { css: '.place-card button:has-text("취소")' }, { wait: 300 }, { focusedOn: '.place-actions button:has-text("다시 찾기")' }],
       },
       /* 실제 서비스에 저장하고 다시 열어도 주소로 찾은 장소(좌표가 있다) 그대로다 */
       {
@@ -3411,30 +3303,35 @@ const APPS = {
           { fill: [PLACE_QUERY, '지어낸로 1'] }, { press: 'Enter' }, { wait: 500 }, { press: 'Enter' }, { wait: 300 }, { click: '저장' }, { wait: 1200 }, { css: '.back-link' }, { wait: 600 }, { css: '.review-link:has-text("지어낸 주소 국수집")' }, { wait: 800 }],
       },
       {
-        name: 'place-address-none', seed: true, only: 'mobile', expectText: '이 주소를 찾지 못했어요. 도로명과 번호까지 적어 주세요.', fulfill: NO_PLACES_FULFILL,
-        actions: [...FIND_IN_STORE('지어낸로 999'), { focusedOn: PLACE_QUERY }, { focus: '.place-results button:has-text("주소 직접 넣기")' }],
+        name: 'place-address-none', seed: true, only: 'mobile', expectText: '찾지 못했어요. 도로명과 번호까지 넣어 다시 찾아 보세요.', noText: ['직접 넣기'], fulfill: NO_PLACES_FULFILL,
+        actions: [...FIND_IN_STORE('지어낸로 999'), { focusedOn: PLACE_QUERY }],
       },
       /* 첫 검색이 0개이고 두 번째가 한도(429)에 걸리면 "없음"이 아니라 실패로 알린다 */
       {
-        name: 'place-second-limited', seed: true, only: 'mobile', expectText: '지금 찾을 수 없어요. 잠시 뒤 다시 찾거나', noText: ['이 주소를 찾지 못했어요.'],
+        name: 'place-second-limited', seed: true, only: 'mobile', expectText: '짧은 시간에 너무 많이 찾았어요.', noText: ['찾지 못했어요.', '직접 넣'],
         fulfill: [{ match: PLACE_BY_ADDRESS, method: 'GET', data: [] }, { match: PLACE_BY_NAME, method: 'GET', status: 429, problem: { code: 'REVIEW032', detail: '잠시 뒤 다시 찾아 주세요.' } }],
-        actions: [...FIND_IN_STORE('지어낸로 999'), { focus: '.place-picker button:has-text("주소 직접 넣기")' }],
+        actions: [...FIND_IN_STORE('지어낸로 999'), { focusedOn: '.place-actions button:has-text("네이버에서 찾기")' }, { css: '.place-picker .inline-warning:has-text("장소 없이도 초안을 만들 수 있어요.")', shown: true }],
+      },
+      {
+        name: 'place-search-failed', seed: true, only: 'mobile', width: 320, expectText: '네이버에 연결하지 못했어요. 잠시 뒤 다시 찾아 주세요. 장소 없이도 초안을 만들 수 있어요.', noText: ['직접 넣'],
+        fulfill: [{ match: PLACE_BY_NAME, method: 'GET', status: 502, problem: { code: 'REVIEW031', detail: '지어낸 오류' } }],
+        actions: [{ click: '가상 국수집' }, { wait: 600 }, { click: '네이버에서 찾기' }, { wait: 500 }, { focusedOn: '.place-actions button:has-text("네이버에서 찾기")' }],
       },
       /* 주소처럼 보이는 가게 이름은 주소로 안 나오면 이름으로 한 번 더 찾는다 */
       {
         name: 'place-address-is-name', seed: true, only: 'mobile', expectText: '가상 국수집 본점', fulfill: placeSearch(FAKE_PLACES, []),
         expectRequest: [/\/places\/address\?query=/, /\/places\?query=/], actions: FIND_IN_STORE('지어낸로 3길 카페'),
       },
-      /* 지도 키만 없으면(503 REVIEW048) 주소는 직접 넣기로, 검색 키만 없으면(503 REVIEW030) 주소로는 찾는다 */
+      /* 지도 키만 없으면(503 REVIEW048) 이름으로만, 검색 키만 없으면(503 REVIEW030) 주소로는 찾는다 */
       {
-        name: 'place-address-unavailable', seed: true, only: 'mobile', expectText: '주소 검색을 쓸 수 없어요. 주소를 직접 넣어 주세요.', noText: ['지점명이나 주소로', '가게 이름이나 주소'],
+        name: 'place-address-unavailable', seed: true, only: 'mobile', expectText: '찾지 못했어요. 지금은 주소로 찾을 수 없어요.', noText: ['지점명이나 주소로', '가게 이름이나 주소', '직접 넣'],
         fulfill: [{ match: PLACE_BY_NAME, method: 'GET', data: [] }, PLACE_SEARCH_OFF(PLACE_BY_ADDRESS, 'REVIEW048')],
         actions: [...FIND_IN_STORE('지어낸로 1'), { focus: '.place-query label:text-is("가게 이름")' }, { focus: '.place-picker button:has-text("네이버에서 찾기")' }],
       },
       {
         name: 'place-name-unavailable', seed: true, only: 'mobile', expectText: '지번 지어낸시 지어낸동 1-1', noText: ['처음엔 가게 이름이에요.', '가게 이름이나 주소'],
         fulfill: [PLACE_SEARCH_OFF(PLACE_BY_NAME, 'REVIEW030'), { match: PLACE_BY_ADDRESS, method: 'GET', data: FAKE_ADDRESSES }],
-        actions: [{ click: '가상 국수집' }, { wait: 600 }, { click: '네이버에서 찾기' }, { wait: 500 }, { focus: '.place-notice:has-text("가게 이름 검색을 쓸 수 없어요.")' }, { focus: '.place-query label:text-is("주소")' }, { fill: [PLACE_QUERY, '지어낸로 1'] }, { press: 'Enter' }, { wait: 500 }],
+        actions: [{ click: '가상 국수집' }, { wait: 600 }, { click: '네이버에서 찾기' }, { wait: 500 }, { focus: '.place-notice:has-text("지금은 가게 이름으로 찾을 수 없어요.")' }, { focus: '.place-query label:text-is("주소")' }, { fill: [PLACE_QUERY, '지어낸로 1'] }, { press: 'Enter' }, { wait: 500 }],
       },
       /* 아래 고정 바와 위 머리가 키보드 포커스를 가리지 않는다. 안내 글이 떠 바가 높아진 뒤에도. 초안 고치기 화면에는 바가 없어 머리만 본다 */
       {
@@ -3442,106 +3339,38 @@ const APPS = {
         actions: [{ click: '가상 국수집' }, { wait: 600 }, { tabClear: '.action-bar' }, { click: '저장' }, { wait: 600 }, { tabClear: '.action-bar' }],
       },
       { name: 'draft-tab-clear', seed: true, only: 'mobile', fulfill: draftFulfill(FAKE_DRAFT_COPY), actions: [...OPEN_DRAFT_1, { click: '고치기' }, { wait: 300 }, { tabClear: '.app-header' }] },
-      /*
-       * 주소 직접 넣기(T-127). 가게·주소·링크는 지어낸 값이다. 직접 넣기 칸은 "장소 가게 이름"·"주소"이고
-       * 주소로 찾은 결과가 없으면 곁의 "주소 직접 넣기"로 넘어가 주소 칸에 포커스가 간다
-       */
+      /* 고른 장소를 지우고 저장하면 보낼 것이 없다 */
       {
-        name: 'place-no-results-to-manual', seed: true, only: 'mobile', expectText: '이 주소로 넣기',
-        fulfill: NO_PLACES_FULFILL,
-        actions: [...FIND_IN_STORE('지어낸로 999'), { click: '주소 직접 넣기' }, { wait: 300 },
-          { focusedOn: 'input[id$="placeAddress"]' }],
-      },
-      {
-        name: 'place-manual-form', seed: true, expectText: '이 주소로 넣기',
-        actions: [{ click: '가상 국수집' }, { wait: 600 }, { click: '직접 넣기' }, { wait: 300 }, { fill: ['input[id$="placeAddress"]', MANUAL_ADDRESS] }],
-      },
-      {
-        name: 'place-manual-empty', seed: true, only: 'mobile', expectText: '주소를 적어 주세요.',
-        actions: [{ click: '가상 국수집' }, { wait: 600 }, { click: '직접 넣기' }, { wait: 300 }, { click: '이 주소로 넣기' }, { wait: 300 },
-          { focusedOn: 'input[id$="placeAddress"][aria-invalid="true"]' }],
-      },
-      /* 키보드만으로: 주소 칸에서 Enter면 카드가 되고 "고치기"에 포커스 */
-      {
-        name: 'place-manual-card', seed: true, expectText: '직접 넣음', noText: ['이 주소로 넣기'],
-        actions: [{ click: '가상 국수집' }, { wait: 600 }, { click: '직접 넣기' }, { wait: 300 }, { fill: ['input[id$="placeAddress"]', MANUAL_ADDRESS] },
-          { press: 'Enter' }, { wait: 300 }, { focusedOn: '.place-actions button:first-child' }, { focus: ADDRESS_MAP_LINK(MANUAL_ADDRESS) }],
-      },
-      /* 공유 글을 붙여 넣으면 나눠 넣었다고 보이고, 링크만 빼면 포커스는 주소 칸 */
-      {
-        name: 'place-manual-share', seed: true, expectText: '이름과 주소를 나눠 넣었어요. 지도 링크도 함께 담았어요.',
-        actions: [{ click: '가상 국수집' }, { wait: 600 }, { click: '직접 넣기' }, { wait: 300 }, { paste: ['input[id$="placeAddress"]', MANUAL_SHARE] },
-          { wait: 300 }, { valueIs: ['input[id$="placeAddress"]', MANUAL_ADDRESS] }],
-      },
-      {
-        name: 'place-manual-unlink', seed: true, only: 'mobile', expectText: '이름과 주소를 나눠 넣었어요.', noText: ['지도 링크 빼기', '지도 링크도 함께 담았어요.'],
-        actions: [{ click: '가상 국수집' }, { wait: 600 }, { click: '직접 넣기' }, { wait: 300 }, { paste: ['input[id$="placeAddress"]', MANUAL_SHARE] },
-          { wait: 300 }, { click: '지도 링크 빼기' }, { wait: 300 }, { focusedOn: 'input[id$="placeAddress"]' }],
-      },
-      /* 나누지 못한 공유 글은 주소만 남기라고 알린다 */
-      {
-        name: 'place-manual-share-unsplit', seed: true, only: 'mobile', expectText: '공유 글을 나누지 못했어요. 주소만 남겨 주세요.', noText: ['이름과 주소를 나눠 넣었어요.'],
-        actions: [{ click: '가상 국수집' }, { wait: 600 }, { click: '직접 넣기' }, { wait: 300 }, { paste: ['input[id$="placeAddress"]', MANUAL_SHARE_UNSPLIT] }, { wait: 300 }],
+        name: 'place-cleared-save', seed: true, only: 'mobile', expectText: '바뀐 것이 없어요.', noText: ['네이버 지도에서 보기'], fulfill: PLACES_FULFILL,
+        actions: [{ click: '가상 국수집' }, { wait: 600 }, ...PICK_FIRST_PLACE, { css: '.place-picker .place-actions button:has-text("지우기")' }, { wait: 300 }, { focusedOn: PLACE_QUERY }, { click: '저장' }, { wait: 500 }],
       },
       /*
-       * 되돌리기(T-128b). 이름을 바꾸면 앞 가게의 지도 링크를 빼고, 되돌리면 새 이름은 두고 링크만 돌아온다.
-       * 적은 칸에 붙인 공유 글은 붙이기 전으로 돌아온다. 다른 칸을 고치면 단추가 사라진다
+       * 예전에 직접 넣은 장소(T-40do): 그대로 보이고, 다른 칸만 고쳐 저장해도 남는다. 다시 찾아 바꾸거나 지울 수 있다.
+       * 시드 글은 다른 장면도 쓰니 저장은 지어내 답한다
        */
+      { name: 'place-old', seed: true, expectText: '직접 넣음', noText: ['가게 이름이나 주소'], fulfill: vlogChangedElsewhere({ before: withOldPlace, after: withOldPlace }), actions: [{ click: '가상 국수집' }, { wait: 800 }, OLD_PLACE_CARD, { focus: ADDRESS_MAP_LINK(OLD_PLACE.roadAddress) }] },
       {
-        name: 'place-name-link-lost', seed: true, expectText: '이름을 바꿔 지도 링크를 뺐어요.', noText: ['지도 링크 빼기', '붙여 넣기 전으로'],
-        actions: [...PASTE_SHARE, { fill: ['input[id$="placeName"]', '지어낸 다른 가게'] }, { wait: 300 }],
+        name: 'place-old-saved', seed: true, only: 'mobile', expectText: '저장했어요.', fulfill: vlogChangedElsewhere({ before: withOldPlace, after: withOldPlace, savePatch: true }),
+        actions: [{ click: '가상 국수집' }, { wait: 800 }, { fill: ['input[aria-label="포인트 1번째 줄"]', '지어낸 고친 포인트'] }, { click: '저장' }, { wait: 800 }, OLD_PLACE_CARD, { css: '.back-link' }, { wait: 600 }, { click: '가상 국수집' }, { wait: 800 },
+          OLD_PLACE_CARD, { valueIs: ['input[aria-label="포인트 1번째 줄"]', '지어낸 고친 포인트'] }, { fill: ['input[aria-label="포인트 1번째 줄"]', '지어낸 또 고친 포인트'] }, { click: '저장' }, { wait: 800 }],
       },
       {
-        name: 'place-name-link-undo', seed: true, only: 'mobile', expectText: '지도 링크 빼기', noText: ['이름을 바꿔 지도 링크를 뺐어요.', '되돌리기'],
-        actions: [...PASTE_SHARE, { fill: ['input[id$="placeName"]', '지어낸 다른 가게'] }, { wait: 300 }, { css: LINK_UNDO }, { wait: 300 },
-          { valueIs: ['input[id$="placeName"]', '지어낸 다른 가게'] }, { valueIs: ['input[id$="placeAddress"]', MANUAL_ADDRESS] }, { focusedOn: 'input[id$="placeName"]' }],
+        name: 'place-old-refound', seed: true, only: 'mobile', expectText: '저장했어요.', noText: ['직접 넣음'], fulfill: [...vlogChangedElsewhere({ before: withOldPlace, after: withOldPlace, savePatch: true }), ...PLACES_FULFILL],
+        actions: [{ click: '가상 국수집' }, { wait: 800 }, { click: '다시 찾기' }, { wait: 300 }, ...STORE_PLACE, { css: `.place-card:has-text("${OLD_PLACE.name}"):has-text("네이버에서 찾음")` }, { click: '저장' }, { wait: 800 }],
       },
       {
-        name: 'place-share-undo', seed: true, only: 'mobile', expectText: '이 주소로 넣기', noText: ['되돌리기', PASTE_UNDO_LINE, '지도 링크 빼기', '이름과 주소를 나눠 넣었어요.'],
-        actions: [{ click: '가상 국수집' }, { wait: 600 }, { click: '직접 넣기' }, { wait: 300 }, { fill: ['input[id$="placeAddress"]', '지어낸로 99'] },
-          { paste: ['input[id$="placeAddress"]', MANUAL_SHARE] }, { wait: 300 }, { valueIs: ['input[id$="placeName"]', '지어낸 국수집'] }, { css: PASTE_UNDO }, { wait: 300 },
-          { valueIs: ['input[id$="placeName"]', '가상 국수집'] }, { valueIs: ['input[id$="placeAddress"]', '지어낸로 99'] }],
+        name: 'place-old-cleared', seed: true, only: 'mobile', expectText: '저장했어요.', noText: ['직접 넣음'], fulfill: vlogChangedElsewhere({ before: withOldPlace, after: withOldPlace, savePatch: true }),
+        actions: [{ click: '가상 국수집' }, { wait: 800 }, ...REMOVE_HEAD, { click: '저장' }, { wait: 800 }],
       },
       {
-        name: 'place-undo-gone', seed: true, only: 'mobile', expectText: '포스팅 컨셉', noText: ['되돌리기', '붙여 넣기 전으로'],
-        actions: [...PASTE_SHARE, { fill: ['input[aria-label="포인트 1번째 줄"]', '지어낸 새 포인트'] }, { wait: 300 }],
+        name: 'place-old-locked', seed: true, only: 'mobile', expectText: '직접 넣음', noText: ['네이버에서 찾기', '다시 찾기', '고치기'],
+        fulfill: OLD_PLACE_LOCKED_FULFILL, actions: [{ click: '가상 국수집' }, { wait: 800 }],
       },
-      /* 저장된 글과 같은 글이 칸에 있으면 보낼 것이 없다. 위 카드는 저장된 장소로 돌아오고, 고른 카드를 대신 저장하지 않는다 */
+      /* 서버에 두 검색 키가 모두 없으면(503 REVIEW030, REVIEW048) 검색 칸을 숨기고 까닭과 장소 없이도 된다는 것을 안내한다 */
       {
-        name: 'place-kept-saved', seed: true, only: 'mobile', expectText: `장소는 저장된 그대로예요: 가상 국수집, ${MANUAL_ADDRESS}`, noText: ['가상 국수집 본점', '이 주소로 넣기'],
-        fulfill: [...PLACES_FULFILL, ...MANUAL_PLACE_SAVED_FULFILL, {
-          match: /\/reviews\/[^/]+$/, method: 'PATCH', respond: (route) => route.fulfill({ status: 500, contentType: 'application/json', body: JSON.stringify({ success: false, code: 'E2E500', message: '보내면 안 되는 저장' }) }),
-        }],
-        actions: [{ click: '가상 국수집' }, { wait: 600 }, { click: '고치기' }, { wait: 300 }, { click: '검색해서 고르기' }, { wait: 300 }, { click: '네이버에서 찾기' }, { wait: 500 }, { css: '.place-result' }, { wait: 300 },
-          { click: '직접 넣기' }, { wait: 300 }, { fill: ['input[id$="placeAddress"]', MANUAL_ADDRESS] }, { click: '저장' }, { wait: 500 }],
-      },
-      /* 화면에 보이는 것이 저장된다: 검색 길에서 저장될 글, 카드와 글이 함께 보일 때 저장되는 쪽 */
-      { name: 'place-manual-text-in-search', seed: true, only: 'mobile', expectText: `저장하면 직접 넣기에 적은 장소가 들어가요: 가상 국수집, ${MANUAL_ADDRESS}`, actions: MANUAL_THEN_SEARCH },
-      {
-        name: 'place-manual-over-card', seed: true, only: 'mobile', expectText: '저장하면 위 장소 대신 아래에 적은 주소가 들어가요.',
-        fulfill: PLACES_FULFILL, actions: [...MANUAL_THEN_SEARCH, ...PICK_FIRST_PLACE, { click: '직접 넣기' }, { wait: 300 }],
-      },
-      /* 검색 길에서 지우고 저장하면 전에 적은 글이 들어가지 않는다(바뀐 것이 없다고 답한다) */
-      {
-        name: 'place-cleared-in-search-save', seed: true, only: 'mobile', expectText: '바뀐 것이 없어요.', noText: ['직접 넣음', '이 주소로 넣기', '저장하면 직접 넣기에 적은 장소가'],
-        fulfill: PLACES_FULFILL,
-        actions: [...MANUAL_THEN_SEARCH, ...PICK_FIRST_PLACE, { css: '.place-picker .place-actions button:has-text("지우기")' }, { wait: 300 }, { click: '저장' }, { wait: 500 }],
-      },
-      /* 이름 칸의 Enter: 주소가 비었으면 오류 없이 주소 칸으로 */
-      {
-        name: 'place-manual-name-enter', seed: true, only: 'mobile', expectText: '주소 (필수)', noText: ['주소를 적어 주세요.', '직접 넣음'],
-        actions: [{ click: '가상 국수집' }, { wait: 600 }, { click: '직접 넣기' }, { wait: 300 }, { focus: 'input[id$="placeName"]' }, { press: 'Enter' }, { wait: 300 },
-          { focusedOn: 'input[id$="placeAddress"]:not([aria-invalid])' }],
-      },
-      {
-        name: 'place-manual-locked', seed: true, only: 'mobile', expectText: '직접 넣음', noText: ['검색해서 고르기', '고치기'],
-        fulfill: MANUAL_PLACE_LOCKED_FULFILL, actions: [{ click: '가상 국수집' }, { wait: 800 }],
-      },
-      /* 서버에 두 검색 키가 모두 없으면(503 REVIEW030, REVIEW048) 찾기 버튼을 숨기고 장소 없이도 저장된다고 안내한다 */
-      {
-        name: 'place-search-unavailable', seed: true, only: 'mobile', expectText: '장소 없이도 저장돼요', noText: ['네이버에서 찾기', '직접 적어'],
+        name: 'place-search-unavailable', seed: true, only: 'mobile', expectText: '검색 설정이 없어 지금은 장소를 찾을 수 없어요. 장소 없이도 초안을 만들 수 있어요.', noText: ['네이버에서 찾기', '직접'],
         fulfill: [PLACE_SEARCH_OFF(PLACE_BY_NAME, 'REVIEW030'), PLACE_SEARCH_OFF(PLACE_BY_ADDRESS, 'REVIEW048')],
-        actions: [{ click: '가상 국수집' }, { wait: 600 }, { click: '네이버에서 찾기' }, { wait: 500 }],
+        actions: [{ click: '가상 국수집' }, { wait: 600 }, { click: '네이버에서 찾기' }, { wait: 500 }, { focusedOn: '.place-picker .place-notice' }],
       },
       /*
        * 협찬 코드(T-40bo): 협찬 스위치·협찬처·협찬 문구 없이 "협찬 코드(있으면 붙여 넣기)" 칸 하나가 늘 보이고 저장된 코드 요약이 붙는다.
@@ -3970,41 +3799,41 @@ const APPS = {
       {
         name: 'vlog-places', expectText: '3/10곳', fulfill: PLACES_FULFILL,
         actions: [...NEW_VLOG, { fill: ['input[required]', VLOG_TOPIC] }, { click: '+ 장소 더하기' }, { wait: 200 }, { fill: [inPlace(1, 'input[id$="place-query-input"]'), '가상 국수'] }, { press: 'Enter' }, { wait: 500 },
-          { css: '.place-result' }, { wait: 300 }, ...ADD_MANUAL_PLACE(2, '가상 책방', '지어낸로 1'), { press: 'Enter' }, { wait: 300 }, ...ADD_MANUAL_PLACE(3, '가상 카페', '지어낸로 2')],
+          { css: '.place-result' }, { wait: 300 }, ...ADD_PLACE(2, '가상 책방'), { press: 'Enter' }, { wait: 300 }, ...ADD_PLACE(3, '가상 카페')],
       },
-      /* vlog의 간 곳은 이름 칸이 없어, 주소를 고르면 주소를 채운 채 장소 이름을 묻는다. 적고 Enter면 카드가 된다(T-140b) */
+      /* vlog의 간 곳은 이름 칸이 없어, 주소를 고르면 카드 안에서 장소 이름만 묻는다. 적고 Enter면 카드가 된다 */
+      ...[320, 390].map((width) => ({
+        name: `vlog-address-name-${width}`, only: 'mobile', width, expectText: '장소 이름을 적어 주세요.', noText: ['네이버에서 찾기', '비우면'], fulfill: PLACES_FULFILL,
+        actions: [...VLOG_FIND_ADDRESS, { focusedOn: inPlace(1, PLACE_NAME) }, { css: `${inPlace(1, '.place-card .place-address')}:text-is("지어낸시 지어낸구 지어낸로 1")` }, { focus: inPlace(1, PLACE_NAME) }, { press: 'Enter' }, { wait: 300 }, { focusedOn: inPlace(1, `${PLACE_NAME}[aria-invalid="true"]`) }],
+      })),
       {
-        name: 'vlog-address-name', only: 'mobile', expectText: '이 주소의 장소 이름을 적어 주세요.', fulfill: PLACES_FULFILL,
-        actions: [...VLOG_FIND_ADDRESS, { focusedOn: inPlace(1, 'input[id$="placeName"]') }, { valueIs: [inPlace(1, 'input[id$="placeAddress"]'), '지어낸시 지어낸구 지어낸로 1'] }],
-      },
-      {
-        name: 'vlog-address-card', only: 'mobile', expectText: '네이버에서 찾음', noText: ['직접 넣음', '이 주소로 넣기'], fulfill: PLACES_FULFILL,
-        actions: [...VLOG_FIND_ADDRESS, { fill: [inPlace(1, 'input[id$="placeName"]'), '가상 책방'] }, { press: 'Enter' }, { wait: 300 }, { css: `${inPlace(1, '.place-card')}:has-text("가상 책방")` }],
+        name: 'vlog-address-card', only: 'mobile', expectText: '네이버에서 찾음', noText: ['직접 넣음', '이 이름으로 넣기'], fulfill: PLACES_FULFILL,
+        actions: [...VLOG_FIND_ADDRESS, { fill: [inPlace(1, PLACE_NAME), '가상 책방'] }, { press: 'Enter' }, { wait: 300 }, { css: `${inPlace(1, '.place-card')}:has-text("가상 책방")` }],
       },
       /* 순서를 바꾸고 지운다. 포커스는 옮긴 장소의 같은 단추에 남고, 끝에 닿으면 남은 단추로 간다 */
       {
-        name: 'vlog-places-order', only: 'mobile', expectText: '1/10곳',
-        actions: [...NEW_VLOG, ...ADD_MANUAL_PLACE(1, '가상 책방', '지어낸로 1'), ...ADD_MANUAL_PLACE(2, '가상 카페', '지어낸로 2'),
-          { css: 'button[aria-label="2번째 장소 가상 카페 위로"]' }, { wait: 200 }, { valueIs: [inPlace(1, 'input[id$="placeName"]'), '가상 카페'] }, { focusedOn: 'button[aria-label="1번째 장소 가상 카페 아래로"]' },
-          { css: 'button[aria-label="1번째 장소 가상 카페 지우기"]' }, { wait: 200 }, { valueIs: [inPlace(1, 'input[id$="placeName"]'), '가상 책방'] }],
+        name: 'vlog-places-order', only: 'mobile', expectText: '1/10곳', fulfill: PLACES_FULFILL,
+        actions: [...NEW_VLOG, ...ADD_PLACE(1, '가상 책방'), ...ADD_PLACE(2, '가상 카페'),
+          { css: 'button[aria-label="2번째 장소 가상 카페 위로"]' }, { wait: 200 }, { valueIs: [inPlace(1, PLACE_NAME), '가상 카페'] }, { focusedOn: 'button[aria-label="1번째 장소 가상 카페 아래로"]' },
+          { css: 'button[aria-label="1번째 장소 가상 카페 지우기"]' }, { wait: 200 }, { valueIs: [inPlace(1, PLACE_NAME), '가상 책방'] }],
       },
       /* 글 종류를 오가도 적은 것이 남는다 */
       {
-        name: 'vlog-switch-keeps', only: 'mobile', expectText: '1/10곳',
+        name: 'vlog-switch-keeps', only: 'mobile', expectText: '1/10곳', fulfill: PLACES_FULFILL,
         actions: [{ click: '새 리뷰' }, { wait: 400 }, { fill: ['input[required]', '가상 국수집'] }, { fill: [MENU_NAME(1), '가상 국수'] }, { css: '.post-type [role="radio"]:has-text("vlog")' }, { wait: 200 },
-          ...ADD_MANUAL_PLACE(1, '가상 책방', '지어낸로 1'), { css: '.post-type [role="radio"]:has-text("맛집 리뷰")' }, { wait: 200 }, { valueIs: [MENU_NAME(1), '가상 국수'] }, { valueIs: ['input[required]', '가상 국수집'] },
-          { css: '.post-type [role="radio"]:has-text("vlog")' }, { wait: 200 }, { valueIs: [inPlace(1, 'input[id$="placeName"]'), '가상 책방'] }],
+          ...ADD_PLACE(1, '가상 책방'), { css: '.post-type [role="radio"]:has-text("맛집 리뷰")' }, { wait: 200 }, { valueIs: [MENU_NAME(1), '가상 국수'] }, { valueIs: ['input[required]', '가상 국수집'] },
+          { css: '.post-type [role="radio"]:has-text("vlog")' }, { wait: 200 }, { valueIs: [inPlace(1, PLACE_NAME), '가상 책방'] }],
       },
       /* 지운 자리에 올라온 곳은 알리고 포커스는 그 "지우기"로. vlog에 다녀와도 같고 안내는 사라진다(T-128c) */
       {
-        name: 'vlog-remove-head', only: 'mobile',
+        name: 'vlog-remove-head', only: 'mobile', fulfill: PLACES_FULFILL,
         actions: [...VLOG_THREE_TO_REVIEW, ...REMOVE_HEAD, { focusedOn: '.place-picker button:text-is("지우기")' }, { css: '.place-card:has-text("가상 카페")' },
           PLACE_NOTICE('vlog에 적은 다음 장소예요.'), PLACE_NOTICE('다른 장소 1곳은 맛집 리뷰로 저장하면 사라져요.')],
       },
       /* 검색어만 적은 칸은 종류를 바꾸거나 vlog를 저장하면 빠지고, 보이는 줄로 알린다. 사라지는 장소로는 세지 않는다(T-128d) */
       {
-        name: 'vlog-query-turn', only: 'mobile', noText: [DROPPED_LINE],
-        actions: [...NEW_VLOG, ...ADD_MANUAL_PLACE(1, '가상 책방', '지어낸로 1'), { press: 'Enter' }, { wait: 200 }, { click: '+ 장소 더하기' }, { wait: 200 }, { fill: [inPlace(2, 'input[id$="place-query-input"]'), '지어낸 카페'] },
+        name: 'vlog-query-turn', only: 'mobile', noText: [DROPPED_LINE], fulfill: PLACES_FULFILL,
+        actions: [...NEW_VLOG, ...ADD_PLACE(1, '가상 책방'), { press: 'Enter' }, { wait: 200 }, { click: '+ 장소 더하기' }, { wait: 200 }, { fill: [inPlace(2, 'input[id$="place-query-input"]'), '지어낸 카페'] },
           { css: TYPE_RADIO('맛집 리뷰') }, { wait: 200 }, PLACE_NOTICE(UNPICKED_LINE), { css: '.place-card:has-text("가상 책방")' }],
       },
       {
@@ -4026,14 +3855,14 @@ const APPS = {
       },
       /* 이 화면에서도 장소를 고쳤으면 화면의 것을 두고 겹쳤다고 알린다. 안내를 본 뒤 저장하면 화면의 것이, 단추를 누르면 저장된 것이 남는다 */
       {
-        name: 'vlog-places-clash', seed: 'yuunnmy-vlog', expectText: '2/10곳', noText: ['바꿀 수 없어요'], fulfill: vlogChangedElsewhere({ before: firstPlaceOnly, savePatch: 'vlog' }), actions: GROWN_CLASH,
+        name: 'vlog-places-clash', seed: 'yuunnmy-vlog', expectText: '2/10곳', noText: ['바꿀 수 없어요'], fulfill: [...vlogChangedElsewhere({ before: firstPlaceOnly, savePatch: 'vlog' }), ...PLACES_FULFILL], actions: GROWN_CLASH,
       },
       {
-        name: 'vlog-places-clash-save', only: 'mobile', seed: 'yuunnmy-vlog', expectText: '2/10곳', noText: [CLASH_LINE], fulfill: vlogChangedElsewhere({ before: firstPlaceOnly, savePatch: 'vlog' }),
+        name: 'vlog-places-clash-save', only: 'mobile', seed: 'yuunnmy-vlog', expectText: '2/10곳', noText: [CLASH_LINE], fulfill: [...vlogChangedElsewhere({ before: firstPlaceOnly, savePatch: 'vlog' }), ...PLACES_FULFILL],
         actions: [...GROWN_CLASH, { click: '저장' }, { wait: 800 }, { css: '.saved:has-text("저장했어요.")' }, { css: `${inPlace(2, '.place-card')}:has-text("가상 빵집")` }],
       },
       {
-        name: 'vlog-places-clash-load', only: 'mobile', seed: 'yuunnmy-vlog', expectText: '3/10곳', noText: [CLASH_LINE, '가상 빵집'], fulfill: vlogChangedElsewhere({ before: firstPlaceOnly, savePatch: 'vlog' }),
+        name: 'vlog-places-clash-load', only: 'mobile', seed: 'yuunnmy-vlog', expectText: '3/10곳', noText: [CLASH_LINE, '가상 빵집'], fulfill: [...vlogChangedElsewhere({ before: firstPlaceOnly, savePatch: 'vlog' }), ...PLACES_FULFILL],
         actions: [...GROWN_CLASH, { click: '저장된 내용 불러오기' }, { focusedOn: '[id$="places-label"]' }, PLACE_NOTICE(LOADED_LINE), { css: `${inPlace(3, '.place-card')}:has-text("가상 공원")` }],
       },
       /* 사진을 지우다 장소가 겹쳤는데 안내를 아직 못 봤으면 저장을 한 번 멈추고 보여 준다. 본 뒤에는 저장한다(T-128g) */
@@ -4476,57 +4305,48 @@ const APPS = {
         actions: [{ css: OPEN_VLOG }, { wait: 800 }, ...VLOG_TO_REVIEW, { click: '저장' }, { wait: 800 }, BAR_WARNING('다른 곳에서 초안이 생겨 글 종류를 바꿀 수 없어요.')],
       },
       /* 저장하면 버려지는 곳을 장소 칸 아래에 알린다. 한 곳뿐이면 없다(T-128c) */
-      { name: 'vlog-review-drops', expectText: 'vlog에 적은 다른 장소 2곳은 맛집 리뷰로 저장하면 사라져요.', actions: VLOG_THREE_TO_REVIEW },
-      { name: 'vlog-review-one-place', only: 'mobile', noText: [DROPPED_LINE], actions: [{ click: '새 리뷰' }, { wait: 400 }, { fill: ['input[required]', '지어낸 국수집'] }, ...STORE_MANUAL('지어낸로 1'), { css: '.place-card' }] },
+      { name: 'vlog-review-drops', expectText: 'vlog에 적은 다른 장소 2곳은 맛집 리뷰로 저장하면 사라져요.', fulfill: PLACES_FULFILL, actions: VLOG_THREE_TO_REVIEW },
+      { name: 'vlog-review-one-place', only: 'mobile', noText: [DROPPED_LINE], fulfill: PLACES_FULFILL, actions: [{ click: '새 리뷰' }, { wait: 400 }, { fill: ['input[required]', '지어낸 국수집'] }, ...STORE_PLACE, { css: '.place-card' }] },
       /* 바뀐 것이 없거나 저장이 실패하면 세 곳이 그대로고, 저장되면 한 곳이다(실제 서비스, 첫 PATCH만 실패) */
-      { name: 'vlog-review-drop-save', only: 'mobile', seed: 'yuunnmy-vlog', expectText: '1/10곳', fulfill: FIRST_SAVE_FAILS, actions: REVIEW_DROP_SAVE },
-      /* 올라온 곳이 아직 넣지 않은 글뿐이어도 지울 수 있다 */
+      { name: 'vlog-review-drop-save', only: 'mobile', seed: 'yuunnmy-vlog', expectText: '1/10곳', fulfill: [...FIRST_SAVE_FAILS, ...PLACES_FULFILL], actions: REVIEW_DROP_SAVE },
+      /* 올라온 곳이 아직 이름을 적는 중이어도 지울 수 있다 */
       {
-        name: 'vlog-remove-text-head', only: 'mobile', expectText: '0/10곳', noText: ['vlog에 적은 다음 장소예요.', '번째 장소'],
-        actions: [...NEW_VLOG, ...ADD_MANUAL_PLACE(1, '가상 책방', '지어낸로 1'), { press: 'Enter' }, { wait: 200 }, ...ADD_MANUAL_PLACE(2, '가상 카페', '지어낸로 2'), { css: TYPE_RADIO('맛집 리뷰') }, { wait: 200 },
+        name: 'vlog-remove-text-head', only: 'mobile', expectText: '0/10곳', noText: ['vlog에 적은 다음 장소예요.', '번째 장소'], fulfill: PLACES_FULFILL,
+        actions: [...NEW_VLOG, ...ADD_PLACE(1, '가상 책방'), { press: 'Enter' }, { wait: 200 }, ...ADD_PLACE(2, '가상 카페'), { css: TYPE_RADIO('맛집 리뷰') }, { wait: 200 },
           ...REMOVE_HEAD, { focusedOn: '.place-picker button:text-is("지우기")' }, ...REMOVE_HEAD, { css: TYPE_RADIO('vlog') }, { wait: 200 }],
       },
       {
-        name: 'vlog-remove-all', only: 'mobile', expectText: '0/10곳', noText: ['vlog에 적은 다음 장소예요.', '번째 장소'],
+        name: 'vlog-remove-all', only: 'mobile', expectText: '0/10곳', noText: ['vlog에 적은 다음 장소예요.', '번째 장소'], fulfill: PLACES_FULFILL,
         actions: [...VLOG_THREE_TO_REVIEW, ...REMOVE_HEAD, { css: TYPE_RADIO('vlog') }, { wait: 200 }, { css: TYPE_RADIO('맛집 리뷰') }, { wait: 200 }, { css: '.place-card:has-text("가상 카페")' },
           ...REMOVE_HEAD, ...REMOVE_HEAD, { css: TYPE_RADIO('vlog') }, { wait: 200 }],
       },
       /* 바르게 채운 칸의 오류만 바로 사라진다 */
       { name: 'vlog-error-clears', only: 'mobile', noText: ['주제를 적어 주세요.'], expectText: '그날 있었던 일을 한 줄 이상 적어 주세요.', actions: [...NEW_VLOG, { click: '저장' }, { wait: 300 }, { fill: ['input[required]', VLOG_TOPIC] }, { wait: 200 }] },
-      /* 한 장소의 되돌리기는 다른 장소를 건드리지 않고, 장소 칸을 더해도 남는다 */
-      {
-        name: 'vlog-undo-one-place', only: 'mobile', expectText: '3/10곳', noText: [PASTE_UNDO_LINE],
-        actions: [...NEW_VLOG, ...ADD_MANUAL_PLACE(1, '가상 책방', '지어낸로 1'), ...ADD_MANUAL_PLACE(2, '가상 카페', '지어낸로 2'),
-          { paste: [inPlace(2, 'input[id$="placeAddress"]'), MANUAL_SHARE] }, { wait: 300 }, { valueIs: [inPlace(2, 'input[id$="placeName"]'), '지어낸 국수집'] },
-          { click: '+ 장소 더하기' }, { wait: 200 }, { css: PASTE_UNDO }, { wait: 300 },
-          { valueIs: [inPlace(2, 'input[id$="placeName"]'), '가상 카페'] }, { valueIs: [inPlace(2, 'input[id$="placeAddress"]'), '지어낸로 2'] },
-          { valueIs: [inPlace(1, 'input[id$="placeName"]'), '가상 책방'] }, { valueIs: [inPlace(1, 'input[id$="placeAddress"]'), '지어낸로 1'] }],
-      },
       { name: 'vlog-no-topic', only: 'mobile', expectText: '그날 있었던 일을 한 줄 이상 적어 주세요.', noText: ['시킨 메뉴를 한 줄 이상 적어 주세요.', '포인트'], noRequest: /\/reviews\/[^/]+$/, actions: [...NEW_VLOG, { click: '저장' }, { wait: 300 }, { focusedOn: 'input[required]' }, { css: '.field-error:has-text("주제를 적어 주세요.")' }] },
       /* 만들기(실제 서비스): 장소 없음, 한 곳, 세 곳. 만들면 그 글의 화면으로 간다 */
       { name: 'vlog-create-0', only: 'mobile', seed: 'yuunnmy-vlog', expectText: '리뷰 지우기', noText: ['번째 장소'], actions: [...NEW_VLOG, ...VLOG_BASICS, { click: '저장' }, { wait: 1200 }] },
       {
-        name: 'vlog-create-1', only: 'mobile', seed: 'yuunnmy-vlog', expectText: '리뷰 지우기', noText: ['2번째 장소', '이 주소로 넣기'],
-        actions: [...NEW_VLOG, ...VLOG_BASICS, ...ADD_MANUAL_PLACE(1, '가상 책방', '지어낸로 1'), { click: '+ 장소 더하기' }, { wait: 200 }, { fill: [inPlace(2, 'input[id$="place-query-input"]'), '지어낸 카페'] },
+        name: 'vlog-create-1', only: 'mobile', seed: 'yuunnmy-vlog', expectText: '리뷰 지우기', noText: ['2번째 장소', '이 이름으로 넣기'], fulfill: PLACES_FULFILL,
+        actions: [...NEW_VLOG, ...VLOG_BASICS, ...ADD_PLACE(1, '가상 책방'), { click: '+ 장소 더하기' }, { wait: 200 }, { fill: [inPlace(2, 'input[id$="place-query-input"]'), '지어낸 카페'] },
           { click: '저장' }, { wait: 1200 }, { css: '.place-card' }, PLACE_NOTICE(UNPICKED_LINE)],
       },
       {
-        name: 'vlog-create-3', only: 'mobile', seed: 'yuunnmy-vlog', expectText: '리뷰 지우기', noText: ['이 주소로 넣기'],
-        actions: [...NEW_VLOG, ...VLOG_BASICS, ...ADD_MANUAL_PLACE(1, '가상 책방', '지어낸로 1'), ...ADD_MANUAL_PLACE(2, '가상 카페', '지어낸로 2'), ...ADD_MANUAL_PLACE(3, '가상 공원', '지어낸로 3'),
+        name: 'vlog-create-3', only: 'mobile', seed: 'yuunnmy-vlog', expectText: '리뷰 지우기', noText: ['이 이름으로 넣기'], fulfill: PLACES_FULFILL,
+        actions: [...NEW_VLOG, ...VLOG_BASICS, ...ADD_PLACE(1, '가상 책방'), ...ADD_PLACE(2, '가상 카페'), ...ADD_PLACE(3, '가상 공원'),
           { click: '저장' }, { wait: 1200 }, { css: inPlace(3, '.place-card') }],
       },
       /* 저장된 장소가 둘이면 하나를 지우고 바로 맛집 리뷰로 바꿀 수 없다(409 REVIEW047, 실제 서비스). 안내대로 vlog인 채 저장한 뒤 바꾸면 된다 */
       {
-        name: 'vlog-to-review-refused', only: 'mobile', seed: 'yuunnmy-vlog', expectText: 'vlog인 채로 장소를 한 곳으로 줄여 저장한 뒤 바꿔 주세요.', noText: [DROPPED_LINE], actions: VLOG_REFUSED,
+        name: 'vlog-to-review-refused', only: 'mobile', seed: 'yuunnmy-vlog', expectText: 'vlog인 채로 장소를 한 곳으로 줄여 저장한 뒤 바꿔 주세요.', noText: [DROPPED_LINE], fulfill: PLACES_FULFILL, actions: VLOG_REFUSED,
       },
       {
-        name: 'vlog-to-review', only: 'mobile', seed: 'yuunnmy-vlog', expectText: '저장했어요.', noText: ['간 곳 (선택)', '바꿀 수 없어요'],
+        name: 'vlog-to-review', only: 'mobile', seed: 'yuunnmy-vlog', expectText: '저장했어요.', noText: ['간 곳 (선택)', '바꿀 수 없어요'], fulfill: PLACES_FULFILL,
         actions: [...VLOG_REFUSED, { css: TYPE_RADIO('vlog') }, { wait: 200 }, { click: '저장' }, { wait: 800 }, { css: '.saved:has-text("저장했어요.")' }, { css: TYPE_RADIO('맛집 리뷰') }, { wait: 200 }, { click: '저장' }, { wait: 800 }, { css: '.place-card:has-text("가상 카페")' }],
       },
-      /* 바뀐 것이 없으면 빈 장소 칸과 저장된 것과 같은 직접 넣기 칸을 접는다 */
+      /* 바뀐 것이 없으면 빈 장소 칸을 접고 열어 둔 이름 칸을 닫는다 */
       {
-        name: 'vlog-same-folds', only: 'mobile', seed: 'yuunnmy-vlog', expectText: '3/10곳', noText: ['이 주소로 넣기', '검색해서 고르기', '4번째 장소'],
-        actions: [{ css: OPEN_VLOG }, { wait: 800 }, { css: inPlace(2, 'button:has-text("고치기")') }, { wait: 200 }, { valueIs: [inPlace(2, 'input[id$="placeName"]'), '가상 카페'] }, { click: '+ 장소 더하기' }, { wait: 200 },
+        name: 'vlog-same-folds', only: 'mobile', seed: 'yuunnmy-vlog', expectText: '3/10곳', noText: ['이 이름으로 넣기', '네이버에서 찾기', '4번째 장소'],
+        actions: [{ css: OPEN_VLOG }, { wait: 800 }, { css: inPlace(2, 'button:has-text("고치기")') }, { wait: 200 }, { valueIs: [inPlace(2, PLACE_NAME), '가상 카페'] }, { click: '+ 장소 더하기' }, { wait: 200 },
           { click: '저장' }, { wait: 500 }, { css: '.saved:has-text("바뀐 것이 없어요.")' }],
       },
       /* 저장된 vlog: 목록의 표시, 간 곳 카드 셋, 메뉴가 없어 사진마다 메뉴 고르기도 없다 */
@@ -5197,13 +5017,6 @@ async function act(page, a, variant) {
   if (a.fits) return expectFits(page, a.fits);
   if (a.focus) return page.locator(a.focus).first().focus({ timeout: 5000 });
   if (a.fill) return page.locator(a.fill[0]).first().fill(a.fill[1], { timeout: 5000 });
-  if (a.paste) {
-    return page.locator(a.paste[0]).first().evaluate((el, text) => {
-      const clipboardData = new DataTransfer();
-      clipboardData.setData('text', text);
-      el.dispatchEvent(new ClipboardEvent('paste', { clipboardData, bubbles: true, cancelable: true }));
-    }, a.paste[1], { timeout: 5000 });
-  }
   if (a.files) {
     await page.locator(a.files[0]).first().setInputFiles(a.files[1], { timeout: 5000 });
     return page.waitForTimeout(500);

@@ -1,7 +1,7 @@
 /**
  * @파일명 : PlaceList
  * @설명 : vlog의 "간 곳 (선택)"(T-128b). 장소를 하나씩 더하고(최대 10곳) 위·아래 단추로 순서를 바꾸고 지운다.
- *        칸마다 맛집 리뷰와 같은 장소 고르기(PlacePicker: 검색, 직접 넣기)를 쓰고, 고른 카드·적은 글·되돌리기는 칸마다 따로다.
+ *        칸마다 맛집 리뷰와 같은 장소 고르기(PlacePicker)를 쓰고, 고른 카드와 적은 이름은 칸마다 따로다.
  *        옮기거나 지운 뒤 포커스는 같은 장소의 단추(지웠으면 이웃 장소, 없으면 "장소 더하기")로 가고, 결과는 알림 칸으로 읽힌다.
  *        확정 뒤에는 카드만 간 순서대로 보인다.
  */
@@ -9,7 +9,7 @@ import { useEffect, useRef, useState } from 'react';
 import { PLACES_MAX, moveSlot, newSlot, slotField, slotName } from '../lib/vlog.js';
 import { PlacePicker } from './PlacePicker.jsx';
 
-export function PlaceList({ idBase, reviews, slots, onEdit, onSlotMode, onSlotQuery, errors, onErrors, readOnly, say = null }) {
+export function PlaceList({ idBase, reviews, slots, onEdit, onSlotQuery, errors, onErrors, readOnly, say = null }) {
   const listRef = useRef(null);
   const addRef = useRef(null);
   const focusNext = useRef(null); /* { key, what } 또는 'add' */
@@ -36,7 +36,7 @@ export function PlaceList({ idBase, reviews, slots, onEdit, onSlotMode, onSlotQu
     if (slots.length === 0) return <p className="muted">적은 장소가 없어요.</p>;
     return (
       <ol className="place-list" aria-labelledby={`${idBase}-places-label`}>
-        {slots.map((slot) => <li key={slot.key}><PlacePicker idBase={`${idBase}-places-${slot.key}`} value={slot.place} manual={slot.manualPlace} errors={{}} listed readOnly /></li>)}
+        {slots.map((slot) => <li key={slot.key}><PlacePicker idBase={`${idBase}-places-${slot.key}`} slot={slot} errors={{}} listed readOnly /></li>)}
       </ol>
     );
   }
@@ -65,15 +65,9 @@ export function PlaceList({ idBase, reviews, slots, onEdit, onSlotMode, onSlotQu
     setStatus(`${label(slots[i], i)}을(를) 지웠어요.`);
   };
 
-  /* 칸 하나의 오류는 PlacePicker가 아는 이름(placeName, placeAddress)으로 바꿔 넘긴다 */
-  const slotErrors = (slot) => ({ placeName: errors[slotField(slot, 'placeName')], placeAddress: errors[slotField(slot, 'placeAddress')] });
-  const editSlotErrors = (slot) => (update) => onErrors(({ places, ...all }) => {
-    const { [slotField(slot, 'placeName')]: placeName, [slotField(slot, 'placeAddress')]: placeAddress, ...rest } = all;
-    const next = update({ placeName, placeAddress });
-    if (next.placeName) rest[slotField(slot, 'placeName')] = next.placeName;
-    if (next.placeAddress) rest[slotField(slot, 'placeAddress')] = next.placeAddress;
-    return rest;
-  });
+  /* 칸 하나의 오류는 PlacePicker가 아는 이름(placeName)으로 바꿔 넘긴다 */
+  const slotErrors = (slot) => ({ placeName: errors[slotField(slot, 'placeName')] });
+  const editSlotErrors = (slot) => (update) => onErrors(({ places, ...all }) => ({ ...all, [slotField(slot, 'placeName')]: update({}).placeName }));
 
   return (
     <div className="places" id={`${idBase}-places`} tabIndex={-1} role="group" aria-labelledby={`${idBase}-places-label`}
@@ -93,10 +87,7 @@ export function PlaceList({ idBase, reviews, slots, onEdit, onSlotMode, onSlotQu
                   </div>
                 </div>
                 <PlacePicker idBase={id} reviews={reviews} storeName="" listed autoFocus={added === slot.key}
-                             value={slot.place} onChange={(place) => change(slot.key, { place })}
-                             mode={slot.mode} onModeChange={(mode) => onSlotMode(slot.key, mode)}
-                             query={slot.query} onQueryChange={(query) => onSlotQuery(slot.key, query)}
-                             manual={slot.manualPlace} onManualChange={(manualPlace) => change(slot.key, { manualPlace })}
+                             slot={slot} onEdit={(patch) => change(slot.key, patch)} onQueryChange={(query) => onSlotQuery(slot.key, query)}
                              errors={slotErrors(slot)} onErrors={editSlotErrors(slot)} />
               </li>
             );

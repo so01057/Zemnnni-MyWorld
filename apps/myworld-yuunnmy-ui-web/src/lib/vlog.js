@@ -1,18 +1,17 @@
 /**
  * @파일명 : vlog
  * @설명 : 글 종류(맛집 리뷰·vlog)와 vlog가 간 곳 목록의 순수 함수(T-128b). 서버 규칙은 yuunnmy.md "입력 모델"의 postType·places.
- *        장소는 폼의 places 하나뿐이다(T-128c). 한 칸은 { key, place, manualPlace, mode, query }(고른 카드, 직접 넣기 글, 넣는 길, 사람이 적은 검색어)이고,
+ *        장소는 폼의 places 하나뿐이다(T-128c). 한 칸은 { key, place, naming, query }(고른 카드, 이름을 적는 상태, 사람이 적은 검색어)이고,
  *        vlog는 목록 전체를, 맛집 리뷰는 첫 번째 칸을 보여 주고 보낸다. 맛집 리뷰에서 첫 번째 곳을 지우면 다음 곳이 그 자리에 올라온다.
  *        맛집 리뷰가 보여 주지 않는 두 번째 곳부터는 맛집 리뷰로 저장된 뒤에만 버리고, 그 전에는 몇 곳이 사라지는지 알린다(review.js placesNote).
- *        아무것도 넣지 않은 칸은 보내지 않는다. vlog에는 가게 이름이 없어 직접 넣기의 이름이 따라갈 것도 없다.
+ *        아무것도 넣지 않은 칸은 보내지 않는다. vlog에는 가게 이름이 없어 주소로 찾은 장소의 이름을 따로 적는다.
  */
-import { cleanPlace, emptyManualPlace, manualPlaceErrors, manualPlaceName, hasManualText, placeToSave, placeView, samePlace, settledManual, usesManualText } from './place.js';
+import { cleanPlace, namingError, namingName, placeToSave, placeView, samePlace } from './place.js';
 
 export const POST_REVIEW = 'REVIEW';
 export const POST_VLOG = 'VLOG';
 export const POST_TYPES = [{ value: POST_REVIEW, label: '맛집 리뷰' }, { value: POST_VLOG, label: 'vlog' }];
 export const PLACES_MAX = 10;
-export const PLACE_WHAT = '장소 이름';
 /* vlog의 포인트 카드 이름. 오류, 칸 이름, 안내가 모두 이 이름으로 부른다 */
 export const DAY_WHAT = '그날 있었던 일';
 
@@ -35,18 +34,17 @@ export const isVlog = (it) => it?.postType === POST_VLOG;
 export const postTypeLabel = (it) => (isVlog(it) ? 'vlog' : '맛집 리뷰');
 
 let seq = 0;
-export const newSlot = (part) => ({ key: `v${(seq += 1)}`, place: null, manualPlace: emptyManualPlace(), mode: 'search', ...part });
+export const newSlot = (part) => ({ key: `v${(seq += 1)}`, place: null, naming: null, ...part });
 export const slotsFromPlaces = (places) => (Array.isArray(places) ? places : []).map(cleanPlace).filter(Boolean).map((place) => newSlot({ place }));
 
-const slotUsesText = (slot) => usesManualText(slot, slot.mode);
-export const isEmptySlot = (slot) => !slot.place && !slotUsesText(slot);
+export const isEmptySlot = (slot) => !slot.place && !slot.naming;
 /* 이 칸을 저장하면 들어갈 장소. 빈 칸은 null */
-export const slotToSave = (slot) => cleanPlace(placeToSave({ ...slot, storeName: '' }, slot.mode));
+export const slotToSave = (slot) => cleanPlace(placeToSave({ ...slot, storeName: '' }));
 export const placesToSave = (slots) => slots.map(slotToSave).filter(Boolean);
 export const samePlaces = (a, b) => a.length === b.length && a.every((place, i) => samePlace(place, b[i]));
 
 /* 알림과 단추 이름에 쓸 이름. 아직 빈 칸이면 '' */
-export const slotName = (slot) => (slot.place?.name ?? manualPlaceName(slot.manualPlace, '')).trim();
+export const slotName = (slot) => (slot.place?.name ?? (slot.naming ? namingName(slot.naming, '') : '')).trim();
 
 /* 칸마다의 오류 이름. 화면 칸의 id와 같은 모양이라 그 칸으로 포커스를 옮길 수 있다 */
 export const slotField = (slot, name) => `places-${slot.key}-${name}`;
@@ -58,9 +56,8 @@ export function placesErrors(slots) {
   const errors = {};
   const seen = new Map();
   slots.forEach((slot, i) => {
-    if (slotUsesText(slot)) {
-      for (const [name, text] of Object.entries(manualPlaceErrors(slot.manualPlace, '', PLACE_WHAT))) errors[slotField(slot, name)] = text;
-    }
+    const wrong = slot.naming && namingError(slot.naming, '');
+    if (wrong) errors[slotField(slot, 'placeName')] = wrong;
     const place = slotToSave(slot);
     if (!place) return;
     const key = twinKey(place);
@@ -70,15 +67,8 @@ export function placesErrors(slots) {
   return errors;
 }
 
-/* 저장한 뒤의 칸: 저장된 장소가 카드로 보이고, 저장에 쓰지 않은 글은 남는다. 빈 칸은 뺀다. 카드가 된 칸은 key를 바꿔 새로 그린다(편 채로 남지 않게) */
-export function slotsAfterSave(slots) {
-  return slots.filter((slot) => !isEmptySlot(slot)).map((slot) => {
-    const place = slotToSave(slot);
-    return slotUsesText(slot)
-      ? newSlot({ place, mode: slot.mode, manualPlace: settledManual(slot.manualPlace, slot.place, place) })
-      : { ...slot, place, manualPlace: { ...slot.manualPlace, undo: null } };
-  });
-}
+/* 저장한 뒤의 칸: 저장된 장소가 카드로 보이고 이름 칸은 닫힌다. 빈 칸은 뺀다 */
+export const slotsAfterSave = (slots) => slots.filter((slot) => !isEmptySlot(slot)).map((slot) => ({ ...slot, place: slotToSave(slot), naming: null }));
 
 export function moveSlot(slots, index, delta) {
   const to = index + delta;
@@ -89,7 +79,7 @@ export function moveSlot(slots, index, delta) {
 }
 
 /* 맛집 리뷰의 장소 칸. 아직 없으면 빈 칸(목록에는 넣지 않는다) */
-export const BLANK_SLOT = Object.freeze({ place: null, manualPlace: emptyManualPlace(), mode: 'search' });
+export const BLANK_SLOT = Object.freeze({ place: null, naming: null });
 export const headSlot = (form) => form.places[0] ?? BLANK_SLOT;
 export const editHead = (form, patch) => ({ ...form, places: [{ ...(form.places[0] ?? newSlot()), ...patch }, ...form.places.slice(1)] });
 /* 맛집 리뷰에서 첫 번째 곳을 지운 뒤의 목록. 빈 칸은 건너뛴다. 올라올 곳이 없으면 빈 목록 */
@@ -103,20 +93,13 @@ export const UNPICKED_QUERY_TEXT = '고르지 않은 검색어는 저장되지 �
 export const droppedPlacesText = (count) => `vlog에 적은 다른 장소 ${count}곳은 맛집 리뷰로 저장하면 사라져요.`;
 
 /*
- * 글 종류를 바꾼 폼. 장소 목록은 하나라 옮기거나 채우지 않고 빈 칸만 뺀다. 가게 이름을 따라가던 첫 번째 칸의 직접 넣기 이름만
- * vlog에서는 지금 이름으로 적어 두고(가게 이름 칸이 주제가 된다), 고치지 않고 돌아오면 다시 따라가게 한다.
+ * 글 종류를 바꾼 폼. 장소 목록은 하나라 옮기거나 채우지 않고 빈 칸만 뺀다. 가게 이름을 따라가던 첫 번째 곳의 이름만
+ * vlog에서는 지금 이름으로 적어 둔다(가게 이름 칸이 주제가 된다).
  */
 export function switchPostType(form, postType) {
   if (form.postType === postType) return form;
   const [head, ...rest] = form.places.filter((slot) => !isEmptySlot(slot));
   const next = { ...form, postType, places: head ? [head, ...rest] : [] };
-  if (!head) return next;
-  if (postType !== POST_VLOG) {
-    const { followed, ...slot } = head;
-    if (followed === undefined || slot.manualPlace.name !== followed) return next;
-    return { ...next, places: [{ ...slot, manualPlace: { ...slot.manualPlace, name: null } }, ...rest] };
-  }
-  if (head.manualPlace.name !== null || !hasManualText(head.manualPlace)) return next;
-  const name = manualPlaceName(head.manualPlace, form.storeName);
-  return { ...next, places: [{ ...head, followed: name, manualPlace: { ...head.manualPlace, name } }, ...rest] };
+  if (postType !== POST_VLOG || !head?.naming || head.naming.name !== null) return next;
+  return { ...next, places: [{ ...head, naming: { ...head.naming, name: form.storeName } }, ...rest] };
 }

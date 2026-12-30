@@ -3,7 +3,6 @@ import assert from 'node:assert/strict';
 import { FIELD_NAMES, bodyToSend, clashText, loadClash, lostSave, mergeAnswer, savedForm, seeClash, sentFields, shownClash, unsavedFields } from './merge.js';
 import { createBody, formFromReview, patchBody } from './review.js';
 import { POST_REVIEW, POST_VLOG, editHead, moveSlot, newSlot, placesToSave, switchPostType } from './vlog.js';
-import { emptyManualPlace } from './place.js';
 
 /* 이름·주소는 지어낸 값 */
 const place = (name, roadAddress) => ({ name, category: '', address: '', roadAddress, mapx: '', mapy: '', link: '' });
@@ -14,7 +13,8 @@ const review = {
 };
 const vlog = { ...review, postType: POST_VLOG, storeName: '지어낸 산책', category: null, location: null, place: null, places: [book, cafe], menus: [] };
 const concepts = [{ id: 'c1', name: '털털한' }, { id: 'c2', name: '단정한' }, { id: 'c3', name: '차분한' }];
-const typed = (name, address) => newSlot({ mode: 'manual', manualPlace: { ...emptyManualPlace(), name, address } });
+/* 주소를 고르고 이름을 적는 중인 칸 */
+const typed = (name, address) => newSlot({ naming: { name, place: place('', address) } });
 const inVlog = (field) => !['category', 'location'].includes(field);
 
 /* 협찬 사이트를 고르면 서버는 그 사이트의 코드를 넣어 돌려준다 */
@@ -99,16 +99,16 @@ test('저장에 실패하면 받을 답이 없어 화면이 그대로고, 다시
   assert.deepEqual(sentFields(patchBody(tab.review, tab.form)), ['menus', 'points']);
 });
 
-test('vlog의 장소는 더하기, 지우기, 순서, 고치기, 적다 만 글이 모두 남는다', () => {
+test('vlog의 장소는 더하기, 지우기, 순서, 고치기, 이름을 적다 만 곳이 모두 남는다', () => {
   const start = open(vlog);
   start.form = { ...start.form, points: ['보낸 일'] };
   const edits = {
-    더하기: (l) => [...l, newSlot({ place: park })], 지우기: (l) => l.slice(1), 순서: (l) => moveSlot(l, 1, -1), 고치기: (l) => [{ ...l[0], place: shop }, l[1]], '적다 만 글': (l) => [...l, typed('가상 빵집', '')],
+    더하기: (l) => [...l, newSlot({ place: park })], 지우기: (l) => l.slice(1), 순서: (l) => moveSlot(l, 1, -1), 고치기: (l) => [{ ...l[0], place: shop }, l[1]], '이름을 적다 만 곳': (l) => [...l, typed('', '지어낸로 5')], '이름을 적은 곳': (l) => [...l, typed('가상 빵집', '지어낸로 5')],
   };
   for (const [name, edit] of Object.entries(edits)) {
     const { tab, left } = save(start, vlog, (f) => ({ ...f, places: edit(f.places) }));
     assert.deepEqual(left, ['places'], name);
-    assert.deepEqual(tab.form.places.map((s) => s.place?.name ?? s.manualPlace.name), edit(start.form.places).map((s) => s.place?.name ?? s.manualPlace.name), name);
+    assert.deepEqual(tab.form.places.map((s) => s.place?.name ?? s.naming.name), edit(start.form.places).map((s) => s.place?.name ?? s.naming.name), name);
   }
   /* 막 더한 빈 칸은 저장할 것은 아니지만 쓰는 중이라 남는다. 보낼 때부터 비어 있던 칸은 전처럼 접는다 */
   const blank = newSlot();

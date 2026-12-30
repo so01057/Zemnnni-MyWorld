@@ -380,9 +380,7 @@ a { color: var(--mw-color-primary-text); }
 .place-notice { word-break: keep-all; overflow-wrap: anywhere; }
 .place-notes { display: flex; flex-direction: column; gap: var(--space-xs); margin-top: var(--space-sm); }
 .place-notes .btn { align-self: flex-start; }
-.place-spot { display: flex; flex-direction: column; align-items: flex-start; gap: var(--space-xs); }
-.place-save-notice { color: var(--mw-color-text-secondary); overflow-wrap: anywhere; }
-.place-query, .place-manual { display: flex; flex-direction: column; gap: var(--space-xs); }
+.place-query { display: flex; flex-direction: column; gap: var(--space-xs); }
 .place-actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-xs) var(--space-sm); }
 .place-card {
   display: flex;
@@ -394,6 +392,7 @@ a { color: var(--mw-color-primary-text); }
 }
 .place-pin { font-size: 1.3rem; line-height: 1.4; color: var(--mw-color-primary-text); }
 .place-text { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.place-naming { flex: 1; gap: var(--space-xs); }
 .place-name, .place-address { overflow-wrap: anywhere; }
 .place-address { color: var(--mw-color-text-secondary); }
 .old-location-row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-xs) var(--space-sm); }
