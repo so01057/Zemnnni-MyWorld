@@ -32,9 +32,9 @@ use windows::Win32::UI::Input::KeyboardAndMouse::{
 use windows::Win32::UI::WindowsAndMessaging::{
     DefWindowProcW, DispatchMessageW, FindWindowW, GetMessageW, LoadCursorW, PostMessageW,
     RegisterClassExW, RegisterWindowMessageW, TranslateMessage, IDC_ARROW, IDC_HAND, MA_NOACTIVATE,
-    MSG, WA_INACTIVE, WM_ACTIVATE, WM_APP, WM_CAPTURECHANGED, WM_DISPLAYCHANGE, WM_DPICHANGED,
-    WM_ENDSESSION, WM_KEYDOWN, WM_LBUTTONDOWN, WM_LBUTTONUP, WM_MOUSEACTIVATE, WM_MOUSEMOVE,
-    WM_MOUSEWHEEL, WM_RBUTTONUP, WM_SETTINGCHANGE, WM_TIMER, WNDCLASSEXW,
+    MSG, WA_INACTIVE, WM_ACTIVATE, WM_APP, WM_CAPTURECHANGED, WM_CLOSE, WM_DISPLAYCHANGE,
+    WM_DPICHANGED, WM_ENDSESSION, WM_KEYDOWN, WM_LBUTTONDOWN, WM_LBUTTONUP, WM_MOUSEACTIVATE,
+    WM_MOUSEMOVE, WM_MOUSEWHEEL, WM_RBUTTONUP, WM_SETTINGCHANGE, WM_TIMER, WNDCLASSEXW,
 };
 
 const PET_CLASS: PCWSTR = w!("MyworldNotifyPet");
@@ -157,6 +157,12 @@ fn handle(hwnd: HWND, message: u32, w: WPARAM, l: LPARAM) -> Option<isize> {
         WM_DISPLAYCHANGE | WM_SETTINGCHANGE | WM_DPICHANGED => with_app(App::look_again)?,
         WM_ENDSESSION => with_app(|app| app.save())?,
         COME_BACK => with_app(App::come_back)?,
+        // 넘기면 Windows가 창을 없앤다. 앱을 고치는 중이면 다음 차례에 다시 받는다
+        WM_CLOSE => {
+            if with_app(|app| app.close(hwnd)).is_none() {
+                let _ = unsafe { PostMessageW(Some(hwnd), WM_CLOSE, w, l) };
+            }
+        }
         TRAY_MESSAGE => match l.0 as u32 & 0xffff {
             WM_LBUTTONUP if with_app(|app| app.hidden())? => with_app(App::come_back)?,
             WM_LBUTTONUP | WM_RBUTTONUP => menu(),

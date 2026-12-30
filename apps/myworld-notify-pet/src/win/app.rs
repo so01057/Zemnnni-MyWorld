@@ -606,12 +606,25 @@ impl App {
             Command::Pin(pinned) => self.mover.set_pinned(pinned),
             Command::HideForAnHour => self.hidden_until = Some(self.now() + HOUR),
             Command::ComeBack => self.come_back(),
-            Command::Quit => {
-                self.save();
-                self.tray.remove();
-                unsafe { PostQuitMessage(0) };
-            }
+            Command::Quit => self.quit(),
         }
+    }
+
+    /// 창을 닫으라는 요청(Alt+F4, `taskkill`). 목록과 말풍선은 숨기고, 캐릭터면 앱을 끝낸다
+    pub fn close(&mut self, hwnd: HWND) {
+        if self.is_panel(hwnd) {
+            self.close_panel(true);
+        } else if self.is_pet(hwnd) {
+            self.quit();
+        } else {
+            self.close_bubble();
+        }
+    }
+
+    fn quit(&mut self) {
+        self.save();
+        self.tray.remove();
+        unsafe { PostQuitMessage(0) };
     }
 
     /// 숨어 있으면 다시 나온다

@@ -62,6 +62,10 @@ function Stop-Pet { if ($script:app -and -not $script:app.HasExited) { $script:a
 function Mouse([int] $flag) { [Desk]::mouse_event($flag, 0, 0, 0, [IntPtr]::Zero); Settle 0.1 }
 function Click([int] $x, [int] $y) { [void][Desk]::SetCursorPos($x, $y); Settle 0.1; Mouse 2; Mouse 4 }
 function Key([byte] $k) { [Desk]::keybd_event($k, 0, 0, [IntPtr]::Zero); [Desk]::keybd_event($k, 0, 2, [IntPtr]::Zero); Settle 0.25 }
+function Key-AltF4 {
+  [Desk]::keybd_event(0x12, 0, 0, [IntPtr]::Zero); Key 0x73
+  [Desk]::keybd_event(0x12, 0, 2, [IntPtr]::Zero); Settle 0.25
+}
 function Owner([int] $x, [int] $y) { $p = New-Object Spot; $p.X = $x; $p.Y = $y; [Desk]::WindowFromPoint($p) }
 function Shot([string] $name, [int] $x, [int] $y, [int] $w, [int] $h) {
   $image = [System.Drawing.Bitmap]::new($w, $h)
@@ -125,7 +129,14 @@ try {
   Check '닫으면 쓰던 창으로 돌아간다' ([Desk]::GetForegroundWindow() -eq $front)
   $a = Rect $pet
   Click ($a.Left + $side / 2) ($a.Bottom - $side * 0.35)
-  [void](Wait-Until { Shown (Panel) })
+  # 목록이 앞에 있을 때만 누른다. 아니면 빈 창이 닫힌다
+  $ready = Wait-Until { (Shown (Panel)) -and [Desk]::GetForegroundWindow() -eq (Panel) }
+  if ($ready) { Key-AltF4 }
+  Check 'Alt+F4로 목록이 닫힌다' ($ready -and (Wait-Until { -not (Shown (Panel)) }))
+  Check 'Alt+F4로 닫아도 쓰던 창으로 돌아간다' ([Desk]::GetForegroundWindow() -eq $front)
+  $a = Rect $pet
+  Click ($a.Left + $side / 2) ($a.Bottom - $side * 0.35)
+  Check 'Alt+F4 뒤에도 목록이 다시 열린다' (Wait-Until { Shown (Panel) })
   Click 60 120
   Check '바깥을 누르면 닫힌다' (Wait-Until { -not (Shown (Panel)) })
 
@@ -159,6 +170,9 @@ try {
   Set-AutoHide $false
   Check '작업 표시줄이 돌아오면 그 위로 올라온다' (Wait-Until { (Rect $pet).Bottom -eq $floor } 6)
 
+  # 끌어 놓은 뒤에는 10초까지 서 있는다. 걷는 것을 보고 꺼야 멈춘 것을 안다
+  $a = Rect $pet
+  Check '애니메이션을 끄기 전에 걷고 있다' (Wait-Until { (Rect $pet).Left -ne $a.Left } 12)
   Set-Animation $false
   Settle 1.5
   $a = Rect $pet; Settle 1.5
@@ -166,6 +180,9 @@ try {
   Set-Animation $true
 
   Check '네트워크를 쓰지 않는다' (-not (Get-NetTCPConnection -OwningProcess $app.Id -ErrorAction SilentlyContinue))
+  # 강제가 아닌 taskkill은 창에 WM_CLOSE를 보낸다. 아래에서 다시 켜지는지도 함께 본다
+  & taskkill.exe /PID $app.Id | Out-Null
+  Check '창을 닫으라고 하면 앱이 끝난다' ($app.WaitForExit(4000))
   Stop-Pet
 
   # 인자 없이 켜면 고른 것을 적는다. 메뉴는 키보드로 고른다

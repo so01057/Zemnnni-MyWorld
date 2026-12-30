@@ -139,6 +139,11 @@ impl Mover {
         self.enter(mode);
     }
 
+    /// "애니메이션 끄기"가 한 동작만 하기보다 먼저다
+    fn only(&self) -> Option<Mode> {
+        self.only.filter(|_| !self.calm)
+    }
+
     /// 알림이 왔다. 말풍선이 닫힐 때 `finish_alert`를 부른다
     pub fn alert(&mut self) {
         if self.on_floor() {
@@ -148,7 +153,7 @@ impl Mover {
 
     pub fn finish_alert(&mut self) {
         if self.mode == Mode::Alert {
-            self.enter(self.only.unwrap_or(Mode::Stand));
+            self.enter(self.only().unwrap_or(Mode::Stand));
         }
     }
 
@@ -216,7 +221,7 @@ impl Mover {
 
     /// 지금 동작을 마치고 다음 동작을 고른다
     fn next(&mut self) {
-        if let Some(only) = self.only {
+        if let Some(only) = self.only() {
             return self.enter(only);
         }
         let next = match self.mode {
@@ -469,6 +474,24 @@ mod tests {
         m.alert();
         assert_eq!(m.frame().index, HOP_FRAMES);
         assert_eq!(m.next_delay(), None);
+    }
+
+    #[test]
+    fn calm_comes_before_doing_only_one_thing() {
+        let mut m = mover();
+        m.set_only(Mode::Walk);
+        m.set_calm(true);
+        let at = m.pos();
+        for _ in 0..60 {
+            m.tick(1.0, LENGTH);
+            assert_eq!(m.mode(), Mode::Stand);
+        }
+        m.alert();
+        m.finish_alert();
+        assert_eq!((m.mode(), m.pos()), (Mode::Stand, at));
+        m.set_calm(false);
+        run(&mut m, 11.0, |_| {});
+        assert_eq!(m.mode(), Mode::Walk);
     }
 
     #[test]
