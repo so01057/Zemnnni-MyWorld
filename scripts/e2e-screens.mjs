@@ -883,9 +883,13 @@ const fakeSavedReview = ({ saveMs = 0, uploadMs = 0, draftMs = 0, lostSaves = 0,
  *   landMs      만들기 요청이 닿은 뒤 저장되기까지의 시간. answers 가 거짓이면 저장은 하고 답은 주지 않는다
  *   uploadMs    사진 한 장이 올라가는 시간. uploadFails 면 올리지 못한다(T-128l)
  *   needPhotos  초안을 시작할 때 있어야 하는 사진 수. 모자라면 서비스처럼 400 REVIEW021 로 거절한다
+ *   lost        처음 온 만들기는 저장하고 답을 끊는다. 같은 requestKey 로 다시 오면 서비스처럼 새로 만들지 않고 그 리뷰를 200 으로 준다(T-128n)
+ *   saveFails   PATCH 를 500 으로 거절한다. draft 는 초안 요청에 할 일(없으면 사진 수를 보고 답한다)
+ *   서버에 남은 값이 needSaved 와 다르거나 사진이 needPhotos 장이 아니면 초안을 시작하지 않는다
  */
-const fakeLateCreate = ({ landMs = 0, answers = true, uploadMs = 0, uploadFails = false, needPhotos = 1 } = {}) => {
+const fakeLateCreate = ({ landMs = 0, answers = true, uploadMs = 0, uploadFails = false, needPhotos = 1, lost = false, saveFails = false, needSaved = {}, draft = null } = {}) => {
   const tabs = new WeakMap();
+  const keys = new WeakMap(); /* 만든 리뷰 → 요청 키 */
   const madeIn = (route) => {
     const page = pageOf(route);
     if (!tabs.has(page)) tabs.set(page, []);
@@ -899,17 +903,32 @@ const fakeLateCreate = ({ landMs = 0, answers = true, uploadMs = 0, uploadFails 
       match: /\/api\/v1\/yuunnmy\/review\/reviews$/, method: 'POST',
       respond: async (route) => {
         const made = madeIn(route);
+        const { requestKey, ...body } = route.request().postDataJSON();
         await new Promise((r) => { setTimeout(r, landMs); });
-        made.unshift(FAKE_LIST_REVIEW(made.length + 1, '', { place: null, places: [], menus: [], conceptName: '지어낸 컨셉', photoCount: 0, ...route.request().postDataJSON(), photos: [] }));
+        const same = made.find((r) => keys.get(r) === requestKey);
+        if (same) return answer(route, same);
+        made.unshift(FAKE_LIST_REVIEW(made.length + 1, '', { place: null, places: [], menus: [], conceptName: '지어낸 컨셉', photoCount: 0, ...body, photos: [] }));
+        keys.set(made[0], requestKey);
+        if (lost && made.length === 1) return route.abort('connectionreset');
         return answers ? answer(route, made[0]) : undefined;
       },
     },
     { match: /\/api\/v1\/yuunnmy\/review\/reviews$/, method: 'GET', respond: (route) => answer(route, madeIn(route)) },
     { match: /\/reviews\/01JFAKELISTREVIEW[^/]+$/, method: 'GET', respond: (route) => answer(route, one(route)) },
+    {
+      match: /\/reviews\/01JFAKELISTREVIEW[^/]+$/, method: 'PATCH',
+      respond: (route) => (saveFails ? refuse(route, 500, 'COMMON500') : answer(route, Object.assign(one(route), route.request().postDataJSON()))),
+    },
     { match: /\/reviews\/01JFAKELISTREVIEW[^/]+\/drafts$/, method: 'GET', data: [] },
     {
       match: /\/reviews\/01JFAKELISTREVIEW[^/]+\/drafts$/, method: 'POST',
-      respond: (route) => (one(route).photos.length < needPhotos ? refuse(route, 400, 'REVIEW021') : answer(route, Object.assign(one(route), { draftingYn: 'Y' }))),
+      respond: (route) => {
+        if (draft) return draft(route, refuse);
+        const saved = one(route);
+        if (saved.photos.length < needPhotos) return refuse(route, 400, 'REVIEW021');
+        if ((lost && saved.photos.length !== needPhotos) || Object.entries(needSaved).some(([key, value]) => saved[key] !== value)) return refuse(route, 500, 'COMMON500');
+        return answer(route, Object.assign(saved, { draftingYn: 'Y' }));
+      },
     },
     {
       match: /\/reviews\/01JFAKELISTREVIEW[^/]+\/photos$/, method: 'POST',
@@ -969,6 +988,17 @@ const DRAFT_BLOCKED_WHY = (text) => ({ css: `xpath=//button[contains(@class, "ac
 const BAR_STATUS = '.action-bar [role="status"]';
 const PHOTOS_NAMED = (...names) => ({ files: [LATE_PHOTO.files[0], names.map((name) => ({ ...LATE_PHOTO.files[1][0], name }))] });
 const TWO_PHOTOS = PHOTOS_NAMED('late-a.png', 'late-b.png');
+const NO_DRAFT_REQUEST = { ...ONE_DRAFT_REQUEST, count: 0 };
+const NO_PHOTO_LINE = '사진을 한 장 이상 올린 뒤 초안을 만들어 주세요.';
+const NO_PHOTO_DRAFT = [
+  ...NEW_VLOG, ...VLOG_BASICS, { click: '초안 만들기' }, SEEN(BAR_WARNING('사진을 한 장 이상 골라 주세요.')), { click: '저장' }, SEEN({ css: 'text=0/200장' }),
+  { click: '초안 만들기' }, SEEN(BAR_WARNING(NO_PHOTO_LINE)), BUTTON_SAYS('초안 만들기'),
+];
+/* 새 리뷰 만들기의 답이 끊긴 화면(fakeLateCreate lost) */
+const CREATE_LOST = [...NEW_VLOG, ...VLOG_BASICS, TWO_PHOTOS, { click: '초안 만들기' }, SEEN({ css: '.action-bar .notice-warning' }), BUTTON_SAYS('초안 만들기')];
+const EDIT_TOPIC = { fill: ['input[required]', '지어낸 고친 주제'] };
+/* 내 리뷰 목록에 그 제목의 리뷰 하나만 있다 */
+const ONE_IN_LIST = (name) => [{ click: '← 내 리뷰' }, SEEN({ css: `text=${name}` }), SEEN({ css: 'xpath=//body[count(//a[contains(@href, "/reviews/01JFAKELISTREVIEW")]) = 1]' })];
 const ONE_REVIEW_MADE = { method: 'POST', match: /\/review\/reviews$/, count: 1 };
 const ONE_SAVE = { method: 'PATCH', match: /\/reviews\/[^/]+$/, count: 1 };
 const SAVE_BUTTON = '.action-bar .btn-secondary';
@@ -4181,10 +4211,43 @@ const APPS = {
         actions: [...NEW_VLOG, ...VLOG_BASICS, LATE_PHOTO, { click: '초안 만들기' }, SEEN(BAR_WARNING('올리지 못한 사진이 1장 있어 초안을 만들지 않았어요.'))],
       },
       {
-        name: 'vlog-new-draft-no-photo', only: 'mobile', seed: 'yuunnmy-vlog', noText: ['만드는 중이에요'], fulfill: fakeLateCreate(),
+        name: 'vlog-new-draft-no-photo', only: 'mobile', seed: 'yuunnmy-vlog', noText: ['만드는 중이에요'], fulfill: fakeLateCreate(), requestCount: NO_DRAFT_REQUEST, actions: NO_PHOTO_DRAFT,
+      },
+      /* 사진이 없으면 요청하지 않으므로 서버가 늦거나 끊기거나 다른 까닭으로 거절할 때도 같은 안내가 보인다(T-128n) */
+      ...Object.entries({
+        hangs: () => undefined, cut: (route) => route.abort('connectionreset'), 'no-llm': (route, refuse) => refuse(route, 503, 'LLM002'),
+      }).map(([name, draft]) => ({
+        name: `vlog-new-draft-no-photo-${name}`, only: 'mobile', seed: 'yuunnmy-vlog', noText: ['만드는 중이에요'], fulfill: fakeLateCreate({ draft }), requestCount: NO_DRAFT_REQUEST, actions: NO_PHOTO_DRAFT,
+      })),
+      /* 올린 사진을 모두 지워도 같다 */
+      {
+        name: 'vlog-draft-photos-deleted', only: 'mobile', seed: 'yuunnmy-vlog', noText: ['만드는 중이에요'], fulfill: fakeSavedReview(), requestCount: NO_DRAFT_REQUEST,
         actions: [
-          ...NEW_VLOG, ...VLOG_BASICS, { click: '초안 만들기' }, SEEN(BAR_WARNING('사진을 한 장 이상 골라 주세요.')), { click: '저장' }, SEEN({ css: 'text=0/200장' }),
-          { click: '초안 만들기' }, SEEN(BAR_WARNING('사진을 한 장 이상 올린 뒤 초안을 만들어 주세요.')), BUTTON_SAYS('초안 만들기'),
+          { css: OPEN_VLOG }, { wait: 800 }, ...DELETE_FIRST_PHOTO, SEEN({ css: 'text=1/200장' }), { wait: 500 }, ...DELETE_FIRST_PHOTO, SEEN({ css: 'text=0/200장' }),
+          { click: '초안 만들기' }, SEEN(BAR_WARNING(NO_PHOTO_LINE)), BUTTON_SAYS('초안 만들기'),
+        ],
+      },
+      /*
+       * 만들기의 답이 끊긴 뒤 다시 누른다(T-128n). 같은 요청 키로 보내 이미 만든 리뷰를 받는다. 사진은 한 번씩만 올라가고(needPhotos 와 꼭 같아야 초안이 시작된다),
+       * 그사이 고친 제목은 한 번 저장된 뒤에 초안이 시작된다. 저장이 실패하면 시작하지 않는다
+       */
+      {
+        name: 'vlog-new-again', only: 'mobile', seed: 'yuunnmy-vlog', fulfill: fakeLateCreate({ lost: true, needPhotos: 2 }), requestCount: { ...ONE_SAVE, count: 0 },
+        actions: [...CREATE_LOST, { click: '초안 만들기' }, SEEN({ css: 'text=2/200장' }), ...DRAFT_STARTED, ...ONE_IN_LIST('지어낸 새 vlog 주제')],
+      },
+      {
+        name: 'vlog-new-again-edited', only: 'mobile', seed: 'yuunnmy-vlog', fulfill: fakeLateCreate({ lost: true, needPhotos: 2, needSaved: { storeName: '지어낸 고친 주제' } }), requestCount: ONE_SAVE,
+        actions: [...CREATE_LOST, EDIT_TOPIC, { click: '초안 만들기' }, SEEN({ css: 'h1:text-is("지어낸 고친 주제")' }), SEEN({ css: 'text=2/200장' }), ...DRAFT_STARTED, ...ONE_IN_LIST('지어낸 고친 주제')],
+      },
+      {
+        name: 'vlog-new-again-save', only: 'mobile', seed: 'yuunnmy-vlog', noText: ['만드는 중이에요'], fulfill: fakeLateCreate({ lost: true }), requestCount: ONE_SAVE,
+        actions: [...CREATE_LOST, EDIT_TOPIC, { click: '저장' }, SEEN({ css: 'h1:text-is("지어낸 고친 주제")' }), BAR_SAYS('저장했어요.'), SEEN({ css: 'text=2/200장' })],
+      },
+      {
+        name: 'vlog-new-again-save-fails', only: 'mobile', seed: 'yuunnmy-vlog', noText: ['만드는 중이에요'], fulfill: fakeLateCreate({ lost: true, saveFails: true }), requestCount: NO_DRAFT_REQUEST,
+        actions: [
+          ...CREATE_LOST, EDIT_TOPIC, { click: '초안 만들기' }, SEEN({ css: 'h1:text-is("지어낸 새 vlog 주제")' }), SEEN({ css: '.action-bar .notice-warning' }), SEEN({ css: 'text=2/200장' }),
+          { wait: 1000 }, BUTTON_SAYS('초안 만들기'), { valueIs: ['input[required]', '지어낸 고친 주제'] },
         ],
       },
       {

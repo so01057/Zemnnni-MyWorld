@@ -228,3 +228,39 @@ test('줄: 다시 시도한 사진을 제자리로 옮기는 동안만 placing�
     assert.equal(store.get('R5').placing, false);
   }
 });
+
+test('방금 올라간 사진은 화면의 사진 목록에 나타날 때까지 안다(T-128n)', async () => {
+  const store = createUploadStore();
+  const left = [];
+  const send = (id, upload) => new Promise((resolve) => {
+    store.start(id, { upload, onUploaded: () => { left.push(store.justLanded(id)); resolve(); } });
+    store.add(id, [file('a.jpg')]);
+  });
+  assert.equal(store.justLanded('r1'), false);
+  await send('r1', async () => [{ photoId: 'p1' }]);
+  store.showed('r1', []);
+  store.showed('r1', [{ photoId: '옛 사진' }]);
+  assert.deepEqual([left, store.justLanded('r1'), store.justLanded('r2')], [[true], true, false]);
+  store.showed('r1', [{ photoId: 'p1' }]);
+  assert.equal(store.justLanded('r1'), false);
+  /* 올린 답에 목록이 없으면 어느 사진이든 보일 때까지 */
+  await send('r2', async () => null);
+  assert.equal(store.justLanded('r2'), true);
+  store.showed('r2', [{ photoId: 'p2' }]);
+  assert.equal(store.justLanded('r2'), false);
+});
+
+test('새 리뷰의 줄은 만든 리뷰로 통째로 옮겨 가, 고른 사진이 한 번씩만 올라간다', async () => {
+  const store = createUploadStore();
+  store.add('new', [file('a.jpg'), file('b.jpg')]);
+  store.move('new', 'r1');
+  const sent = [];
+  const runner = { upload: async (f) => { sent.push(f.name); return sent.map((photoId) => ({ photoId })); } };
+  store.start('new', runner);
+  store.start('r1', runner);
+  await new Promise((resolve) => { setTimeout(resolve, 20); });
+  store.stop('r1');
+  store.start('r1', runner);
+  await new Promise((resolve) => { setTimeout(resolve, 20); });
+  assert.deepEqual([sent, store.get('new').queue.length, store.get('r1').queue.length], [['a.jpg', 'b.jpg'], 0, 0]);
+});
