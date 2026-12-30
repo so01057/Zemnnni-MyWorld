@@ -6,6 +6,7 @@
  * 단계, 주소, 상태, 오류 코드, 코드 표의 code, 나머지 응답은 그대로 두어 실패 원인을 볼 수 있다. 빈 값과 null, 참·거짓도 그대로 둔다(값이 오지 않은 것을 알 수 있다).
  */
 import { replaceTokens } from './token-shapes.mjs';
+import { replaceApiKeys } from './token-shapes.mjs';
 
 export const MASK = '<가림>';
 /*
@@ -106,9 +107,11 @@ const NAME_KEY = /^(?:name|key|header)$/i;
 const VALUE_KEY = /^values?$/i;
 const namedValue = (key, row) => VALUE_KEY.test(key) && Object.entries(row).some(([k, v]) => NAME_KEY.test(k) && typeof v === 'string' && wideName(v));
 const headerPairs = (value) => Array.isArray(value) && value.length > 0 && value.every((pair) => Array.isArray(pair) && pair.length === 2 && typeof pair[0] === 'string');
+/* 개인 API 키 만들기의 답: keyPrefix 와 나란한 key 칸 */
+const createdKey = (key, row) => key === 'key' && Object.hasOwn(row, 'keyPrefix');
 /* row 는 key 칸이 든 객체다. wide 가 아니면 hideNamed 가 보는 이름만 본다 */
 function hidden(key, value, row, wide = true) {
-  if (wide ? wideName(key) || namedValue(key, row) : secretName(key)) return leaf(value) || container(value);
+  if (wide ? wideName(key) || namedValue(key, row) || createdKey(key, row) : secretName(key)) return leaf(value) || container(value);
   return CODE_KEY.test(key) && leaf(value) && !keepsCode(key, value) && !codeItem(row);
 }
 
@@ -335,8 +338,13 @@ const filledUnlessPlain = (all, head, value) => (plainValue(value) ? all : fille
 /* 자리로 알아보는 값을 가린 글들 */
 function hidePlaced(text) {
   const queries = [text.replace(QUERY_VALUE, filledUnlessPlain), text.replace(QUERY_VALUE_ENCODED, filledUnlessPlain)];
-  return pushText(text) ? [...queries, hideFields(text, (name) => PUSH_NAME.test(name))] : queries;
+  if (pushText(text)) queries.push(hideFields(text, (name) => PUSH_NAME.test(name)));
+  if (text.includes('keyPrefix')) queries.push(hideFields(text, (name) => name === 'key'));
+  return queries;
 }
+
+/* X-Api-Key 헤더를 이름: 값 이 아닌 꼴로 적은 것: 따옴표 묶음 둘, 화살표, 탭 */
+const API_KEY_ARG = /(?<![\w-])(x[-_]api[-_]key(?:\\*["'])?(?:\s*(?:,|->|=>)\s*\\*["']|[ \t]+\\*["']|\t))([^"'\\\r\n\t\uE000]+)/gi;
 
 /* 주소의 이름:비밀번호@ 에서 비밀번호. 쌍점이 없으면 @ 앞을 모두 가린다 */
 const USERINFO = /(?<=:\/\/)([^\s/?#"'<>:@]*:)?([^\s/?#"'<>]+)(?=@)/g;
@@ -368,7 +376,7 @@ export function scrubEvidence(record) {
     const s = withoutFill(raw);
     const narrow = [hideStrict(raw, strict), hideNamed(hideEchoes(raw, shapes))];
     if (s !== raw) narrow.push(hideStrict(s, strict.map(withoutFill)), hideNamed(hideEchoes(s, shapes.map(withoutFill))));
-    return merged([...narrow, hideEchoes(s, wideShapes.map(withoutFill)), hideWide(s), hideUserinfo(s), hideEchoes(s, placedShapes), ...hidePlaced(s)]);
+    return merged([...narrow, hideEchoes(s, wideShapes.map(withoutFill)), hideWide(s), hideUserinfo(s), hideEchoes(s, placedShapes), ...hidePlaced(s), replaceApiKeys(s, fill), s.replace(API_KEY_ARG, filled)]);
   };
   const mask = (value) => {
     if (leaf(value)) return MASK;
