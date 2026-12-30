@@ -59,7 +59,7 @@ func New(pool *pgxpool.Pool, rdb *redis.Client, cfg platform.Config) Service {
 	r.Group(func(r chi.Router) {
 		r.Use(authheader.Optional)
 		r.Route(BasePath, func(r chi.Router) {
-			inbox.NewHandler(box).Routes(r)
+			inbox.NewHandler(box, inbox.NewRedisSendLimiter(rdb)).Routes(r)
 			/* Authenticated like every other route: the gateway takes the token from the Authorization header only. */
 			r.With(authheader.RequireUser).Get("/stream", lv.Handler(box))
 		})

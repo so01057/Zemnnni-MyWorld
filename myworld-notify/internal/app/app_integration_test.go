@@ -42,10 +42,12 @@ const (
 	userB = "it-user-b"
 	/* Only the logout step uses this one, so its logout time touches no other step. */
 	userLogout = "it-user-logout"
+	/* Only testSend uses this one. */
+	userSend = "it-user-send"
 )
 
 // TestIntegration runs against a real Postgres and a real Redis: migrations up and down, the
-// consumer (repeats, bad messages, a database failure, a lost consumer group), the inbox API,
+// consumer (repeats, bad messages, a database failure, a lost consumer group), the inbox API, a user's own notification (POST /send),
 // the realtime connection over Redis Pub/Sub and its end on logout, withdrawal and retention. It needs NOTIFY_IT_ADMIN_URL, an admin connection to a throwaway
 // Postgres, and without it the test is skipped so plain `go test` stays fast and offline. Redis is
 // NOTIFY_IT_REDIS_ADDR, by default the local stack's 127.0.0.1:56379, without a password.
@@ -346,6 +348,8 @@ func TestIntegration(t *testing.T) {
 	after.quiet(t, time.Second)
 	after.close()
 
+	testSend(t, ctx, pool, rdb, cfg, srv.URL)
+
 	/* Retention: older than 90 days goes, the rest stays. An occurredAt ahead of the time of receipt
 	   counts from the time of receipt, so one from the far future goes too once it was kept 90 days. */
 	publish(t, ctx, rdb, event(userB, "plan", "오래된 알림", "plan:old", time.Now().UTC().AddDate(0, 0, -91)))
@@ -403,6 +407,101 @@ func TestIntegration(t *testing.T) {
 	}
 	if n := count(t, bg, pool, `SELECT count(*) FROM nt_notification`); n != 0 {
 		t.Fatalf("the table has %d rows after down and up", n)
+	}
+}
+
+/*
+testSend is POST /send. It sends through a second instance and listens on the first, so the
+realtime connection and the request count are both proven across pods.
+*/
+func testSend(t *testing.T, ctx context.Context, pool *pgxpool.Pool, rdb *redis.Client, cfg platform.Config, first string) {
+	t.Helper()
+	limitKey := "myworld:notify:send:" + userSend
+	clean := func() { _ = rdb.Del(context.Background(), limitKey).Err() }
+	clean()
+	t.Cleanup(clean)
+	other := httptest.NewServer(New(pool, rdb, cfg).Handler)
+	defer other.Close()
+	call, callOther := caller(t, first), caller(t, other.URL)
+	type sentBody struct {
+		Data struct {
+			ID string `json:"id"`
+		} `json:"data"`
+	}
+
+	call(http.MethodPost, "/send", "", map[string]string{"title": "제목"}, http.StatusUnauthorized)
+
+	window := openStream(t, first, userSend, "")
+	if e := window.next(t); e.name != inbox.KindUnread {
+		t.Fatalf("first event = %+v, want unread", e)
+	}
+	var sent, repeat sentBody
+	message := map[string]string{"title": "백업이 끝났다", "body": "첫 줄\n둘째 줄", "level": "important", "dedupeKey": "backup:1"}
+	decode(t, callOther(http.MethodPost, "/send", userSend, message, http.StatusCreated), &sent)
+	var n inbox.Pushed
+	e := window.next(t)
+	decode(t, e.data, &n)
+	if e.name != inbox.KindNotification || n.ID != sent.Data.ID || n.Service != "system" || n.Title != "백업이 끝났다" ||
+		n.Body != "첫 줄\n둘째 줄" || n.Path != "" || n.Level != "important" {
+		t.Fatalf("pushed = %+v, sent id %s", e, sent.Data.ID)
+	}
+	var u inbox.Unread
+	e = window.next(t)
+	decode(t, e.data, &u)
+	if e.name != inbox.KindUnread || u.UnreadCount != 1 || len(u.Rooms) != 1 || u.Rooms[0].Service != "system" {
+		t.Fatalf("pushed counts = %+v", e)
+	}
+
+	/* The same key again: the earlier id, no second row, nothing pushed. */
+	decode(t, call(http.MethodPost, "/send", userSend, message, http.StatusOK), &repeat)
+	if repeat.Data.ID != sent.Data.ID {
+		t.Fatalf("a repeat = %s, want the earlier %s", repeat.Data.ID, sent.Data.ID)
+	}
+	window.quiet(t, 300*time.Millisecond)
+	window.close()
+	var page pageBody
+	decode(t, call(http.MethodGet, "/rooms/system/notifications", userSend, nil, http.StatusOK), &page)
+	if len(page.Data.Items) != 1 || page.Data.Items[0].ID != sent.Data.ID || page.Data.Items[0].Type != "api.message" {
+		t.Fatalf("system room = %+v", page.Data)
+	}
+	if n := count(t, ctx, pool, `SELECT count(*) FROM nt_notification WHERE user_id = $1 AND dedupe_key = 'api:backup:1'`, userSend); n != 1 {
+		t.Fatalf("%d rows with the prefixed key, want 1", n)
+	}
+	/* Without a key every request is a new one. */
+	for range 2 {
+		call(http.MethodPost, "/send", userSend, map[string]string{"title": "키 없음"}, http.StatusCreated)
+	}
+	call(http.MethodPost, "/send", userSend, map[string]string{"title": " "}, http.StatusBadRequest)
+	call(http.MethodPost, "/send", userSend, map[string]string{"title": "제목", "userId": userB}, http.StatusBadRequest)
+	if n := count(t, ctx, pool, `SELECT count(*) FROM nt_notification WHERE user_id = $1`, userSend); n != 3 {
+		t.Fatalf("%d notifications, want 3", n)
+	}
+
+	/* The 61st request of the window is refused whichever instance it reaches. */
+	clean()
+	for i := range inbox.SendLimit {
+		to := call
+		if i%2 == 1 {
+			to = callOther
+		}
+		to(http.MethodPost, "/send", userSend, message, http.StatusOK)
+	}
+	for _, to := range []func(string, string, string, any, int) string{call, callOther} {
+		if body := to(http.MethodPost, "/send", userSend, message, http.StatusTooManyRequests); code(t, body) != "COMMON429" {
+			t.Fatalf("over the limit = %s", body)
+		}
+	}
+
+	/* No Redis, no count: refused, and nothing is stored. */
+	deadRedis := redis.NewClient(&redis.Options{Addr: "127.0.0.1:1"})
+	defer func() { _ = deadRedis.Close() }()
+	dead := httptest.NewServer(New(pool, deadRedis, cfg).Handler)
+	defer dead.Close()
+	if body := caller(t, dead.URL)(http.MethodPost, "/send", userSend, map[string]string{"title": "제목"}, http.StatusServiceUnavailable); code(t, body) != "COMMON503" {
+		t.Fatalf("without Redis = %s", body)
+	}
+	if n := count(t, ctx, pool, `SELECT count(*) FROM nt_notification WHERE user_id = $1`, userSend); n != 3 {
+		t.Fatalf("%d notifications after the refusals, want 3", n)
 	}
 }
 

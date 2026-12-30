@@ -33,6 +33,17 @@ func (r *Repository) Insert(ctx context.Context, id string, e notifyevent.Event,
 	return tag.RowsAffected() == 1, nil
 }
 
+/* IDByKey is the id of the user's notification with this service and dedupe key. It reports false when there is none. */
+func (r *Repository) IDByKey(ctx context.Context, userID, service, dedupeKey string) (string, bool, error) {
+	var id string
+	err := r.pool.QueryRow(ctx, `SELECT id FROM nt_notification
+		WHERE user_id = $1 AND service = $2 AND dedupe_key = $3`, userID, service, dedupeKey).Scan(&id)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return "", false, nil
+	}
+	return id, err == nil, err
+}
+
 /* Rooms is one row per service the user has notifications from: its unread count and its newest notification. */
 func (r *Repository) Rooms(ctx context.Context, userID string) ([]Room, error) {
 	rows, err := r.pool.Query(ctx, `SELECT DISTINCT ON (n.service) n.service, c.unread, n.id, n.title, n.occurred_at

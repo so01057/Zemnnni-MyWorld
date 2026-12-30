@@ -30,10 +30,18 @@ type fakeStore struct {
 	lastGone  bool
 	unread    []RoomUnread
 	unreadErr error
+	/* The last event given to Insert, and what IDByKey answers ("" is none). */
+	inserted  notifyevent.Event
+	earlierID string
 }
 
-func (f *fakeStore) Insert(context.Context, string, notifyevent.Event, time.Time) (bool, error) {
+func (f *fakeStore) Insert(_ context.Context, _ string, e notifyevent.Event, _ time.Time) (bool, error) {
+	f.calls++
+	f.inserted = e
 	return !f.notStored, f.insertErr
+}
+func (f *fakeStore) IDByKey(context.Context, string, string, string) (string, bool, error) {
+	return f.earlierID, f.earlierID != "", nil
 }
 func (f *fakeStore) Rooms(context.Context, string) ([]Room, error) { return f.rooms, nil }
 func (f *fakeStore) List(_ context.Context, _, _, before string, limit int) ([]Notification, error) {

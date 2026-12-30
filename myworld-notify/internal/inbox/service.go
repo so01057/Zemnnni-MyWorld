@@ -84,6 +84,7 @@ type store interface {
 	MarkRead(ctx context.Context, userID, service, upTo string, at time.Time) error
 	Unread(ctx context.Context, userID, service string) (int64, error)
 	Delete(ctx context.Context, userID, id string) (bool, error)
+	IDByKey(ctx context.Context, userID, service, dedupeKey string) (string, bool, error)
 	DeleteUser(ctx context.Context, userID string) (int64, error)
 	DeleteBefore(ctx context.Context, cutoff time.Time) (int64, error)
 	One(ctx context.Context, userID, id string) (Notification, bool, error)
@@ -111,16 +112,22 @@ is not an error: it reports false and the caller treats the message as done. Ope
 are told only after the row is stored, and only about a new row.
 */
 func (s *Service) Save(ctx context.Context, e notifyevent.Event) (bool, error) {
+	_, stored, err := s.save(ctx, e)
+	return stored, err
+}
+
+/* save is Save with the id of the new row. The id means nothing when nothing was stored. */
+func (s *Service) save(ctx context.Context, e notifyevent.Event) (string, bool, error) {
 	now := s.now()
 	id := newID(e.OccurredAt, now)
 	stored, err := s.repo.Insert(ctx, id, e, now)
 	if err != nil {
-		return false, err
+		return "", false, err
 	}
 	if stored {
 		s.announce(ctx, KindNotification, e.UserID, id)
 	}
-	return stored, nil
+	return id, stored, nil
 }
 
 /*
