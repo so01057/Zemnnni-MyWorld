@@ -55,9 +55,12 @@ check_public_key() {
   if grep -q 'PRIVATE KEY' "$PUBLIC_KEY"; then fail "푸는 키가 든 파일이다. 서버에 넣지 않았다"; fi
   grep -q '^-----BEGIN PGP PUBLIC KEY BLOCK-----' "$PUBLIC_KEY" || fail "공개키 글 파일(gpg --armor --export)이 아니다"
   command -v gpg >/dev/null 2>&1 || fail "이 PC 에 gpg 가 없어 공개키를 확인하지 못했다(Git Bash 에 들어 있다)"
+  # 터미널 창이 닫히거나 Ctrl+C 로 끊겨도 임시 폴더를 지운다. --foreground 라 gpg 도 그 신호를 바로 받는다.
+  KEY_HOME=""
+  trap '[ -z "$KEY_HOME" ] || rm -rf "$KEY_HOME"' EXIT
+  trap 'exit 1' INT TERM HUP
   KEY_HOME=$(mktemp -d) || fail "임시 폴더를 만들지 못했다"
-  trap 'rm -rf "$KEY_HOME"' EXIT
-  info=$(GNUPGHOME="$KEY_HOME" timeout -k 5 "$GPG_TIMEOUT" gpg --batch --no-autostart --show-keys --with-colons "$PUBLIC_KEY" 2>/dev/null) || rc=$?
+  info=$(GNUPGHOME="$KEY_HOME" timeout --foreground -k 5 "$GPG_TIMEOUT" gpg --batch --no-autostart --show-keys --with-colons "$PUBLIC_KEY" 2>/dev/null) || rc=$?
   case "$rc" in
     0) ;;
     124 | 137) fail "gpg 가 ${GPG_TIMEOUT}초 안에 끝나지 않아 공개키를 확인하지 못했다. 서버에 넣지 않았다" ;;

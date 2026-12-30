@@ -262,6 +262,57 @@ t_shrink() {
   ok "받아들인 뒤 또 작아지면 다시 잡는다" '[ $RC = 1 ]'
 }
 
+t_accept_day() {
+  export BACKUP_SERVICES=auth
+  local v n=3
+  # T0 은 한국 시각 2027-01-15 17:00 이다. 어제의 큰 백업 하나와 작은 새 백업.
+  old_size 1 2001
+  staged_size 1000
+  BACKUP_ACCEPT_SMALLER=auth=20270115 run store
+  ok "오늘은 받는다" '[ $RC = 0 ] && grep -q "받아들인다" "$D/log"'
+  BACKUP_ACCEPT_SMALLER=auth=20270116 BACKUP_NOW=$((T0 + 1)) run store
+  ok "내일은 받는다" '[ $RC = 0 ] && grep -q "받아들인다" "$D/log"'
+  BACKUP_ACCEPT_SMALLER=auth=20270117 BACKUP_NOW=$((T0 + 2)) run store
+  ok "모레는 주의를 한 줄 찍고 크기를 그대로 견준다" '[ $RC = 1 ] && [ "$(grep -c "주의: auth: BACKUP_ACCEPT_SMALLER" "$D/log")" = 1 ] && grep -q "절반보다 작다" "$D/log"'
+  # 한국은 16일 00:30, UTC 로는 아직 15일이다.
+  BACKUP_ACCEPT_SMALLER=auth=20270117 BACKUP_NOW=$((T0 + 27000)) run store
+  ok "내일은 한국 시각으로 센다" '[ $RC = 0 ]'
+  for v in auth=2027-01-15 auth=270115 auth= auth AUTH=20270115; do
+    BACKUP_ACCEPT_SMALLER=$v BACKUP_NOW=$((T0 + n)) run store
+    ok "꼴이 틀린 값($v)은 주의를 한 줄 찍고 크기를 그대로 견준다" '[ $RC = 1 ] && [ "$(grep -c "주의: BACKUP_ACCEPT_SMALLER" "$D/log")" = 1 ] && grep -q "절반보다 작다" "$D/log"'
+    n=$((n + 1))
+  done
+  # 3월 2일에 2월 28일의 큰 백업과 견준다. 2월 30일은 글자로는 그 사이다.
+  rm "$D"/disk/db-daily/auth/auth-*
+  old_size -44 2001
+  BACKUP_ACCEPT_SMALLER=auth=20270230 BACKUP_NOW=$((T0 + 46 * DAY)) run store
+  ok "없는 날은 주의를 한 줄 찍고 크기를 그대로 견준다" '[ $RC = 1 ] && [ -e "$D/disk/db-daily/auth/auth-20270228-170000.dump.gpg" ] && [ "$(grep -c "주의: auth: BACKUP_ACCEPT_SMALLER" "$D/log")" = 1 ] && grep -q "절반보다 작다" "$D/log"'
+  BACKUP_ACCEPT_SMALLER=auth=20270301 BACKUP_NOW=$((T0 + 46 * DAY + 1)) run store
+  ok "있는 날이면 받는다(견줄 값)" '[ $RC = 0 ]'
+}
+
+t_apply_signal() {
+  local sig pid
+  mkdir "$D/slow" && printf '#!/bin/bash\n: > "%s"\nexec sleep 60\n' "$D/started" > "$D/slow/gpg" && chmod +x "$D/slow/gpg"
+  : > "$D/applied"
+  # 창이 닫힐 때처럼 프로세스 묶음 전체에 신호를 보낸다. set -m 이라야 묶음이 따로 생기고 INT 가 무시되지 않는다.
+  set -m
+  for sig in HUP INT TERM; do
+    rm -f "$D/started"
+    PATH="$D/slow:$PATH" bash "$HERE/db-backup-apply.sh" --remote fake --public-key "$BASE/pub.asc" > "$D/log" 2>&1 &
+    pid=$!
+    for _ in $(seq 1 150); do [ -e "$D/started" ] && break; sleep 0.1; done
+    made=$(ls -A "$D/tmp" | wc -l)
+    SECONDS=0
+    kill -"$sig" -- "-$pid"
+    wait "$pid" 2>/dev/null; RC=$?
+    took=$SECONDS
+    ok "$sig 를 받으면 바로 1 로 끝나고 임시 폴더를 지운다" '[ $made = 1 ] && [ $RC = 1 ] && [ $took -lt 15 ] && [ -z "$(ls -A "$D/tmp")" ] && [ ! -s "$D/applied" ]'
+    [ $BAD = 0 ] || echo "    만든폴더=$made 코드=$RC 걸린시간=$took 남은것=$(ls -A "$D/tmp" | wc -l)"
+  done
+  set +m
+}
+
 t_shrink_baseline() {
   export BACKUP_SERVICES=auth
   mkdir -p "$D/disk/db-daily/auth"
