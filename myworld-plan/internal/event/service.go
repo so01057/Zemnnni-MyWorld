@@ -473,11 +473,7 @@ func (s *Service) CreateRule(ctx context.Context, in RuleRequest, userID string)
 // the exclusions, the assignee template and the rule.
 func (s *Service) DeleteRule(ctx context.Context, ruleID, userID string) error {
 	return platform.InTx(ctx, s.pool, func(tx platform.DB) error {
-		x, err := findRule(ctx, tx, ruleID)
-		if err != nil {
-			return err
-		}
-		if _, err := calendar.RequireMembership(ctx, tx, x.CalendarID, userID); err != nil {
+		if _, err := heldRule(ctx, tx, ruleID, userID, calendar.HoldAloneAsMember); err != nil {
 			return err
 		}
 		n, err := deleteEventsWhere(ctx, tx, `recurrence_rule_id = $1`, ruleID)
@@ -531,21 +527,14 @@ func (s *Service) Get(ctx context.Context, id, userID string) (Response, error) 
 // has just been deleted); comments rely on both.
 func (s *Service) Resolve(ctx context.Context, db platform.DB, id, userID string) (Event, error) {
 	if !IsVirtual(id) {
-		e, err := findEvent(ctx, db, id)
-		if err != nil {
-			return Event{}, err
-		}
-		return e, calendar.HoldAsMember(ctx, db, e.CalendarID, userID)
+		return heldEvent(ctx, db, id, userID, calendar.HoldAsMember)
 	}
 	ruleID, date, ok := ParseVirtualID(id)
 	if !ok {
 		return Event{}, planerr.New(planerr.EventNotFound)
 	}
-	x, err := findRule(ctx, db, ruleID)
+	x, err := heldRule(ctx, db, ruleID, userID, calendar.HoldAsMember)
 	if err != nil {
-		return Event{}, err
-	}
-	if err := calendar.HoldAsMember(ctx, db, x.CalendarID, userID); err != nil {
 		return Event{}, err
 	}
 	e, found, err := findOccurrence(ctx, db, ruleID, date)
@@ -702,14 +691,8 @@ func (s *Service) Delete(ctx context.Context, id, userID string) error {
 			if !ok {
 				return planerr.New(planerr.EventNotFound)
 			}
-			x, err := findRule(ctx, tx, ruleID)
+			x, err := heldRule(ctx, tx, ruleID, userID, calendar.HoldAloneAsMember)
 			if err != nil {
-				return err
-			}
-			if _, err := calendar.RequireMembership(ctx, tx, x.CalendarID, userID); err != nil {
-				return err
-			}
-			if err := calendar.Hold(ctx, tx, x.CalendarID); err != nil {
 				return err
 			}
 			stored, found, err := findOccurrence(ctx, tx, x.ID, date)
@@ -724,14 +707,8 @@ func (s *Service) Delete(ctx context.Context, id, userID string) error {
 			slog.InfoContext(ctx, "[EventService] 반복 회차 제외 완료(가상)", "ruleId", x.ID, "patternDate", jtime.FormatDate(date), "user", userID)
 			return addExclusion(ctx, tx, x.ID, date, userID)
 		}
-		e, err := findEvent(ctx, tx, id)
+		e, err := heldEvent(ctx, tx, id, userID, calendar.HoldAloneAsMember)
 		if err != nil {
-			return err
-		}
-		if _, err := calendar.RequireMembership(ctx, tx, e.CalendarID, userID); err != nil {
-			return err
-		}
-		if err := calendar.Hold(ctx, tx, e.CalendarID); err != nil {
 			return err
 		}
 		if _, err := deleteEventsWhere(ctx, tx, `id = $1`, id); err != nil {
@@ -765,14 +742,18 @@ func (s *Service) DeleteSeries(ctx context.Context, groupID, userID string) erro
 		if err != nil {
 			return err
 		}
-		if _, err := calendar.RequireMembership(ctx, tx, calendarID, userID); err != nil {
+		if err := calendar.HoldAloneAsMember(ctx, tx, calendarID, userID); err != nil {
 			return err
 		}
 		n, err := deleteEventsWhere(ctx, tx, `recurrence_group_id = $1`, groupID)
-		if err == nil {
-			slog.InfoContext(ctx, "[EventService] 반복 일정 시리즈 전체 삭제 완료", "groupId", groupID, "count", n, "user", userID)
+		if err != nil {
+			return err
 		}
-		return err
+		if n == 0 {
+			return planerr.New(planerr.RecurrenceSeriesNotFound)
+		}
+		slog.InfoContext(ctx, "[EventService] 반복 일정 시리즈 전체 삭제 완료", "groupId", groupID, "count", n, "user", userID)
+		return nil
 	})
 }
 
@@ -835,6 +816,33 @@ func (s *Service) ReconcileHolidayChanges(ctx context.Context, changed []time.Ti
 // FindEvent reads one stored event (PLAN009 when there is none).
 func FindEvent(ctx context.Context, db platform.DB, id string) (Event, error) {
 	return findEvent(ctx, db, id)
+}
+
+/* holding is calendar.HoldAsMember or calendar.HoldAloneAsMember. */
+type holding func(ctx context.Context, db platform.DB, calendarID, userID string) error
+
+/* heldEvent holds the event's calendar first and returns the event as it is then (PLAN009 when there is none). */
+func heldEvent(ctx context.Context, db platform.DB, id, userID string, hold holding) (Event, error) {
+	e, err := findEvent(ctx, db, id)
+	if err != nil {
+		return Event{}, err
+	}
+	if err := hold(ctx, db, e.CalendarID, userID); err != nil {
+		return Event{}, err
+	}
+	return findEvent(ctx, db, id)
+}
+
+/* heldRule is heldEvent for a rule (PLAN010 when there is none). */
+func heldRule(ctx context.Context, db platform.DB, id, userID string, hold holding) (Rule, error) {
+	x, err := findRule(ctx, db, id)
+	if err != nil {
+		return Rule{}, err
+	}
+	if err := hold(ctx, db, x.CalendarID, userID); err != nil {
+		return Rule{}, err
+	}
+	return findRule(ctx, db, id)
 }
 
 func findEvent(ctx context.Context, db platform.DB, id string) (Event, error) {
