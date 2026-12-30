@@ -24,6 +24,7 @@ import { computeSharedPeriodBars, groupOwnPeriodRanges, maxLanesByRow, periodRan
 import { loadRange, monthForms, monthTitle, stepCursor, weekDays, weekForms, weekTitle } from './weekLayout.js';
 import { CALENDAR_VIEWS, searchWithout } from './calendarView.js';
 import { abandonBackEntry } from './useBackClose.js';
+import { useUserChangeReopen } from './useUserChangeReopen.js';
 import { useCalendarView } from './useCalendarView.js';
 import { useHeldEscape } from './useHeldEscape.js';
 import { usePlanSettings } from './usePlanSettings.js';
@@ -2013,6 +2014,7 @@ export default function App() {
   /* 액세스 토큰은 메모리(state)에만 둔다. URL 파라미터 → SSO 자동 로그인(silent) 순으로 채우고,
      만료·로그아웃 처리는 4개 앱 공용 세션 훅이 맡는다 */
   const { accessToken, checking: ssoChecking, loginStalled, loginUnverified, retryLogin, api: sessionApi, logout: handleLogout, expire: expireSession } = useAuthSession(GATEWAY_URL);
+  useUserChangeReopen({ accessToken, checking: ssoChecking });
   const [showWithdrawal, setShowWithdrawal] = useState(false);
   /* 화면 테마(시스템/라이트/다크)는 계정 단위 설정이다. 훅이 <html>에 data-theme와 color-scheme을 붙이고,
      설정 API가 없거나 실패하면 SYSTEM으로 동작한다 */
