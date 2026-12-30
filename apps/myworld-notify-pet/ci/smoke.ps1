@@ -210,9 +210,10 @@ try {
     Stop-Pet
   }
 
-  # 가벼움. CPU 시간은 이 프로세스가 쓴 것만 세고, 코어 하나를 100%로 본다
+  # 가벼움. CPU 시간은 이 프로세스가 쓴 것만 세고, 코어 하나를 100%로 본다.
+  # Windows는 CPU 시간을 약 15.6ms씩 센다. 12초만 재면 한 칸이 0.13%라 졸기는 60초를 잰다
   $lines = @('| 동작 | CPU(코어 하나 기준) | 메모리(private) | 메모리(working set) |', '|---|---|---|---|')
-  foreach ($mode in @(@('walk', '걷기', 1.0, 20), @('doze', '졸기', 0.2, 12), @('hidden', '숨김', 0.2, 8))) {
+  foreach ($mode in @(@('walk', '걷기', 1.0, 20), @('doze', '졸기', 0.2, 60), @('hidden', '숨김', 0.2, 8))) {
     Start-Pet '--only', $mode[0]
     Settle 1
     $from = (Rect (Pet)).Left
