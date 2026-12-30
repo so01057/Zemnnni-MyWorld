@@ -242,7 +242,8 @@ t_shrink() {
   local i
   # 지울 것이 있게 20일치를 둔다. 하루만 크고 나머지는 작다.
   for ((i = 1; i <= 20; i++)); do old_size $i 1000; done
-  old_size 9 2001
+  # 첫 실행에서는 최근 14일 안에 있고, 백업이 두 번 더 쌓이면 밀려난다.
+  old_size 12 2001
   before=$(count auth)
   staged_size 1000
   run store
@@ -251,7 +252,7 @@ t_shrink() {
   ok "다음 날 작은 것이 기준이 되지 않는다" '[ $RC = 1 ] && [ "$(count auth)" = $((before + 2)) ]'
   BACKUP_NOW=$((T0 + 30 * DAY)) run store
   ok "큰 것이 최근 14일에서 밀려나도 남아 있으면 견준다" '[ $RC = 1 ] && [ "$(count auth)" = $((before + 3)) ]'
-  day=$(kst $((T0 - 8 * DAY)) | cut -d- -f1)
+  day=$(kst $((T0 - 11 * DAY)) | cut -d- -f1)
   BACKUP_ACCEPT_SMALLER="plan=20270101 auth=0103" BACKUP_NOW=$((T0 + 31 * DAY)) run store
   ok "다른 서비스나 꼴이 틀린 값으로는 받아들이지 않는다" '[ $RC = 1 ] && grep -q "주의: BACKUP_ACCEPT_SMALLER" "$D/log" && [ "$(count auth)" = $((before + 4)) ]'
   BACKUP_ACCEPT_SMALLER="auth=$day" BACKUP_NOW=$((T0 + 32 * DAY)) run store
