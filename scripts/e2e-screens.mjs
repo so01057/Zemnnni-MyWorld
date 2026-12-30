@@ -880,9 +880,11 @@ const fakeSavedReview = ({ saveMs = 0, uploadMs = 0, draftMs = 0, lostSaves = 0,
 };
 /*
  * 새 리뷰 만들기의 답이 늦는 장면(T-128k). 만든 리뷰와 사진은 창마다 지어내 기억한다.
- *   landMs  만들기 요청이 닿은 뒤 저장되기까지의 시간. answers 가 거짓이면 저장은 하고 답은 주지 않는다
+ *   landMs      만들기 요청이 닿은 뒤 저장되기까지의 시간. answers 가 거짓이면 저장은 하고 답은 주지 않는다
+ *   uploadMs    사진 한 장이 올라가는 시간. uploadFails 면 올리지 못한다(T-128l)
+ *   needPhotos  초안을 시작할 때 있어야 하는 사진 수. 모자라면 서비스처럼 400 REVIEW021 로 거절한다
  */
-const fakeLateCreate = ({ landMs = 0, answers = true } = {}) => {
+const fakeLateCreate = ({ landMs = 0, answers = true, uploadMs = 0, uploadFails = false, needPhotos = 1 } = {}) => {
   const tabs = new WeakMap();
   const madeIn = (route) => {
     const page = pageOf(route);
@@ -890,6 +892,7 @@ const fakeLateCreate = ({ landMs = 0, answers = true } = {}) => {
     return tabs.get(page);
   };
   const answer = (route, data) => route.fulfill({ json: { success: true, data } });
+  const refuse = (route, status, code) => route.fulfill({ status, contentType: 'application/problem+json', body: JSON.stringify({ status, code, detail: '지어낸 거절' }) });
   const one = (route) => madeIn(route).find((r) => route.request().url().includes(r.reviewId));
   return [
     {
@@ -904,10 +907,15 @@ const fakeLateCreate = ({ landMs = 0, answers = true } = {}) => {
     { match: /\/api\/v1\/yuunnmy\/review\/reviews$/, method: 'GET', respond: (route) => answer(route, madeIn(route)) },
     { match: /\/reviews\/01JFAKELISTREVIEW[^/]+$/, method: 'GET', respond: (route) => answer(route, one(route)) },
     { match: /\/reviews\/01JFAKELISTREVIEW[^/]+\/drafts$/, method: 'GET', data: [] },
-    { match: /\/reviews\/01JFAKELISTREVIEW[^/]+\/drafts$/, method: 'POST', respond: (route) => answer(route, Object.assign(one(route), { draftingYn: 'Y' })) },
+    {
+      match: /\/reviews\/01JFAKELISTREVIEW[^/]+\/drafts$/, method: 'POST',
+      respond: (route) => (one(route).photos.length < needPhotos ? refuse(route, 400, 'REVIEW021') : answer(route, Object.assign(one(route), { draftingYn: 'Y' }))),
+    },
     {
       match: /\/reviews\/01JFAKELISTREVIEW[^/]+\/photos$/, method: 'POST',
-      respond: (route) => {
+      respond: async (route) => {
+        await new Promise((r) => { setTimeout(r, uploadMs); });
+        if (uploadFails) return refuse(route, 500, 'COMMON500');
         const { photos } = one(route);
         photos.push({ photoId: `01JFAKEPHOTO${String(photos.length + 1).padStart(14, '0')}`, url: '/api/v1/yuunnmy/fake-photo', fileName: `0${photos.length + 1}_late.png`, caption: null, menu: null, kind: null, use: null, analysis: null, analysisAt: null, takenAt: null });
         return answer(route, photos);
@@ -959,7 +967,8 @@ const UNREAD = [SEEN(BAR_WARNING('지금 상태를 읽지 못했어요.')), BUTT
 /* 막힌 단추의 aria-describedby 가 가리키는 까닭 */
 const DRAFT_BLOCKED_WHY = (text) => ({ css: `xpath=//button[contains(@class, "action-main")][@aria-disabled="true"][@aria-describedby = //*[contains(., "${text}")]/@id]`, shown: true });
 const BAR_STATUS = '.action-bar [role="status"]';
-const TWO_PHOTOS = { files: [LATE_PHOTO.files[0], ['late-a.png', 'late-b.png'].map((name) => ({ ...LATE_PHOTO.files[1][0], name }))] };
+const PHOTOS_NAMED = (...names) => ({ files: [LATE_PHOTO.files[0], names.map((name) => ({ ...LATE_PHOTO.files[1][0], name }))] });
+const TWO_PHOTOS = PHOTOS_NAMED('late-a.png', 'late-b.png');
 const ONE_REVIEW_MADE = { method: 'POST', match: /\/review\/reviews$/, count: 1 };
 const ONE_SAVE = { method: 'PATCH', match: /\/reviews\/[^/]+$/, count: 1 };
 const SAVE_BLOCKED = { css: '.action-bar .btn-secondary:disabled', shown: true };
@@ -4103,6 +4112,32 @@ const APPS = {
         actions: [
           ...NEW_VLOG, ...VLOG_BASICS, TWO_PHOTOS, { clock: 0 }, { click: '초안 만들기' }, { wait: 300 }, { clock: 31000 }, SEEN(BAR_WARNING('저장됐는지 아직 몰라요.')), BUTTON_SAYS('다시 확인'), SAVE_BLOCKED,
           ...PRESS(DRAFT_BUTTON), { wait: 300 }, BUTTON_SAYS('다시 확인'), { wait: 6000 }, SEEN({ css: 'text=2/200장' }), ...DRAFT_STARTED,
+        ],
+      },
+      /*
+       * 새 리뷰의 사진과 초안(T-128l). 초안은 사진이 모두 올라간 뒤 한 번만 요청하고, 사진 수는 서버가 판단한다.
+       * 첫 장이 올라간 순간 화면의 사진 목록은 아직 비어 있을 수 있어, 화면이 세면 한 장만 넣은 새 리뷰의 초안이 시작되지 않는다
+       */
+      {
+        name: 'vlog-new-draft-one-photo', only: 'mobile', seed: 'yuunnmy-vlog', noText: ['사진을 한 장 이상'], fulfill: fakeLateCreate(), requestCount: ONE_DRAFT_REQUEST,
+        actions: [...NEW_VLOG, ...VLOG_BASICS, LATE_PHOTO, { click: '초안 만들기' }, SEEN({ css: 'text=1/200장' }), ...DRAFT_STARTED],
+      },
+      {
+        name: 'vlog-new-draft-uploading', only: 'mobile', seed: 'yuunnmy-vlog', noText: ['사진을 한 장 이상'], fulfill: fakeLateCreate({ uploadMs: 1200, needPhotos: 3 }), requestCount: ONE_DRAFT_REQUEST,
+        actions: [
+          ...NEW_VLOG, ...VLOG_BASICS, PHOTOS_NAMED('late-a.png', 'late-b.png', 'late-c.png'), { click: '저장' }, SEEN({ css: '.photo-uploading' }), { click: '초안 만들기' }, BAR_SAYS('사진을 다 올리면 초안을 만들어요.'),
+          SEEN({ css: '.photo-tile:nth-child(3):not(.photo-pending)' }), ...DRAFT_STARTED,
+        ],
+      },
+      {
+        name: 'vlog-new-draft-upload-fails', only: 'mobile', seed: 'yuunnmy-vlog', noText: ['만드는 중이에요'], fulfill: fakeLateCreate({ uploadFails: true }), requestCount: { ...ONE_DRAFT_REQUEST, count: 0 },
+        actions: [...NEW_VLOG, ...VLOG_BASICS, LATE_PHOTO, { click: '초안 만들기' }, SEEN(BAR_WARNING('올리지 못한 사진이 1장 있어 초안을 만들지 않았어요.'))],
+      },
+      {
+        name: 'vlog-new-draft-no-photo', only: 'mobile', seed: 'yuunnmy-vlog', noText: ['만드는 중이에요'], fulfill: fakeLateCreate(),
+        actions: [
+          ...NEW_VLOG, ...VLOG_BASICS, { click: '초안 만들기' }, SEEN(BAR_WARNING('사진을 한 장 이상 골라 주세요.')), { click: '저장' }, SEEN({ css: 'text=0/200장' }),
+          { click: '초안 만들기' }, SEEN(BAR_WARNING('사진을 한 장 이상 올린 뒤 초안을 만들어 주세요.')), BUTTON_SAYS('초안 만들기'),
         ],
       },
       {

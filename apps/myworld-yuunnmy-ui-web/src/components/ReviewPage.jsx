@@ -812,7 +812,10 @@ export function ReviewPage({ reviews: api, accessToken, reviewId }) {
     return null;
   };
 
-  /* 사진에서 바꾼 것이 모두 저장된 뒤 초안을 시작한다. from은 기다리기 시작한 때. 기다리는 동안 바뀔 수 있는 것은 그 뒤에 본다 */
+  /*
+   * 사진에서 바꾼 것이 모두 저장된 뒤 초안을 시작한다. from은 기다리기 시작한 때. 기다리는 동안 바뀔 수 있는 것은 그 뒤에 본다.
+   * 사진이 있는지는 여기서 세지 않고 서버가 판단한다(없으면 400 REVIEW021). 올리기 줄이 빈 순간 화면의 사진 목록은 아직 올리기 전의 것이다(T-128l)
+   */
   const startWhenSaved = async (from) => {
     const held = DRAFT_HELD_TEXT[await photoSaves.settled(reviewId, from)];
     if (held) return refuseDraft(held);
@@ -825,7 +828,6 @@ export function ReviewPage({ reviews: api, accessToken, reviewId }) {
     const photos = uploads.summary(queueId);
     if (photos.active) return waitForUploads();
     if (photos.failed > 0) return refuseDraft(`올리지 못한 사진이 ${photos.failed}장 있어요. 다시 시도하거나 뺀 뒤 초안을 만들어 주세요.`);
-    if ((saved.photos ?? []).length === 0) return refuseDraft('사진을 한 장 이상 올린 뒤 초안을 만들어 주세요.');
     return startDraft();
   };
 
