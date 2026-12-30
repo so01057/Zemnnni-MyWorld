@@ -1,5 +1,6 @@
 package com.zemnnni.auth.domain.user.service;
 
+import com.zemnnni.auth.domain.apikey.service.ApiKeyService;
 import com.zemnnni.auth.domain.auth.dto.LoginRequest;
 import com.zemnnni.auth.domain.auth.oauth2.OAuthPendingStore;
 import com.zemnnni.auth.domain.auth.repository.RefreshTokenRepository;
@@ -187,6 +188,7 @@ class UserChangeOverlapPostgresTest {
     @MockBean private SystemSettingService settingService;
     @MockBean private PasswordEncoder passwordEncoder;
     @MockBean private LogoutTimeRecorder logoutTimeRecorder;
+    @MockBean private ApiKeyService apiKeyService;
     @MockBean private StorageClient storageClient;
 
     private String userId;
