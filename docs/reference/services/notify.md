@@ -347,6 +347,20 @@ npm run dist                                         # dist/MyWorld-Notify-Setup
 - 코드 서명이 없다. 처음 실행할 때 Windows SmartScreen이 경고하고, "추가 정보" → "실행"을 눌러야 설치된다. 릴리스 글에 설치 파일의 SHA-256이 있다.
 - `npm run dist`는 `--publish never`라 로컬이나 CI에서 돌려도 아무것도 올리지 않는다. `package.json`의 `publish`는 `latest.yml`과 앱 안의 `app-update.yml`을 만들기 위한 값이다.
 
+## 알림 캐릭터 시제품
+
+`apps/myworld-notify-pet/`(Rust, T-57aa). 작업 표시줄 위를 걸어 다니다 알림이 오면 말풍선으로 알리는 Windows 앱의 시제품이다. 주인이 캐릭터와 움직임을 고르는 데 쓴다. 로그인과 네트워크가 없고 알림은 지어낸 것이다. 위 Electron 앱을 바꾸지 않는다.
+
+- 받기: PR의 `notify-pet` 워크플로 실행에서 artifact `myworld-notify-pet`을 받는다. 설치하지 않고 실행 파일 하나를 켠다. 끝낼 때는 캐릭터를 오른쪽 단추로 눌러 "끝내기"를 고른다.
+- 남기는 것은 `%APPDATA%\myworld-notify-pet\settings.txt`(고른 캐릭터, 모니터, 자리) 하나다. 자동 실행을 등록하지 않고 레지스트리에 쓰지 않는다.
+- 캐릭터의 발은 늘 작업 표시줄을 향한다. 작업 표시줄이 왼쪽·오른쪽이면 옆으로, 위면 거꾸로 걷는다. 모니터가 여럿이면 끌어다 놓거나 메뉴에서 고른다.
+- 어느 모니터든 전체 화면 창이 보이면 숨는다. 숨은 동안 온 알림은 말풍선 없이 숫자로만 남는다.
+- 알림을 주는 곳은 `src/notice.rs`의 `NoticeSource` 하나다. 진짜 앱은 이것을 새로 만들어 `src/win/mod.rs`의 `FakeSource` 자리에 넣는다.
+- 그림은 `src/art.rs`가 도형으로 그린다. 그림 파일이 없어 배율마다 새로 그린다. 창은 투명한 창(`UpdateLayeredWindow`)이라 그림이 없는 곳은 뒤 창이 눌린다.
+- 빌드와 시험은 GitHub의 windows runner가 한다(`.github/workflows/notify-pet.yml`). `ci/smoke.ps1`은 마우스와 Windows 설정을 바꾸므로 사람이 쓰는 PC에서 돌리지 않는다.
+- 이 폴더만 바뀌면 `npm run verify`와 CI의 `verify`는 lint만 돈다(`scripts/verify-scope.mjs`). `notify-pet` 워크플로는 필수 check가 아니므로 머지하기 전에 그 결과를 따로 본다.
+- 한계: 목록과 말풍선은 직접 그린 것이라 화면 읽기 프로그램이 읽지 못한다. 서명이 없어 SmartScreen이 경고한다.
+
 ## 받기 규칙
 
 - 소비자 그룹 `myworld-notify`, 소비자 이름 `main`으로 `myworld:events:notification`을 읽는다. 소비자 이름은 호스트 이름이 아니라 고정이다. 파드가 새로 떠도 앞 파드가 가져가고 끝내지 못한 메시지를 이어받는다. 레플리카 둘이 같은 이름을 써서 한 메시지를 둘 다 저장하려 해도 `dedupe_key`가 한 줄만 남긴다.

@@ -26,6 +26,8 @@
  *   k8s/                                   → lint (k8s-local-guard 자체 검사가 lint 에 들어 있다)
  *   myworld-stt/                           → lint 만. 우리 코드 없이 이미지만 만드는 폴더다. 이미지 빌드와 받아쓰기 요청 시험은
  *                                            .github/workflows/stt-image.yml 이 그 폴더가 바뀐 PR에서 따로 돈다
+ *   apps/myworld-notify-pet/               → lint 만. Rust 앱의 빌드와 시험은 .github/workflows/notify-pet.yml 이
+ *                                            그 폴더가 바뀐 PR에서 따로 돈다
  *   docs/, 단위 폴더 밖의 *.md             → lint 만
  *   scripts/e2e-smoke.mjs, e2e-screens.mjs → 스택·스모크·화면 (화면은 e2e-screens.mjs 가 앱을 고른다)
  *   .github/, 그 밖의 scripts/, 규칙에 없는 경로 → 전부
@@ -56,6 +58,8 @@ const DESKTOP_READS = 'myworld-notify-ui-web';
  * 빌드와 요청 시험은 .github/workflows/stt-image.yml 이 한다. 이름으로만 정한다
  */
 const IMAGE_FOLDERS = ['myworld-stt'];
+/* 자기 워크플로(.github/workflows/notify-pet.yml)가 Windows 에서 빌드하고 시험하는 Rust 앱. 이름으로만 정한다 */
+const RUST_APPS = ['myworld-notify-pet'];
 const ROOT_GO_FILES = ['go.work', 'go.work.sum'];
 /* setup(go mod download)이 만들고 커밋하지 않는 파일. 워크트리마다 추적 안 된 채로 있어, 세면 로컬에서는 늘 Go 전부가 된다. 추적 안 된 것만 뺀다 */
 const UNTRACKED_GENERATED = ['go.work.sum'];
@@ -128,6 +132,7 @@ export function classify(file, layout) {
     if (inApp && layout.webCommon.includes(second)) return { unit: 'webAll', screensAll: true, why: `${second} 은 웹 전부` };
     if (inApp && layout.desktopApps.includes(second)) return { unit: 'desktop', name: second, why: '따로 설치하는 데스크톱 앱' };
     if (inApp && layout.pythonApps.includes(second)) return { unit: 'python', name: second, why: 'Python 앱' };
+    if (inApp && RUST_APPS.includes(second)) return { unit: 'image', why: 'Rust 앱은 lint 만 (빌드와 시험은 notify-pet 워크플로)' };
     return all('apps/ 아래 어느 앱인지 정할 수 없는 경로');
   }
   if (top === 'k8s' && nested) return { unit: 'k8s', why: 'k8s 매니페스트는 lint(k8s-local-guard)' };
