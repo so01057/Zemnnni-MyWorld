@@ -1,5 +1,6 @@
 package com.zemnnni.auth.domain.user.service;
 
+import com.zemnnni.auth.domain.apikey.service.ApiKeyService;
 import com.zemnnni.auth.domain.auth.repository.RefreshTokenRepository;
 import com.zemnnni.auth.domain.auth.support.LoginAttemptLimiter;
 import com.zemnnni.auth.domain.auth.support.LogoutTimeRecorder;
@@ -119,7 +120,8 @@ class UserAppIconCleanupSchedulerTest {
         UserWithdrawalService withdrawalService = new UserWithdrawalService(userRepository, userRoleRepository, userOauthRepository,
                 refreshTokenRepository, userPreferenceRepository, userAppIconRepository, tossVerificationRepository,
                 new LogoutTimeRecorder(mock(StringRedisTemplate.class)), mock(PasswordEncoder.class), new LoginAttemptLimiter(),
-                new UserRowLock(refreshTokenRepository, entityManager), entityManager, mock(LastAdminGuard.class));
+                new UserRowLock(refreshTokenRepository, entityManager), entityManager, mock(LastAdminGuard.class),
+                mock(ApiKeyService.class));
         new TransactionTemplate(transactionManager).executeWithoutResult(status -> withdrawalService.withdraw(USER_ID));
 
         UserAppIcon orphaned = userAppIconRepository.findById(leaversIcon.getId()).orElseThrow();

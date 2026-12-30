@@ -62,7 +62,10 @@ public enum AuthErrorCode implements ErrorCode {
     FIELD_TOO_SHORT(HttpStatus.BAD_REQUEST, "AUTH049"),
     TOO_MANY_LOGIN_ATTEMPTS(HttpStatus.TOO_MANY_REQUESTS, "AUTH050"),
     OWN_ACCOUNT_CHANGE_NOT_ALLOWED(HttpStatus.CONFLICT, "AUTH051"),
-    LAST_ADMIN_REQUIRED(HttpStatus.CONFLICT, "AUTH052");
+    LAST_ADMIN_REQUIRED(HttpStatus.CONFLICT, "AUTH052"),
+    API_KEY_LIMIT_EXCEEDED(HttpStatus.CONFLICT, "AUTH053"),
+    API_KEY_NOT_FOUND(HttpStatus.NOT_FOUND, "AUTH054"),
+    API_KEY_SCOPE_UNKNOWN(HttpStatus.BAD_REQUEST, "AUTH055");
 
     private final HttpStatus status;
     private final String code;

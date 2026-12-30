@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { ANSWER_WAIT_MS, NOT_SAVED_TEXT, WRITE_WAIT_MS, findCreated, isSaved, sendWrite, settleWrite, withDeadlines } from './draftStart.js';
+import { ANSWER_WAIT_MS, NOT_SAVED_TEXT, WRITE_WAIT_MS, createReviewMaker, findCreated, isSaved, newRequestKey, settleWrite, withDeadlines } from './draftStart.js';
+import { takeCreated } from './merge.js';
 import { createBody, formFromReview, patchBody } from './review.js';
 
 const settle = () => new Promise((resolve) => { setImmediate(resolve); });
@@ -15,11 +16,13 @@ const fault = (status) => Object.assign(new Error('지어낸 실패'), { status 
 const FORM = { ...formFromReview(null), storeName: '지어낸 가게', menus: [{ name: '지어낸 국수', price: '' }], points: ['지어낸 포인트'] };
 
 /*
- * 가짜 서버에 새 리뷰를 만든다. landMs 뒤에 저장하고 answerMs에 답한다(끊겨도 저장은 마친다).
+ * 가짜 서버에 새 리뷰를 만든다. landMs 뒤에 저장하고 answer대로 답한다(끊겨도 저장은 마친다). 같은 요청 키로 만든 것이 있으면 그것을 바로 준다.
  * press는 화면처럼 앞 요청의 결과를 알기 전에는 새로 보내지 않는다: 기다리는 중이면 다시 확인만 한다
  */
 const openMaker = ({ landMs = 0, answer = never, reads = [] }) => {
-  const server = { posts: 0, lists: 0, made: [], signals: [] };
+  const server = { posts: 0, lists: 0, made: [], signals: [], keys: [] };
+  const byKey = new Map();
+  const maker = createReviewMaker();
   const reviews = withDeadlines({
     list: async () => {
       const planned = reads[server.lists];
@@ -32,26 +35,24 @@ const openMaker = ({ landMs = 0, answer = never, reads = [] }) => {
   let nudge = null;
   let here = true;
   let busy = false;
-  const make = async () => {
-    const write = sendWrite((signal) => {
-      server.posts += 1;
-      server.signals.push(signal);
-      const reviewId = `r${server.posts}`;
-      after(landMs).then(() => server.made.unshift({ reviewId, photoCount: 0, draftingYn: 'N', latestDraftVersion: null, ...createBody(FORM) }));
-      return answer(reviewId);
-    });
-    return write.first.catch((error) => {
-      if (!error.noAnswer) throw error;
-      return settleWrite(write, {
-        look: () => reviews.list().then((list) => ({ found: findCreated(list, new Set(), FORM) })),
-        show: (state) => seen.shown.push(state), isHere: () => here, nudged: () => new Promise((resolve) => { nudge = resolve; }),
-      });
-    });
+  const create = async ({ requestKey, ...body }, { signal }) => {
+    server.posts += 1;
+    server.signals.push(signal);
+    server.keys.push(requestKey);
+    if (byKey.has(requestKey)) return byKey.get(requestKey);
+    const review = { reviewId: `r${server.posts}`, photoCount: 0, draftingYn: 'N', latestDraftVersion: null, ...body };
+    after(landMs).then(() => { byKey.set(requestKey, review); server.made.unshift(review); });
+    return answer(review.reviewId);
   };
-  const press = () => {
+  const settle = (write, look) => settleWrite(write, {
+    look, show: (state) => seen.shown.push(state), isHere: () => here, nudged: () => new Promise((resolve) => { nudge = resolve; }),
+  });
+  const press = (form = FORM) => {
     if (busy) { nudge?.(); return; }
     busy = true;
-    make().then((value) => Object.assign(seen, { done: true, value }), (error) => Object.assign(seen, { done: true, error })).then(() => { busy = false; });
+    Object.assign(seen, { done: false, value: undefined, error: undefined, resent: undefined });
+    maker.make(form, { create, list: reviews.list, known: new Set(), settle })
+      .then(({ created, resent }) => Object.assign(seen, { done: true, value: created, resent }), (error) => Object.assign(seen, { done: true, error })).then(() => { busy = false; });
   };
   return { server, seen, press, leave: () => { here = false; nudge?.(); } };
 };
@@ -108,6 +109,73 @@ test('끝까지 답이 없으면 끊고, 다시 읽어 없을 때만 저장되�
   assert.deepEqual([seen.done, server.signals[0].aborted], [false, false]);
   await tick(1);
   assert.deepEqual([server.signals[0].aborted, seen.error.message, seen.error.local, server.lists], [true, NOT_SAVED_TEXT, true, 2]);
+});
+
+/* 120초에 끊긴 뒤에야 서버가 저장을 마친다 */
+const cutOff = async (tick, maker) => {
+  maker.press();
+  await tick(ANSWER_WAIT_MS);
+  await tick(WRITE_WAIT_MS - ANSWER_WAIT_MS);
+  assert.equal(maker.seen.error.message, NOT_SAVED_TEXT);
+  await tick(10_000);
+};
+
+test('끊긴 뒤 다시 누르면 같은 요청 키로 보내고, 이미 만든 리뷰를 받아 잇는다. 리뷰는 하나다', async (t) => {
+  const tick = clock(t);
+  const maker = openMaker({ landMs: WRITE_WAIT_MS + 5000 });
+  await cutOff(tick, maker);
+  maker.press();
+  await settle();
+  const { server, seen } = maker;
+  assert.match(server.keys[0], /^[A-Za-z0-9_-]{16,64}$/);
+  assert.deepEqual([server.posts, server.keys[1], server.made.length, seen.value.reviewId, seen.resent], [2, server.keys[0], 1, 'r1', true]);
+  const { left, resave } = takeCreated(seen.value, { sent: FORM, form: FORM, resent: seen.resent });
+  assert.deepEqual([left, resave], [false, false]);
+});
+
+test('끊긴 뒤 제목을 고쳐 다시 눌러도 키가 같고, 받은 리뷰와 다른 칸만 저장할 것으로 남는다', async (t) => {
+  const tick = clock(t);
+  const maker = openMaker({ landMs: WRITE_WAIT_MS + 5000 });
+  await cutOff(tick, maker);
+  const form = { ...FORM, storeName: '고친 가게' };
+  maker.press(form);
+  await settle();
+  const { server, seen } = maker;
+  assert.deepEqual([server.keys[1], server.made.length, seen.value.storeName], [server.keys[0], 1, FORM.storeName]);
+  const got = takeCreated(seen.value, { sent: form, form, resent: seen.resent });
+  assert.deepEqual([got.left, got.resave, patchBody(seen.value, got.form)], [false, true, { storeName: '고친 가게' }]);
+  /* 답을 기다리는 동안 또 고친 글은 쓰다 만 것일 수 있어 대신 저장하지 않는다. 고친 것은 모두 화면에 남는다 */
+  const typing = takeCreated(seen.value, { sent: form, form: { ...form, extraRequest: '쓰다 만 부탁' }, resent: true });
+  assert.deepEqual([typing.left, typing.resave, patchBody(seen.value, typing.form)], [true, false, { storeName: '고친 가게', extraRequest: '쓰다 만 부탁' }]);
+});
+
+test('고쳐 다시 보낸 만들기의 답도 늦으면, 앞서 보낸 글로 만들어진 리뷰를 목록에서 찾는다', async (t) => {
+  const tick = clock(t);
+  const maker = openMaker({ landMs: WRITE_WAIT_MS + 20_000 });
+  await cutOff(tick, maker);
+  maker.press({ ...FORM, storeName: '고친 가게' });
+  await tick(10_000);
+  await tick(20_000);
+  assert.deepEqual([maker.seen.value.storeName, maker.seen.resent], [FORM.storeName, true]);
+});
+
+test('처음 보낸 만들기의 답은 보낸 글로 만들어진 것으로 본다. 거절된 만들기는 다시 보내는 것으로 치지 않는다', async () => {
+  const maker = createReviewMaker();
+  const options = { list: async () => [], known: null, settle: never };
+  await assert.rejects(maker.make(FORM, { ...options, create: async () => { throw fault(400); } }), { status: 400 });
+  const { created, resent } = await maker.make(FORM, { ...options, create: async (body) => ({ reviewId: 'r1', ...body, storeName: '서버가 다듬은 이름' }) });
+  assert.equal(resent, false);
+  const got = takeCreated(created, { sent: FORM, form: FORM, resent });
+  assert.deepEqual([got.left, got.resave, got.form.storeName], [false, false, '서버가 다듬은 이름']);
+});
+
+test('새 리뷰 화면을 다시 열면 요청 키가 다르고, randomUUID가 없는 곳에서도 서버가 받는 모양이다', async (t) => {
+  const keys = [];
+  const create = async ({ requestKey }) => { keys.push(requestKey); return { reviewId: 'r1' }; };
+  for (let i = 0; i < 2; i += 1) await createReviewMaker().make(FORM, { create, list: never, known: null, settle: never });
+  assert.notEqual(keys[0], keys[1]);
+  t.mock.method(globalThis.crypto, 'randomUUID', () => undefined);
+  assert.match(newRequestKey(), /^[0-9a-f]{32}$/);
 });
 
 test('늦게 온 거절은 그 까닭을 그대로 던지고, 늦은 5xx는 다시 읽은 뒤에 던진다', async (t) => {

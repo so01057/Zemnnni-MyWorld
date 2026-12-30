@@ -107,6 +107,29 @@ await step('계정 설정 테마: 기본 SYSTEM → themeModeCd 변경 → darkM
   expect(ok(after) && theme(after) === 'SYSTEM/N', `다시 조회 → ${theme(after)}`);
 });
 
+await step('개인 API 키: 로그인 없이 401 → 고를 수 있는 scope → 만들기(원문은 이때만) → 목록 → 모르는 scope 400 → 끊기 → 다시 끊으면 404', async () => {
+  const path = '/api/v1/users/me/api-keys';
+  const anonymous = await call('GET', path, undefined, { auth: false });
+  expect(anonymous.status === 401, `로그인 없이 status ${anonymous.status}`);
+  const scopes = await call('GET', `${path}/scopes`);
+  expect(ok(scopes) && scopes.json.data.some((s) => s.scope === 'notify:send' && s.description), `scope 목록 status ${scopes.status}`);
+  const created = await call('POST', path, { name: '스모크 키', scopes: ['notify:send'] });
+  const { id, key, keyPrefix } = created.json?.data ?? {};
+  /* 키 원문은 증거 파일에 남기지 않는다 */
+  if (key) created.json.data.key = '<가림>';
+  expect(created.status === 201 && /^mwk_[0-9A-Za-z]{43}$/.test(key ?? '') && key.startsWith(keyPrefix), `만들기 status ${created.status}`);
+  const list = await call('GET', path);
+  expect(ok(list) && list.json.data.length === 1 && list.json.data[0].id === id && list.json.data[0].createDt
+    && !JSON.stringify(list.json).includes(key), `목록 status ${list.status}`);
+  const unknown = await call('POST', path, { name: '스모크 키', scopes: ['no:such'] });
+  expect(unknown.status === 400 && unknown.json?.code === 'AUTH055', `모르는 scope → ${unknown.status} ${unknown.json?.code ?? ''}`);
+  expect(ok(await call('DELETE', `${path}/${id}`)), '끊기 실패');
+  const again = await call('DELETE', `${path}/${id}`);
+  expect(again.status === 404 && again.json?.code === 'AUTH054', `다시 끊기 → ${again.status} ${again.json?.code ?? ''}`);
+  const after = await call('GET', path);
+  expect(ok(after) && after.json.data.length === 0, '끊은 키가 목록에 남음');
+});
+
 await step('포털 서비스 목록은 공개, 일반 사용자의 등록은 403', async () => {
   const list = await call('GET', '/api/v1/portal/services', undefined, { auth: false });
   expect(ok(list) && Array.isArray(list.json.data), `목록 status ${list.status}`);

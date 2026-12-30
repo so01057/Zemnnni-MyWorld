@@ -1,5 +1,6 @@
 package com.zemnnni.auth.domain.user.service;
 
+import com.zemnnni.auth.domain.apikey.service.ApiKeyService;
 import com.zemnnni.auth.domain.auth.support.LogoutTimeRecorder;
 import com.zemnnni.auth.domain.auth.support.UserRowLock;
 import com.zemnnni.auth.domain.user.dto.UserDetailResponse;
@@ -63,13 +64,14 @@ class UserServicePagingTest {
     @Mock private UserRowLock userRowLock;
     @Mock private LastAdminGuard lastAdminGuard;
     @Mock private LogoutTimeRecorder logoutTimeRecorder;
+    @Mock private ApiKeyService apiKeyService;
 
     private UserService service;
 
     @BeforeEach
     void setUp() {
         service = new UserService(userRepository, roleRepository, userRoleRepository, userPreferenceRepository,
-                passwordEncoder, userRoleResolver, userRowLock, lastAdminGuard, logoutTimeRecorder);
+                passwordEncoder, userRoleResolver, userRowLock, lastAdminGuard, logoutTimeRecorder, apiKeyService);
     }
 
     @Test

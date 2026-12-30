@@ -29,6 +29,7 @@ export function createUploadStore({ preview = () => null, release = () => {} } =
   const orders = new Map(); /* 줄 항목 key → 고른 차례 */
   const photoOrders = new Map(); /* 올라간 photoId → 고른 차례 */
   const running = new Set();
+  const landed = new Map(); /* 리뷰 id → 마지막으로 올라간 photoId(모르면 null). 화면의 사진 목록에 나타나면 지운다(showed) */
   const listeners = new Set();
   let seq = 0;
 
@@ -92,6 +93,7 @@ export function createUploadStore({ preview = () => null, release = () => {} } =
         try {
           const order = orders.get(item.key);
           let photos = await runner.upload(files.get(item.key));
+          landed.set(id, photos?.at?.(-1)?.photoId ?? null);
           photos = await place(id, runner, photos, order);
           set(id, (s) => ({ queue: markDone(s.queue, item.key), uploaded: s.uploaded + 1 }));
           runner.onUploaded?.(photos);
@@ -112,6 +114,13 @@ export function createUploadStore({ preview = () => null, release = () => {} } =
       return () => listeners.delete(fn);
     },
     summary: (id) => summary(get(id).queue),
+    /* 올라갔지만 화면의 사진 목록에는 아직 없을 수 있는 사진이 있는가. 줄이 먼저 비고 목록이 뒤에 바뀐다(T-128l) */
+    justLanded: (id) => landed.has(id),
+    /* 화면이 이 사진 목록을 그렸다 */
+    showed(id, photos) {
+      const last = landed.get(id);
+      if (photos.some((p) => last === null || p.photoId === last)) landed.delete(id);
+    },
     previewOf(key) {
       if (!previews.has(key) && files.has(key)) previews.set(key, preview(files.get(key)));
       return previews.get(key) ?? null;
@@ -163,6 +172,7 @@ export function createUploadStore({ preview = () => null, release = () => {} } =
     /* 리뷰를 지웠을 때. 보내기 방법과 줄을 모두 버린다(실패한 장도). 올리는 중인 장이 없을 때만 부른다 */
     clear(id) {
       runners.delete(id);
+      landed.delete(id);
       set(id, () => ({ queue: [], autoDraft: false, placing: false }));
     },
     dropWaiting(id) {

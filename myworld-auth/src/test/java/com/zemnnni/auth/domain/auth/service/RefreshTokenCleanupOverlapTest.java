@@ -1,5 +1,6 @@
 package com.zemnnni.auth.domain.auth.service;
 
+import com.zemnnni.auth.domain.apikey.service.ApiKeyService;
 import com.zemnnni.auth.domain.auth.entity.RefreshToken;
 import com.zemnnni.auth.domain.auth.repository.RefreshTokenRepository;
 import com.zemnnni.auth.domain.auth.support.LoginAttemptLimiter;
@@ -128,6 +129,7 @@ abstract class RefreshTokenCleanupOverlapTest {
     @MockBean StringRedisTemplate stringRedisTemplate;
     @MockBean UserRoleResolver userRoleResolver;
     @MockBean LogoutTimeRecorder logoutTimeRecorder;
+    @MockBean ApiKeyService apiKeyService;
 
     String userId;
 
