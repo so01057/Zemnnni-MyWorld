@@ -40,9 +40,9 @@ export function mergeList(before, answer) {
 }
 
 export function rowText(extraction) {
-  if (extraction.status === 'PENDING') return '일정을 찾는 중이에요';
-  if (extraction.status === 'FAILED') return '찾지 못하고 멈췄어요';
-  if (isNothingFound(extraction)) return '일정을 찾지 못했어요';
+  if (extraction.status === 'PENDING') return '일정을 뽑는 중이에요';
+  if (extraction.status === 'FAILED') return '뽑지 못하고 멈췄어요';
+  if (isNothingFound(extraction)) return '뽑을 일정이 없어요';
   return `확인할 일정 ${openItems(extraction).length}개`;
 }
 
@@ -69,7 +69,7 @@ export function unsureParts({ unsureFields }) {
   return { title: has('title'), when: has('startDt', 'endDt', 'allDayYn'), memo: has('memo'), calendar: has('calendarId') };
 }
 
-/* 수정 창에 채울 값 */
+/* 고치는 창에 채울 값 */
 export const draftOf = (item, calendarId) => ({
   calendarId: calendarId ?? '', title: item.title ?? '', memo: item.memo ?? '', color: item.color ?? '', allDayYn: item.allDayYn ?? 'N',
   startDt: item.startDt ?? '', endDt: item.endDt ?? '', assigneeUserIds: [],
@@ -78,7 +78,7 @@ export const draftOf = (item, calendarId) => ({
 /* 날짜 칸은 분까지, 서버는 초까지 적는다. 빈 날짜는 null이다 */
 const toSeconds = (value) => (value ? `${value.slice(0, 16)}:00` : null);
 
-/* 수정 창의 값을 후보 저장 API의 본문으로. 빈 메모, 색, 캘린더는 null이다 */
+/* 고치는 창의 값을 후보 저장 API의 본문으로. 빈 메모, 색, 캘린더는 null이다 */
 export const candidateBody = (form) => ({
   title: form.title.trim(), memo: form.memo.trim() || null, calendarId: form.calendarId || null, color: form.color || null,
   allDayYn: form.allDayYn, startDt: toSeconds(form.startDt), endDt: toSeconds(form.endDt),
@@ -97,22 +97,22 @@ export function candidateChanges(initial, form) {
 
 const FAIL_TEXT = {
   CLAUDE_FAILED: '일정을 읽는 서비스가 답하지 않았어요.',
-  CLAUDE_TIMEOUT: '일정을 찾는 데 너무 오래 걸려 멈췄어요.',
-  CLAUDE_LIMIT: '지금은 요청이 많아 찾지 못했어요. 잠시 뒤 다시 해 주세요.',
+  CLAUDE_TIMEOUT: '일정을 뽑는 데 너무 오래 걸려 멈췄어요.',
+  CLAUDE_LIMIT: '지금은 요청이 많아 뽑지 못했어요. 잠시 뒤 다시 해 주세요.',
   CLAUDE_REFUSED: '이 자료에서는 일정을 읽을 수 없어요.',
-  BAD_ANSWER: '찾은 결과를 읽지 못했어요.',
+  BAD_ANSWER: '뽑은 결과를 읽지 못했어요.',
   STT_FAILED: '음성을 글로 옮기지 못했어요.',
   STT_TIMEOUT: '음성을 글로 옮기는 데 너무 오래 걸려 멈췄어요.',
   AUDIO_TOO_LONG: AUDIO_LIMIT,
   SOURCE_GONE: '올린 자료가 남아 있지 않아요. 새로 올려 주세요.',
-  INTERRUPTED: '찾는 도중에 멈췄어요.',
+  INTERRUPTED: '뽑는 도중에 멈췄어요.',
 };
-export const failCodeText = (code) => FAIL_TEXT[code] ?? '일정을 찾다가 멈췄어요.';
+export const failCodeText = (code) => FAIL_TEXT[code] ?? '일정을 뽑다가 멈췄어요.';
 
 const CARD_CLOSED = '이미 저장했거나 버린 일정이에요.';
 const ERROR_TEXT = {
   PLAN056: '일정을 넣을 캘린더를 골라 주세요.',
-  PLAN057: '지금 다른 일정을 찾는 중이에요. 잠시 뒤 다시 해 주세요.',
+  PLAN057: '지금 다른 일정을 뽑는 중이에요. 잠시 뒤 다시 해 주세요.',
   PLAN058: '오늘은 더 뽑을 수 없어요. 내일 다시 해 주세요.',
   PLAN059: '이미 버린 자료예요. 새로 올려 주세요.',
   PLAN060: CARD_CLOSED,
@@ -129,7 +129,7 @@ export const saveErrorText = (e) => (isUnsure(e) ? SAVE_UNSURE : errorText(e));
 export const actionErrorText = (e) => (isUnsure(e) ? '됐는지 알 수 없어요. 다시 눌러 주세요.' : errorText(e));
 export function sendErrorText(e) {
   if (isUnsure(e)) return '보냈는지 알 수 없어요. 다시 보내도 두 번 들어가지 않아요.';
-  return isDiscarded(e) ? '이미 버린 자료예요. 다시 보내면 새로 찾아요.' : errorText(e);
+  return isDiscarded(e) ? '이미 버린 자료예요. 다시 보내면 새로 뽑아요.' : errorText(e);
 }
 
 /* 같은 자료를 다시 보내 볼 만한 실패인지. 하루 한도, 형식, 크기처럼 다시 보내도 같은 거절이면 아니다 */

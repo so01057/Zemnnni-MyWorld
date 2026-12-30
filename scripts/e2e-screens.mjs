@@ -1864,7 +1864,7 @@ const EXTRACT_FOUND = {
     EXTRACT_CARD('c', { title: '지어낸 병원 예약', startDt: '2027-01-20T10:00:00', endDt: '2027-01-20T11:00:00', calendarId: null, unsureFields: ['startDt', 'endDt'], sourceLine: '병원은 다음 주쯤' }),
   ],
 };
-const FAKE_EXTRACT = ({ rows = [], results = [], access = { enabled: true, image: true, audio: true, text: true }, refuse } = {}) => {
+const FAKE_EXTRACT = ({ rows = [], results = [], access = { enabled: true, image: true, audio: true, text: true }, refuse, refuseAfter = 0 } = {}) => {
   const kept = new WeakMap();
   const give = (route, data, status = 200) => route.fulfill({ status, contentType: 'application/json', body: JSON.stringify({ success: true, data }) });
   return [
@@ -1872,7 +1872,7 @@ const FAKE_EXTRACT = ({ rows = [], results = [], access = { enabled: true, image
     { match: /\/plan\/events$/, method: 'GET', data: [] },
     {
       match: /\/plan\/extractions(\/|$)/,
-      respond: (route) => {
+      respond: async (route) => {
         const page = pageOf(route);
         if (!kept.has(page)) kept.set(page, { rows: structuredClone(rows), results: structuredClone(results) });
         const mine = kept.get(page);
@@ -1881,7 +1881,10 @@ const FAKE_EXTRACT = ({ rows = [], results = [], access = { enabled: true, image
         if (id === 'access') return give(route, access);
         if (!id && method === 'GET') return give(route, mine.rows);
         if (!id) {
-          if (refuse) return route.fulfill({ status: refuse.status, contentType: 'application/problem+json', body: JSON.stringify(refuse) });
+          if (refuse) {
+            await new Promise((done) => { setTimeout(done, refuseAfter); });
+            return route.fulfill({ status: refuse.status, contentType: 'application/problem+json', body: JSON.stringify(refuse) });
+          }
           mine.rows.unshift(EXTRACT_ROW('e2e-fake-new'));
           return give(route, mine.rows[0], 202);
         }
@@ -1903,17 +1906,22 @@ const FAKE_EXTRACT = ({ rows = [], results = [], access = { enabled: true, image
 const OPEN_EXTRACT = { css: '.extract-open' };
 const EXTRACT_CARDS = EXTRACT_ROW('e2e-fake-left', EXTRACT_FOUND);
 const EXTRACT_STOPPED = EXTRACT_ROW('e2e-fake-stopped', { kind: 'audio', status: 'FAILED', failCode: 'STT_FAILED', retryYn: 'Y' });
-const SEND_TEXT = [OPEN_EXTRACT, { click: '글 붙여 넣기' }, { focusedOn: '#extract-text' }, { fill: ['#extract-text', '1월 15일 오후 2시 지어낸 모임'] }, { css: '.extract-actions .btn-primary' }];
+const EXTRACT_TEXT = '1월 15일 오후 2시 지어낸 모임';
+const SEND_TEXT = [OPEN_EXTRACT, { click: '글 붙여 넣기' }, { focusedOn: '#extract-text' }, { fill: ['#extract-text', EXTRACT_TEXT] }, { css: '.extract-actions .btn-primary' }];
 const EXTRACT_TALL = { mobile: true, tall: { css: '.extract-body button, .extract-file, .extract-body select, .extract-transcript summary', min: 44, widths: [320, 360, 390] } };
+/* 창은 넘친 것을 제 안에서 스크롤하므로 페이지의 가로 넘침으로는 드러나지 않는다 */
+const EXTRACT_SHAPE = [EXTRACT_TALL, { mobile: true, fits: { css: '.extract-body', widths: [320, 390] } }];
 /* 브라우저 실행 인자는 모든 앱이 함께 쓰므로, 마이크만 앱의 첫 스크립트 끝에서 소리 없는 가짜로 바꾼다 */
-const FAKE_MIC = {
+const MIC = (script) => ({
   match: /^\/src\/main\.jsx$/, method: 'GET',
   respond: async (route) => {
     const res = await route.fetch();
-    const mic = "Object.defineProperty(navigator, 'mediaDevices', { configurable: true, value: { getUserMedia: async () => new AudioContext().createMediaStreamDestination().stream } });";
-    return route.fulfill({ response: res, body: `${await res.text()}\n;${mic}\n` });
+    return route.fulfill({ response: res, body: `${await res.text()}\n;${script}\n` });
   },
-};
+});
+const FAKE_MIC = MIC("Object.defineProperty(navigator, 'mediaDevices', { configurable: true, value: { getUserMedia: async () => new AudioContext().createMediaStreamDestination().stream } });");
+const NO_MIC = MIC(`Object.defineProperty(navigator, 'mediaDevices', { configurable: true, value: { getUserMedia: async () => { throw new DOMException('made up', 'NotAllowedError'); } } });
+Object.defineProperty(navigator, 'permissions', { configurable: true, value: undefined });`);
 const SENT_SKIPPED = '그만두어 보내지 않을 장을 보냈습니다(e2e).';
 const sentSkipped = (route) => route.fulfill({ status: 409, contentType: 'application/problem+json', body: JSON.stringify({ status: 409, code: 'FAKE409', detail: SENT_SKIPPED }) });
 const STOP_ENDING = (ending) => [
@@ -2110,6 +2118,7 @@ const SUBMIT = 'form button:not([type="button"])';
  *            | { twice: '선택자' } (같은 자리를 빠르게 두 번 누른다) | { hold: '키' } (키를 꾹 눌러 repeat를 보낸다)
  *            | { signIn: true } (로컬 스택에 새 사용자를 만들고, 열린 로그인 화면의 아이디·비밀번호 칸에 그 값을 넣어 "로그인"을 누른다)
  *            | { tall: { css, min, widths } } (폭마다 찾은 요소의 높이가 모두 min 이상인지 본다)
+ *            | { fits: { css, widths } } (폭마다 css 와 그 안의 모든 요소가 창의 안쪽 폭을 넘지 않는지 본다)
  *            | { clock: ms } (화면의 시계를 멈추고 그만큼만 앞으로 돌린다. 0 이면 멈추기만 한다) | { lines: { css, max } } (글이 max 줄을 넘지 않는지 본다)
  *            | { back: true } (브라우저의 뒤로 가기) | { pinch: '선택자' } (그 요소 위에서 두 손가락을 벌린 뒤 한 손가락으로 왼쪽으로 민다. 휴대폰 화면만)
  *   mock: 'error' 면 DATA 요청에 500, 'loading' 이면 응답을 보류한 채 찍는다.
@@ -2414,45 +2423,65 @@ const APPS = {
         ],
       },
       /* 일정 후보 뽑기. 길 셋과 어디로 보내는지가 먼저 보이고, 허용되지 않은 사용자에게는 단추가 없다 */
-      { name: 'extract-start', expectText: ['사진 고르기', '녹음하기', '음성 파일 고르기', '글 붙여 넣기', 'Claude(Anthropic)로 보내져요'], fulfill: FAKE_EXTRACT(), actions: [OPEN_EXTRACT, EXTRACT_TALL] },
+      { name: 'extract-start', expectText: ['사진 고르기', '녹음하기', '음성 파일 고르기', '글 붙여 넣기', 'Claude(Anthropic)로 보내져요'], fulfill: FAKE_EXTRACT(), actions: [OPEN_EXTRACT, ...EXTRACT_SHAPE] },
       { name: 'extract-start-big-text', only: 'mobile', width: 320, expectText: '글 붙여 넣기', fulfill: [BIG_TEXT(200), ...FAKE_EXTRACT()], actions: [OPEN_EXTRACT] },
       { name: 'extract-off', only: 'mobile', noText: ['사진·음성으로 추가'], fulfill: FAKE_EXTRACT({ access: { enabled: false, image: false, audio: false, text: false } }), expectRequest: [/\/plan\/extractions\/access$/] },
       /* 녹음하는 동안 뒤로 가기는 버릴지 묻고, 묻는 창을 닫으면 녹음이 이어진다. 보내기 전에는 음성이 나가지 않는다 */
       {
         name: 'extract-recording', expectText: ['녹음하고 있어요', '남은 시간'], noText: ['녹음한 것을 버릴까요?'], fulfill: [FAKE_MIC, ...FAKE_EXTRACT()],
-        actions: [OPEN_EXTRACT, { click: '녹음하기' }, { shown: true, css: '.extract-body [role="timer"]:has-text("2:5")' }, { back: true }, { focused: '계속하기' }, { click: '계속하기' }, EXTRACT_TALL],
+        actions: [OPEN_EXTRACT, { click: '녹음하기' }, { shown: true, css: '.extract-body [role="timer"]:has-text("2:5")' }, { back: true }, { focused: '계속하기' }, { click: '계속하기' }, ...EXTRACT_SHAPE],
       },
-      { name: 'extract-finding', expectText: ['일정을 찾는 중이에요', '창을 닫아도 계속 찾아요'], fulfill: FAKE_EXTRACT(), actions: [...SEND_TEXT, { shown: true, css: '.extract-status:has-text("일정을 찾는 중")' }] },
+      { name: 'extract-finding', expectText: ['일정을 뽑는 중이에요', '창을 닫아도 계속 뽑아요'], fulfill: FAKE_EXTRACT(), actions: [...SEND_TEXT, { shown: true, css: '.extract-status:has-text("일정을 뽑는 중")' }] },
       {
-        name: 'extract-cards', expectText: ['확인할 일정이 3개 있어요', '확인 필요', '이렇게 들었어요', '모두 저장'], fulfill: FAKE_EXTRACT({ results: [EXTRACT_FOUND] }),
-        actions: [...SEND_TEXT, { shown: true, css: '[data-item="c"] .extract-unsure' }, EXTRACT_TALL],
+        name: 'extract-cards', expectText: ['확인할 일정이 3개 있어요', '확인 필요', '붙여 넣은 글', '모두 저장'], fulfill: FAKE_EXTRACT({ results: [EXTRACT_FOUND] }),
+        actions: [...SEND_TEXT, { shown: true, css: '[data-item="c"] .extract-unsure' }, ...EXTRACT_SHAPE],
+      },
+      /* 저장이 거절된 카드. 까닭과 단추 줄이 붙지 않고, 좁은 폭에서도 창 안에 든다 */
+      {
+        name: 'extract-card-refused', only: 'mobile', expectText: '일정을 넣을 캘린더를 골라 주세요.',
+        fulfill: [...FAKE_EXTRACT({ rows: [EXTRACT_CARDS] }), { match: /\/items\/a\/save$/, status: 400, problem: { status: 400, code: 'PLAN056', detail: '지어낸 까닭' } }],
+        actions: [OPEN_EXTRACT, { css: '.extract-row' }, { css: '[data-item="a"] .btn-primary' }, { shown: true, css: '[data-item="a"] [role="alert"]' }, ...EXTRACT_SHAPE],
       },
       { name: 'extract-cards-big-text', only: 'mobile', width: 320, expectText: '확인 필요', fulfill: [BIG_TEXT(200), ...FAKE_EXTRACT({ rows: [EXTRACT_CARDS] })], actions: [OPEN_EXTRACT, { css: '.extract-row' }] },
       /* "모두 저장"은 확인이 필요한 카드를 건너뛴다 */
       {
         name: 'extract-saved', expectText: ['저장했어요', '달력에서 보기', '확인할 일정이 1개 있어요'], noText: ['모두 저장'], expectRequest: [/\/items\/a\/save$/, /\/items\/b\/save$/],
-        fulfill: FAKE_EXTRACT({ rows: [EXTRACT_CARDS] }), actions: [OPEN_EXTRACT, { css: '.extract-row' }, { click: '모두 저장' }, { shown: true, css: '[data-item="b"] .extract-saved' }, EXTRACT_TALL],
+        fulfill: FAKE_EXTRACT({ rows: [EXTRACT_CARDS] }), actions: [OPEN_EXTRACT, { css: '.extract-row' }, { click: '모두 저장' }, { shown: true, css: '[data-item="b"] .extract-saved' }, ...EXTRACT_SHAPE],
       },
       /* 고치던 창을 뒤로 가기로 닫아도 묻지 않고 고친 값이 카드에 남으며, 포커스가 그 카드로 돌아온다. 다시 연 창을 찍는다 */
       {
-        name: 'extract-edit', expectText: '찾은 일정 고치기', noText: ['적던 내용을 버릴까요?'], expectRequest: [/\/items\/c$/], fulfill: FAKE_EXTRACT({ rows: [EXTRACT_CARDS] }),
+        name: 'extract-edit', expectText: '뽑은 일정 고치기', noText: ['적던 내용을 버릴까요?'], expectRequest: [/\/items\/c$/], fulfill: FAKE_EXTRACT({ rows: [EXTRACT_CARDS] }),
         actions: [
-          OPEN_EXTRACT, { css: '.extract-row' }, { css: '[data-item="c"] .btn-secondary' }, { fill: ['[role="dialog"]:has-text("찾은 일정 고치기") input.form-input', '지어낸 고친 예약'] }, { back: true },
+          OPEN_EXTRACT, { css: '.extract-row' }, { css: '[data-item="c"] .btn-secondary' }, { fill: ['[role="dialog"]:has-text("뽑은 일정 고치기") input.form-input', '지어낸 고친 예약'] }, { back: true },
           { shown: true, css: '[data-item="c"] h3:has-text("지어낸 고친 예약")' }, { focusedOn: '[data-item="c"] .btn-secondary' }, { css: '[data-item="c"] .btn-secondary' },
         ],
       },
       {
-        name: 'extract-none', expectText: ['일정을 찾지 못했어요', '다시 하기', '직접 추가'], noText: ['이렇게 들었어요'], fulfill: FAKE_EXTRACT({ results: [{ status: 'READY' }] }),
-        actions: [...SEND_TEXT, { shown: true, css: '.extract-status:has-text("일정을 찾지 못했어요")' }, EXTRACT_TALL],
+        name: 'extract-none', expectText: ['뽑을 일정이 없어요', '다시 하기', '직접 추가'], noText: ['이렇게 들었어요', '붙여 넣은 글'], fulfill: FAKE_EXTRACT({ results: [{ status: 'READY' }] }),
+        actions: [...SEND_TEXT, { shown: true, css: '.extract-status:has-text("뽑을 일정이 없어요")' }, ...EXTRACT_SHAPE],
       },
-      { name: 'extract-failed', expectText: ['음성을 글로 옮기지 못했어요.', '다시 시도', '버리기'], fulfill: FAKE_EXTRACT({ rows: [EXTRACT_STOPPED] }), actions: [OPEN_EXTRACT, { css: '.extract-row' }, EXTRACT_TALL] },
+      { name: 'extract-failed', expectText: ['음성을 글로 옮기지 못했어요.', '다시 시도', '버리기'], fulfill: FAKE_EXTRACT({ rows: [EXTRACT_STOPPED] }), actions: [OPEN_EXTRACT, { css: '.extract-row' }, ...EXTRACT_SHAPE] },
       {
         name: 'extract-day-limit', only: 'mobile', expectText: '오늘은 더 뽑을 수 없어요. 내일 다시 해 주세요.', noText: ['다시 보내기'],
         fulfill: FAKE_EXTRACT({ refuse: { status: 429, code: 'PLAN058', detail: '지어낸 까닭' } }), actions: SEND_TEXT,
       },
+      /* 보내는 중에 닫은 뒤 하루 한도로 거절되면 알림이 까닭을 말하고, 다시 연 창에 보낸 글이 있다 */
       {
-        name: 'extract-left', expectText: ['아직 끝나지 않은 것', '확인할 일정 3개', '찾지 못하고 멈췄어요', '새로 추가'], fulfill: FAKE_EXTRACT({ rows: [EXTRACT_CARDS, EXTRACT_STOPPED] }),
-        actions: [{ shown: true, css: '.extract-count:has-text("2")' }, OPEN_EXTRACT, EXTRACT_TALL],
+        name: 'extract-day-limit-closed', only: 'mobile', expectText: '오늘은 더 뽑을 수 없어요. 내일 다시 해 주세요.', noText: ['다시 보내기', '적던 내용을 버릴까요?'],
+        fulfill: FAKE_EXTRACT({ refuse: { status: 429, code: 'PLAN058', detail: '지어낸 까닭' }, refuseAfter: 2000 }),
+        actions: [
+          ...SEND_TEXT, { press: 'Escape' }, { shown: true, css: '.mw-toast:has-text("오늘은 더 뽑을 수 없어요")' }, OPEN_EXTRACT,
+          { valueIs: ['#extract-text', EXTRACT_TEXT] }, { shown: true, css: '.extract-body [role="alert"]:has-text("오늘은 더 뽑을 수 없어요")' },
+        ],
+      },
+      /* 마이크를 거절당했고, 권한이 바뀐 것을 알 수 없는 브라우저 */
+      {
+        name: 'extract-no-mic', only: 'mobile', expectText: ['마이크를 쓸 수 없게 되어 있어요', '다시 확인', '음성 파일 고르기'], noText: ['녹음하기'], fulfill: [NO_MIC, ...FAKE_EXTRACT()],
+        actions: [OPEN_EXTRACT, { click: '녹음하기' }, { shown: true, css: '.extract-no-mic button' }, ...EXTRACT_SHAPE],
+      },
+      {
+        name: 'extract-left', expectText: ['아직 끝나지 않은 것', '확인할 일정 3개', '뽑지 못하고 멈췄어요', '새로 추가'], fulfill: FAKE_EXTRACT({ rows: [EXTRACT_CARDS, EXTRACT_STOPPED] }),
+        actions: [{ shown: true, css: '.extract-count:has-text("2")' }, OPEN_EXTRACT, ...EXTRACT_SHAPE],
       },
       /* 저장하지 못하면 알리고 스위치가 돌아온다. 패널을 연 채 안내를 닫을 수 있다. 전체 페이지로 찍으면 화면 크기가 바뀌며 toast가 나타나는 움직임이 다시 돌아 흐리게 찍히므로 보이는 화면만 찍는다 */
       {
@@ -4805,6 +4834,29 @@ async function expectTall(page, { css, min, widths }) {
   await page.setViewportSize(before);
 }
 
+/* 폭마다 css 와 그 안의 요소가 창([role="dialog"])의 안쪽(여백과 스크롤바를 뺀) 폭에 드는지. 다 본 뒤 원래 폭으로 돌린다 */
+async function expectFits(page, { css, widths }) {
+  const before = page.viewportSize();
+  for (const width of widths) {
+    await page.setViewportSize({ ...before, width });
+    const out = await page.locator(css).first().evaluate((body) => {
+      const dialog = body.closest('[role="dialog"]');
+      const style = getComputedStyle(dialog);
+      const from = dialog.getBoundingClientRect().left + dialog.clientLeft - dialog.scrollLeft;
+      const left = from + parseFloat(style.paddingLeft);
+      const right = from + dialog.clientWidth - parseFloat(style.paddingRight);
+      const wide = [body, ...body.querySelectorAll('*')].filter((el) => {
+        const r = el.getBoundingClientRect();
+        return r.width > 0 && (r.left < left - 1 || r.right > right + 1);
+      }).map((el) => `${el.tagName.toLowerCase()}.${el.className}`);
+      if (dialog.scrollWidth > dialog.clientWidth) wide.push(`창 ${dialog.scrollWidth} > ${dialog.clientWidth}`);
+      return wide;
+    });
+    if (out.length) throw new Error(`폭 ${width}에서 창의 안쪽을 넘는다: ${out.slice(0, 5).join(', ')}`);
+  }
+  await page.setViewportSize(before);
+}
+
 /* 지금 포커스가 글이 text인 요소에 있는지 */
 async function expectFocused(page, text) {
   const now = await page.evaluate(() => {
@@ -4988,6 +5040,7 @@ async function act(page, a, variant) {
   if (a.scrollAt) return checkScroll(page, a.scrollAt);
   if (a.focusedOn) return expectFocusedOn(page, a.focusedOn);
   if (a.tall) return expectTall(page, a.tall);
+  if (a.fits) return expectFits(page, a.fits);
   if (a.focus) return page.locator(a.focus).first().focus({ timeout: 5000 });
   if (a.fill) return page.locator(a.fill[0]).first().fill(a.fill[1], { timeout: 5000 });
   if (a.paste) {

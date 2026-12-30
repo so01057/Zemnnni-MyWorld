@@ -4,6 +4,7 @@
  * @작성일 : 2026-12-30
  * @설명 : 일정을 뽑을 자료를 고르는 첫 화면(사진, 음성, 글)과 녹음 화면. 꺼진 길은 보이지 않는다.
  */
+import AlbumWarning from './AlbumWarning.jsx';
 import { AUDIO_ACCEPT } from './extraction.js';
 import { PHOTO_ACCEPT } from './dayPhotos.js';
 import { timeText } from './recorder.js';
@@ -20,10 +21,11 @@ export function FilePick({ accept, label, className = 'btn-secondary', onPick })
 
 /*
  * access       { image, audio, text }
- * noMic        녹음할 수 없는 까닭. 있으면 녹음 단추를 빼고 파일 고르기만 남긴다
+ * recorder     useRecorder의 결과. 녹음할 수 없으면 까닭을 보이고 녹음 단추를 뺀다
  * onFile(kind, file), onRecord(), onText()
  */
-export function ExtractStart({ access, noMic, onFile, onRecord, onText }) {
+export function ExtractStart({ access, recorder, onFile, onRecord, onText }) {
+  const noMic = recorder.status === 'blocked';
   return (
     <ul className="extract-ways">
       {access.image && (
@@ -37,7 +39,12 @@ export function ExtractStart({ access, noMic, onFile, onRecord, onText }) {
         <li>
           <h3>음성</h3>
           <p className="extract-hint">3분, 10MB까지</p>
-          {noMic && <p className="extract-hint" role="alert">{noMic}</p>}
+          {noMic && (
+            <div className="extract-unread extract-no-mic">
+              <AlbumWarning>{recorder.reason}</AlbumWarning>
+              {recorder.canCheck && <button type="button" className="btn-secondary" aria-disabled={recorder.checking} onClick={recorder.checking ? undefined : recorder.check}>다시 확인</button>}
+            </div>
+          )}
           <div className="extract-way-actions">
             {!noMic && <button type="button" className="btn-secondary" onClick={onRecord}>녹음하기</button>}
             <FilePick accept={AUDIO_ACCEPT} label="음성 파일 고르기" onPick={(file) => onFile('audio', file)} />

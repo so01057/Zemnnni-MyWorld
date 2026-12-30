@@ -2,7 +2,7 @@
  * @작성자 : zemnnni
  * @파일명 : ExtractWindow
  * @작성일 : 2026-12-30
- * @설명 : 사진·음성·글로 일정을 추가하는 창. 자료를 골라 보내고, 찾은 일정을 카드로 확인한다. 상태와 서버 호출은 useExtractions(App)에 있어
+ * @설명 : 사진·음성·글로 일정을 추가하는 창. 자료를 골라 보내고, 뽑은 일정을 카드로 확인한다. 상태와 서버 호출은 useExtractions(App)에 있어
  *        창을 닫아도 이어진다. 열면 남은 것이 있을 때는 목록부터, 없으면 고르기부터 보인다.
  *
  * Props:
@@ -47,11 +47,17 @@ function MaterialPreview({ kind, file }) {
     : <audio className="extract-audio" controls src={url} aria-label="보낼 음성" />;
 }
 
-function DiscardRecordingDialog({ onKeep, onDiscard }) {
+const DISCARD = {
+  recording: ['녹음한 것을 버릴까요?', '보내지 않은 녹음은 사라져요.'],
+  image: ['고른 사진을 버릴까요?', '아직 보내지 않았어요. 기기에 있는 사진은 그대로예요.'],
+  audio: ['고른 음성을 버릴까요?', '아직 보내지 않았어요. 기기에 있는 파일은 그대로예요.'],
+};
+function DiscardMaterialDialog({ what, onKeep, onDiscard }) {
+  const [title, body] = DISCARD[what];
   useBackClose(onKeep);
   return (
     <Dialog
-      title="녹음한 것을 버릴까요?" describedBy="discard-recording-body" onClose={onKeep}
+      title={title} describedBy="discard-material-body" onClose={onKeep}
       actions={(
         <>
           <button type="button" className="btn-secondary" onClick={onKeep}>계속하기</button>
@@ -59,22 +65,28 @@ function DiscardRecordingDialog({ onKeep, onDiscard }) {
         </>
       )}
     >
-      <p id="discard-recording-body" className="album-delete-body">보내지 않은 녹음은 사라져요.</p>
+      <p id="discard-material-body" className="album-delete-body">{body}</p>
     </Dialog>
   );
 }
 
 export default function ExtractWindow({ extractions, calendars, visibleIds, editing, onEdit, onShowEvent, onAddManually, onClose }) {
-  const { access, list, listFailed, rows, sending, notes } = extractions;
+  const { access, list, listFailed, rows, notes } = extractions;
+  /* 닫아 둔 사이 다시 보낼 수 없게 거절된 글. 까닭과 함께 입력 칸에 돌려놓는다 */
+  const [refused] = useState(() => {
+    const last = extractions.sending;
+    return last?.status === 'failed' && !last.again && last.material.kind === 'text' ? last : null;
+  });
+  const sending = extractions.sending === refused ? null : extractions.sending;
   /* 'home'은 남은 것이 있으면 목록, 없으면 고르기다 */
-  const [view, setView] = useState({ name: 'home' }); /* 'home' | 'start' | 'ready' | 'record' | 'text' | 'result'(id) */
+  const [view, setView] = useState({ name: refused ? 'text' : 'home' }); /* 'home' | 'start' | 'ready' | 'record' | 'text' | 'result'(id) */
   const [material, setMaterial] = useState(null); /* 고른 파일 { kind, file, uploadKey } */
-  const [text, setText] = useState('');
-  const [warning, setWarning] = useState('');
+  const [text, setText] = useState(refused?.material.text ?? '');
+  const [warning, setWarning] = useState(refused?.message ?? '');
   const [picks, setPicks] = useState({}); /* 캘린더가 빈 후보마다 고른 캘린더 */
   const [busy, setBusy] = useState(''); /* 처리 중인 후보의 id나 'all', 'extraction' */
   const [ended, setEnded] = useState([]); /* 다시 시도가 거절된 뽑기 */
-  const [asking, setAsking] = useState(null); /* 버릴지 묻는 창 { what: 'text' | 'recording', next } */
+  const [asking, setAsking] = useState(null); /* 버릴지 묻는 창 { what: 'text' | DISCARD의 이름, next } */
   /* 이 창에서 저장하는 동안 기본 캘린더가 바뀌지 않게 연 때의 값을 쓴다 */
   const [remembered] = useState(() => readLastCalendar(getSafeLocalStorage()));
   const recorder = useRecorder();
@@ -82,16 +94,18 @@ export default function ExtractWindow({ extractions, calendars, visibleIds, edit
   const touched = useRef(null); /* 마지막으로 누른 카드 */
   useHeldEscape();
 
-  const { open, leave } = extractions;
+  const { open, leave, dropSending } = extractions;
   useEffect(() => {
     open();
+    if (refused) dropSending();
     return leave;
-  }, [open, leave]);
+  }, [open, leave, dropSending, refused]);
 
   const extraction = view.name === 'result' ? list?.find((x) => x.id === view.id) : undefined;
   const nameNow = () => {
     if (sending) return 'sending';
-    if (view.name === 'record' && recorder.status === 'blocked') return 'start';
+    /* 녹음할 수 없거나, 막혔다가 풀려 다시 시작할 수 있다 */
+    if (view.name === 'record' && ['blocked', 'idle'].includes(recorder.status)) return 'start';
     if (view.name !== 'home' && (view.name !== 'result' || extraction)) return view.name;
     if (!list && !listFailed) return 'loading';
     return rows.length > 0 ? 'list' : 'start';
@@ -113,6 +127,7 @@ export default function ExtractWindow({ extractions, calendars, visibleIds, edit
   const isRecorded = recorder.status === 'recording' || recorder.status === 'done';
   const requestClose = () => {
     if (!sending && isRecorded) return discardThen('recording', onClose);
+    if (name === 'ready') return discardThen(material.kind, onClose);
     if (!sending && text.trim()) return discardThen('text', onClose);
     return onClose();
   };
@@ -132,8 +147,12 @@ export default function ExtractWindow({ extractions, calendars, visibleIds, edit
   };
   /* 보내지 못한 것을 두고 돌아간다. 적은 글은 고칠 수 있게 남긴다 */
   const leaveSending = () => {
-    extractions.dropSending();
-    if (view.name === 'text') return;
+    dropSending();
+    if (sending.material.kind === 'text') {
+      setText(sending.material.text);
+      go({ name: 'text' });
+      return;
+    }
     recorder.reset();
     setMaterial(null);
     go({ name: view.name === 'home' ? 'home' : 'start' });
@@ -237,7 +256,7 @@ export default function ExtractWindow({ extractions, calendars, visibleIds, edit
                 </div>
               )}
               <ExtractStart
-                access={access} noMic={recorder.status === 'blocked' ? recorder.reason : ''} onFile={pickFile} onText={() => go({ name: 'text' })}
+                access={access} recorder={recorder} onFile={pickFile} onText={() => go({ name: 'text' })}
                 onRecord={() => { go({ name: 'record' }); recorder.start(); }}
               />
             </>
@@ -251,7 +270,7 @@ export default function ExtractWindow({ extractions, calendars, visibleIds, edit
 
           {name === 'ready' && (
             <>
-              <p className="extract-status">{material.kind === 'image' ? '이 사진에서 일정을 찾을까요?' : '이 음성에서 일정을 찾을까요?'}</p>
+              <p className="extract-status">{material.kind === 'image' ? '이 사진에서 일정을 뽑을까요?' : '이 음성에서 일정을 뽑을까요?'}</p>
               <MaterialPreview kind={material.kind} file={material.file} />
               {material.kind === 'audio' && <p className="extract-hint">음성은 글로 바꾼 뒤 그 글만 Claude로 보내져요.</p>}
               <div className="extract-actions">
@@ -313,12 +332,12 @@ export default function ExtractWindow({ extractions, calendars, visibleIds, edit
           )}
 
           {name !== 'result' && warning && <AlbumWarning>{warning}</AlbumWarning>}
-          {backToList && ['start', 'result'].includes(name) && <button type="button" className="btn-ghost extract-back" disabled={busy !== ''} onClick={() => go({ name: 'home' })}>남은 것 보기</button>}
+          {backToList && ['start', 'result'].includes(name) && <button type="button" className="btn-ghost extract-back" aria-disabled={busy !== ''} onClick={busy ? undefined : () => go({ name: 'home' })}>남은 것 보기</button>}
           <p className="extract-privacy">사진·글과 내 캘린더 이름이 Claude(Anthropic)로 보내져요.</p>
         </div>
       </PlanModal>
       {asking?.what === 'text' && <DiscardDraftDialog onKeep={() => setAsking(null)} onDiscard={asking.next} />}
-      {asking?.what === 'recording' && <DiscardRecordingDialog onKeep={() => setAsking(null)} onDiscard={() => { setAsking(null); asking.next(); }} />}
+      {asking && asking.what !== 'text' && <DiscardMaterialDialog what={asking.what} onKeep={() => setAsking(null)} onDiscard={() => { setAsking(null); asking.next(); }} />}
     </>
   );
 }

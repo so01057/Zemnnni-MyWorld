@@ -10,7 +10,7 @@
  *   calendarId   저장할 캘린더. 없으면 null
  *   needsPick    후보의 캘린더가 비어 있어 여기서 고르는지
  *   note         실패했을 때의 안내
- *   busy         창이 처리 중인지, saving 이 카드를 저장하는 중인지
+ *   busy         창이 처리 중인지(단추는 포커스를 잃지 않게 disabled 대신 aria-disabled로 막는다), saving 이 카드를 저장하는 중인지
  *   onPick(캘린더 id), onSave(), onEdit(), onDiscard(), onShow()
  */
 import AlbumWarning from './AlbumWarning.jsx';
@@ -27,7 +27,7 @@ export default function ExtractCard({ item, calendars, calendarId, needsPick, no
         <h3 className="extract-card-title" id={titleId}>{item.title}</h3>
         <div className="extract-saved">
           <p className="extract-saved-text">저장했어요</p>
-          <button type="button" className="btn-secondary" aria-describedby={titleId} disabled={busy} onClick={onShow}>달력에서 보기</button>
+          <button type="button" className="btn-secondary" aria-describedby={titleId} aria-disabled={busy} onClick={busy ? undefined : onShow}>달력에서 보기</button>
         </div>
         {note && <AlbumWarning>{note}</AlbumWarning>}
       </li>
@@ -56,9 +56,9 @@ export default function ExtractCard({ item, calendars, calendarId, needsPick, no
       </dl>
       {note && <AlbumWarning>{note}</AlbumWarning>}
       <div className="extract-card-actions">
-        <button type="button" className="btn-danger" aria-describedby={titleId} disabled={busy} onClick={onDiscard}>버리기</button>
-        <button type="button" className="btn-secondary" aria-describedby={titleId} disabled={busy} onClick={onEdit}>수정</button>
-        <button type="button" className="btn-primary" aria-describedby={titleId} disabled={busy} onClick={onSave}>{saving ? '저장 중…' : '저장'}</button>
+        <button type="button" className="btn-danger" aria-describedby={titleId} aria-disabled={busy} onClick={busy ? undefined : onDiscard}>버리기</button>
+        <button type="button" className="btn-secondary" aria-describedby={titleId} aria-disabled={busy} onClick={busy ? undefined : onEdit}>고치기</button>
+        <button type="button" className="btn-primary" aria-describedby={titleId} aria-disabled={busy} onClick={busy ? undefined : onSave}>{saving ? '저장 중…' : '저장'}</button>
       </div>
     </li>
   );
