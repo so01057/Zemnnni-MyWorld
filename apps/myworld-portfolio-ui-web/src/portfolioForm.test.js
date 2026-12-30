@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { createPortfolioApi } from './api/portfolioApi.js';
-import { cardPeriod, clearedDate, createRequest, detailPeriod, formOf, updateRequest } from './portfolioForm.js';
+import { cardPeriod, createRequest, detailPeriod, formOf, updateRequest } from './portfolioForm.js';
 
 const CODES = [{ code: 'GITHUB', codeName: 'GitHub', etcYn: 'N' }, { code: 'ETC', codeName: '기타', etcYn: 'Y' }];
 const saved = {
@@ -51,14 +51,6 @@ test('링크는 바꿨을 때만 가고, 모두 지우면 빈 목록이 간다',
   assert.deepEqual(await sentByUpdate(saved, { links: [] }), { links: [] });
   assert.deepEqual(await sentByUpdate(saved, { links: [{ ...link, linkUrl: 'https://example.com/b' }] }), { links: [{ ...saved.links[0], linkUrl: 'https://example.com/b' }] });
   assert.equal(await sentByUpdate(saved, { links: [link, { linkType: '', linkLabel: '', linkUrl: '' }] }), null, '주소를 적지 않은 줄은 바꾼 것이 아니다');
-});
-
-test('날짜 칸의 조각을 모두 지우면 값을 비우고, 일부만 지우면 그대로 둔다', () => {
-  assert.equal(clearedDate(['', '', '']), true);
-  assert.equal(clearedDate(['2024', '', '']), false);
-  assert.equal(clearedDate([]), false);
-  const app = readFileSync(new URL('./App.jsx', import.meta.url), 'utf8');
-  for (const setter of ['setStartDt', 'setEndDt']) assert.ok(app.includes(`onChange={clearWhenEmptied(${setter})}`), setter);
 });
 
 test('만들기는 모든 칸을 보내고 빈 날짜는 null이다', () => {

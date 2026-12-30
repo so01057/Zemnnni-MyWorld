@@ -2,6 +2,7 @@ package com.zemnnni.auth.domain.user.service;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.zemnnni.auth.domain.apikey.service.ApiKeyService;
 import com.zemnnni.auth.domain.auth.support.LogoutTimeRecorder;
 import com.zemnnni.auth.domain.auth.support.UserRowLock;
 import com.zemnnni.auth.domain.user.controller.UserController;
@@ -121,6 +122,7 @@ class ConcurrentRegisterPostgresTest {
 
     @MockBean private UserWithdrawalService userWithdrawalService;
     @MockBean private LogoutTimeRecorder logoutTimeRecorder;
+    @MockBean private ApiKeyService apiKeyService;
 
     private final ObjectMapper objectMapper = new ObjectMapper();
 

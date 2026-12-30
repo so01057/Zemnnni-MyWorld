@@ -1,6 +1,7 @@
 package com.zemnnni.auth.domain.user.service;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.zemnnni.auth.domain.apikey.service.ApiKeyService;
 import com.zemnnni.auth.domain.auth.controller.AuthController;
 import com.zemnnni.auth.domain.auth.service.AuthService;
 import com.zemnnni.auth.domain.auth.service.RefreshTokenService;
@@ -107,6 +108,7 @@ class NewLoginIdTest {
     @MockBean private SystemSettingService settingService;
     @MockBean private StringRedisTemplate stringRedisTemplate;
     @MockBean private UserWithdrawalService userWithdrawalService;
+    @MockBean private ApiKeyService apiKeyService;
 
     private final ObjectMapper objectMapper = new ObjectMapper();
     private MockMvc mockMvc;
