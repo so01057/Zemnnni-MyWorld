@@ -35,7 +35,7 @@
 #   - 새 덤프가 남아 있는 하루치 백업 가운데 가장 큰 것의 절반보다 작으면(표는 있는데 줄이 사라진 DB 일 수 있다) 새 파일은
 #     두되 그 서비스의 옛것을 하나도 지우지 않고 실패로 끝난다. 달마다 첫 것으로만 남은 파일과는 견주지 않는다.
 #     정말로 줄어든 것이면 BACKUP_ACCEPT_SMALLER="plan=20270103" 처럼 작아진 첫 날을 적는다(여럿이면 빈칸으로 잇는다).
-#     그 날보다 앞의 백업과는 견주지 않는다. 그 뒤에 또 작아지는 것은 계속 잡으므로 지우는 것을 잊어도 된다.
+#     없는 날이나 내일(한국 시각)보다 뒤의 날은 쓰지 않는다. 그 날보다 앞의 백업과는 견주지 않는다. 그 뒤에 또 작아지는 것은 계속 잡으므로 지우는 것을 잊어도 된다.
 #   - 어느 키로 잠갔는지 공개키의 지문을 로그와 기록에 적는다.
 #
 # 환경 변수: <서비스>_DB_URL, <서비스>_DB_USERNAME, <서비스>_DB_PASSWORD (dump), BACKUP_ACCEPT_SMALLER (store).
@@ -62,6 +62,7 @@ DUMP_TIMEOUT="${DUMP_TIMEOUT:-480}"
 NOW=""
 WORK=""
 KEY_FPR=""
+declare -A ACCEPT=()
 PROBLEMS=""
 
 say() { printf '%s\n' "$*"; }
@@ -269,12 +270,22 @@ store_one() {
   return 1
 }
 
-# BACKUP_ACCEPT_SMALLER 에서 서비스 $1 의 날(YYYYMMDD)을 ACCEPT_FROM 에 담는다. 없으면 빈 글.
-accept_from() {
-  local item
-  ACCEPT_FROM=""
+# BACKUP_ACCEPT_SMALLER 를 읽어 ACCEPT[서비스] 에 날(YYYYMMDD)을 담는다. 쓸 수 없는 것은 주의를 찍고 담지 않는다.
+# 내일(한국 시각)보다 뒤의 날은 받지 않는다: 그 날이 올 때까지 어떤 백업과도 견주지 않게 되어 크기 확인이 꺼진다.
+read_accept() {
+  local item svc day tomorrow
+  tomorrow=$(date -u -d "@$((NOW + 32400 + 86400))" +%Y%m%d) || die "시각을 풀지 못했다."
   for item in ${BACKUP_ACCEPT_SMALLER:-}; do
-    if [[ $item =~ ^([a-z]+)=(20[0-9]{6})$ ]] && [ "${BASH_REMATCH[1]}" = "$1" ]; then ACCEPT_FROM=${BASH_REMATCH[2]}; fi
+    if [[ ! $item =~ ^([a-z]+)=(20[0-9]{6})$ ]] || [[ " $SERVICES " != *" ${BASH_REMATCH[1]} "* ]]; then
+      say "  주의: BACKUP_ACCEPT_SMALLER 에 <서비스>=YYYYMMDD 꼴이 아니거나 모르는 서비스인 것이 있다. 그것은 쓰지 않는다."
+      continue
+    fi
+    svc=${BASH_REMATCH[1]} day=${BASH_REMATCH[2]}
+    if [[ $day > $tomorrow ]] || [ "$(date -u -d "$day" +%Y%m%d 2>/dev/null)" != "$day" ]; then
+      say "  주의: $svc: BACKUP_ACCEPT_SMALLER 의 날 $day 은 없는 날이거나 내일보다 뒤다. 쓰지 않고 크기를 그대로 견준다."
+      continue
+    fi
+    ACCEPT[$svc]=$day
   done
 }
 
@@ -284,6 +295,7 @@ prune() {
   local re="^$1-(20[2-9][0-9](0[1-9]|1[0-2]))(0[1-9]|[12][0-9]|3[01])-[0-9]{6}\.dump\.gpg$"
   local -a files=() days=() firsts=() doomed=() sizes=()
   local -A keep_day=() keep_file=()
+  local accept=${ACCEPT[$1]:-}
   P_KEPT=0 P_GONE=0
   # LC_ALL=C 의 글자 순서가 곧 시각 순서다.
   for path in "$dir"/*; do
@@ -306,7 +318,6 @@ prune() {
   for ((i = i > 0 ? i : 0; i < ${#days[@]}; i++)); do keep_day[${days[i]}]=y; done
   i=$((${#firsts[@]} - KEEP_MONTHS))
   for ((i = i > 0 ? i : 0; i < ${#firsts[@]}; i++)); do keep_file[${firsts[i]}]=y; done
-  accept_from "$svc"
   mapfile -t sizes < <(cd "$dir" && stat -c %s -- "${files[@]}" 2>/dev/null)
   if [ "${#sizes[@]}" != "$P_KEPT" ]; then problem "$svc: 백업의 크기를 읽지 못했다. 옛것을 지우지 않았다"; return 1; fi
   for ((i = 0; i < P_KEPT; i++)); do
@@ -318,7 +329,7 @@ prune() {
       doomed+=("$name")
     fi
     if [ "$name" = "$new" ]; then continue; fi
-    if [ -n "$ACCEPT_FROM" ] && [[ $day < $ACCEPT_FROM ]]; then
+    if [ -n "$accept" ] && [[ $day < $accept ]]; then
       if [ "$size" -gt "$ignored" ]; then ignored=$size; fi
     elif [ "$size" -gt "$biggest" ]; then biggest=$size
     fi
@@ -328,7 +339,7 @@ prune() {
     return 1
   fi
   if [ $((S_SIZE * 2)) -lt "$ignored" ]; then
-    say "  주의: $svc: 새 백업(${S_SIZE}B)이 $ACCEPT_FROM 앞의 것(${ignored}B)의 절반보다 작다. BACKUP_ACCEPT_SMALLER 에 적혀 있어 받아들인다."
+    say "  주의: $svc: 새 백업(${S_SIZE}B)이 $accept 앞의 것(${ignored}B)의 절반보다 작다. BACKUP_ACCEPT_SMALLER 에 적혀 있어 받아들인다."
   fi
   if [ "${files[P_KEPT - 1]}" != "$new" ]; then
     say "  주의: $svc: 방금 쓴 것이 가장 뒤 날짜의 백업이 아니다(시계를 본다). 옛것을 지우지 않았다."
@@ -358,7 +369,7 @@ prune() {
 }
 
 cmd_store() {
-  local svc stamp started failed=0 count=0 summary="" record line item
+  local svc stamp started failed=0 count=0 summary="" record line
   preflight
   trap cleanup EXIT
   trap 'exit 1' INT TERM HUP PIPE
@@ -369,11 +380,7 @@ cmd_store() {
   if [ -f "$STAGE/key.fpr" ]; then IFS= read -r KEY_FPR < "$STAGE/key.fpr" || true; fi
   [[ $KEY_FPR =~ ^([0-9A-F]{40}|[0-9A-F]{64})$ ]] || die "덤프 단계가 적은 키 지문이 없다. 아무것도 두지 않았다."
   say "== 둘째 디스크에 두기 (키 지문 $KEY_FPR)"
-  for item in ${BACKUP_ACCEPT_SMALLER:-}; do
-    if [[ ! $item =~ ^([a-z]+)=20[0-9]{6}$ ]] || [[ " $SERVICES " != *" ${BASH_REMATCH[1]} "* ]]; then
-      say "  주의: BACKUP_ACCEPT_SMALLER 에 <서비스>=YYYYMMDD 꼴이 아니거나 모르는 서비스인 것이 있다. 그것은 쓰지 않는다."
-    fi
-  done
+  read_accept
   for svc in $SERVICES; do
     started=$SECONDS
     if store_one "$svc" "$svc-$stamp.dump.gpg"; then
