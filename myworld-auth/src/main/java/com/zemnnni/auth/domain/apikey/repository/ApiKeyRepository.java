@@ -12,6 +12,7 @@ import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDateTime;
 import java.util.List;
@@ -36,6 +37,15 @@ public interface ApiKeyRepository extends JpaRepository<ApiKey, String> {
     @Modifying
     @Query("UPDATE ApiKey k SET k.lastUsedDt = :usedDt WHERE k.id = :id AND (k.lastUsedDt IS NULL OR k.lastUsedDt < :usedDt)")
     int updateLastUsedDt(@Param("id") String id, @Param("usedDt") LocalDateTime usedDt);
+
+    /* 만들어졌다는 알림을 아직 보내지 못한 키, 오래된 것부터 */
+    List<ApiKey> findTop100ByNotifiedDtIsNullOrderByCreateDtAscIdAsc();
+
+    /* 알림을 보낸 시각을 적는다. 사용자가 고친 것이 아니라서 수정자와 수정일시는 그대로 둔다 */
+    @Transactional
+    @Modifying
+    @Query("UPDATE ApiKey k SET k.notifiedDt = :notifiedDt WHERE k.id = :id")
+    int updateNotifiedDt(@Param("id") String id, @Param("notifiedDt") LocalDateTime notifiedDt);
 
     /* 정리 배치가 지울 끊은 키의 id를 limit개까지 고르고 그 행을 잠근다. 다른 트랜잭션이 잠근 행은 기다리지 않고 건너뛴다 */
     @Query(value = "SELECT k.id FROM auth_api_key k WHERE k.revoked_dt < :revokedBefore"

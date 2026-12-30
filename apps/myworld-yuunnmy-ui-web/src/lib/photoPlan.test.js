@@ -27,6 +27,7 @@ test('칸 이름·모양·원', () => {
   assert.equal(slotLabel({ kind: '음식', menu: '지어낸 국수' }), '음식 · 지어낸 국수');
   assert.equal(slotLabel({ kind: '음식', menu: '모름' }), '음식 · 메뉴 모름');
   assert.equal(slotLabel({ kind: '외관' }), '외관');
+  assert.equal(slotLabel({ kind: '밑반찬' }), '밑반찬');
   assert.equal(shapeLabel({ shape: 'image', files: ['a'] }), '낱장');
   assert.equal(shapeLabel({ shape: 'imageGroup', files: ['a', 'b'] }), '콜라주 2장');
   assert.equal(shapeLabel({ shape: 'imageStrip', files: ['a', 'b', 'c', 'd'] }), '슬라이드 4장');

@@ -13,7 +13,7 @@
  *        응답은 지금 목록에서 그 칸만 덮는다(늦게 온 캡션 응답이 그 사이 바꾼 메뉴를 옛 값으로 되돌리지 않게). 한 사진의 같은 칸 PATCH는 차례로 보낸다(lib/serial.js).
  *        사진 분석(T-40bm, 서버 T-40bk): "사진 분석" 버튼(POST photos/analyze, 이미 분석이 있으면 확인 창)과 상태(분석 중·완료·일부 못 함).
  *        분석 중에는 몇 초마다 리뷰를 읽어 분석 칸만 옮기고(lib/photoGroups.js mergeAnalysis), 진척 없이 오래 지나면 멈춘다. 숨은 탭에서는 읽지 않는다.
- *        분석이 있으면 "종류별"로 묶어 보인다(외관·내부·메뉴판·메뉴별 음식·기타, 접고 펴기). 사진마다 종류 select·메뉴 select(T-40be와 같은 것)·
+ *        분석이 있으면 "종류별"로 묶어 보인다(외관·내부·메뉴판·밑반찬·메뉴별 음식·기타, 접고 펴기). 사진마다 종류 select·메뉴 select(T-40be와 같은 것)·
  *        점수 별·한 줄 설명, 사람이 고친 값은 "직접 고침". 종류는 바꾸면 바로 PATCH kind. "올린 순서" 보기는 예전 그대로(순서 바꾸기·캡션).
  *        vlog는 찍은 시각을 모르는 사진에만 "찍은 시각 없음"을 붙이고, 사진 안내가 그런 사진이 놓이는 자리를 말한다(T-128f, lib/vlog.js photoTimeHint).
  *        순서·종류·메뉴·캡션·지우기는 보내면서 lib/photoSaves.js에 적어 초안이 기다리게 한다(T-128j). 초안을 시작하는 동안(starting)에는 캡션 말고는 막고 이유를 보인다. 서버의 상태를 읽지 못했으면(unread) 이유가 그 말로 바뀐다(T-128k).
@@ -24,7 +24,7 @@ import { absolute } from '../api.js';
 import { errorText } from '../lib/messages.js';
 import {
   ANALYZE_POLL_MS, ANALYZE_STALL_MS, KIND_LABELS, analyzeCalls, KIND_OPTIONS, analysisStatus, analysisStatusText, isAnalyzed, mergeAnalysis, ownerEdited, photoGroups,
-  photoKindBody, photoNote, resolvePhoto, scoreStars,
+  knownKind, photoKindBody, photoNote, resolvePhoto, scoreStars,
 } from '../lib/photoGroups.js';
 import { PHOTO_MENU_HINT, photoMenuBody, photoMenuOptions, photoMenuSavedText, photoMenuTag, photoMenuValue } from '../lib/photoMenu.js';
 import { photoSaves } from '../lib/photoSaves.js';
@@ -83,14 +83,14 @@ function PhotoMenuSelect({ photo, index, menus, disabled, starting, pending, hin
   );
 }
 
-/* 사진 하나의 종류 고르기. "AI가 판단"(사람 값 풀기)과 다섯 종류. 확정 뒤에는 글로만 */
+/* 사진 하나의 종류 고르기. "AI가 판단"(사람 값 풀기)과 여섯 종류. 확정 뒤에는 글로만 */
 function PhotoKindSelect({ photo, index, disabled, starting, pending, onSave }) {
-  const value = pending ?? (photo.kind ?? '');
+  const value = pending ?? knownKind(photo.kind) ?? '';
   if (disabled) {
     const eff = resolvePhoto(photo);
     return eff.kind ? <p className="photo-menu-readonly">종류: {KIND_LABELS[eff.kind]}</p> : null;
   }
-  const guess = isAnalyzed(photo) ? KIND_LABELS[photo.analysis.kind] : null;
+  const guess = isAnalyzed(photo) ? KIND_LABELS[knownKind(photo.analysis.kind)] : null;
   return (
     <label className="photo-menu">
       <span className="photo-menu-label" aria-hidden="true">종류</span>
@@ -423,7 +423,7 @@ export function PhotoManager({ reviews, accessToken, review, queueId, setReview,
       if (document.activeElement?.getAttribute('aria-label') === `${index + 1}번째 사진 종류`) kindFocus.current = `${index + 1}번째 사진 종류`;
       setReview((r) => ({ photos: (r?.photos ?? []).map((p) => (p.photoId === id ? { ...p, kind: kind ?? null } : p)) }));
       clearPending();
-      announce(`${index + 1}번째 사진 종류를 "${kind ? KIND_LABELS[kind] : 'AI가 판단'}"(으)로 정했어요.`);
+      announce(`${index + 1}번째 사진 종류를 "${kind ? KIND_LABELS[knownKind(kind)] : 'AI가 판단'}"(으)로 정했어요.`);
     } catch (e) {
       if (!latest()) return;
       clearPending();

@@ -5,8 +5,8 @@ import com.zemnnni.auth.domain.apikey.dto.ApiKeyCreateResponse;
 import com.zemnnni.auth.domain.apikey.dto.ApiKeyResponse;
 import com.zemnnni.auth.domain.apikey.dto.ApiKeyScopeResponse;
 import com.zemnnni.auth.domain.apikey.service.ApiKeyService;
-import com.zemnnni.auth.domain.apikey.support.ApiKeyCreateLimitException;
 import com.zemnnni.auth.domain.apikey.support.ApiKeyGenerator;
+import com.zemnnni.auth.domain.apikey.support.ApiKeyLimitException;
 import com.zemnnni.auth.global.exception.AuthErrorCode;
 import com.zemnnni.common.auth.AuthUser;
 import com.zemnnni.common.exception.ExceptionHandlingAutoConfiguration;
@@ -85,11 +85,12 @@ class ApiKeyControllerTest {
     @DisplayName("만들면 201이고 답에 원문이 있다")
     void createReturns201() throws Exception {
         given(apiKeyService.create(eq(USER_ID), argThat((ApiKeyCreateRequest request) ->
-                "내 PC".equals(request.getName()) && List.of("notify:send").equals(request.getScopes()))))
+                "내 PC".equals(request.getName()) && List.of("notify:send").equals(request.getScopes())
+                        && "made-up-password".equals(request.getPassword()))))
                 .willReturn(new ApiKeyCreateResponse("key-1", "내 PC", "mwk_test", List.of("notify:send"), "made-up-raw"));
 
         mockMvc.perform(post(PATH).with(login()).contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"name\":\"내 PC\",\"scopes\":[\"notify:send\"]}"))
+                        .content("{\"name\":\"내 PC\",\"scopes\":[\"notify:send\"],\"password\":\"made-up-password\"}"))
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.data.keys()", containsInAnyOrder("id", "name", "keyPrefix", "scopes", "key")))
                 .andExpect(jsonPath("$.data.key").value("made-up-raw"));
@@ -140,7 +141,7 @@ class ApiKeyControllerTest {
     @DisplayName("너무 자주 만들면 429 AUTH056과 Retry-After, 셀 수 없으면 503 AUTH057")
     void createLimit() throws Exception {
         given(apiKeyService.create(any(), any()))
-                .willThrow(new ApiKeyCreateLimitException(120))
+                .willThrow(new ApiKeyLimitException(AuthErrorCode.API_KEY_CREATE_TOO_MANY, 120))
                 .willThrow(new ZemnnniException(AuthErrorCode.API_KEY_CREATE_UNAVAILABLE));
 
         mockMvc.perform(post(PATH).with(login()).contentType(MediaType.APPLICATION_JSON).content("{}"))
@@ -148,6 +149,41 @@ class ApiKeyControllerTest {
                 .andExpect(header().string("Retry-After", "120"));
         mockMvc.perform(post(PATH).with(login()).contentType(MediaType.APPLICATION_JSON).content("{}"))
                 .andExpect(status().isServiceUnavailable()).andExpect(jsonPath("$.code").value("AUTH057"));
+    }
+
+    @Test
+    @DisplayName("비밀번호가 틀리면 400 AUTH058, 비밀번호가 없는 계정은 403 AUTH059, 잇달아 틀리면 429 AUTH060. 답과 로그에 비밀번호가 없다")
+    void passwordErrors(final CapturedOutput output) throws Exception {
+        String sent = "made-up-password";
+        given(apiKeyService.create(any(), any()))
+                .willThrow(new ZemnnniException(AuthErrorCode.API_KEY_PASSWORD_MISMATCH))
+                .willThrow(new ZemnnniException(AuthErrorCode.API_KEY_PASSWORD_ACCOUNT_ONLY))
+                .willThrow(new ApiKeyLimitException(AuthErrorCode.API_KEY_PASSWORD_TOO_MANY, 900));
+        String valid = "{\"name\":\"a\",\"scopes\":[\"notify:send\"],\"password\":\"" + sent + "\"}";
+        String unreadable = "{\"name\":\"a\",\"password\":\"" + sent + "\",\"scopes\":\"x\"}";
+        String wrongType = "{\"name\":\"a\",\"password\":[\"" + sent + "\"]}";
+        StringBuilder answers = new StringBuilder();
+
+        answers.append(rejected(valid, 400, "AUTH058", "비밀번호가 맞지 않아요."));
+        answers.append(rejected(valid, 403, "AUTH059", "비밀번호가 있는 계정만 API 키를 만들 수 있어요."));
+        answers.append(mockMvc.perform(post(PATH).with(login()).contentType(MediaType.APPLICATION_JSON).content(valid))
+                .andExpect(status().isTooManyRequests()).andExpect(jsonPath("$.code").value("AUTH060"))
+                .andExpect(header().string("Retry-After", "900"))
+                .andReturn().getResponse().getContentAsString(StandardCharsets.UTF_8));
+        for (String body : List.of(unreadable, wrongType)) {
+            answers.append(mockMvc.perform(post(PATH).with(login()).contentType(MediaType.APPLICATION_JSON).content(body))
+                    .andExpect(status().isBadRequest())
+                    .andReturn().getResponse().getContentAsString(StandardCharsets.UTF_8));
+        }
+
+        assertThat(answers.toString().contains(sent)).as("답").isFalse();
+        assertThat(output.getAll().contains(sent)).as("로그").isFalse();
+    }
+
+    private String rejected(final String body, final int expectedStatus, final String code, final String detail) throws Exception {
+        return mockMvc.perform(post(PATH).with(login()).contentType(MediaType.APPLICATION_JSON).content(body))
+                .andExpect(status().is(expectedStatus)).andExpect(jsonPath("$.code").value(code)).andExpect(jsonPath("$.detail").value(detail))
+                .andReturn().getResponse().getContentAsString(StandardCharsets.UTF_8);
     }
 
     @Test

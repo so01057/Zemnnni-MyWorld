@@ -2,7 +2,7 @@
  * @작성자 : jaemin.shin
  * @파일명 : HeaderSanitizerFilter
  * @작성일 : 2026-06-02
- * @설명 : 외부 유입 HTTP 요청 헤더에서 게이트웨이만 붙이는 식별 헤더(X-User-*, X-Auth-Method, X-Api-Key-Id)를 세척하여 인젝션을 방어하는 전방 필터
+ * @설명 : 외부 유입 HTTP 요청 헤더에서 게이트웨이만 붙이는 식별 헤더(X-User-*, X-Auth-Method, X-Api-Key-Id)를 세척하여 인젝션을 방어하고, Connection에는 연결 관리용 이름만 남기는 전방 필터
  */
 package com.zemnnni.gateway.filter;
 
@@ -17,6 +17,8 @@ import org.springframework.web.server.ServerWebExchange;
 import reactor.core.publisher.Mono;
 
 import java.util.List;
+import java.util.Locale;
+import java.util.Set;
 
 @Component
 public class HeaderSanitizerFilter implements GlobalFilter, Ordered {
@@ -25,17 +27,19 @@ public class HeaderSanitizerFilter implements GlobalFilter, Ordered {
     private static final List<String> IDENTITY_HEADERS = List.of(AuthConstants.HEADER_USER_ID, AuthConstants.HEADER_USER_ROLE,
             JwtAuthorizationFilter.HEADER_USER_TOKEN_IAT, JwtAuthorizationFilter.HEADER_USER_TOKEN_EXP,
             JwtAuthorizationFilter.HEADER_AUTH_METHOD, JwtAuthorizationFilter.HEADER_API_KEY_ID);
+    /* Connection에 남기는 연결 관리용 이름 */
+    private static final Set<String> KEPT_CONNECTION_OPTIONS = Set.of("close", "keep-alive", "upgrade");
 
     @Override
     public Mono<Void> filter(ServerWebExchange exchange, GatewayFilterChain chain) {
         ServerHttpRequest request = exchange.getRequest();
 
-        /* 1. 외부 클라이언트가 직접 심어 보낸 식별 헤더 강제 제거 (세척).
+        /* 1. 외부 클라이언트가 직접 심어 보낸 식별 헤더(IDENTITY_HEADERS) 강제 제거 (세척).
            HttpHeaders는 이름의 대소문자를 가리지 않고, remove는 같은 이름으로 여러 번 온 값을 모두 지운다 */
         ServerHttpRequest sanitizedRequest = request.mutate()
                 .headers(headers -> {
                     IDENTITY_HEADERS.forEach(headers::remove);
-                    keepIdentityHeadersOnForward(headers);
+                    keepKnownConnectionOptions(headers);
                 })
                 .build();
 
@@ -45,11 +49,14 @@ public class HeaderSanitizerFilter implements GlobalFilter, Ordered {
         return chain.filter(exchange.mutate().request(sanitizedRequest).build());
     }
 
-    /* Spring Cloud Gateway는 Connection에 적힌 이름의 헤더를 넘기기 직전에 지운다. 게이트웨이가 붙인 값이 지워지지 않게 그 이름을 뺀다 */
-    private static void keepIdentityHeadersOnForward(final HttpHeaders headers) {
-        List<String> options = headers.getConnection();
-        List<String> kept = options.stream().filter(option -> IDENTITY_HEADERS.stream().noneMatch(option::equalsIgnoreCase)).toList();
-        if (kept.size() < options.size()) {
+    /* 연결 관리용 이름만 남기고, 남는 것이 없으면 헤더를 지운다. getConnection은 쉼표로 이은 값과 여러 줄로 온 값을 모두 나눠 준다 */
+    private static void keepKnownConnectionOptions(final HttpHeaders headers) {
+        List<String> kept = headers.getConnection().stream()
+                .filter(option -> KEPT_CONNECTION_OPTIONS.contains(option.toLowerCase(Locale.ROOT)))
+                .toList();
+        if (kept.isEmpty()) {
+            headers.remove(HttpHeaders.CONNECTION);
+        } else {
             headers.setConnection(kept);
         }
     }

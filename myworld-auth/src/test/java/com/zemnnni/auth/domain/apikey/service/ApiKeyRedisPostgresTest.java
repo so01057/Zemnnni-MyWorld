@@ -5,10 +5,12 @@ import com.zemnnni.auth.domain.apikey.dto.ApiKeyCreateRequest;
 import com.zemnnni.auth.domain.apikey.dto.ApiKeyCreateResponse;
 import com.zemnnni.auth.domain.apikey.entity.ApiKey;
 import com.zemnnni.auth.domain.apikey.repository.ApiKeyRepository;
-import com.zemnnni.auth.domain.apikey.support.ApiKeyCreateLimitException;
 import com.zemnnni.auth.domain.apikey.support.ApiKeyCreateLimiter;
 import com.zemnnni.auth.domain.apikey.support.ApiKeyGenerator;
+import com.zemnnni.auth.domain.apikey.support.ApiKeyLimitException;
+import com.zemnnni.auth.domain.apikey.support.ApiKeyPasswordLimiter;
 import com.zemnnni.auth.domain.apikey.support.ApiKeyRedisStore;
+import com.zemnnni.auth.domain.apikey.support.NotificationEventPublisher;
 import com.zemnnni.auth.domain.auth.support.LoginAttemptLimiter;
 import com.zemnnni.auth.domain.auth.support.LogoutTimeRecorder;
 import com.zemnnni.auth.domain.auth.support.UserRowLock;
@@ -47,6 +49,7 @@ import org.springframework.dao.ConcurrencyFailureException;
 import org.springframework.dao.QueryTimeoutException;
 import org.springframework.data.redis.connection.RedisStandaloneConfiguration;
 import org.springframework.data.redis.connection.lettuce.LettuceConnectionFactory;
+import org.springframework.data.domain.Range;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.http.HttpHeaders;
 import org.springframework.security.crypto.password.PasswordEncoder;
@@ -62,6 +65,7 @@ import java.sql.SQLException;
 import java.time.Clock;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
 import java.util.function.Consumer;
@@ -71,12 +75,13 @@ import java.util.stream.IntStream;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.catchThrowable;
+import static org.mockito.BDDMockito.given;
 
 /**
  * @작성자 : zemnnni
  * @파일명 : ApiKeyRedisPostgresTest
  * @작성일 : 2026-12-30
- * @설명 : 개인 API 키의 만들기 횟수 제한과 늦게 닿는 쓰기를 진짜 Redis와 PostgreSQL에서 본다(T-159e).
+ * @설명 : 개인 API 키의 횟수 제한, 늦게 닿는 쓰기(T-159e), 만들 때의 비밀번호 확인과 알림(T-159g)을 진짜 Redis와 PostgreSQL에서 본다.
  *        다른 auth는 중계기(StallingRelay)를 거쳐 Redis에 붙는 두 번째 ApiKeyService로 만든다.
  *        Redis는 127.0.0.1의 MYWORLD_REDIS_PORT(없으면 56379)이고 떠 있는 스택과 섞이지 않게 12번 DB를 쓴다.
  *        ./gradlew :myworld-auth:postgresTest 로 돌린다.
@@ -93,6 +98,7 @@ import static org.assertj.core.api.Assertions.catchThrowable;
 @ExtendWith(OutputCaptureExtension.class)
 @ImportAutoConfiguration(JpaAuditingAutoConfiguration.class)
 @Import({QuerydslConfig.class, ApiKeyService.class, ApiKeySyncScheduler.class, ApiKeyRedisStore.class, ApiKeyCreateLimiter.class,
+        ApiKeyPasswordLimiter.class, ApiKeyCreatedNotifier.class, NotificationEventPublisher.class,
         UserRowLock.class, UserService.class, UserWithdrawalService.class, UserRoleResolver.class, LastAdminGuard.class,
         LogoutTimeRecorder.class, LoginAttemptLimiter.class, ApiKeyRedisPostgresTest.TestBeans.class})
 class ApiKeyRedisPostgresTest {
@@ -103,6 +109,10 @@ class ApiKeyRedisPostgresTest {
     private static final Pattern MIRROR_KEY = Pattern.compile("auth:apikey:[0-9a-f]{64}");
     private static final int LATE_ROUNDS = 4;
     private static final String ADMIN_ID = "made-up-admin";
+    private static final String STREAM = "myworld:events:notification";
+    private static final String PASSWORD = "made-up-password";
+    private static final String WRONG_PASSWORD = "made-up-no";
+    private static final String STORED_PASSWORD = "made-up-stored";
 
     @TestConfiguration
     static class TestBeans {
@@ -155,6 +165,8 @@ class ApiKeyRedisPostgresTest {
     void setUp() {
         apiKeyRepository.deleteAllInBatch();
         userRepository.deleteAllInBatch();
+        redis.delete(STREAM);
+        given(passwordEncoder.matches(PASSWORD, STORED_PASSWORD)).willReturn(true);
     }
 
     private static LettuceConnectionFactory connectionFactory(final int port) {
@@ -175,7 +187,9 @@ class ApiKeyRedisPostgresTest {
             factory.start();
             template = new StringRedisTemplate(factory);
             service = new ApiKeyService(apiKeyRepository, new ApiKeyRedisStore(template, objectMapper), new ApiKeyCreateLimiter(template),
-                    userRowLock, clock);
+                    new ApiKeyPasswordLimiter(template),
+                    new ApiKeyCreatedNotifier(apiKeyRepository, new NotificationEventPublisher(template), clock),
+                    userRepository, passwordEncoder, userRowLock, transactionManager, clock);
         }
 
         private void inTransaction(final Consumer<ApiKeyService> work) {
@@ -189,11 +203,16 @@ class ApiKeyRedisPostgresTest {
     }
 
     private String newUser() {
-        return userRepository.save(User.builder().id(UlidUtils.generate()).nickname("t159e").status("ACTIVE").useYn(YnUtils.Y).build()).getId();
+        return userRepository.save(User.builder().id(UlidUtils.generate()).nickname("t159e").password(STORED_PASSWORD)
+                .status("ACTIVE").useYn(YnUtils.Y).build()).getId();
     }
 
     private static ApiKeyCreateRequest request() {
-        return new ApiKeyCreateRequest("내 PC", List.of("notify:send"));
+        return request(PASSWORD);
+    }
+
+    private static ApiKeyCreateRequest request(final String password) {
+        return new ApiKeyCreateRequest("내 PC", List.of("notify:send"), password);
     }
 
     private ApiKeyCreateResponse create(final String userId) {
@@ -229,9 +248,9 @@ class ApiKeyRedisPostgresTest {
         }
 
         Throwable eleventh = catchThrowable(() -> create(userId));
-        assertThat(eleventh).isInstanceOf(ApiKeyCreateLimitException.class);
-        assertThat(((ApiKeyCreateLimitException) eleventh).getErrorCode()).isEqualTo(AuthErrorCode.API_KEY_CREATE_TOO_MANY);
-        String retryAfter = ((ApiKeyCreateLimitException) eleventh).getHeaders().getFirst(HttpHeaders.RETRY_AFTER);
+        assertThat(eleventh).isInstanceOf(ApiKeyLimitException.class);
+        assertThat(((ApiKeyLimitException) eleventh).getErrorCode()).isEqualTo(AuthErrorCode.API_KEY_CREATE_TOO_MANY);
+        String retryAfter = ((ApiKeyLimitException) eleventh).getHeaders().getFirst(HttpHeaders.RETRY_AFTER);
         assertThat(Long.parseLong(retryAfter)).isBetween(3_500L, 3_600L);
         assertThat(apiKeyRepository.count()).isEqualTo(10);
         assertThat(create(newUser()).getId()).as("다른 사용자는 그대로").isNotNull();
@@ -253,10 +272,91 @@ class ApiKeyRedisPostgresTest {
             closedPort = socket.getLocalPort();
         }
         try (OtherAuth other = new OtherAuth(closedPort)) {
-            assertThat(codeOf(() -> other.inTransaction(service -> service.create(userId, request()))))
+            assertThat(codeOf(() -> other.service.create(userId, request())))
                     .isEqualTo(AuthErrorCode.API_KEY_CREATE_UNAVAILABLE);
         }
         assertThat(apiKeyRepository.count()).isZero();
+    }
+
+    private List<Map<Object, Object>> events() {
+        return redis.opsForStream().range(STREAM, Range.unbounded()).stream().map(message -> message.getValue()).toList();
+    }
+
+    @Test
+    @DisplayName("만들면 알림 스트림에 계약대로 하나가 들어가고, 다음 주기에는 더 가지 않는다")
+    void createPublishesContractEvent() {
+        String userId = newUser();
+        ApiKeyCreateResponse created = create(userId);
+        scheduler.syncLiveKeys();
+
+        List<Map<Object, Object>> events = events();
+        assertThat(events).hasSize(1);
+        assertThat(events.get(0)).hasSize(11).containsEntry("version", "1").containsEntry("userId", userId)
+                .containsEntry("service", "system").containsEntry("type", "apikey.created").containsEntry("level", "important")
+                .containsEntry("title", "새 API 키가 만들어졌어요").containsEntry("path", "")
+                .containsEntry("body", "이름: 내 PC\n내가 만든 것이 아니면 홈의 개발자 센터에서 바로 끊고 비밀번호를 바꾸세요.")
+                .containsEntry("dedupeKey", "apikey.created:" + created.getId());
+        assertThat(String.valueOf(events.get(0).get("eventId"))).matches("[0-9a-z]{26}");
+        assertThat(String.valueOf(events.get(0).get("occurredAt"))).matches("\\d{4}-\\d\\d-\\d\\dT\\d\\d:\\d\\d:\\d\\dZ");
+        assertThat(events.toString().contains(created.getKey())).as("원문 없음").isFalse();
+        assertThat(events.toString().contains(created.getKeyPrefix())).as("앞 8자 없음").isFalse();
+        assertThat(events.toString().contains(ApiKeyGenerator.hash(created.getKey()))).as("해시 없음").isFalse();
+        assertThat(events.toString().contains(PASSWORD)).as("비밀번호 없음").isFalse();
+    }
+
+    @Test
+    @DisplayName("스트림에 쓰지 못해도 키는 만들어지고, 쓸 수 있게 되면 다음 주기에 알림 하나가 간다")
+    void failedNotificationGoesOutNextRound() {
+        String userId = newUser();
+        /* 스트림이 아닌 값이 있으면 XADD만 실패한다 */
+        redis.opsForValue().set(STREAM, "made-up");
+        ApiKeyCreateResponse created = create(userId);
+        assertThat(mirrored(created)).isTrue();
+        scheduler.syncLiveKeys();
+        assertThat(apiKeyRepository.findById(created.getId()).orElseThrow().getNotifiedDt()).isNull();
+
+        redis.delete(STREAM);
+        scheduler.syncLiveKeys();
+        scheduler.syncLiveKeys();
+        assertThat(events()).extracting(event -> event.get("dedupeKey")).containsExactly("apikey.created:" + created.getId());
+    }
+
+    @Test
+    @DisplayName("비밀번호를 다섯 번 틀리면 429와 Retry-After, 15분이 지나면 다시 견준다. 맞히면 횟수가 지워진다")
+    void wrongPasswordsAreLimited() {
+        String userId = newUser();
+        String failuresKey = "auth:apikey:password-failures:" + userId;
+        for (int i = 0; i < 4; i++) {
+            assertThat(codeOf(() -> apiKeyService.create(userId, request(WRONG_PASSWORD)))).isEqualTo(AuthErrorCode.API_KEY_PASSWORD_MISMATCH);
+        }
+        assertThat(redis.getExpire(failuresKey)).isBetween(800L, 900L);
+        create(userId);
+        assertThat(redis.hasKey(failuresKey)).isFalse();
+
+        for (int i = 0; i < 5; i++) {
+            assertThat(codeOf(() -> apiKeyService.create(userId, request(WRONG_PASSWORD)))).isEqualTo(AuthErrorCode.API_KEY_PASSWORD_MISMATCH);
+        }
+        Throwable sixth = catchThrowable(() -> create(userId));
+        assertThat(sixth).isInstanceOf(ApiKeyLimitException.class);
+        assertThat(((ApiKeyLimitException) sixth).getErrorCode()).isEqualTo(AuthErrorCode.API_KEY_PASSWORD_TOO_MANY);
+        assertThat(Long.parseLong(((ApiKeyLimitException) sixth).getHeaders().getFirst(HttpHeaders.RETRY_AFTER))).isBetween(800L, 900L);
+        assertThat(apiKeyRepository.count()).isEqualTo(1);
+        assertThat(events()).hasSize(1);
+
+        /* 틀린 시각 하나를 15분 앞으로 옮긴다 */
+        redis.opsForZSet().range(failuresKey, 0, 0).forEach(oldest -> redis.opsForZSet().incrementScore(failuresKey, oldest, -900_000));
+        assertThat(create(userId).getId()).isNotNull();
+    }
+
+    @Test
+    @DisplayName("틀린 비밀번호를 한꺼번에 보내도 다섯 번까지만 견준다")
+    void overlappingWrongPasswordsStayWithinLimit() {
+        String userId = newUser();
+        List<CompletableFuture<AuthErrorCode>> tries = IntStream.range(0, 20)
+                .mapToObj(i -> CompletableFuture.supplyAsync(() -> codeOf(() -> apiKeyService.create(userId, request(WRONG_PASSWORD)))))
+                .toList();
+
+        assertThat(tries.stream().map(CompletableFuture::join).filter(AuthErrorCode.API_KEY_PASSWORD_MISMATCH::equals)).hasSize(5);
     }
 
     /* 다른 auth의 쓰기를 붙들고, 그 auth가 포기한 뒤 action을 하고, 붙든 쓰기를 Redis에 보낸다 */
@@ -323,14 +423,14 @@ class ApiKeyRedisPostgresTest {
         inParallel(LATE_ROUNDS, () -> {
             String userId = newUser();
             create(userId);
-            lateWrite(other -> other.inTransaction(service -> service.create(userId, request())), ZemnnniException.class,
+            lateWrite(other -> other.service.create(userId, request()), ZemnnniException.class,
                     () -> userService.toggleStatus(userId, ADMIN_ID));
             assertThat(mirroredCount(userId)).isZero();
         });
     }
 
     @Test
-    @DisplayName("견줌: 같은 중계기로 표시를 보지 않는 쓰기를 늦게 보내면 끊은 키가 남는다")
+    @DisplayName("중계기는 붙들어 둔 요청을 놓아주면 Redis에 전한다")
     void relayReallyDeliversLate() throws Exception {
         String userId = newUser();
         ApiKeyCreateResponse created = create(userId);

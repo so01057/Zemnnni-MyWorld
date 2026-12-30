@@ -56,6 +56,9 @@ public class ApiKey extends BaseEntity {
     @Column(name = "revoked_dt")
     private LocalDateTime revokedDt; /* 살아 있는 키는 null */
 
+    @Column(name = "notified_dt")
+    private LocalDateTime notifiedDt; /* 만들어졌다는 알림을 보낸 시각. 아직 보내지 못했으면 null */
+
     public static String joinScopes(final List<String> scopes) {
         return String.join(SCOPE_SEPARATOR, scopes);
     }

@@ -1,0 +1,65 @@
+name: notify-pet
+
+# 알림 캐릭터 시제품(apps/myworld-notify-pet, Rust)을 Windows에서 빌드하고 시험한다. 실행 파일은 이 실행의 artifact로만 준다.
+# 그 폴더나 이 파일이 바뀐 PR에서만 돈다. verify 워크플로는 그 폴더에서 lint만 돈다.
+# 필수 check가 아니므로 이 워크플로의 결과는 verifier가 PR에서 직접 본다.
+#   check : 서식, clippy, 단위 시험
+#   build : 실행 파일을 만들어 바탕 화면에 띄워 보고(ci/smoke.ps1), 캡처와 함께 올린다
+# 읽기 권한뿐이고 비밀값을 쓰지 않는다. 외부 액션은 커밋 SHA로 고정한다.
+on:
+  pull_request:
+    paths:
+      - 'apps/myworld-notify-pet/**'
+      - '.github/workflows/notify-pet.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: notify-pet-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    shell: bash
+    working-directory: apps/myworld-notify-pet
+
+jobs:
+  check:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - run: cargo fmt --check
+      - run: cargo clippy --locked --all-targets -- -D warnings
+      - run: cargo test --locked
+
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - name: Build
+        run: cargo build --release --locked
+      - name: Sheet
+        run: cargo run --release --locked --example sheet -- "$RUNNER_TEMP/shots"
+      - name: Smoke
+        shell: pwsh
+        run: ./ci/smoke.ps1 -Exe target/release/myworld-notify-pet.exe -Out "$env:RUNNER_TEMP/shots"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: always()
+        with:
+          name: shots
+          path: ${{ runner.temp }}/shots/
+          retention-days: 14
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: myworld-notify-pet
+          path: apps/myworld-notify-pet/target/release/myworld-notify-pet.exe
+          if-no-files-found: error
+          retention-days: 30

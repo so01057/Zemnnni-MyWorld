@@ -2,7 +2,7 @@
  * @파일명 : photoPlan
  * @설명 : 초안 보기의 "사진 배치"(editorReport.plan, 서버 T-40bl)를 화면 값으로 바꾸는 순수 함수(T-40bm).
  *        plan = { slots: [{ kind, menu, shape, files }], unused: [{ file, kind, menu, score, reason }],
- *                 menuBoard: [{ name, price }], menuBoardNote, fixes }. kind는 서버가 한글(외관·내부·메뉴판·음식·기타)로 주고,
+ *                 menuBoard: [{ name, price }], menuBoardNote, fixes }. kind는 서버가 한글(외관·내부·메뉴판·밑반찬·음식·기타)로 주고,
  *        메뉴를 모르는 음식 칸의 menu는 "모름"이다. 계획이 없으면 planNote가 이유를 말한다.
  *        사진 이름은 생성 때 이름이라 지금 사진 목록에서 fileName으로 찾고, 없으면 photo가 null이다.
  *        메뉴판 칸의 "못 읽은 메뉴 n개"는 그 칸 사진들의 analysis.menuUnreadable 합이다.

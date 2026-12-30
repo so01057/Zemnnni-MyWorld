@@ -1,6 +1,6 @@
 # 알림 이벤트 계약
 
-서비스가 사용자에게 알릴 일이 생기면 알림 이벤트를 Redis Stream에 보낸다. 알림 서비스가 그 스트림을 읽어 알림을 만든다. Go 서비스는 `go-common/notifyevent` 패키지로 보낸다. 다른 언어(Java `myworld-common`)에서 보낼 때는 이 문서의 계약을 그대로 따른다.
+서비스가 사용자에게 알릴 일이 생기면 알림 이벤트를 Redis Stream에 보낸다. 알림 서비스가 그 스트림을 읽어 알림을 만든다. Go 서비스는 `go-common/notifyevent` 패키지로 보낸다. 다른 언어에서 보낼 때는 이 문서의 계약을 그대로 따른다(Java는 아래 "Java에서 보내기").
 
 ## 스트림
 
@@ -26,7 +26,7 @@
 
 ### 버전
 
-- 지금 버전은 `1`이다. 보내는 쪽은 `version`을 늘 넣는다. Java(`myworld-common`)에서 보낼 때도 같은 값을 넣는다.
+- 지금 버전은 `1`이다. 보내는 쪽은 `version`을 늘 넣는다. Java에서 보낼 때도 같은 값을 넣는다.
 - 받는 쪽은 `version`이 비었거나 모르는 값인 메시지를 버리고, 로그에 `eventId`, `service`, `type`, `version`만 남긴다. Go에서는 `Parse`가 `ErrUnknownVersion`(`ErrInvalid`이기도 하다)을 돌려주고, 로그에 쓸 네 값은 함께 돌려준 `Event`에 들어 있다.
 - 선택 칸을 더하는 것은 같은 버전이다. 받는 쪽은 모르는 칸을 무시한다.
 - 칸의 뜻을 바꾸거나 칸을 빼면 버전을 올린다. 받는 쪽이 새 버전을 알게 된 뒤에 보내는 쪽을 바꾼다.
@@ -148,6 +148,16 @@ DROP TABLE pl_notify_outbox;
 - 표는 이 DDL 그대로 만든다. `NOT NULL`을 빼서 `NULL`이 들어가면 Relay가 그 줄을 읽지 못해 그 표의 발행이 멈춘다.
 - 시각 컬럼은 UTC로 넣는다. `creator`에는 보낸 서비스 이름이 들어간다.
 - 줄은 보내면 지워지므로 평소에는 거의 비어 있다. 줄이 쌓여 있으면 Redis에 닿지 못하고 있다는 뜻이다.
+
+## Java에서 보내기
+
+지금 Java에서 보내는 곳은 auth 하나다(개인 API 키가 만들어졌을 때, T-159g). 코드는 auth의 `domain/apikey`에 있고, 둘째 Java 서비스가 보내게 되면 `myworld-common`으로 옮긴다.
+
+- `NotificationEvent`가 위 표와 같은 검사를 한다. 맞지 않으면 만들 때 `IllegalArgumentException`이고, 문구에는 칸 이름만 있다. `eventId`는 보낼 때마다 새로 만들고 `version`은 늘 `1`이다. 검사를 바꿀 때는 Go의 `Event.Validate`와 함께 바꾼다(`NotificationEventTest`가 Go 시험과 같은 값을 본다).
+- `NotificationEventPublisher`가 `MAXLEN ~ 10000`을 붙여 `XADD`하고 2초까지만 기다린다. 실패하면 예외다.
+- outbox 표는 두지 않았다. 알릴 일이 표의 한 줄(만든 키)이라, 그 줄의 "보낸 시각" 칸이 outbox를 대신한다. 업무 트랜잭션이 커밋된 뒤 보내고, 성공하면 시각을 적고, 비어 있는 줄은 주기가 다시 보낸다. 알림의 내용을 그 줄에서 다시 만들 수 있을 때만 쓸 수 있는 방법이다.
+- 트랜잭션 안에서 보내지 않는다. 롤백되면 없는 일의 알림이 간다.
+- 로그에는 업무의 id와 예외 이름만 남긴다.
 
 ## 운영에서 알아둘 것
 

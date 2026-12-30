@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  analysisStatus, analysisStatusText, mergeAnalysis, ownerEdited, photoGroups, photoKindBody, photoUseBody, resolvePhoto, scoreStars,
+  KIND_OPTIONS, analysisStatus, analysisStatusText, mergeAnalysis, ownerEdited, photoGroups, photoKindBody, photoUseBody, resolvePhoto, scoreStars,
 } from './photoGroups.js';
 
 const menus = [{ name: '지어낸 국수', price: null }, { name: '지어낸 만두', price: '5,000원' }];
@@ -31,7 +31,7 @@ test('resolvePhoto: 사람 값이 이긴다', () => {
   assert.equal(ownerEdited(resolvePhoto(photo('p1', a('food')))), false);
 });
 
-test('photoGroups: 외관 → 내부 → 메뉴판 → 메뉴별 음식(시킨 순서) → 메뉴 모름 → 기타 → 분석 전', () => {
+test('photoGroups: 외관 → 내부 → 메뉴판 → 밑반찬 → 메뉴별 음식(시킨 순서) → 메뉴 모름 → 기타 → 분석 전', () => {
   const photos = [
     photo('p1', a('other')),
     photo('p2', a('food', { menu: '지어낸 만두' })),
@@ -42,10 +42,11 @@ test('photoGroups: 외관 → 내부 → 메뉴판 → 메뉴별 음식(시킨 �
     photo('p7', a('exterior')),
     photo('p8', a('interior')),
     photo('p9', a('food', { menu: '지어낸 국수' })),
+    photo('p10', a('side')),
   ];
   const groups = photoGroups(photos, menus);
-  assert.deepEqual(groups.map((g) => g.label), ['외관', '내부', '메뉴판', '음식 · 지어낸 국수', '음식 · 지어낸 만두', '음식 · 메뉴 모름', '기타', '분석 전']);
-  assert.deepEqual(groups[3].items.map((i) => i.index), [3, 8]);
+  assert.deepEqual(groups.map((g) => g.label), ['외관', '내부', '메뉴판', '밑반찬', '음식 · 지어낸 국수', '음식 · 지어낸 만두', '음식 · 메뉴 모름', '기타', '분석 전']);
+  assert.deepEqual(groups[4].items.map((i) => i.index), [3, 8]);
 });
 
 test('photoGroups: 사람이 고친 값으로 묶는다', () => {
@@ -91,4 +92,19 @@ test('메뉴가 없는 vlog: 묶음 이름과 상태 줄이 메뉴를 말하지 
   const food = [{ photoId: 'p', analysis: { kind: 'food', score: 3 } }];
   assert.deepEqual(photoGroups(food, [], { showMenus: false }).map((g) => g.label), ['음식']);
   for (const state of ['none', 'done', 'partial']) assert.doesNotMatch(String(analysisStatusText({ state, done: 1, total: 2 }, { showMenus: false }) ?? ''), /메뉴/);
+});
+
+test('밑반찬: 종류 고르기에 있고, 음식으로 읽힌 사진을 바꾸면 메뉴 음식 묶음에서 옮겨 간다', () => {
+  assert.deepEqual(KIND_OPTIONS.map((o) => o.label), ['AI가 판단', '외관', '내부', '메뉴판', '밑반찬', '음식', '기타']);
+  assert.deepEqual(photoKindBody('side'), { kind: 'side' });
+  const changed = photo('p1', a('food', { menu: '지어낸 국수' }), { kind: 'side' });
+  assert.deepEqual(resolvePhoto(changed), { kind: 'side', kindBy: 'owner', menu: null, menuBy: '', score: 4 });
+  assert.deepEqual(photoGroups([changed], menus).map((g) => g.label), ['밑반찬']);
+});
+
+test('모르는 종류는 분석 값이든 사람 값이든 "기타"로 묶는다', () => {
+  const photos = [photo('p1', a('지어낸종류')), photo('p2', a('food'), { kind: 'constructor' }), photo('p3', a(''))];
+  assert.deepEqual(photoGroups(photos, menus).map((g) => [g.label, g.items.map((i) => i.photo.photoId)]), [['기타', ['p1', 'p2']], ['분석 전', ['p3']]]);
+  assert.equal(resolvePhoto(photos[0]).kindBy, 'analysis');
+  assert.equal(resolvePhoto(photos[1]).kindBy, 'owner');
 });

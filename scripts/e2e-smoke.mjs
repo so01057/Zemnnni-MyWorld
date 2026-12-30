@@ -108,21 +108,38 @@ await step('계정 설정 테마: 기본 SYSTEM → themeModeCd 변경 → darkM
   expect(ok(after) && theme(after) === 'SYSTEM/N', `다시 조회 → ${theme(after)}`);
 });
 
-await step('개인 API 키: 로그인 없이 401 → 고를 수 있는 scope → 만들기(원문은 이때만) → 목록 → 모르는 scope 400 → 끊기 → 다시 끊으면 404', async () => {
+/* 키를 만들면 auth가 스트림에 보내고 notify가 읽어 알림으로 만든다. 확인한 알림은 지운다(뒤 단계가 빈 방 목록을 본다) */
+async function removeKeyNotice(keyName, keyPrefix) {
+  let notices = [];
+  for (let i = 0; i < 20 && notices.length === 0; i++) {
+    if (i > 0) await new Promise((resolve) => setTimeout(resolve, 500));
+    notices = (await call('GET', '/api/v1/notify/rooms/system/notifications')).json?.data?.items ?? [];
+  }
+  expect(notices.length === 1 && notices[0].title === '새 API 키가 만들어졌어요' && notices[0].body.startsWith(`이름: ${keyName}\n`)
+    && !JSON.stringify(notices).includes(keyPrefix), `만든 뒤 알림 ${notices.length}개`);
+  expect(ok(await call('DELETE', `/api/v1/notify/notifications/${notices[0].id}`)), '알림 지우기 실패');
+}
+
+await step('개인 API 키: 로그인 없이 401 → 고를 수 있는 scope → 틀린 비밀번호 400 → 만들기(원문은 이때만) → 알림 하나 → 목록 → 모르는 scope 400 → 끊기 → 다시 끊으면 404', async () => {
   const path = '/api/v1/users/me/api-keys';
   const anonymous = await call('GET', path, undefined, { auth: false });
   expect(anonymous.status === 401, `로그인 없이 status ${anonymous.status}`);
   const scopes = await call('GET', `${path}/scopes`);
   expect(ok(scopes) && scopes.json.data.some((s) => s.scope === 'notify:send' && s.description), `scope 목록 status ${scopes.status}`);
-  const created = await call('POST', path, { name: '스모크 키', scopes: ['notify:send'] });
+  for (const wrong of [{}, { password: `${password}x` }]) {
+    const refused = await call('POST', path, { name: '스모크 키', scopes: ['notify:send'], ...wrong });
+    expect(refused.status === 400 && refused.json?.code === 'AUTH058', `틀린 비밀번호 → ${refused.status} ${refused.json?.code ?? ''}`);
+  }
+  const created = await call('POST', path, { name: '스모크 키', scopes: ['notify:send'], password });
   const { id, key, keyPrefix } = created.json?.data ?? {};
   /* 키 원문은 증거 파일에 남기지 않는다 */
   if (key) created.json.data.key = '<가림>';
   expect(created.status === 201 && /^mwk_[0-9A-Za-z]{43}$/.test(key ?? '') && key.startsWith(keyPrefix), `만들기 status ${created.status}`);
+  await removeKeyNotice('스모크 키', keyPrefix);
   const list = await call('GET', path);
   expect(ok(list) && list.json.data.length === 1 && list.json.data[0].id === id && list.json.data[0].createDt
     && !JSON.stringify(list.json).includes(key), `목록 status ${list.status}`);
-  const unknown = await call('POST', path, { name: '스모크 키', scopes: ['no:such'] });
+  const unknown = await call('POST', path, { name: '스모크 키', scopes: ['no:such'], password });
   expect(unknown.status === 400 && unknown.json?.code === 'AUTH055', `모르는 scope → ${unknown.status} ${unknown.json?.code ?? ''}`);
   expect(ok(await call('DELETE', `${path}/${id}`)), '끊기 실패');
   const again = await call('DELETE', `${path}/${id}`);
@@ -529,11 +546,12 @@ await step('notify: 나에게 알림 보내기 → 시스템 방에 하나 → �
   const removed = await call('DELETE', `/api/v1/notify/notifications/${id}`);
   expect(ok(removed), `지우기 status ${removed.status}`);
   const keys = '/api/v1/users/me/api-keys';
-  const created = await call('POST', keys, { name: '스모크 알림 키', scopes: ['notify:send'] });
-  const { id: keyId, key: apiKey } = created.json?.data ?? {};
+  const created = await call('POST', keys, { name: '스모크 알림 키', scopes: ['notify:send'], password });
+  const { id: keyId, key: apiKey, keyPrefix } = created.json?.data ?? {};
   /* 키 원문은 증거 파일에 남기지 않는다 */
   if (apiKey) created.json.data.key = '<가림>';
   expect(created.status === 201 && apiKey, `키 만들기 status ${created.status}`);
+  await removeKeyNotice('스모크 알림 키', keyPrefix);
   const viaKey = await call('POST', path, { ...message, dedupeKey: 'smoke:2' }, { apiKey });
   const viaKeyId = viaKey.json?.data?.id;
   expect(viaKey.status === 201 && viaKeyId, `키로 보내기 status ${viaKey.status}`);

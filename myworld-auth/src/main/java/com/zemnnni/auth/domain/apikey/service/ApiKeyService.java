@@ -6,7 +6,8 @@
  *         키를 바꾸는 일과 Redis에 다시 쓰는 일은 모두 사용자 행을 먼저 잠근다. 그래서 끊는 일과 다시 쓰는 일이 겹쳐도
  *         끊은 키가 Redis에 되살아나지 않는다. 잠금이 풀린 뒤에 늦게 닿는 쓰기는 쓰기표가 막는다(ApiKeyRedisStore).
  *         Redis는 DB에 보낸 뒤 커밋 전에 고친다. 고치지 못하면 바꾼 것도 되돌려진다(탈퇴는 예외).
- *         로그에는 키 id와 결과만 남긴다.
+ *         만들 때는 비밀번호를 다시 확인하고, 커밋된 뒤 계정 주인에게 알린다(T-159g).
+ *         로그에는 키 id와 결과만 남긴다. 비밀번호는 어디에도 남기지 않는다.
  */
 package com.zemnnni.auth.domain.apikey.service;
 
@@ -19,9 +20,13 @@ import com.zemnnni.auth.domain.apikey.entity.ApiKey;
 import com.zemnnni.auth.domain.apikey.repository.ApiKeyRepository;
 import com.zemnnni.auth.domain.apikey.support.ApiKeyCreateLimiter;
 import com.zemnnni.auth.domain.apikey.support.ApiKeyGenerator;
+import com.zemnnni.auth.domain.apikey.support.ApiKeyPasswordLimiter;
 import com.zemnnni.auth.domain.apikey.support.ApiKeyRedisStore;
+import com.zemnnni.auth.domain.auth.support.PasswordMatcher;
 import com.zemnnni.auth.domain.auth.support.UserRowLock;
 import com.zemnnni.auth.domain.user.entity.User;
+import com.zemnnni.auth.domain.user.repository.UserRepository;
+import com.zemnnni.auth.domain.user.service.UserWithdrawalService;
 import com.zemnnni.auth.global.exception.AuthErrorCode;
 import com.zemnnni.auth.global.validation.InputText;
 import com.zemnnni.common.exception.ZemnnniException;
@@ -29,14 +34,18 @@ import com.zemnnni.common.util.UlidUtils;
 import com.zemnnni.common.util.YnUtils;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.dao.DataAccessException;
+import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
 
 import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDateTime;
 import java.util.Arrays;
 import java.util.List;
+import java.util.Optional;
 import java.util.function.Supplier;
 
 @Slf4j
@@ -49,15 +58,28 @@ public class ApiKeyService {
     private final ApiKeyRepository apiKeyRepository;
     private final ApiKeyRedisStore apiKeyRedisStore;
     private final ApiKeyCreateLimiter apiKeyCreateLimiter;
+    private final ApiKeyPasswordLimiter apiKeyPasswordLimiter;
+    private final ApiKeyCreatedNotifier apiKeyCreatedNotifier;
+    private final UserRepository userRepository;
+    private final PasswordEncoder passwordEncoder;
     private final UserRowLock userRowLock;
+    private final TransactionTemplate transactionTemplate;
     private final Clock clock;
 
     public ApiKeyService(final ApiKeyRepository apiKeyRepository, final ApiKeyRedisStore apiKeyRedisStore,
-                         final ApiKeyCreateLimiter apiKeyCreateLimiter, final UserRowLock userRowLock, final Clock clock) {
+                         final ApiKeyCreateLimiter apiKeyCreateLimiter, final ApiKeyPasswordLimiter apiKeyPasswordLimiter,
+                         final ApiKeyCreatedNotifier apiKeyCreatedNotifier, final UserRepository userRepository,
+                         final PasswordEncoder passwordEncoder, final UserRowLock userRowLock,
+                         final PlatformTransactionManager transactionManager, final Clock clock) {
         this.apiKeyRepository = apiKeyRepository;
         this.apiKeyRedisStore = apiKeyRedisStore;
         this.apiKeyCreateLimiter = apiKeyCreateLimiter;
+        this.apiKeyPasswordLimiter = apiKeyPasswordLimiter;
+        this.apiKeyCreatedNotifier = apiKeyCreatedNotifier;
+        this.userRepository = userRepository;
+        this.passwordEncoder = passwordEncoder;
         this.userRowLock = userRowLock;
+        this.transactionTemplate = new TransactionTemplate(transactionManager);
         this.clock = clock;
     }
 
@@ -70,15 +92,55 @@ public class ApiKeyService {
         return liveKeys(userId).stream().map(ApiKeyResponse::of).toList();
     }
 
-    /* 키 원문은 이 답에만 있다. 다른 검사를 모두 지난 만들기만 횟수에 센다. Redis가 답하지 않으면 503이고 만든 것은 되돌려진다 */
-    @Transactional
+    /* 키 원문은 이 답에만 있다. 다른 검사를 모두 지난 만들기만 횟수에 센다. Redis가 답하지 않으면 503이고 만든 것은 되돌려진다.
+       비밀번호를 견주는 동안에는 행을 잠그지 않는다. 알림은 커밋된 뒤에 보내야 하므로 다른 트랜잭션 안에서 부르지 않는다 */
     public ApiKeyCreateResponse create(final String userId, final ApiKeyCreateRequest request) {
         final String name = checkedName(request.getName());
         final List<String> scopes = checkedScopes(request.getScopes());
-        final User user = userRowLock.lockActiveUser(userId)
-                .orElseThrow(() -> new ZemnnniException(AuthErrorCode.USER_NOT_FOUND));
+        final String matchedPassword = checkPassword(userId, request.getPassword());
+        final String rawKey = ApiKeyGenerator.newRawKey();
+        final ApiKey apiKey = transactionTemplate.execute(status -> insert(userId, matchedPassword, name, scopes, rawKey));
+        apiKeyCreatedNotifier.send(apiKey);
+        return ApiKeyCreateResponse.of(apiKey, rawKey);
+    }
+
+    /* 지금 비밀번호와 맞는지 보고, 견준 저장된 값(해시)을 돌려준다. 빈 값은 견줄 것이 없어 세지 않는다 */
+    private String checkPassword(final String userId, final String password) {
+        final String stored = requireEnabled(userRepository.findById(userId)
+                .filter(user -> !UserWithdrawalService.STATUS_DELETED.equals(user.getStatus()))).getPassword();
+        if (!PasswordMatcher.hasPassword(stored)) {
+            throw new ZemnnniException(AuthErrorCode.API_KEY_PASSWORD_ACCOUNT_ONLY);
+        }
+        if (password == null || password.isEmpty()) {
+            throw new ZemnnniException(AuthErrorCode.API_KEY_PASSWORD_MISMATCH);
+        }
+        redisOrUnavailable(() -> {
+            apiKeyPasswordLimiter.take(userId);
+            return null;
+        });
+        if (!PasswordMatcher.matches(passwordEncoder, password, stored)) {
+            throw new ZemnnniException(AuthErrorCode.API_KEY_PASSWORD_MISMATCH);
+        }
+        redisOrUnavailable(() -> {
+            apiKeyPasswordLimiter.clear(userId);
+            return null;
+        });
+        return stored;
+    }
+
+    private static User requireEnabled(final Optional<User> found) {
+        final User user = found.orElseThrow(() -> new ZemnnniException(AuthErrorCode.USER_NOT_FOUND));
         if (!YnUtils.Y.equals(user.getUseYn())) {
             throw new ZemnnniException(AuthErrorCode.ACCOUNT_DISABLED);
+        }
+        return user;
+    }
+
+    private ApiKey insert(final String userId, final String matchedPassword, final String name, final List<String> scopes,
+                          final String rawKey) {
+        /* 견주는 사이에 비밀번호가 바뀌었으면 만들지 않는다 */
+        if (!matchedPassword.equals(requireEnabled(userRowLock.lockActiveUser(userId)).getPassword())) {
+            throw new ZemnnniException(AuthErrorCode.API_KEY_PASSWORD_MISMATCH);
         }
         if (apiKeyRepository.countByUserIdAndRevokedDtIsNull(userId) >= MAX_LIVE_KEYS) {
             throw new ZemnnniException(AuthErrorCode.API_KEY_LIMIT_EXCEEDED, MAX_LIVE_KEYS);
@@ -88,7 +150,6 @@ public class ApiKeyService {
             return apiKeyRedisStore.openWrite(userId);
         });
 
-        final String rawKey = ApiKeyGenerator.newRawKey();
         final ApiKey apiKey = apiKeyRepository.saveAndFlush(ApiKey.builder()
                 .id(UlidUtils.generate())
                 .userId(userId)
@@ -102,7 +163,7 @@ public class ApiKeyService {
             return null;
         });
         log.info("[ApiKeyService] API 키 만듦 - keyId: {}", apiKey.getId());
-        return ApiKeyCreateResponse.of(apiKey, rawKey);
+        return apiKey;
     }
 
     /* 원인은 예외의 이름만 남긴다. 예외를 붙여 던지면 공통 핸들러가 스택과 문구를 함께 적는다 */

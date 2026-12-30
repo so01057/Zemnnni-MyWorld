@@ -117,6 +117,13 @@ test('받아쓰기 이미지 폴더만: lint 만 (빌드와 요청 시험은 stt
   assert.equal(classify('myworld-stt', repoLayout()).unit, 'all', '폴더가 아닌 같은 이름의 파일은 모르는 경로다');
 });
 
+test('알림 캐릭터 앱만: lint 만 (빌드와 시험은 notify-pet 워크플로)', () => {
+  const s = pick('apps/myworld-notify-pet/src/main.rs', 'apps/myworld-notify-pet/Cargo.lock');
+  assert.deepEqual(brief(s), NONE);
+  assert.equal(s.all, false);
+  assert.equal(classify('apps/myworld-notify-pet', repoLayout()).unit, 'all', '폴더가 아닌 같은 이름의 파일은 모르는 경로다');
+});
+
 test('오토 포스팅 앱만: python 만, 스택은 띄우지 않는다', () => {
   assert.deepEqual(brief(pick('apps/myworld-yuunnmy-autopost/autopost/app.py')), { ...NONE, python: true });
 });

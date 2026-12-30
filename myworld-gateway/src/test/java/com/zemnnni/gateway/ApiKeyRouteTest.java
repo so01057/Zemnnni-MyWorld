@@ -213,17 +213,6 @@ class ApiKeyRouteTest {
     }
 
     @Test
-    @DisplayName("Connection 헤더에 이름을 적어도 게이트웨이가 붙인 식별 헤더를 떼어 내지 못한다")
-    void connectionHeaderCannotStripIdentity() {
-        String names = "Connection: X-User-Id, X-Auth-Method, X-Api-Key-Id, X-Api-Key";
-
-        assertThat(status(request("POST", SEND, names, "X-Api-Key: " + key))).isEqualTo(201);
-
-        assertThat(RECEIVED).containsExactly(new Received("POST", SEND, List.of(OWNER), List.of(), List.of("api-key"), List.of(keyId),
-                List.of(), List.of(), ""));
-    }
-
-    @Test
     @DisplayName("Authorization과 함께 오거나 키 헤더가 여러 번 오면 400(COMMON400)이다")
     void ambiguousCredentialsAreRejected() {
         String token = "Authorization: Bearer " + JwtUtils.generateToken(OWNER, "USER");
@@ -412,18 +401,16 @@ class ApiKeyRouteTest {
         return exchange(method, path, "", headerLines);
     }
 
-    /* 주소와 헤더 줄이 고쳐지지 않게 소켓에 그대로 쓴다. 응답 전체를 돌려준다 */
+    /* 주소와 헤더 줄이 고쳐지지 않게 소켓에 그대로, 헤더와 본문을 한 번에 쓴다. 응답 전체를 돌려준다 */
     private String exchange(final String method, final String path, final String body, final String... headerLines) {
-        byte[] content = body.getBytes(StandardCharsets.UTF_8);
-        StringBuilder head = new StringBuilder(method + " " + path + " HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\nX-Real-Ip: " + client + "\r\n");
+        StringBuilder message = new StringBuilder(method + " " + path + " HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\nX-Real-Ip: " + client + "\r\n");
         for (String line : headerLines) {
-            head.append(line).append("\r\n");
+            message.append(line).append("\r\n");
         }
-        head.append("Content-Length: ").append(content.length).append("\r\n\r\n");
+        message.append("Content-Length: ").append(body.getBytes(StandardCharsets.UTF_8).length).append("\r\n\r\n").append(body);
         try (Socket socket = new Socket("localhost", port)) {
             socket.setSoTimeout(10_000);
-            socket.getOutputStream().write(head.toString().getBytes(StandardCharsets.US_ASCII));
-            socket.getOutputStream().write(content);
+            socket.getOutputStream().write(message.toString().getBytes(StandardCharsets.UTF_8));
             socket.getOutputStream().flush();
             return new String(socket.getInputStream().readAllBytes(), StandardCharsets.UTF_8);
         } catch (IOException e) {

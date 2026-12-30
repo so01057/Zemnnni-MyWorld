@@ -269,7 +269,7 @@
 | `X-Auth-Method` | `api-key`. 토큰으로 온 요청에는 이 헤더가 없다 | `JwtAuthorizationFilter.HEADER_AUTH_METHOD` |
 | `X-Api-Key-Id` | 키 id | `JwtAuthorizationFilter.HEADER_API_KEY_ID` |
 
-- 밖에서 이 이름으로 보낸 헤더는 `HeaderSanitizerFilter`가 맨 앞에서 모두 지운다. 토큰이 없거나 틀린 요청, 공개 경로도 같다. 이름의 대소문자가 다르거나 같은 이름이 여러 번 와도 지워진다(`HttpHeaders`는 이름의 대소문자를 가리지 않고 `remove`는 그 이름의 값을 전부 지운다). 인증된 요청에서는 `JwtAuthorizationFilter`가 값을 하나로 덮어쓰고, 토큰에 `iat`나 `exp`가 없으면 그 헤더를 지운다. 그래서 서비스에는 헤더마다 값이 하나이거나 없다. 밖에서 온 `Connection` 헤더에 이 이름들이 적혀 있으면 그것도 뺀다. Spring Cloud Gateway가 `Connection`에 적힌 헤더를 넘기기 직전에 지우기 때문이다.
+- 밖에서 이 이름으로 보낸 헤더는 `HeaderSanitizerFilter`가 맨 앞에서 모두 지운다. 토큰이 없거나 틀린 요청, 공개 경로도 같다. 이름의 대소문자가 다르거나 같은 이름이 여러 번 와도 지워진다(`HttpHeaders`는 이름의 대소문자를 가리지 않고 `remove`는 그 이름의 값을 전부 지운다). 인증된 요청에서는 `JwtAuthorizationFilter`가 값을 하나로 덮어쓰고, 토큰에 `iat`나 `exp`가 없으면 그 헤더를 지운다. 그래서 서비스에는 헤더마다 값이 하나이거나 없다. `Connection`에는 연결 관리용 이름(`close`, `keep-alive`, `upgrade`)만 남긴다(T-159i).
 - 발급·만료 시각은 오래 열려 있는 연결(SSE)을 받는 서비스가 쓴다. 게이트웨이는 연결을 열 때 한 번만 토큰을 검사하므로, 서비스가 만료 시각에 맞춰 연결을 끊고 발급 시각을 로그아웃 시각과 비교해야 만료되거나 로그아웃된 토큰으로 연 연결이 남지 않는다(T-57n). 단위에 주의한다: 헤더는 초, Redis의 로그아웃 시각(`auth:logout:{userId}`)은 밀리초다. JJWT가 `iat`를 초로 적어서 게이트웨이의 비교(`iat` 밀리초 값 <= 로그아웃 시각)는 초 아래를 버린 값으로 한다. 서비스도 `헤더 값 * 1000 <= 로그아웃 시각`이면 끊는다.
 - Go 서비스는 `go-common/authheader`의 `TokenIssuedAt(r)`, `TokenExpiresAt(r)`로 읽는다. 둘 다 `(time.Time, bool)`을 돌려주고, 헤더가 없거나 여러 번 왔거나 숫자만으로 된 양수가 아니면 `false`("모름")다. 오류를 내지 않는다. 모를 때 어떻게 할지(예: 연결을 받지 않거나 짧게만 연다)는 읽는 서비스가 정한다. 게이트웨이를 거친 로그인 요청이면 늘 값이 있다.
 - 값은 비밀이 아니지만 로그에 남기지 않는다.
@@ -376,16 +376,28 @@
 | API (로그인 필요, 늘 자기 것만) | 답 |
 |---|---|
 | `GET /api/v1/users/me/api-keys` | `[{id, name, keyPrefix, scopes, createDt, lastUsedDt}]`. 끊은 키는 빼고 새것부터 |
-| `POST /api/v1/users/me/api-keys` `{name, scopes}` | 201 `{id, name, keyPrefix, scopes, key}`. `key`(원문)는 이 답에만 있다 |
+| `POST /api/v1/users/me/api-keys` `{name, scopes, password}` | 201 `{id, name, keyPrefix, scopes, key}`. `key`(원문)는 이 답에만 있다 |
 | `DELETE /api/v1/users/me/api-keys/{id}` | 200. 남의 키, 없는 키, 이미 끊은 키, 키 id 꼴이 아닌 값은 똑같이 404 `AUTH054` |
 | `GET /api/v1/users/me/api-keys/scopes` | `[{scope, description}]` |
 
 - 거절: 살아 있는 키가 10개면 409 `AUTH053`, 모르는 scope 400 `AUTH055`, 이름이나 scope가 비면 400 `AUTH020`, 이름은 40자까지(400 `AUTH046`)이고 화면에 보이는 값의 문자 검사(400 `AUTH047`)를 거친다. 정지된 계정은 만들 수 없다(403 `AUTH013`).
+- 만들 때는 지금 비밀번호(`password`, 필수)를 다시 확인한다(T-159g). 로그인된 화면을 남이 잠깐 쓰더라도 키를 만들 수 없게 하는 것이다. 목록과 끊기는 묻지 않는다. 끊기는 막는 쪽 동작이라 쉽게 둔다.
+  - 틀리거나 비었거나 없으면 400 `AUTH058`이고 아무것도 만들지 않는다. 견주기는 `PasswordMatcher`를 쓰고, 견주는 동안에는 사용자 행을 잠그지 않는다. 잠근 뒤 저장된 비밀번호가 견준 것과 다르면 만들지 않는다.
+  - 비밀번호가 없는 계정(소셜 로그인으로만 가입)은 만들 수 없다(403 `AUTH059`). 탈퇴처럼 확인 문구로 대신하지 않는다. 문구는 화면을 쥔 사람이 누구나 넣을 수 있다. 지금은 소셜 로그인이 꺼져 있어 해당하는 계정이 없다. 소셜 로그인을 켜는 날 다시 정한다.
+  - 사용자마다 15분에 5번까지 틀릴 수 있다(`ApiKeyPasswordLimiter`). 넘으면 맞는 비밀번호도 견주지 않고 429 `AUTH060`과 `Retry-After`(초)로 거절한다. 맞히면 0으로 돌아간다. 빈 값은 세지 않는다. 견주기 전에 세므로 한꺼번에 보내도 5번까지만 견준다. 로그인 실패 횟수(`LoginAttemptLimiter`)와 따로 세어, 여기서 틀려도 로그인은 막히지 않는다. 세는 곳은 Redis이고, 쓰지 못하면 503 `AUTH057`이다.
+  - 비밀번호는 로그, 오류 답, 감사 칸, 알림에 남기지 않는다.
 - 만들기는 사용자마다 1시간에 10번까지다(T-159e, `ApiKeyCreateLimiter`). 넘으면 429 `AUTH056`과 `Retry-After`(초, 가장 오래된 만들기가 1시간을 지날 때까지)다. 끊어도 횟수는 돌아오지 않는다. 위의 거절에 걸린 요청은 세지 않고, 센 뒤에 실패한 만들기는 센 채로 둔다. 살아 있는 키가 10개이면 429가 아니라 409다. 세는 곳은 Redis라 auth가 여럿이어도 맞다. 만들다가 Redis를 쓰지 못하면 503 `AUTH057`이고 아무것도 만들지 않는다.
 - 오류 답은 받은 값을 되돌려 주지 않는다(T-159e). 이 API의 오류 답은 `instance`가 늘 `/api/v1/users/me/api-keys`이고(`ApiKeyProblemAdvice`), 그 아래의 없는 주소와 메서드도 404 `AUTH054`다. 공통 핸들러의 로그는 주소에서 20자 이상 이어진 값을 가린다.
 - 키로 인증한 요청이 이 API에 닿지 못하게 막는 것은 gateway다(403). auth는 `X-User-Id`만 보므로 둘을 가리지 못한다.
 - 키는 `mwk_` 뒤에 난수 32바이트를 base62로 적은 43자다. 표 `auth_api_key`(V12)에는 원문의 SHA-256 hex(`key_hash`)와 앞 8자(`key_prefix`)만 둔다. 끊은 키의 행은 `revoked_dt`를 적고 30일 동안 남긴다. `ApiKeyCleanupScheduler`가 매일 04:40(KST)에 끊은 지 30일이 지난 행을 1,000개씩, 하루에 100묶음까지 지운다. 남은 것은 다음 날 지운다. 다른 트랜잭션이 잠근 행은 건너뛰므로(`FOR UPDATE SKIP LOCKED`) auth가 둘이어도 괜찮다.
 - scope의 아는 값은 `ApiKeyScope` 한 곳에 있다. 지금은 `notify:send` 하나다.
+
+### 만들어지면 알림 (T-159g)
+
+- 키가 만들어지면 계정 주인에게 알림 하나를 보낸다(`ApiKeyCreatedNotifier`). 끊을 때는 보내지 않는다. 계약은 [notification-events.md](../notification-events.md), 값은 `service=system`, `type=apikey.created`, `level=important`, `dedupeKey=apikey.created:{키 id}`, 빈 `path`다. 본문에는 키 이름만 있고 원문, 앞 8자, 해시는 없다. 이름 검사가 계약이 막는 문자를 이미 거절하므로 이름을 그대로 넣는다.
+- 보낸 시각을 `auth_api_key.notified_dt`(V13)에 적는다. 비어 있는 키가 보낼 목록이다. 만든 트랜잭션이 커밋된 뒤 바로 한 번 보내고(2초까지 기다린다), 보내지 못했으면 `ApiKeySyncScheduler`의 5분 주기가 오래된 것부터 100개씩 다시 보낸다. 하나라도 실패하면 그 회차를 끝낸다. 그 사이에 끊은 키의 알림도 보낸다.
+- 알림을 보내지 못해도 만들기는 201이다. 두 번 가도 `dedupeKey`가 같아 하나만 남는다.
+- V13 전에 만든 키는 알린 것으로 친다.
 
 ### Redis에 두는 값
 
@@ -395,16 +407,17 @@
 | `auth:apikey:used:{keyId}` | 마지막으로 쓴 시각, epoch 밀리초의 글자 | 1일(gateway가 정한다. auth의 주기 5분보다 길어야 한다) | gateway → auth |
 | `auth:apikey:removed:{userId}` | 그 사용자의 키를 마지막으로 지운 표시. 지울 때마다 다른 값 | 1시간 | auth만(`ApiKeyRedisStore`) |
 | `auth:apikey:creates:{userId}` | 지난 1시간에 만든 시각들(sorted set) | 1시간 | auth만(`ApiKeyCreateLimiter`) |
+| `auth:apikey:password-failures:{userId}` | 지난 15분에 비밀번호를 틀린 시각들(sorted set) | 15분 | auth만(`ApiKeyPasswordLimiter`) |
 
 - 만들 때 쓰고, 끊을 때·탈퇴·정지 때 바로 지운다. `ApiKeySyncScheduler`가 auth가 뜰 때와 그 뒤 5분마다 살아 있는 키 전부를 다시 쓴다. Redis가 비워져도 5분 안에 돌아오고, auth가 15분 넘게 멈추면 키는 통하지 않는다.
 - 정지된 계정의 키는 다시 쓰지 않는다. 다시 살리면 다음 주기에 돌아온다. 로그아웃과 역할 바꾸기는 키를 끊지 않는다.
 - 키를 바꾸는 일과 다시 쓰는 일은 모두 사용자 행을 먼저 잠근다(`UserRowLock`). 이 순서가 없으면 다시 쓰는 일이 방금 끊은 키를 Redis에 되살릴 수 있다. 키를 다루는 코드를 더할 때도 지킨다.
-- 잠금만으로는 모자란다. 기다리기를 그만둔 쓰기도 이미 보냈으면 취소되지 않아, 잠금이 풀린 뒤에 Redis에 닿을 수 있다. 그래서 쓰는 쪽은 잠근 뒤 DB를 읽기 전에 쓰기표(Redis의 시각과 지금의 `removed` 표시)를 받고, 쓰는 스크립트가 표시가 그대로인지와 쓰기표가 30초를 넘지 않았는지를 보고 쓴다(T-159e). 지우는 스크립트는 표시를 새 값으로 바꾸면서 지운다. 30초 제한은 표시(1시간)가 사라진 뒤에 닿는 쓰기를 막는다. 다시 살린 계정은 다음 주기가 새 쓰기표를 받으므로 그대로 돌아온다. `auth:apikey:{해시}`를 쓰는 코드는 모두 `ApiKeyRedisStore`를 거친다.
+- Redis에 쓰는 순서는 쓰기표가 지킨다(T-159e). 쓰는 쪽은 사용자 행을 잠근 뒤, DB를 읽거나 DB에 넣기 전에 쓰기표(Redis의 시각과 지금의 `removed` 표시)를 받는다. 쓰는 스크립트는 표시가 쓰기표와 같고 쓰기표를 받은 지 30초를 넘지 않았을 때만 쓴다. 지우는 스크립트는 지울 때마다 표시를 새 값으로 바꾸고, 표시는 1시간 남는다. 다시 살린 계정은 다음 주기가 새 쓰기표를 받아 돌아온다. `auth:apikey:{해시}`를 쓰는 코드는 모두 `ApiKeyRedisStore`를 거친다.
 - Redis는 DB에 보낸 뒤 커밋 전에 고치고 2초까지만 기다린다. 고치지 못하면 만들기(503 `AUTH057`)와 끊기, 정지(500 `COMMON500`)는 되돌려진다(정지는 로그아웃 시각과 같은 규칙). 탈퇴만 경고 로그를 남기고 끝까지 하며, Redis에 남은 값은 길어야 15분 뒤 사라진다.
 - 다시 쓰는 일은 사용자마다 트랜잭션을 나눈다. 한 사용자가 실패해도 나머지는 계속하고, 연달아 5번 실패하면 그 회차를 끝낸다.
 - `last_used_dt`는 5분 주기에 옮긴 값이라 실제보다 늦을 수 있다. DB의 값보다 이른 시각과 숫자가 아닌 값은 옮기지 않고, auth의 지금보다 뒤의 시각은 지금으로 적는다.
 - 로그에는 키 id와 결과만 남긴다. 원문도 해시도 남기지 않는다. 해시는 Redis의 키 이름에 들어 있으므로 Redis 키 이름도 로그에 적지 않는다.
-- 테스트: `ApiKeyScenarios`(메모리 DB는 `ApiKeyServiceTest`, 실제 PostgreSQL과 V12는 `ApiKeyPostgresTest`. 둘 다 Redis는 흉내다), `ApiKeyRedisPostgresTest`(실제 Redis와 PostgreSQL: 횟수 제한, 늦게 닿는 쓰기. Redis는 `127.0.0.1:${MYWORLD_REDIS_PORT:-56379}`의 12번 DB), `ApiKeyControllerTest`, `ApiKeyGeneratorTest`, 스모크의 "개인 API 키" 단계.
+- 테스트: `ApiKeyScenarios`(메모리 DB는 `ApiKeyServiceTest`, 실제 PostgreSQL과 V12·V13은 `ApiKeyPostgresTest`. 둘 다 Redis는 흉내다), `ApiKeyRedisPostgresTest`(실제 Redis와 PostgreSQL: 횟수 제한, 쓰기표, 비밀번호 확인, 알림. Redis는 `127.0.0.1:${MYWORLD_REDIS_PORT:-56379}`의 12번 DB), `ApiKeyControllerTest`, `ApiKeyGeneratorTest`, `NotificationEventTest`(알림 계약의 칸 검사), 스모크의 "개인 API 키" 단계.
 
 ### gateway가 개인 API 키를 받는 법 (T-159b)
 
@@ -517,6 +530,7 @@ auth와 gateway가 로그아웃 시각(`auth:logout:{userId}`, TTL은 토큰 최
 ## 이력
 
 - 2026-12-31 T-159b: gateway가 개인 API 키(`X-Api-Key`)를 받아 `POST /api/v1/notify/send`에만 키 주인으로 넘김. `X-Auth-Method`와 `X-Api-Key-Id`를 더함. 키마다 분당 60번, 틀린 키는 주소마다 분당 20번. 게이트웨이가 쓰는 오류 답에서 `instance`를 뺌. auth, notify, `application*.yml`, k8s는 그대로.
+- 2026-12-31 T-159g: 개인 API 키를 만들 때 비밀번호를 다시 확인함(400 `AUTH058`, 비밀번호가 없는 계정 403 `AUTH059`, 15분에 5번 틀리면 429 `AUTH060`). 만들어지면 계정 주인에게 알림을 보냄(V13 `auth_api_key.notified_dt`, 못 보낸 것은 5분 주기가 다시 보냄). gateway, notify, `application*.yml`, k8s는 그대로.
 - 2026-12-30 T-159e: 개인 API 키 만들기를 사용자마다 1시간에 10번으로 제한(429 `AUTH056`, Redis를 못 쓰면 503 `AUTH057`), 끊은 지 30일이 지난 행을 매일 04:40에 지움(`ApiKeyCleanupScheduler`), 늦게 닿는 쓰기가 지운 키를 다시 놓지 못하게 함, 오류 답이 받은 값을 되돌려 주지 않음. gateway가 읽는 값, 마이그레이션, `application*.yml`, k8s는 그대로.
 - 2026-12-30 T-159a: 계정의 개인 API 키를 더함(`/api/v1/users/me/api-keys`, V12 `auth_api_key`, 에러 코드 `AUTH053`~`AUTH055`). 살아 있는 키는 Redis `auth:apikey:{해시}`에 두고 5분마다 다시 씀. `AuthConstants`에 Redis 키와 헤더 `X-Api-Key`의 이름. gateway, `application*.yml`, k8s는 그대로.
 - 2026-12-30 T-145: jackson(2.21.10), tomcat(10.1.63), PostgreSQL 드라이버(42.7.15), netty(4.1.142)를 루트에서 올려 auth와 gateway가 같은 버전을 씀. 자원 처리 로그도 같은 규칙으로 가림(`FrameworkLogRedactor`, `ResourceLogRedactor`). gateway `application.yml`은 주석만 고침. API, 마이그레이션, k8s는 그대로.

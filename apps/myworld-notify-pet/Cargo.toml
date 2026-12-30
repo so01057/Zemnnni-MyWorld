@@ -1,0 +1,44 @@
+[package]
+name = "myworld-notify-pet"
+version = "0.1.0"
+edition = "2021"
+description = "작업 표시줄 위를 돌아다니는 알림 캐릭터 시제품"
+publish = false
+
+[lib]
+name = "notify_pet"
+
+[[bin]]
+name = "myworld-notify-pet"
+path = "src/main.rs"
+
+[dependencies]
+# 벡터 그림을 CPU로 그린다 (BSD-3-Clause). PNG 기능은 실행 파일에 넣지 않는다
+tiny-skia = { version = "0.12", default-features = false, features = ["std", "simd"] }
+
+[target.'cfg(windows)'.dependencies]
+# Windows API (MIT OR Apache-2.0)
+windows = { version = "0.62.2", features = [
+  "Win32_Foundation",
+  "Win32_Graphics_Dwm",
+  "Win32_Graphics_Gdi",
+  "Win32_Security",
+  "Win32_System_LibraryLoader",
+  "Win32_System_Registry",
+  "Win32_System_Threading",
+  "Win32_UI_HiDpi",
+  "Win32_UI_Input_KeyboardAndMouse",
+  "Win32_UI_Shell",
+  "Win32_UI_WindowsAndMessaging",
+] }
+
+[dev-dependencies]
+# examples/sheet.rs 가 그림을 PNG로 남길 때만 쓴다
+tiny-skia = { version = "0.12", features = ["png-format"] }
+
+[profile.release]
+opt-level = "s"
+lto = true
+codegen-units = 1
+panic = "abort"
+strip = true
