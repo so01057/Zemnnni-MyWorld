@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
-import { scrubTokens } from './e2e-screens.mjs';
+import { scrubText, scrubTokens } from './e2e-screens.mjs';
 import { MASK, scrubEvidence } from './evidence-scrub.mjs';
 import { replaceTokens } from './token-shapes.mjs';
 
@@ -153,6 +153,20 @@ test('토큰 모양 규칙은 token-shapes.mjs 한 곳에만 있고 두 스크�
   }
 });
 
+/*
+ * 글을 바꾸는 규칙의 목록. 토큰 모양을 한 스크립트에만 더하면 이 목록과 달라진다.
+ * 토큰 모양이면 token-shapes.mjs 로 옮기고, 이름이나 자리로 찾는 규칙이면 여기에 더한다.
+ */
+const REPLACES = /\.(?:replace|replaceAll|matchAll)\((\/(?:\\.|\[(?:\\.|[^\]\\])*\]|[^/\\])+\/\w*|[^\s,()]+)/g;
+const rulesIn = (source) => [...new Set([...source.matchAll(REPLACES)].map((m) => m[1]))].sort();
+test('토큰 모양을 한 스크립트에만 더하면 드러난다', () => {
+  assert.equal(rulesIn(String(scrubText)).length, 2, '화면 기록의 규칙은 주소와 쿼리 둘뿐이다');
+  assert.match(String(scrubTokens), /\{\s*return replaceTokens\(String\(text\), \(\) => '<token>'\);\s*\}$/);
+  const evidence = readFileSync(new URL('./evidence-scrub.mjs', import.meta.url), 'utf8');
+  assert.match(evidence, /^const hideTokens = \(text\) => replaceTokens\(text, fill, \{ overlap: true \}\);\r?$/m);
+  assert.deepEqual(rulesIn(evidence), ["'%20'", '/[.*+?^${}()|[\\]\\\\]/g', '/[_-]/g', '/^[\\da-f]{2}/i', '/^[nrt]/', 'AUTH_LINE', 'BASIC', 'BEARER', 'COOKIE_LINE', 'FILL', 'QUERY_VALUE', 'QUERY_VALUE_ENCODED', 'STRICT_FIELD', 'USERINFO', 'new', 's']);
+});
+
 test('화면 검사가 토큰 모양으로 보는 글자는 증거에서도 가린다', () => {
   for (const given of [jwt('c'), `a-${jwt('c')}.x`, `eyJ.${jwt('c')}`, `x.eyJshort.${jwt('c')}`, `Bearer ${refresh}`, `token=${refresh},x;y`]) {
     const visible = scrubTokens(given).split('<token>').join('');
@@ -166,7 +180,7 @@ test('짝이 없는 서로게이트 글자가 든 값도 가린다', () => {
 });
 
 test('긴 입력에서도 빨리 끝난다', () => {
-  const repeated = ['a', 'A', '0', '-', '_', ' ', '"', '\\', '{', ':', '=', '%3D', '가', 'verif', 'invite', 'reset', 'login', 'token', 'cookie', 'token ', 'code:', '"a":', '-eyJ', 'eyJaaaaaaaa.', '-eyJaaaaaaaa', '://', '://a:', 'pin: a ', 'pin=\\', "pin:'", 'pin:[', 'a, ', '='];
+  const repeated = ['a', 'A', '0', '-', '_', ' ', '"', '\\', '{', ':', '=', '%3D', '가', 'verif', 'invite', 'reset', 'login', 'token', 'cookie', 'token ', 'code:', '"a":', '-eyJ', 'eyJaaaaaaaa.', '-eyJaaaaaaaa', '://', '://a:', 'pin: a ', 'pin=\\', "pin:'", 'pin:[', 'a, ', '=', '?key=', '&key=Q', '%26key%3DQ', 'p256dh endpoint:', 'endpoint: auth: '];
   for (const length of [1_000, 4_000, 100_000]) {
     for (const unit of repeated) {
       const long = unit.repeat(Math.ceil(length / unit.length));
@@ -227,8 +241,36 @@ test('넓힌 범위: 이름과 값을 나눠 적은 머리글', () => {
 
 test('일부러 가리지 않는 이름의 값은 그대로 남는다', () => {
   for (const name of ['state', 'hash', 'key', 'serviceKey', 'link', 'url', 'endpoint', 'auth']) {
-    const given = { request: { [name]: tail }, path: `/x?${name}=${tail}&n=1`, response: `${name}: "${tail}"` };
+    const given = { request: { [name]: tail }, path: `/x?${name}=fake-name&n=1`, response: `${name}: "${tail}"` };
     assert.deepEqual(scrubEvidence(given), given);
+  }
+});
+
+test('자리로 알아보는 값: 구독 모양의 객체와 글', () => {
+  const endpoint = `https://push.localhost/send/${tail}`;
+  const nested = { endpoint, expirationTime: null, keys: { p256dh: `${tail}1`, auth: `${tail}2` } };
+  const flat = { endpoint, auth: 'a1', name: 'fake' };
+  assert.deepEqual(scrubEvidence({ request: nested, response: `앞 ${endpoint} 뒤 ${tail}2` }),
+    { request: { endpoint: MASK, expirationTime: null, keys: { p256dh: MASK, auth: MASK } }, response: `앞 ${MASK} 뒤 ${MASK}` });
+  assert.deepEqual(scrubEvidence({ list: [flat] }), { list: [{ endpoint: MASK, auth: MASK, name: 'fake' }] });
+  for (const given of [nested, flat].flatMap((row) => [JSON.stringify(row), JSON.stringify(JSON.stringify(row))])) {
+    const out = scrubEvidence({ response: given }).response;
+    assert.ok(out.includes(MASK) && !out.includes(tail), out);
+  }
+});
+
+test('자리로 알아보는 값: 쿼리에서는 낱말이 아닌 값만 가린다', () => {
+  for (const name of ['key', 'auth', 'serviceKey', 'endpoint']) {
+    assert.equal(scrubEvidence(`GET /x?${name}=${tail}%2B1,a&n=1 끝`), `GET /x?${name}=${MASK}&n=1 끝`);
+    assert.equal(scrubEvidence(`next=%2Fx%3Fn%3D1%26${name}%3D${tail}%26m%3D2`), `next=%2Fx%3Fn%3D1%26${name}%3D${MASK}%26m%3D2`);
+    for (const value of ['smoke', 'fake-name', 'FAKE_NAME', '12']) assert.equal(scrubEvidence(`/x?n=1&${name}=${value}`), `/x?n=1&${name}=${value}`);
+  }
+});
+
+test('값 속의 가린 자리 글자는 값을 끊지 않는다', () => {
+  for (const gap of ['\n', ' \n  ']) {
+    const out = scrubEvidence(`refresh_token:${gap}ab\uE000${tail}`);
+    assert.ok(out.includes(MASK) && !out.includes(tail), out);
   }
 });
 

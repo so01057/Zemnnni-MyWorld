@@ -10,7 +10,7 @@ import { replaceTokens } from './token-shapes.mjs';
 export const MASK = '<가림>';
 /*
  * 가리는 동안에는 글자마다 이 글자로 바꿔 자리를 그대로 두고, 끝에서 이어진 것을 MASK 하나로 적는다.
- * 자리가 그대로라 규칙 묶음(hideStrict, hideNamed, hideWide, hideUserinfo)을 원래 글에 따로 대고 어느 쪽이든 가린 글자를 모두 가릴 수 있다.
+ * 자리가 그대로라 규칙 묶음(hideStrict, hideNamed, hideWide, hideUserinfo, hidePlaced)을 원래 글에 따로 대고 어느 쪽이든 가린 글자를 모두 가릴 수 있다.
  * 묶음끼리 서로의 결과를 보지 않으므로, 규칙을 hideWide 에 더해도 앞의 묶음이 가리던 것은 그대로 가려진다.
  */
 const FILL = '\uE000';
@@ -110,6 +110,25 @@ const headerPairs = (value) => Array.isArray(value) && value.length > 0 && value
 function hidden(key, value, row, wide = true) {
   if (wide ? wideName(key) || namedValue(key, row) : secretName(key)) return leaf(value) || container(value);
   return CODE_KEY.test(key) && leaf(value) && !keepsCode(key, value) && !codeItem(row);
+}
+
+/* 이름만으로는 가리지 않지만 자리로 알아보는 칸: 웹 푸시 구독 모양의 객체 안. 쿼리의 자리는 hidePlaced 가 본다 */
+const PUSH_NAME = /^(?:endpoint|auth|keys?)$/i;
+function pushRow(row) {
+  if (Array.isArray(row)) return false;
+  const has = (rule, fits = () => true) => Object.entries(row).some(([k, v]) => rule.test(k) && fits(v));
+  return has(/^p256dh$/i) || (has(/^endpoint$/i) && (has(/^auth$/i) || has(/^keys$/i, container)));
+}
+const placed = (key, row) => PUSH_NAME.test(key) && pushRow(row);
+
+function placedIn(value, found = new Set()) {
+  if (container(value)) {
+    for (const [key, v] of Object.entries(value)) {
+      if (placed(key, value)) leavesIn(v, found);
+      else placedIn(v, found);
+    }
+  }
+  return found;
 }
 
 function leavesIn(value, found) {
@@ -272,14 +291,15 @@ function bareName(text, at, name) {
   return text[at - 1] === '\\' ? name.replace(/^[nrt]/, '') : name;
 }
 
-function hideWide(text) {
+/* 이름이 secret(이름) 인 칸의 값을 가린다 */
+function hideFields(text, secret) {
   let out = '';
   let done = 0;
   WIDE_HEAD.lastIndex = 0;
   for (let m = WIDE_HEAD.exec(text); m; m = WIDE_HEAD.exec(text)) {
     const { name, sep } = m.groups;
     WIDE_HEAD.lastIndex = m.index + name.length;
-    if (!wideName(name) && !wideName(bareName(text, m.index, name))) continue;
+    if (!secret(name) && !secret(bareName(text, m.index, name))) continue;
     /* 주소의 쿼리에서 = 바로 뒤가 빈칸이면 빈 값이다 */
     if (/[?&]/.test(text[m.index - 1] ?? '') && /^=\s/.test(sep)) continue;
     const [from, to] = wideValue(text, m.index + m[0].length, name, sep);
@@ -289,6 +309,33 @@ function hideWide(text) {
     WIDE_HEAD.lastIndex = to;
   }
   return out + text.slice(done);
+}
+
+const hideWide = (text) => hideFields(text, wideName);
+
+/* 글 속의 구독: 구독에만 있는 이름이 있거나, 두 이름이 함께 있다 */
+const PUSH_TEXT = [/p256dh/i, /(?<![\w-])endpoint\\*["']?\s*[:=]/i, /(?<![\w-])auth\\*["']?\s*[:=]/i];
+const pushText = (text) => {
+  const [only, ...pair] = PUSH_TEXT;
+  return only.test(text) || pair.every((rule) => rule.test(text));
+};
+/* 주소의 쿼리에 든 값. 주소에 맞게 바꿔 적은 쿼리에서는 %26 에서 끝난다 */
+const QUERY_VALUE = /([?&#](?:auth|key|service[_-]?key|endpoint)=)((?:[^\s&#"'<>\\]|\\(?![nrt"']))+)/gi;
+const QUERY_VALUE_ENCODED = /(%(?:3F|26|23)(?:auth|key|service[_-]?key|endpoint)(?:=|%3D))((?:(?!%26)[^\s&#"'<>\\])+)/gi;
+/* 서비스 이름, 설정 이름, 오류 코드처럼 낱말로 된 값은 남긴다 */
+function plainValue(value) {
+  if (!/%(?![\da-f]{2})/i.test(value) && URL.canParse(`http://localhost/?v=${value}`)) {
+    const read = new URL(`http://localhost/?v=${value}`).searchParams.get('v');
+    return ERROR_CODE.test(read) || wordy(read);
+  }
+  return false;
+}
+const filledUnlessPlain = (all, head, value) => (plainValue(value) ? all : filled(all, head, value));
+
+/* 자리로 알아보는 값을 가린 글들 */
+function hidePlaced(text) {
+  const queries = [text.replace(QUERY_VALUE, filledUnlessPlain), text.replace(QUERY_VALUE_ENCODED, filledUnlessPlain)];
+  return pushText(text) ? [...queries, hideFields(text, (name) => PUSH_NAME.test(name))] : queries;
 }
 
 /* 주소의 이름:비밀번호@ 에서 비밀번호. 쌍점이 없으면 @ 앞을 모두 가린다 */
@@ -315,12 +362,13 @@ export function scrubEvidence(record) {
   const shapes = echoes(secretsIn(record, false));
   const known = new Set(shapes);
   const wideShapes = echoes(secretsIn(record, true)).filter((s) => !known.has(s));
+  const placedShapes = echoes(placedIn(record)).map(withoutFill);
   const strict = [...strictSecretsIn(record)].filter((s) => s.length >= MIN_ECHO && s !== MASK).sort((a, b) => b.length - a.length);
   const text = (raw) => {
     const s = withoutFill(raw);
     const narrow = [hideStrict(raw, strict), hideNamed(hideEchoes(raw, shapes))];
     if (s !== raw) narrow.push(hideStrict(s, strict.map(withoutFill)), hideNamed(hideEchoes(s, shapes.map(withoutFill))));
-    return merged([...narrow, hideEchoes(s, wideShapes.map(withoutFill)), hideWide(s), hideUserinfo(s)]);
+    return merged([...narrow, hideEchoes(s, wideShapes.map(withoutFill)), hideWide(s), hideUserinfo(s), hideEchoes(s, placedShapes), ...hidePlaced(s)]);
   };
   const mask = (value) => {
     if (leaf(value)) return MASK;
@@ -332,7 +380,7 @@ export function scrubEvidence(record) {
     if (typeof value === 'string') return text(value);
     if (headerPairs(value)) return value.map(([name, v]) => [text(name), wideName(name) ? mask(v) : walk(v)]);
     if (Array.isArray(value)) return value.map(walk);
-    if (container(value)) return Object.fromEntries(Object.entries(value).map(([key, v]) => [text(key), hidden(key, v, value) ? mask(v) : walk(v)]));
+    if (container(value)) return Object.fromEntries(Object.entries(value).map(([key, v]) => [text(key), hidden(key, v, value) || placed(key, value) ? mask(v) : walk(v)]));
     return value;
   };
   return walk(record);
