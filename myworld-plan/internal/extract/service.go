@@ -679,12 +679,18 @@ func (p Patch) apply(c Candidate) (Candidate, error) {
 	return c, nil
 }
 
-/* writeItem stores the fields of an open candidate. */
-func writeItem(ctx context.Context, tx platform.DB, x item, userID string) error {
-	_, err := tx.Exec(ctx, `UPDATE pl_event_extraction_items SET title = $2, memo = $3, start_dt = $4, end_dt = $5, all_day_yn = $6,
-		calendar_id = $7, color = $8, unsure_fields = $9, modifier = $10, modify_dt = $11 WHERE id = $1`,
-		x.ID, x.Title, x.Memo, x.Start, x.End, yn(x.AllDay), x.CalendarID, x.Color, joinUnsure(x.Unsure), userID, platform.Now())
-	return err
+/*
+writeItem stores the fields of an open candidate and returns the calendar it is in then. The calendar
+is written only when the person set it (setCalendar), and then it is held (holdCalendar): x was read
+without locking the row, so a calendar nobody set may have been cleared since.
+*/
+func writeItem(ctx context.Context, tx platform.DB, x item, setCalendar bool, userID string) (*string, error) {
+	var calendarID *string
+	err := tx.QueryRow(ctx, `UPDATE pl_event_extraction_items SET title = $2, memo = $3, start_dt = $4, end_dt = $5, all_day_yn = $6,
+		calendar_id = CASE WHEN $7 THEN $8 ELSE calendar_id END, color = $9, unsure_fields = $10, modifier = $11, modify_dt = $12
+		WHERE id = $1 RETURNING calendar_id`,
+		x.ID, x.Title, x.Memo, x.Start, x.End, yn(x.AllDay), setCalendar, x.CalendarID, x.Color, joinUnsure(x.Unsure), userID, platform.Now()).Scan(&calendarID)
+	return calendarID, err
 }
 
 /*
@@ -737,8 +743,9 @@ func (s *Service) PatchItem(ctx context.Context, id, itemID, userID string, p Pa
 				return err
 			}
 		}
+		x.CalendarID, err = writeItem(ctx, tx, x, p.CalendarID != nil, userID)
 		out = x
-		return writeItem(ctx, tx, x, userID)
+		return err
 	})
 	return itemResponse(out), err
 }
