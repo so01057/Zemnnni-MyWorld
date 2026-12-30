@@ -1,4 +1,4 @@
-# syntax=docker/dockerfile:1
+# syntax=docker/dockerfile:1@sha256:572cebbc2b15e6f84c077742952674889cb63cd5e9b80abdffcbe587b6f19183
 # myworld-stt: 음성을 글로 바꾸는 서비스. whisper.cpp 의 HTTP 서버(whisper-server)를 소스에서 빌드해 모델과 함께 담는다.
 # 빌드 컨텍스트는 저장소 루트다 (k8s/deploy.sh 가 모든 이미지를 그렇게 빌드한다).
 #   docker build -f myworld-stt/Dockerfile -t myworld-stt .
@@ -10,11 +10,14 @@
 #   whisper.cpp  태그 v1.9.6 과 그 태그가 가리키는 커밋. 커밋으로 받고, 태그가 그 커밋을 가리키는지 빌드 때 확인한다.
 #   ffmpeg       8.1.4 소스 묶음의 sha256. 필요한 형식만 켜서 빌드한다(아래 ffmpeg 단계).
 #   모델         Hugging Face ggerganov/whisper.cpp 저장소의 커밋과 파일의 sha256.
-#   바탕 이미지  아래 DEBIAN_IMAGE 의 digest. 모든 단계(빌드, 모델, 실행)가 이것 하나를 쓴다. 올리는 법은 stt.md "고정한 것".
+#   바탕 이미지  아래 첫 FROM(base)의 digest. 모든 단계(빌드, 모델, 실행)가 이것 하나를 물려받는다. 올리는 법은 stt.md "고정한 것".
+#                달마다 Dependabot(.github/dependabot.yml)이 새 digest 를 PR로 올린다. FROM 에 바로 적은 값만 읽으므로 ARG 로 빼지 않는다.
+#   문법 이미지  첫 줄 syntax 의 digest. Dependabot 이 읽지 않으므로 손으로 올린다.
+# apt 패키지는 버전을 고정하지 않는다. 바탕 digest 가 고정돼 있고, 패키지까지 고정하면 보안 수정이 막힌다.
 
-ARG DEBIAN_IMAGE=debian:trixie-slim@sha256:faa19aad47c2bab02ff384beff2e98af8a452d6a089015a639b502e123d48979
+FROM debian:trixie-slim@sha256:faa19aad47c2bab02ff384beff2e98af8a452d6a089015a639b502e123d48979 AS base
 
-FROM ${DEBIAN_IMAGE} AS toolchain
+FROM base AS toolchain
 RUN apt-get update \
     && apt-get install -y --no-install-recommends build-essential ca-certificates cmake curl git nasm pkg-config xz-utils \
     && rm -rf /var/lib/apt/lists/*
@@ -83,7 +86,7 @@ RUN cmake -B build \
 
 # ---- 모델 ----
 # 한국어가 되는 다국어 모델만 쓴다. 이름과 sha256 은 myworld-stt/MODELS.md 의 표에서 고른다.
-FROM ${DEBIAN_IMAGE} AS model
+FROM base AS model
 RUN apt-get update \
     && apt-get install -y --no-install-recommends ca-certificates curl \
     && rm -rf /var/lib/apt/lists/*
@@ -100,7 +103,7 @@ RUN case "${MODEL_NAME}" in *.en|*.en-*) echo "영어 전용 모델(${MODEL_NAME
 
 # ---- 실행 이미지 ----
 # 셸이 있어야 한다: 서버가 ffmpeg 를 std::system() 으로 부른다.
-FROM ${DEBIAN_IMAGE}
+FROM base
 RUN apt-get update \
     && apt-get install -y --no-install-recommends libgomp1 libstdc++6 \
     && rm -rf /var/lib/apt/lists/*

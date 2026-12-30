@@ -267,6 +267,14 @@ test('자리로 알아보는 값: 쿼리에서는 낱말이 아닌 값만 가린
   }
 });
 
+test('자리로 알아보는 값: 더한 예', () => {
+  const row = { p256dh: `${tail}1`, auth: `${tail}2` };
+  assert.deepEqual(scrubEvidence({ request: row }), { request: { p256dh: MASK, auth: MASK } });
+  const out = scrubEvidence({ response: JSON.stringify(row) }).response;
+  assert.ok(out.includes(MASK) && !out.includes(tail), out);
+  assert.equal(scrubEvidence('/x?key=fake%zz&n=1'), `/x?key=${MASK}&n=1`);
+});
+
 test('값 속의 가린 자리 글자는 값을 끊지 않는다', () => {
   for (const gap of ['\n', ' \n  ']) {
     const out = scrubEvidence(`refresh_token:${gap}ab\uE000${tail}`);

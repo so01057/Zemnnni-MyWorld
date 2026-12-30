@@ -1,0 +1,13 @@
+# 받아쓰기 이미지(myworld-stt/Dockerfile)의 바탕 이미지를 달마다 1일에 본다. 태그가 가리키는 digest 가 바뀌었으면 올리는 PR을 연다.
+# PR은 보통의 검증과 보안 점검을 거친다. 머지 뒤 이미지를 다시 빌드해 올리는 순서는 docs/reference/services/stt.md.
+# 다른 이미지와 패키지는 여기서 보지 않는다.
+version: 2
+updates:
+  - package-ecosystem: docker
+    directory: /myworld-stt
+    schedule:
+      interval: monthly
+      time: '09:00'
+      timezone: Asia/Seoul
+    commit-message:
+      prefix: chore(stt)

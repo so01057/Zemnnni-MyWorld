@@ -29,16 +29,19 @@
 | ffmpeg | `8.1.4` 소스 묶음, sha256 `8155bdaf6640bfcec206d543a152832d1737a225eb64edf7d9e4f912f0f04bac` | `FFMPEG_VERSION`, `FFMPEG_SHA256` |
 | 모델 저장소 | Hugging Face `ggerganov/whisper.cpp`의 커밋 `5359861c739e955e79d9a303bcbc70fb988958b1` | `MODEL_REPO_REVISION` |
 | 모델 | 기본 `small-q5_1`(다국어 small의 양자화본). 후보와 sha256은 [`myworld-stt/MODELS.md`](../../../myworld-stt/MODELS.md) | `MODEL_NAME`, `MODEL_SHA256` |
-| 바탕 이미지 | `debian:trixie-slim`, digest `sha256:faa19aad47c2bab02ff384beff2e98af8a452d6a089015a639b502e123d48979` | `DEBIAN_IMAGE`(모든 `FROM`이 이것 하나를 쓴다) |
+| 바탕 이미지 | `debian:trixie-slim`의 digest. 값은 Dockerfile에만 적는다(Dependabot이 고치는 곳이 그 한 줄이다) | 첫 `FROM ... AS base`(다른 단계는 모두 이것을 물려받는다) |
+| Dockerfile 문법 이미지 | `docker/dockerfile:1`의 digest. 값은 Dockerfile에만 적는다 | 첫 줄 `# syntax=` |
 
 - whisper.cpp는 커밋으로 받고, 태그가 그 커밋을 가리키는지 빌드 때 확인한다. 다르면 빌드가 실패한다.
 - ffmpeg와 모델은 받은 파일의 sha256이 다르면 빌드가 실패한다.
 - 영어 전용(`.en`) 모델은 Dockerfile이 받지 않는다.
-- 바탕 이미지를 고정해도 `apt-get`이 받는 패키지(컴파일러, `libgomp1`, `libstdc++6`)와 Dockerfile 문법 이미지(`# syntax=docker/dockerfile:1`)는 빌드하는 날의 것이다.
-- 바탕 이미지는 저절로 올라가지 않는다. 보안 수정을 받으려면 digest를 올린다.
-  1. 지금 태그가 가리키는 digest를 본다: `docker buildx imagetools inspect debian:trixie-slim`의 첫머리 `Digest`. 여러 CPU를 묶은 목록(index)의 digest를 쓴다. 아래 `Manifests`에 있는 CPU 하나의 digest가 아니다.
-  2. `myworld-stt/Dockerfile`의 `DEBIAN_IMAGE` 기본값과 위 표를 함께 바꾼다. 태그 이름은 남겨 둔다(사람이 읽는 표시이고, 받는 것은 digest가 정한다).
-  3. PR의 `stt-image` 워크플로에서 `build-and-smoke`가 통과하는지 본다. 워크플로와 `k8s/deploy.sh`는 이 값을 따로 넘기지 않으므로 고칠 곳은 Dockerfile 하나다.
+- `apt-get`이 받는 패키지(컴파일러, `libgomp1`, `libstdc++6`)는 버전을 고정하지 않아 빌드하는 날의 것이다. 바탕 digest가 고정돼 있고, 패키지까지 고정하면 보안 수정이 막힌다.
+- 바탕 이미지는 Dependabot(`.github/dependabot.yml`)이 달마다 1일에 본다. 태그가 가리키는 digest가 바뀌었으면 Dockerfile의 digest를 올리는 PR을 연다. 바뀌지 않았으면 아무것도 열지 않는다.
+  - 그 PR도 보통의 검증과 보안 점검을 거친다. 저절로 머지되지 않는다. `stt-image` 워크플로의 `build-and-smoke`가 통과했는지 본다.
+  - 머지해도 운영은 바뀌지 않는다. 이미지를 다시 빌드해 아래 "올리는 순서"대로 올려야 들어간다.
+  - Dependabot은 `FROM`에 바로 적은 이미지만 읽는다. 바탕을 `ARG`로 빼거나 다른 단계에 따로 적지 않는다(`scripts/deploy.test.mjs`가 본다).
+  - 기다리지 않고 보려면 GitHub의 Insights > Dependency graph > Dependabot에서 `Check for updates`를 누른다.
+- 문법 이미지는 Dependabot이 읽지 않는다. 새 Dockerfile 문법이나 그 이미지의 수정이 필요할 때 손으로 올린다: `docker buildx imagetools inspect docker/dockerfile:1`의 첫머리 `Digest`를 첫 줄에 적는다. 여러 CPU를 묶은 목록(index)의 digest이고, 아래 `Manifests`에 있는 CPU 하나의 digest가 아니다. 바탕 이미지를 손으로 올릴 때도 같은 방법이다.
 - whisper.cpp를 올릴 때는 그 태그의 `examples/server/server.cpp`를 다시 읽고 아래 "규격"과 "남기지 않는 것"이 그대로인지 확인한 뒤, 패치를 새 소스에 맞춰 다시 만든다. 패치는 문맥이 한 줄이라도 다르면 빌드가 실패한다. 쓰는 법을 기억으로 적지 않는다: 인자와 응답은 태그마다 바뀐다(이 태그의 README에 있는 `-nc`는 서버에 없다).
 
 ### 이미지 안
