@@ -56,6 +56,8 @@ NOTIFY_IT_ADMIN_URL="postgres://postgres@127.0.0.1:55432/postgres?sslmode=disabl
 | `NOTIFY_STREAM_MAX_AGE_MS` | `900000` | 실시간 연결 하나의 최대 수명(15분). 지나면 서버가 끊고 화면이 새 토큰으로 다시 붙는다. 토큰 만료가 더 이르면 그 시각에 끊는다 |
 | `NOTIFY_STREAM_LOGOUT_CHECK_MS` | `10000` | 연결된 사용자의 로그아웃 시각을 Redis에서 읽는 주기. 로그아웃한 사용자의 연결은 이 시간 안에 끊긴다 |
 | `NOTIFY_STREAM_MAX_PER_USER` | `5` | 사용자 한 명이 파드 하나에 동시에 열 수 있는 실시간 연결 수 |
+| `NOTIFY_SEND_DAILY_LIMIT` | `1000` | 사용자 한 명이 하루(Asia/Seoul 날짜)에 `POST /send`를 부를 수 있는 횟수(1 이상) |
+| `NOTIFY_SEND_KEEP` | `1000` | `POST /send`로 만든 알림을 사용자마다 남기는 개수(1 이상). 넘으면 옛것부터 지운다 |
 
 숫자 변수에 1 이상의 정수가 아닌 값을 넣으면 경고 로그를 남기고 기본값을 쓴다. 보관 일수 0은 첫 정리에서 모든 알림을 지우므로 받지 않는다.
 
@@ -107,7 +109,9 @@ curl -X POST https://api.example.com/api/v1/notify/send \
 - 저장되는 값: `service`는 `system`, `type`은 `api.message`, `path`는 빈 값, `occurredAt`은 서버 시각. `title`·`body`의 검사는 계약의 `Event.Validate`를 그대로 쓴다.
 - 저장은 스트림을 거치지 않고 `inbox.Service`가 받은 알림을 저장하는 길을 바로 쓴다. 그래서 실시간 연결에 `notification`과 `unread`가 그대로 간다.
 - `dedupeKey`는 앞에 `api:`를 붙여 저장한다. 서비스가 `system` 방에 보내는 알림의 키와 섞이지 않게 하려는 것이므로, 서비스는 `api:`로 시작하는 키를 쓰지 않는다. 키가 없으면 요청마다 새 값을 만든다.
-- 같은 `dedupeKey`를 다시 보내면 새로 만들지 않고 200에 앞의 알림 `id`를 준다. 제목이나 본문이 달라도 앞의 것이 그대로 남는다. 앞의 알림을 지웠거나 보관 기간이 지났으면 새로 만든다.
+- 같은 `dedupeKey`를 다시 보내면 새로 만들지 않고 200에 앞의 알림 `id`를 준다. 제목이나 본문이 달라도 앞의 것이 그대로 남는다. 앞의 알림을 지웠거나, 보관 기간이 지났거나, 아래 개수 한도로 지워졌으면 새로 만든다.
+- **최근 1,000개만 남는다.** 이 API로 만든 알림(`type`이 `api.message`)이 계정마다 1,000개(`NOTIFY_SEND_KEEP`)를 넘으면 옛것부터 지워진다. 읽었는지는 보지 않는다. 서비스가 보낸 알림은 세지도 지우지도 않는다. 새 알림을 저장한 바로 뒤에 넘는 만큼만 지우고(`Repository.TrimType`), 그다음에 실시간 연결에 알리므로 함께 가는 `unread`는 지운 뒤의 수다. 지우지 못하면 로그만 남기고 다음 보내기 때 지운다.
+- 저장을 시작한 뒤에는 보낸 쪽이 연결을 끊어도 저장과 실시간 알리기를 끝까지 한다.
 
 | 상태 | `code` | 까닭 |
 |---|---|---|
@@ -115,9 +119,13 @@ curl -X POST https://api.example.com/api/v1/notify/send \
 | 401 | `COMMON401` | 로그인하지 않았다 |
 | 413 | `COMMON413` | 본문이 16KB를 넘는다 |
 | 429 | `COMMON429` | 1분에 60번을 넘었다. `Retry-After`(초)만큼 기다린다 |
+| 429 | `NOTIFY001` | 하루에 1,000번을 넘었다. `Retry-After`는 다음 날 0시(Asia/Seoul)까지 남은 초다 |
 | 503 | `COMMON503` | Redis를 읽지 못해 요청 수를 셀 수 없다. 저장하지 않았다 |
 
-- 요청 수는 Redis 키 `myworld:notify:send:{userId}`로 세므로 파드가 여럿이어도 맞다. 첫 요청부터 60초인 고정 창이라, 창이 바뀌는 앞뒤로 몰아 보내면 60초 안에 60번을 넘길 수 있다. 본문이 틀린 요청과 같은 `dedupeKey`로 다시 보낸 요청도 센다. 거절된 요청은 창을 늘리지 않는다.
+- 요청 수는 Redis 키로 세므로 파드가 여럿이어도 맞다. 1분은 `myworld:notify:send:{userId}`, 하루는 `myworld:notify:send-day:{userId}:{yyyymmdd}`이고 둘 다 스스로 사라진다.
+- 1분 한도는 첫 요청부터 60초인 고정 창이라, 짧은 순간에는 한도의 두 배 가까이 받을 수 있다.
+- 하루 한도는 1,000번(`NOTIFY_SEND_DAILY_LIMIT`)이고 Asia/Seoul 날짜로 센다. 1분 한도에 걸린 요청은 하루에 세지 않는다.
+- 본문이 틀린 요청과 같은 `dedupeKey`로 다시 보낸 요청도 두 한도에 모두 한 번으로 센다. 거절된 요청은 창을 늘리지 않는다.
 - Redis가 답하지 않으면 3초쯤 안에 503으로 끝난다.
 - 로그에 제목과 본문을 남기지 않는다(`TestSendNeverLogsTitleOrBody`).
 

@@ -52,14 +52,14 @@ func New(pool *pgxpool.Pool, rdb *redis.Client, cfg platform.Config) Service {
 	lv := live.New(live.NewRedisTransport(rdb), live.NewRedisLogouts(rdb), live.Options{
 		Heartbeat: cfg.StreamHeartbeat, MaxAge: cfg.StreamMaxAge, LogoutCheck: cfg.StreamLogoutCheck,
 		MaxPerUser: cfg.StreamMaxPerUser})
-	box := inbox.NewService(inbox.NewRepository(pool), lv)
+	box := inbox.NewService(inbox.NewRepository(pool), lv, cfg.SendKeep)
 	r := chi.NewRouter()
 	r.Use(middleware.Recoverer, trace.Middleware)
 	r.Get("/health", health.Handler)
 	r.Group(func(r chi.Router) {
 		r.Use(authheader.Optional)
 		r.Route(BasePath, func(r chi.Router) {
-			inbox.NewHandler(box, inbox.NewRedisSendLimiter(rdb)).Routes(r)
+			inbox.NewHandler(box, inbox.NewRedisSendLimiter(rdb, cfg.SendDailyLimit)).Routes(r)
 			/* Authenticated like every other route: the gateway takes the token from the Authorization header only. */
 			r.With(authheader.RequireUser).Get("/stream", lv.Handler(box))
 		})

@@ -164,6 +164,23 @@ func (r *Repository) Delete(ctx context.Context, userID, id string) (bool, error
 	return tag.RowsAffected() == 1, nil
 }
 
+/*
+TrimType keeps the user's newest notifications of one service and type, as many as keep, and
+removes the older ones, read or not. Other types and other users are neither counted nor removed.
+Both reads use an index that starts with user_id and service, so they touch only this room's rows.
+*/
+func (r *Repository) TrimType(ctx context.Context, userID, service, typ string, keep int) (int64, error) {
+	tag, err := r.pool.Exec(ctx, `DELETE FROM nt_notification
+		WHERE user_id = $1 AND service = $2 AND type = $3 AND id <= (
+			SELECT id FROM nt_notification
+			WHERE user_id = $1 AND service = $2 AND type = $3
+			ORDER BY id DESC OFFSET $4 LIMIT 1)`, userID, service, typ, keep)
+	if err != nil {
+		return 0, err
+	}
+	return tag.RowsAffected(), nil
+}
+
 func (r *Repository) DeleteUser(ctx context.Context, userID string) (int64, error) {
 	tag, err := r.pool.Exec(ctx, `DELETE FROM nt_notification WHERE user_id = $1`, userID)
 	if err != nil {

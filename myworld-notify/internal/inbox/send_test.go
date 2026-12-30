@@ -19,17 +19,17 @@ import (
 )
 
 type fakeLimiter struct {
-	wait time.Duration
+	over refusal
 	err  error
 }
 
-func (f fakeLimiter) Take(context.Context, string) (time.Duration, error) { return f.wait, f.err }
+func (f fakeLimiter) Take(context.Context, string) (refusal, error) { return f.over, f.err }
 
 func post(t *testing.T, fs *fakeStore, limit sendLimiter, userID, body string) *httptest.ResponseRecorder {
 	t.Helper()
 	r := chi.NewRouter()
 	r.Use(authheader.Optional)
-	NewHandler(NewService(fs, &fakeAnnouncer{}), limit).Routes(r)
+	NewHandler(NewService(fs, &fakeAnnouncer{}, testKeep), limit).Routes(r)
 	req := httptest.NewRequest(http.MethodPost, "/send", strings.NewReader(body))
 	if userID != "" {
 		req.Header.Set(authheader.HeaderUserID, userID)
@@ -76,6 +76,49 @@ func TestSendRepeatAnswersTheEarlierID(t *testing.T) {
 		t.Fatalf("repeat = %d %s", rec.Code, rec.Body)
 	}
 }
+
+func TestSendKeepsOnlyTheNewest(t *testing.T) {
+	const body = `{"title":"제목","dedupeKey":"k"}`
+	fs := &fakeStore{}
+	if rec := post(t, fs, fakeLimiter{}, "u", body); rec.Code != http.StatusCreated || len(fs.trims) != 1 || fs.trims[0] != "u system api.message 7" {
+		t.Fatalf("send = %d, trims %v", rec.Code, fs.trims)
+	}
+	/* A repeat added nothing, so there is nothing to remove. */
+	fs = &fakeStore{notStored: true, earlierID: "EARLIER"}
+	if post(t, fs, fakeLimiter{}, "u", body); len(fs.trims) != 0 {
+		t.Fatalf("a repeat trimmed: %v", fs.trims)
+	}
+	/* The notification is stored: a failed removal is logged and does not fail the request. */
+	logs := captureLogs(t)
+	if rec := post(t, &fakeStore{trimErr: errors.New("database down")}, fakeLimiter{}, "u", body); rec.Code != http.StatusCreated {
+		t.Fatalf("with a failing removal = %d %s", rec.Code, rec.Body)
+	}
+	if !strings.Contains(logs.String(), "옛 알림을 지우지 못함") {
+		t.Fatalf("logs = %s", logs)
+	}
+}
+
+/* The caller goes away the moment the row is stored: the rest still happens. */
+func TestAStoredNotificationIsAnnouncedWhenTheCallerLeaves(t *testing.T) {
+	logs := captureLogs(t)
+	for name, save := range map[string]func(context.Context, *Service) error{
+		"send": func(ctx context.Context, s *Service) error {
+			return third(s.Send(ctx, "u", SendInput{Title: "제목"}))
+		},
+		"receive": func(ctx context.Context, s *Service) error { return second(s.Save(ctx, madeUp())) },
+	} {
+		ctx, leave := context.WithCancel(context.Background())
+		out := &fakeAnnouncer{}
+		if err := save(ctx, NewService(&fakeStore{onInsert: leave}, out, testKeep)); err != nil || len(out.signals) != 1 {
+			t.Errorf("%s: %v, signals %+v", name, err, out.signals)
+		}
+	}
+	if logs.Len() != 0 {
+		t.Errorf("logs = %s", logs)
+	}
+}
+
+func third[A, B any](_ A, _ B, err error) error { return err }
 
 func TestSendRefusesBadBodies(t *testing.T) {
 	long := func(n int) string { return strings.Repeat("가", n) }
@@ -133,9 +176,13 @@ func TestSendNeedsAUserRoomInTheLimitAndRedis(t *testing.T) {
 	if rec := post(t, fs, fakeLimiter{}, "", `{"title":"a"}`); rec.Code != http.StatusUnauthorized {
 		t.Errorf("no user = %d", rec.Code)
 	}
-	rec := post(t, fs, fakeLimiter{wait: 1200 * time.Millisecond}, "u", `{"title":"a"}`)
+	rec := post(t, fs, fakeLimiter{over: refusal{wait: 1200 * time.Millisecond}}, "u", `{"title":"a"}`)
 	if rec.Code != http.StatusTooManyRequests || rec.Header().Get("Retry-After") != "2" || !strings.Contains(rec.Body.String(), "COMMON429") {
 		t.Errorf("over the limit = %d, Retry-After %q, %s", rec.Code, rec.Header().Get("Retry-After"), rec.Body)
+	}
+	rec = post(t, fs, fakeLimiter{over: refusal{wait: 90 * time.Minute, daily: true}}, "u", `{"title":"a"}`)
+	if rec.Code != http.StatusTooManyRequests || rec.Header().Get("Retry-After") != "5400" || !strings.Contains(rec.Body.String(), "NOTIFY001") {
+		t.Errorf("over the daily limit = %d, Retry-After %q, %s", rec.Code, rec.Header().Get("Retry-After"), rec.Body)
 	}
 	captureLogs(t)
 	if rec := post(t, fs, fakeLimiter{err: errors.New("redis down")}, "u", `{"title":"a"}`); rec.Code != http.StatusServiceUnavailable || !strings.Contains(rec.Body.String(), "COMMON503") {
@@ -164,22 +211,88 @@ func TestSendNeverLogsTitleOrBody(t *testing.T) {
 	}
 }
 
-func TestRedisSendLimiterCountsOverAllInstances(t *testing.T) {
-	mr := miniredis.RunT(t)
+/* limiterPods is the limiter of two instances that share one Redis. */
+func limiterPods(t *testing.T, mr *miniredis.Miniredis, daily int, now func() time.Time) []sendLimiter {
+	t.Helper()
 	var pods []sendLimiter
 	for range 2 {
 		rdb := redis.NewClient(&redis.Options{Addr: mr.Addr()})
 		t.Cleanup(func() { _ = rdb.Close() })
-		pods = append(pods, NewRedisSendLimiter(rdb))
+		l := NewRedisSendLimiter(rdb, daily).(redisSendLimiter)
+		l.now = now
+		pods = append(pods, l)
 	}
-	ctx := context.Background()
-	take := func(pod int, user string) time.Duration {
+	return pods
+}
+
+func TestRedisSendLimiterDailyLimit(t *testing.T) {
+	const daily = 1000
+	mr := miniredis.RunT(t)
+	/* 09:00 in Korea, and midnight there is 15:00 UTC. */
+	now := time.Date(2026, 12, 30, 0, 0, 0, 0, time.UTC)
+	pods := limiterPods(t, mr, daily, func() time.Time { return now })
+	pass := func(d time.Duration) {
+		now = now.Add(d)
+		mr.FastForward(d)
+	}
+	take := func(pod int, user string) refusal {
 		t.Helper()
-		wait, err := pods[pod].Take(ctx, user)
+		over, err := pods[pod].Take(context.Background(), user)
 		if err != nil {
 			t.Fatal(err)
 		}
-		return wait
+		return over
+	}
+	for i := range daily {
+		if i > 0 && i%SendLimit == 0 {
+			/* One more in the same minute is refused by the minute and does not count in the day. */
+			if over := take(0, "u"); over.wait == 0 || over.daily {
+				t.Fatalf("past the minute's limit = %+v", over)
+			}
+			pass(SendWindow)
+		}
+		if over := take(i%2, "u"); over != (refusal{}) {
+			t.Fatalf("request %d was refused: %+v", i+1, over)
+		}
+	}
+	pass(SendWindow)
+	midnight := time.Date(2026, 12, 30, 15, 0, 0, 0, time.UTC)
+	for pod := range pods {
+		if over := take(pod, "u"); !over.daily || over.wait != midnight.Sub(now) {
+			t.Fatalf("over the daily limit on pod %d = %+v, want until midnight", pod, over)
+		}
+	}
+	if over := take(0, "other"); over != (refusal{}) {
+		t.Fatalf("another user was refused: %+v", over)
+	}
+	pass(midnight.Sub(now) - time.Second)
+	if over := take(0, "u"); !over.daily || over.wait != time.Second {
+		t.Fatalf("a second before midnight = %+v", over)
+	}
+	pass(time.Second)
+	for pod := range pods {
+		if over := take(pod, "u"); over != (refusal{}) {
+			t.Fatalf("the next day was refused on pod %d: %+v", pod, over)
+		}
+	}
+	/* Every key ends by itself. */
+	pass(26 * time.Hour)
+	if keys := mr.Keys(); len(keys) != 0 {
+		t.Fatalf("keys left: %v", keys)
+	}
+}
+
+func TestRedisSendLimiterCountsOverAllInstances(t *testing.T) {
+	mr := miniredis.RunT(t)
+	pods := limiterPods(t, mr, 1000, time.Now)
+	ctx := context.Background()
+	take := func(pod int, user string) time.Duration {
+		t.Helper()
+		over, err := pods[pod].Take(ctx, user)
+		if err != nil || over.daily {
+			t.Fatal(over, err)
+		}
+		return over.wait
 	}
 	for i := range SendLimit {
 		if wait := take(i%2, "u"); wait != 0 {
@@ -211,7 +324,7 @@ func TestRedisSendLimiterGivesUpOnASilentRedis(t *testing.T) {
 	rdb := redis.NewClient(&redis.Options{Addr: ln.Addr().String()})
 	defer func() { _ = rdb.Close() }()
 	start := time.Now()
-	if _, err := NewRedisSendLimiter(rdb).Take(context.Background(), "u"); err == nil {
+	if _, err := NewRedisSendLimiter(rdb, 1000).Take(context.Background(), "u"); err == nil {
 		t.Fatal("a silent Redis must be an error")
 	}
 	if took := time.Since(start); took > sendRedisTimeout+sendRedisIO+time.Second {

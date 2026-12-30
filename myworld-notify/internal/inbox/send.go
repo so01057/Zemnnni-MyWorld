@@ -32,13 +32,17 @@ const (
 	SendWindow = time.Minute
 
 	maxSendBody = 16 << 10
+
+	/* Bounds the storing of one request, which goes on when the caller goes away. */
+	sendStoreTimeout = 10 * time.Second
 )
 
 var (
 	errSendTooLarge = &response.Error{Status: http.StatusRequestEntityTooLarge, Code: "COMMON413", Detail: "요청 본문은 16KB를 넘을 수 없습니다."}
 	errSendTooMany  = &response.Error{Status: http.StatusTooManyRequests, Code: "COMMON429",
 		Detail: fmt.Sprintf("알림은 1분에 %d번까지 보낼 수 있습니다. 잠시 후 다시 보내 주세요.", SendLimit)}
-	errSendUnavailable = &response.Error{Status: http.StatusServiceUnavailable, Code: "COMMON503", Detail: "지금은 알림을 보낼 수 없습니다. 잠시 후 다시 보내 주세요."}
+	errSendTooManyToday = &response.Error{Status: http.StatusTooManyRequests, Code: "NOTIFY001", Detail: "오늘 보낼 수 있는 알림 수를 넘었습니다. 내일 다시 보내 주세요."}
+	errSendUnavailable  = &response.Error{Status: http.StatusServiceUnavailable, Code: "COMMON503", Detail: "지금은 알림을 보낼 수 없습니다. 잠시 후 다시 보내 주세요."}
 )
 
 /* SendInput is the body of POST /send. There is no recipient: it is always the caller. */
@@ -54,15 +58,21 @@ type Sent struct {
 	ID string `json:"id"`
 }
 
-/* sendLimiter counts a user's send requests over all pods. wait is zero while the user is within the limit. */
+/* refusal is a limit the user went over: how long until it opens again, and whether it is the daily one. The zero value is no refusal. */
+type refusal struct {
+	wait  time.Duration
+	daily bool
+}
+
+/* sendLimiter counts a user's send requests over all pods. */
 type sendLimiter interface {
-	Take(ctx context.Context, userID string) (wait time.Duration, err error)
+	Take(ctx context.Context, userID string) (refusal, error)
 }
 
 /*
 Send stores a notification the user sends to themselves in the "system" room, through the same
 path as a received event. It reports whether a new one was stored; a repeat of a dedupe key
-answers with the id of the one already there.
+answers with the id of the one already there. Only the newest sendKeep of them stay.
 */
 func (s *Service) Send(ctx context.Context, userID string, in SendInput) (*Sent, bool, error) {
 	key := in.DedupeKey
@@ -84,9 +94,12 @@ func (s *Service) Send(ctx context.Context, userID string, in SendInput) (*Sent,
 	if err := e.Validate(); err != nil {
 		return nil, false, contractError(err)
 	}
+	/* A caller that leaves halfway must not leave a stored notification nobody was told about. */
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), sendStoreTimeout)
+	defer cancel()
 	/* A second round only when the earlier one was deleted between the insert and the lookup. */
 	for range 2 {
-		id, stored, err := s.save(ctx, e)
+		id, stored, err := s.save(ctx, e, s.sendKeep)
 		if err != nil {
 			return nil, false, err
 		}
@@ -125,7 +138,7 @@ there is no count, and it refuses instead of letting everything through.
 */
 func (h *Handler) send(w http.ResponseWriter, r *http.Request) {
 	userID := authheader.From(r.Context()).ID
-	wait, err := h.limit.Take(r.Context(), userID)
+	over, err := h.limit.Take(r.Context(), userID)
 	if err != nil {
 		if r.Context().Err() == nil {
 			slog.WarnContext(r.Context(), "[inbox] 요청 수를 세지 못해 알림 보내기를 거절", "error", err.Error())
@@ -134,10 +147,14 @@ func (h *Handler) send(w http.ResponseWriter, r *http.Request) {
 		response.Fail(w, r, err)
 		return
 	}
-	if wait > 0 {
+	if over.wait > 0 {
 		/* Rounded up: a client that waits this long is never refused again for the same window. */
-		w.Header().Set("Retry-After", strconv.FormatInt(int64((wait+time.Second-1)/time.Second), 10))
-		response.Fail(w, r, errSendTooMany)
+		w.Header().Set("Retry-After", strconv.FormatInt(int64((over.wait+time.Second-1)/time.Second), 10))
+		if over.daily {
+			response.Fail(w, r, errSendTooManyToday)
+		} else {
+			response.Fail(w, r, errSendTooMany)
+		}
 		return
 	}
 	in, err := readSendInput(w, r)

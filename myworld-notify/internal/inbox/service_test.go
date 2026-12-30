@@ -3,6 +3,7 @@ package inbox
 import (
 	"context"
 	"errors"
+	"fmt"
 	"testing"
 	"time"
 
@@ -10,6 +11,9 @@ import (
 	"github.com/so01057/Zemnnni-MyWorld/go-common/notifyevent"
 	"github.com/so01057/Zemnnni-MyWorld/go-common/response"
 )
+
+/* How many of a user's own notifications the tests' service keeps. */
+const testKeep = 7
 
 /* fakeStore records what the service asks for and answers with what the test set. */
 type fakeStore struct {
@@ -33,11 +37,19 @@ type fakeStore struct {
 	/* The last event given to Insert, and what IDByKey answers ("" is none). */
 	inserted  notifyevent.Event
 	earlierID string
+	/* Runs inside Insert, once the row counts as stored. */
+	onInsert func()
+	/* The TrimType calls as "user service type keep", and what they answer. */
+	trims   []string
+	trimErr error
 }
 
 func (f *fakeStore) Insert(_ context.Context, _ string, e notifyevent.Event, _ time.Time) (bool, error) {
 	f.calls++
 	f.inserted = e
+	if f.onInsert != nil {
+		f.onInsert()
+	}
 	return !f.notStored, f.insertErr
 }
 func (f *fakeStore) IDByKey(context.Context, string, string, string) (string, bool, error) {
@@ -63,6 +75,10 @@ func (f *fakeStore) Delete(_ context.Context, _, id string) (bool, error) {
 	f.calls++
 	f.deletedID = id
 	return f.deleted, nil
+}
+func (f *fakeStore) TrimType(ctx context.Context, userID, service, typ string, keep int) (int64, error) {
+	f.trims = append(f.trims, fmt.Sprint(userID, " ", service, " ", typ, " ", keep))
+	return 0, errors.Join(ctx.Err(), f.trimErr)
 }
 func (f *fakeStore) DeleteUser(context.Context, string) (int64, error) { return 0, nil }
 func (f *fakeStore) One(_ context.Context, _, id string) (Notification, bool, error) {
@@ -112,7 +128,7 @@ func TestNewIDFollowsOccurredAt(t *testing.T) {
 func TestListPaging(t *testing.T) {
 	read := time.Date(2026, 12, 23, 0, 0, 0, 0, time.UTC)
 	fs := &fakeStore{items: []Notification{{ID: "03"}, {ID: "02", ReadAt: &read}, {ID: "01"}}}
-	s := NewService(fs, nil)
+	s := NewService(fs, nil, testKeep)
 	page, err := s.List(context.Background(), "u", "plan", "", "2")
 	if err != nil {
 		t.Fatal(err)
@@ -141,7 +157,7 @@ func TestListPaging(t *testing.T) {
 
 func TestBadInputNeverReachesTheStore(t *testing.T) {
 	fs := &fakeStore{deleted: true}
-	s := NewService(fs, nil)
+	s := NewService(fs, nil, testKeep)
 	ctx := context.Background()
 	id := newID(time.Now(), time.Now())
 	for name, err := range map[string]error{
@@ -175,21 +191,21 @@ func TestRoomsNewestFirstAndTotal(t *testing.T) {
 		{Service: "plan", UnreadCount: 2, Last: Last{ID: "03"}},
 		{Service: "blog", UnreadCount: 0, Last: Last{ID: "02"}},
 	}}
-	out, err := NewService(fs, nil).Rooms(context.Background(), "u")
+	out, err := NewService(fs, nil, testKeep).Rooms(context.Background(), "u")
 	if err != nil {
 		t.Fatal(err)
 	}
 	if out.UnreadCount != 3 || out.Rooms[0].Service != "plan" || out.Rooms[1].Service != "blog" || out.Rooms[2].Service != "invest" {
 		t.Fatalf("rooms = %+v", out)
 	}
-	if out, _ = NewService(&fakeStore{}, nil).Rooms(context.Background(), "u"); out.Rooms == nil || out.UnreadCount != 0 {
+	if out, _ = NewService(&fakeStore{}, nil, testKeep).Rooms(context.Background(), "u"); out.Rooms == nil || out.UnreadCount != 0 {
 		t.Fatalf("no rooms must answer [] and 0: %+v", out)
 	}
 }
 
 func TestPurgeCutoff(t *testing.T) {
 	fs := &fakeStore{}
-	s := NewService(fs, nil)
+	s := NewService(fs, nil, testKeep)
 	now := time.Date(2026, 12, 23, 0, 0, 0, 0, time.UTC)
 	s.now = func() time.Time { return now }
 	if _, err := s.Purge(context.Background(), 90); err != nil {

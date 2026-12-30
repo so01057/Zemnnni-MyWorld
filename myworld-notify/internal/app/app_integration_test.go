@@ -4,19 +4,23 @@ import (
 	"bufio"
 	"bytes"
 	"context"
+	"crypto/rand"
 	"encoding/json"
 	"io"
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"slices"
 	"strconv"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/jackc/pgx/v5/stdlib"
+	"github.com/oklog/ulid/v2"
 	"github.com/pressly/goose/v3"
 	"github.com/redis/go-redis/v9"
 	"github.com/so01057/Zemnnni-MyWorld/go-common/authheader"
@@ -44,6 +48,9 @@ const (
 	userLogout = "it-user-logout"
 	/* Only testSend uses this one. */
 	userSend = "it-user-send"
+	/* testSendKeep fills the first one's room; the second one is a bystander. */
+	userFull  = "it-user-full"
+	userOther = "it-user-other"
 )
 
 // TestIntegration runs against a real Postgres and a real Redis: migrations up and down, the
@@ -70,10 +77,12 @@ func TestIntegration(t *testing.T) {
 	rdb := itRedis(t, ctx)
 
 	cfg := platform.Config{ConsumeEvery: 100 * time.Millisecond, WithdrawalEvery: 100 * time.Millisecond, RetentionDays: 90,
-		StreamLogoutCheck: 200 * time.Millisecond}
+		StreamLogoutCheck: 200 * time.Millisecond,
+		SendDailyLimit:    platform.DefaultSendDailyLimit, SendKeep: platform.DefaultSendKeep}
 	svc := New(pool, rdb, cfg)
 	srv := httptest.NewServer(svc.Handler)
-	defer srv.Close()
+	/* Not deferred: it waits for open streams, and those are closed by cleanups registered later. */
+	t.Cleanup(srv.Close)
 	call := caller(t, srv.URL)
 	background := Background(ctx, svc, rdb, cfg)
 	/* Registered after the pool's and Redis's cleanups, so the readers stop before those close. */
@@ -349,6 +358,7 @@ func TestIntegration(t *testing.T) {
 	after.close()
 
 	testSend(t, ctx, pool, rdb, cfg, srv.URL)
+	testSendKeep(t, ctx, pool, rdb, cfg, srv.URL)
 
 	/* Retention: older than 90 days goes, the rest stays. An occurredAt ahead of the time of receipt
 	   counts from the time of receipt, so one from the far future goes too once it was kept 90 days. */
@@ -416,10 +426,7 @@ realtime connection and the request count are both proven across pods.
 */
 func testSend(t *testing.T, ctx context.Context, pool *pgxpool.Pool, rdb *redis.Client, cfg platform.Config, first string) {
 	t.Helper()
-	limitKey := "myworld:notify:send:" + userSend
-	clean := func() { _ = rdb.Del(context.Background(), limitKey).Err() }
-	clean()
-	t.Cleanup(clean)
+	clean := cleanSendCounts(t, rdb, userSend, userB)
 	other := httptest.NewServer(New(pool, rdb, cfg).Handler)
 	defer other.Close()
 	call, callOther := caller(t, first), caller(t, other.URL)
@@ -492,6 +499,34 @@ func testSend(t *testing.T, ctx context.Context, pool *pgxpool.Pool, rdb *redis.
 		}
 	}
 
+	/* The 1001st request of the day too, with its own code. The count is moved up to the last one that passes. */
+	clean()
+	call(http.MethodPost, "/send", userSend, message, http.StatusOK)
+	days, err := rdb.Keys(ctx, "myworld:notify:send-day:"+userSend+":*").Result()
+	if err != nil || len(days) != 1 {
+		t.Fatalf("the day's count = %v, %v", days, err)
+	}
+	if err := rdb.Set(ctx, days[0], cfg.SendDailyLimit-1, redis.KeepTTL).Err(); err != nil {
+		t.Fatal(err)
+	}
+	callOther(http.MethodPost, "/send", userSend, message, http.StatusOK)
+	for _, to := range []func(string, string, string, any, int) string{call, callOther} {
+		if body := to(http.MethodPost, "/send", userSend, message, http.StatusTooManyRequests); code(t, body) != "NOTIFY001" {
+			t.Fatalf("over the daily limit = %s", body)
+		}
+	}
+	clean()
+
+	/* Another user with the same key gets a notification of their own, and each repeat answers the caller's. */
+	var sentB, repeatB sentBody
+	decode(t, call(http.MethodPost, "/send", userB, message, http.StatusCreated), &sentB)
+	decode(t, call(http.MethodPost, "/send", userB, message, http.StatusOK), &repeatB)
+	decode(t, call(http.MethodPost, "/send", userSend, message, http.StatusOK), &repeat)
+	if sentB.Data.ID == sent.Data.ID || repeatB.Data.ID != sentB.Data.ID || repeat.Data.ID != sent.Data.ID {
+		t.Fatalf("the same key of two users: %s then %s, and %s then %s", sentB.Data.ID, repeatB.Data.ID, sent.Data.ID, repeat.Data.ID)
+	}
+	call(http.MethodDelete, "/notifications/"+sentB.Data.ID, userB, nil, http.StatusOK)
+
 	/* No Redis, no count: refused, and nothing is stored. */
 	deadRedis := redis.NewClient(&redis.Options{Addr: "127.0.0.1:1"})
 	defer func() { _ = deadRedis.Close() }()
@@ -503,6 +538,180 @@ func testSend(t *testing.T, ctx context.Context, pool *pgxpool.Pool, rdb *redis.
 	if n := count(t, ctx, pool, `SELECT count(*) FROM nt_notification WHERE user_id = $1`, userSend); n != 3 {
 		t.Fatalf("%d notifications after the refusals, want 3", n)
 	}
+}
+
+/* cleanSendCounts forgets the users' request counts now, at the end of the test, and whenever the returned function is called. */
+func cleanSendCounts(t *testing.T, rdb *redis.Client, users ...string) func() {
+	clean := func() {
+		ctx := context.Background()
+		for _, u := range users {
+			days, _ := rdb.Keys(ctx, "myworld:notify:send-day:"+u+":*").Result()
+			_ = rdb.Del(ctx, append(days, "myworld:notify:send:"+u)...).Err()
+		}
+	}
+	clean()
+	t.Cleanup(clean)
+	return clean
+}
+
+/* How long a notification may take to arrive at worst in testSendKeep. */
+const slowestArrival = 500 * time.Millisecond
+
+/*
+testSendKeep is the number of kept notifications: the oldest of the user's own go, everything else
+stays, and open connections get the right counts and arrivals.
+*/
+func testSendKeep(t *testing.T, ctx context.Context, pool *pgxpool.Pool, rdb *redis.Client, cfg platform.Config, first string) {
+	t.Helper()
+	clean := cleanSendCounts(t, rdb, userFull, userOther)
+	other := httptest.NewServer(New(pool, rdb, cfg).Handler)
+	defer other.Close()
+
+	/* Older than all of them: one of another type in the same room, one of another room, and another user's own. */
+	start := time.Now().UTC().Add(-time.Hour)
+	seed(t, ctx, pool, userFull, "system", "it.made", 1, start.Add(-time.Minute))
+	seed(t, ctx, pool, userFull, "plan", "it.made", 1, start.Add(-time.Minute))
+	seed(t, ctx, pool, userOther, "system", inbox.SentType, 1, start.Add(-time.Minute))
+	own := seed(t, ctx, pool, userFull, "system", inbox.SentType, cfg.SendKeep, start)
+	exec(t, ctx, pool, `ANALYZE nt_notification`)
+
+	window := openStream(t, first, userFull, "")
+	unread := func(e streamEvent) int64 {
+		t.Helper()
+		var u inbox.Unread
+		decode(t, e.data, &u)
+		if e.name != inbox.KindUnread {
+			t.Fatalf("event = %+v, want unread", e)
+		}
+		return u.UnreadCount
+	}
+	total := int64(cfg.SendKeep) + 2
+	if n := unread(window.next(t)); n != total {
+		t.Fatalf("unread = %d, want %d", n, total)
+	}
+	var sent struct {
+		Data struct {
+			ID string `json:"id"`
+		} `json:"data"`
+	}
+	decode(t, caller(t, other.URL)(http.MethodPost, "/send", userFull, map[string]string{"title": "하나 더"}, http.StatusCreated), &sent)
+	if e := window.next(t); e.name != inbox.KindNotification || e.id != sent.Data.ID {
+		t.Fatalf("pushed = %+v, want %s", e, sent.Data.ID)
+	}
+	/* One came and the oldest, unread, went. */
+	if n := unread(window.next(t)); n != total {
+		t.Fatalf("unread after one more = %d, want %d", n, total)
+	}
+	ownLeft := func() int64 {
+		return count(t, ctx, pool, `SELECT count(*) FROM nt_notification WHERE user_id = $1 AND type = $2`, userFull, inbox.SentType)
+	}
+	if n := ownLeft(); n != int64(cfg.SendKeep) {
+		t.Fatalf("%d of the user's own are kept, want %d", n, cfg.SendKeep)
+	}
+	if n := count(t, ctx, pool, `SELECT count(*) FROM nt_notification WHERE id = $1`, own[0]); n != 0 {
+		t.Fatal("the oldest one is still there")
+	}
+	if n := count(t, ctx, pool, `SELECT count(*) FROM nt_notification WHERE id = ANY($1)`, []string{own[1], sent.Data.ID}); n != 2 {
+		t.Fatalf("%d of the second oldest and the newest are there, want both", n)
+	}
+	others := func() int64 {
+		return count(t, ctx, pool, `SELECT count(*) FROM nt_notification WHERE (user_id = $1 AND type = 'it.made') OR (user_id = $2 AND create_dt < $3)`,
+			userFull, userOther, start)
+	}
+	if n := others(); n != 3 {
+		t.Fatalf("%d of the others are left, want 3", n)
+	}
+
+	/* Arrival times of userOther, before and while userFull sends. */
+	bystander := openStream(t, first, userOther, "")
+	bystander.next(t)
+	arrival := func() time.Duration {
+		t.Helper()
+		at := time.Now()
+		if status, err := sendOnce(other.URL, userOther); err != nil || status != http.StatusCreated {
+			t.Fatalf("send = %d, %v", status, err)
+		}
+		if e := bystander.next(t); e.name != inbox.KindNotification {
+			t.Fatalf("event = %+v, want notification", e)
+		}
+		took := time.Since(at)
+		bystander.next(t)
+		return took
+	}
+	var alone, beside []time.Duration
+	for range 30 {
+		alone = append(alone, arrival())
+	}
+	for range 5 {
+		clean()
+		statuses := make(chan int, inbox.SendLimit)
+		var burst sync.WaitGroup
+		for range inbox.SendLimit {
+			burst.Go(func() {
+				status, _ := sendOnce(other.URL, userFull)
+				statuses <- status
+			})
+		}
+		for range 8 {
+			beside = append(beside, arrival())
+		}
+		burst.Wait()
+		close(statuses)
+		for status := range statuses {
+			if status != http.StatusCreated {
+				t.Fatalf("a send of the busy user = %d", status)
+			}
+		}
+	}
+	slices.Sort(alone)
+	slices.Sort(beside)
+	/* The usual one is the same, and the slowest stays within its bound. */
+	if usual := alone[len(alone)/2]; beside[len(beside)/2] > 10*usual || beside[len(beside)-1] > max(10*alone[len(alone)-1], slowestArrival) {
+		t.Fatal("arrival times are out of bounds")
+	}
+	if n := ownLeft(); n != int64(cfg.SendKeep) {
+		t.Fatalf("%d of the user's own are kept after many at once, want %d", n, cfg.SendKeep)
+	}
+	if n := others(); n != 3 {
+		t.Fatalf("%d of the others are left after many at once, want 3", n)
+	}
+}
+
+/* seed stores n unread notifications of the user, a second apart from start, and returns their ids, oldest first. */
+func seed(t *testing.T, ctx context.Context, pool *pgxpool.Pool, userID, service, typ string, n int, start time.Time) []string {
+	t.Helper()
+	repo := inbox.NewRepository(pool)
+	made := make([]string, n)
+	for i := range made {
+		at := start.Add(time.Duration(i) * time.Second)
+		made[i] = ulid.MustNew(ulid.Timestamp(at), rand.Reader).String()
+		e := event(userID, service, "미리 넣은 알림", "seed:"+made[i], at)
+		e.Type = typ
+		if stored, err := repo.Insert(ctx, made[i], e, at); err != nil || !stored {
+			t.Fatalf("seed = %v, %v", stored, err)
+		}
+	}
+	return made
+}
+
+/* manyAtOnce keeps its connections, so sends made at the same time do not each open a new one. */
+var manyAtOnce = &http.Client{Transport: &http.Transport{MaxIdleConnsPerHost: 2 * inbox.SendLimit}}
+
+/* sendOnce is POST /send with a made-up title. Unlike caller it never ends the test, so any goroutine may use it. */
+func sendOnce(base, userID string) (int, error) {
+	req, err := http.NewRequest(http.MethodPost, base+BasePath+"/send", strings.NewReader(`{"title":"지어낸 제목"}`))
+	if err != nil {
+		return 0, err
+	}
+	req.Header.Set(authheader.HeaderUserID, userID)
+	req.Header.Set(authheader.HeaderUserRole, authheader.RoleUser)
+	res, err := manyAtOnce.Do(req)
+	if err != nil {
+		return 0, err
+	}
+	defer func() { _ = res.Body.Close() }()
+	_, err = io.Copy(io.Discard, res.Body)
+	return res.StatusCode, err
 }
 
 type roomsBody struct {
