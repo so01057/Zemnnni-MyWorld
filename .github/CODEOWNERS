@@ -19,6 +19,7 @@
 
 # 배포, CI, 머지 게이트, 에이전트 권한
 /k8s/                                                       @so01057
+/myworld-stt/                                               @so01057
 /.github/                                                   @so01057
 /scripts/owner-gate.mjs                                     @so01057
 /scripts/owner-gate.test.mjs                                @so01057
