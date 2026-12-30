@@ -13,13 +13,16 @@ const PAIR = /\b((?:(?:access|refresh)_?token|token)=)([^&\s"'<>)\]]+)/gi;
  * 개인 API 키(docs/reference/open-api.md): mwk_ 뒤에 영문·숫자. 앞 8자(keyPrefix)는 비밀이 아니라서 뒤가 5자 이상일 때만 바꾼다.
  * 주소에 맞게 바꿔 적었거나 이스케이프한 글, 줄이 나뉜 글에서도 찾도록 풀어 쓴 글에서 찾고, 원래 글의 그 자리를 바꾼다.
  */
+const FILL = '\uE000';
+const fill = (s) => FILL.repeat(s.length);
 const KEY_LENGTH = 43;
 const PREFIX_REST = 4;
 /* 줄바꿈이 든 빈 곳. 앞의 묶음에 줄바꿈이 없어 긴 빈칸에서도 되짚지 않는다 */
 const BREAK = String.raw`[ \t\\]*[\r\n][ \t\r\n\\]*`;
-const KEY_HEAD = new RegExp(['m', 'w', 'k', '_'].join(`(?:${BREAK})?`), 'g');
+const HEAD = ['m', 'w', 'k', '_'].join(`(?:${BREAK})?`);
+const KEY_HEAD = new RegExp(HEAD, 'g');
 const KEY_RUN = /[0-9A-Za-z]*/y;
-const KEY_BREAK = new RegExp(`${BREAK}(?=[0-9A-Za-z])`, 'y');
+const KEY_BREAK = new RegExp(`${BREAK}(?=[0-9A-Za-z])(?!${HEAD})`, 'y');
 const PERCENT = /%(?:25)*([\dA-Fa-f]{2})/y;
 const SLASHES = /\\+/y;
 const ESCAPE = /u00([\dA-Fa-f]{2})|([nrt"'/])/y;
@@ -84,9 +87,10 @@ export function replaceApiKeys(text, write) {
   let done = 0;
   for (const m of view.text.matchAll(KEY_HEAD)) {
     const [end, count] = keyEnd(view.text, m.index + m[0].length);
-    const from = view.starts[m.index];
-    if (count <= PREFIX_REST || from < done) continue;
     const to = view.starts[end];
+    if (count <= PREFIX_REST || to <= done) continue;
+    /* 앞 키와 겹치면 남은 뒤쪽을 바꾼다 */
+    const from = Math.max(done, view.starts[m.index]);
     out += text.slice(done, from) + write(text.slice(from, to));
     done = to;
   }
@@ -114,7 +118,23 @@ function replaceJwt(text, write, overlap) {
  * overlap 은 증거 가리기가 쓴다. 거기서는 다른 규칙이 먼저 가린 조각에 키 모양이 끊기지 않도록 replaceApiKeys 를 원래 글에 따로 댄다.
  */
 export function replaceTokens(text, write, { overlap = false } = {}) {
-  const value = (_, head, token) => head + write(token);
-  const first = overlap ? text : replaceApiKeys(text, write);
-  return replaceJwt(first, write, overlap).replace(BEARER, value).replace(PAIR, value);
+  const others = (w) => {
+    const value = (_, head, token) => head + w(token);
+    return replaceJwt(text, w, overlap).replace(BEARER, value).replace(PAIR, value);
+  };
+  if (overlap) return others(write);
+  const keys = replaceApiKeys(text, fill);
+  return keys === text ? others(write) : merged(text, [keys, others(fill)], write);
+}
+
+/* 바꾼 글들은 원래 글과 길이가 같다. 한 곳이라도 바뀐 글자를 이어진 만큼씩 write 로 바꾼다 */
+function merged(text, filled, write) {
+  const hidden = (i) => filled.some((t) => t[i] === FILL);
+  let out = '';
+  for (let from = 0, to = 0; from < text.length; from = to) {
+    const run = hidden(from);
+    for (to = from + 1; to < text.length && hidden(to) === run;) to++;
+    out += run ? write(text.slice(from, to)) : text.slice(from, to);
+  }
+  return out;
 }

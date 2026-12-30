@@ -364,3 +364,35 @@ test('개인 API 키의 앞 8자와 그 둘레는 남는다', () => {
   ];
   for (const given of plain) assert.deepEqual(scrubEvidence(given), given);
 });
+
+test('개인 API 키: 더한 예 1', () => {
+  const head = 'mwk_FAKE';
+  const marks = ['\n', '\r\n  ', '\\n', '%0A', '\\\n', ''];
+  for (const given of [...marks.map((mark) => `${head}${mark}${apiKeyValue}`), `${head}\nX${apiKeyValue}`, `${apiKeyValue.slice(0, 30)}\n${apiKeyValue}`, `${head}\nmw\n${apiKeyValue.slice(2)}`]) {
+    for (const out of [scrubEvidence({ response: given }).response, scrubTokens(given)]) assert.ok(!out.includes(apiBody.slice(4, 12)), out);
+  }
+});
+
+test('개인 API 키: 더한 예 2', () => {
+  const tailText = 'Qz7tail';
+  const jwtLike = [`eyJ${'a'.repeat(12)}`, `bbbb${apiKeyValue.slice(0, 20)}`, 'c'.repeat(12)].join('.');
+  for (const [given, gone] of [
+    [`token=${apiKeyValue}.${tailText}`, tailText],
+    [`token=${apiKeyValue},${tailText}`, tailText],
+    [`Bearer ${'d'.repeat(8)}.${apiKeyValue}.${tailText}`, tailText],
+    [`Bearer ddd${apiKeyValue.slice(0, 7)}`, 'ddd'],
+    [jwtLike, 'eyJaaaa'],
+    [jwtLike, 'cccc'],
+  ]) {
+    const out = scrubTokens(given);
+    assert.ok(!out.includes(gone), out);
+  }
+});
+
+test('개인 API 키: 더한 예 3', () => {
+  assert.equal(scrubEvidence(`${apiKeyValue}\nnext line`), `${MASK}\nnext line`);
+  assert.equal(scrubTokens(`${apiKeyValue}\nnext line`), '<token>\nnext line');
+  assert.equal(scrubEvidence(`mwk_FAKE\n${apiKeyValue}`), `mwk_FAKE\n${MASK}`);
+  const out = scrubTokens(apiKeyValue.replace('_', '%2525255F'));
+  assert.equal(out, '<token>');
+});
