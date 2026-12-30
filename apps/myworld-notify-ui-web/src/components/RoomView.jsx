@@ -12,13 +12,14 @@
  */
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { ProgressBar } from '@myworld/ui-common';
+import { createNewTally } from '../lib/arrivals.js';
 import { notificationHref } from '../lib/link.js';
 import { olderAnnouncement } from '../lib/live.js';
 import { roomLabel } from '../lib/rooms.js';
 import { needsPolling } from '../lib/stream.js';
 import { createThrottle } from '../lib/throttle.js';
 import {
-  EMPTY_ROOM, ROOM_HARD_LIMIT, appendLive, capAround, capNewest, countAdded, groupByDay, isBeyond, mergeNewest, prependOlder, readUpTo, timeLabel,
+  EMPTY_ROOM, ROOM_HARD_LIMIT, addedItems, appendLive, capAround, capNewest, groupByDay, isBeyond, mergeNewest, prependOlder, readUpTo, timeLabel,
   unreadIds,
 } from '../lib/timeline.js';
 import { errorText } from '../lib/messages.js';
@@ -85,6 +86,8 @@ export function RoomView({ notify, service, serviceUrls, stream, announce, onCha
   const [actionError, setActionError] = useState(null);
   /* 위를 읽는 동안 아래에 쌓인 새 알림 수 */
   const [newBelow, setNewBelow] = useState(0);
+  /* 이미 센 알림과 화면에서 내린 알림. 다시 받아도 새 알림으로 세지 않는다. 방을 바꾸면 화면이 새로 만들어진다 */
+  const [tally] = useState(createNewTally);
 
   const scroller = useRef(null);
   const titleRef = useRef(null);
@@ -178,12 +181,14 @@ export function RoomView({ notify, service, serviceUrls, stream, announce, onCha
     if (follow) {
       pendingScroll.current = { to: 'bottom' };
       setNewBelow(0);
+      if (!shown.hasNewer) tally.clear();
       markRead();
     } else {
-      const added = countAdded(before, next.timeline);
+      const added = tally.count(addedItems(before, next.timeline));
+      tally.drop(next.timeline, shown.timeline);
       if (added > 0) setNewBelow((n) => n + added);
     }
-  }, [markRead]);
+  }, [markRead, tally]);
 
   const loadNewest = useCallback(async () => {
     const mine = ++seq.current;
@@ -224,8 +229,11 @@ export function RoomView({ notify, service, serviceUrls, stream, announce, onCha
     const next = appendLive(roomRef.current, message.item);
     if (next !== roomRef.current) show(next);
     /* 새 쪽을 내린 목록에는 더하지 않고 수만 센다. "새 알림" 버튼이나 맨 아래로 가면 새 쪽을 다시 읽는다 */
-    else if (isBeyond(next, message.item) && message.item.readYn !== 'Y') setNewBelow((n) => n + 1);
-  }), [subscribe, service, loaded, loadNewest, show]);
+    else if (isBeyond(next, message.item)) {
+      const added = tally.count([message.item]);
+      if (added > 0) setNewBelow((n) => n + added);
+    }
+  }), [subscribe, service, loaded, loadNewest, show, tally]);
 
   /* 탭이 가려진 동안 온 알림은 읽음으로 바꾸지 않았다. 다시 보이면 맨 아래를 보고 있을 때 바꾼다 */
   useEffect(() => {
@@ -254,6 +262,7 @@ export function RoomView({ notify, service, serviceUrls, stream, announce, onCha
       announce(olderAnnouncement(next.timeline.length - roomRef.current.timeline.length, next.hasNext));
       /* 위로 계속 올려 안전 상한을 넘으면 보는 자리에서 먼 새 쪽을 내린다 */
       const kept = capInPlace(next, scroller.current);
+      tally.drop(next.timeline, kept.room.timeline);
       pendingScroll.current = kept.scroll ?? { keepFrom: scroller.current?.scrollHeight ?? 0 };
       roomRef.current = kept.room;
       setRoom(kept.room);
@@ -263,7 +272,7 @@ export function RoomView({ notify, service, serviceUrls, stream, announce, onCha
     } finally {
       olderBusy.current = false;
     }
-  }, [notify, service, announce]);
+  }, [notify, service, announce, tally]);
 
   /* 위에 닿으면 더 읽는다. 실패한 뒤에는 저절로 다시 하지 않고 버튼으로만 한다 */
   const olderFailed = older.status === 'error';

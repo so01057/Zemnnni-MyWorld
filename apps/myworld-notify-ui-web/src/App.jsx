@@ -9,6 +9,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AppHeader, LoginRequired, ThemeModeControl, WithdrawalDialog, redirectToLogin, useAuthSession, useThemePreference } from '@myworld/ui-common';
 import { AUTH_UI_URL, GATEWAY_URL, SERVICE_URLS, notifyApi } from './api.js';
+import { createAnnounceGate } from './lib/arrivals.js';
 import { applyNotification, applyUnread } from './lib/live.js';
 import { APP_NAME, documentTitle, parseRoute, unreadAnnouncement } from './lib/rooms.js';
 import { RECONNECTED_TEXT, needsPolling, streamNotice, trackReconnect } from './lib/stream.js';
@@ -20,14 +21,11 @@ import { RoomList } from './components/RoomList.jsx';
 import { RoomView } from './components/RoomView.jsx';
 import { WindowsAppLink } from './components/WindowsAppLink.jsx';
 
-/* 스트림으로 받은 알림 id를 이만큼 기억해, 다시 붙을 때 한 번 더 온 알림을 또 알리지 않는다 */
-const SEEN_LIMIT = 500;
-
 /*
  * 방 목록. 다시 읽기가 실패해도 이미 보이던 목록은 남기고 error만 채운다.
  * 실시간 연결이 살아 있는 동안은 스트림 이벤트로 고치고(lib/live.js), 붙었을 때와 reset에만 다시 읽는다.
  */
-function useRooms(notify, enabled, stream) {
+function useRooms(notify, enabled, stream, gate) {
   const [state, setState] = useState({ status: 'loading', data: null, error: null });
   const seq = useRef(0);
   /* 지금 목록. 스트림 이벤트가 연달아 올 때 앞 이벤트의 결과 위에 바로 이어 고치려고 state와 따로 둔다 */
@@ -42,6 +40,7 @@ function useRooms(notify, enabled, stream) {
     try {
       const data = await notify.rooms();
       if (mine !== seq.current) return;
+      gate.mark(data);
       current.current = data;
       setState({ status: 'ready', data, error: null });
     } catch (error) {
@@ -53,7 +52,14 @@ function useRooms(notify, enabled, stream) {
         reload();
       }
     }
-  }, [notify]);
+  }, [notify, gate]);
+
+  /* 로그아웃하거나 계정이 바뀌면 알림말의 기억을 비운다. 그 전에 보낸 읽기의 응답은 버려 새 기준이 되지 않게 한다 */
+  useEffect(() => {
+    if (enabled) return;
+    seq.current += 1;
+    gate.reset();
+  }, [enabled, gate]);
 
   useAutoRefresh(reload, { enabled, polling: needsPolling(stream.status) });
 
@@ -92,7 +98,8 @@ export function App() {
   const { mode, setMode } = useThemePreference({ accessToken, api });
   const notify = useMemo(() => notifyApi(api), [api]);
   const stream = useNotifyStream({ gatewayUrl: GATEWAY_URL, enabled: isLoggedIn, accessToken, refresh });
-  const rooms = useRooms(notify, isLoggedIn, stream);
+  const [gate] = useState(createAnnounceGate);
+  const rooms = useRooms(notify, isLoggedIn, stream, gate);
   const { text: announcement, announce, notify: announceNotification } = useAnnouncer();
   const { path } = useLocation();
   const route = parseRoute(path);
@@ -101,15 +108,11 @@ export function App() {
   const unreadCount = rooms.data?.unreadCount;
   useEffect(() => { document.title = documentTitle(unreadCount); }, [unreadCount]);
 
-  /* 스트림으로 온 새 알림은 모아서 한 문장으로 알린다. 다시 붙을 때 한 번 더 온 알림은 알리지 않는다 */
+  /* 스트림으로 온 새 알림은 모아서 한 문장으로 알린다. 다시 붙을 때 한 번 더 온 알림은 알리지 않는다(lib/arrivals.js) */
   const { subscribe } = stream;
-  const seen = useRef(new Set());
   useEffect(() => subscribe((message) => {
-    if (message.type !== 'notification' || seen.current.has(message.item.id)) return;
-    if (seen.current.size >= SEEN_LIMIT) seen.current.clear();
-    seen.current.add(message.item.id);
-    announceNotification(message.item);
-  }), [subscribe, announceNotification]);
+    if (message.type === 'notification' && gate.admit(message.item)) announceNotification(message.item);
+  }), [subscribe, announceNotification, gate]);
 
   /* 연결이 끊겨 다시 읽기로 알게 된 새 알림은 안 읽은 수가 늘었을 때만 알린다(연결이 살아 있으면 위에서 이미 알렸다) */
   const polling = needsPolling(stream.status);
