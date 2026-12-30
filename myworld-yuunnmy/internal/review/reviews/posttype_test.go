@@ -70,7 +70,7 @@ func TestPostTypeOnCreate(t *testing.T) {
 		"an unknown type":          {`{"postType":"vlog","storeName":"a","points":["a"],"menus":[{"name":"b"}],"conceptId":"concept-v2"}`, "postType"},
 		"twenty-one dishes":        {vlogBody(`,"menus":[` + strings.TrimSuffix(strings.Repeat(`{"name":"a"},`, 21), ",") + `]`), "menus"},
 	} {
-		r, err := e.svc.Create(ctx, owner, bodyOf(t, c.body))
+		r, _, err := e.svc.Create(ctx, owner, bodyOf(t, c.body))
 		if c.field == "" {
 			if err != nil || r.PostType != blocks.PostVlog || r.Place != nil || r.Places == nil || r.Menus == nil {
 				t.Errorf("%s: %+v, %v", name, r, err)
@@ -81,7 +81,7 @@ func TestPostTypeOnCreate(t *testing.T) {
 			t.Errorf("%s: err = %v, want 400 on %s", name, err, c.field)
 		}
 	}
-	_, err := e.svc.Create(ctx, owner, bodyOf(t, `{"postType":"VLOG","points":["a"],"conceptId":"concept-v2"}`))
+	_, _, err := e.svc.Create(ctx, owner, bodyOf(t, `{"postType":"VLOG","points":["a"],"conceptId":"concept-v2"}`))
 	if msg := fieldsOf(t, err)["storeName"]; !strings.Contains(msg, "주제") {
 		t.Errorf("a vlog's topic is asked for in its words: %q", msg)
 	}
@@ -207,7 +207,7 @@ func TestAVlogFromUploadToExport(t *testing.T) {
 	ctx := context.Background()
 	in := bodyOf(t, vlogBody(`,"places":[`+harborJSON+`,`+cafeJSON+`]`))
 	in.SponsorCode = jsonText(madeUpCode)
-	r, err := e.svc.Create(ctx, owner, in)
+	r, _, err := e.svc.Create(ctx, owner, in)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -301,7 +301,7 @@ func TestAVlogFromUploadToExport(t *testing.T) {
 func TestAnAnalysisOfTheOtherTypeIsNotUsed(t *testing.T) {
 	e := newEnv(t)
 	ctx := context.Background()
-	r, err := e.svc.Create(ctx, owner, bodyOf(t, vlogBody("")))
+	r, _, err := e.svc.Create(ctx, owner, bodyOf(t, vlogBody("")))
 	if err != nil {
 		t.Fatal(err)
 	}

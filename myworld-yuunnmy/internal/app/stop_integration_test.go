@@ -147,7 +147,7 @@ func (p *itParts) Next() (*reviews.Part, error) {
 func readyReview(t *testing.T, ctx context.Context, s *itServer) string {
 	t.Helper()
 	name, concept := "지어낸 식당", itSeedConcept
-	r, err := s.svc.Reviews.Create(ctx, itStopOwner, reviews.Input{StoreName: &name, Points: &[]string{"가상 국수"},
+	r, _, err := s.svc.Reviews.Create(ctx, itStopOwner, reviews.Input{StoreName: &name, Points: &[]string{"가상 국수"},
 		Menus: &[]blocks.Menu{{Name: "가상 국수"}}, ConceptID: &concept})
 	if err != nil {
 		t.Fatal(err)

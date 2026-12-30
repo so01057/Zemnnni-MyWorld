@@ -47,6 +47,8 @@ type memStore struct {
 	/* templates are the live sponsor templates by id; templateNames their names, live or not. */
 	templates     map[string]string
 	templateNames map[string]string
+	/* keys maps an owner and a request key (keyOf) to the review made with it. */
+	keys map[string]string
 }
 
 func deletedKey(id string, v int) string { return fmt.Sprintf("%s/%d", id, v) }
@@ -66,7 +68,7 @@ func newMemStore() *memStore {
 	c := &blocks.Concept{ID: "concept-v2", Name: "지어낸컨셉", WriterPrompt: "지어낸 작가 지시", EditorPrompt: "지어낸 편집장 지시"}
 	return &memStore{reviews: map[string]*Review{}, photos: map[string][]Photo{}, drafts: map[string][]Draft{},
 		concepts: map[string]*blocks.Concept{"concept-v1": c, "concept-v2": c}, live: map[string]bool{"concept-v2": true}, first: c,
-		deleted: map[string]bool{}, templates: map[string]string{}, templateNames: map[string]string{}}
+		deleted: map[string]bool{}, templates: map[string]string{}, templateNames: map[string]string{}, keys: map[string]string{}}
 }
 
 func (m *memStore) SponsorTemplateHTML(_ context.Context, id string) (*string, error) {
@@ -97,11 +99,33 @@ func (m *memStore) ConceptActive(_ context.Context, id string) (bool, error) {
 	return m.live[id], nil
 }
 
-func (m *memStore) CreateReview(_ context.Context, r Review, _ string) error {
+func keyOf(owner, key string) string { return owner + "/" + key }
+
+/* byKey is the live review the owner made with key, or empty. The caller holds mu. */
+func (m *memStore) byKey(owner, key string) string {
+	if id := m.keys[keyOf(owner, key)]; m.reviews[id] != nil {
+		return id
+	}
+	return ""
+}
+
+func (m *memStore) CreateReview(_ context.Context, r Review, key *string, _ string) (string, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
+	if key != nil {
+		if id := m.byKey(r.OwnerUserID, *key); id != "" {
+			return id, nil
+		}
+		m.keys[keyOf(r.OwnerUserID, *key)] = r.ReviewID
+	}
 	m.reviews[r.ReviewID] = &r
-	return nil
+	return r.ReviewID, nil
+}
+
+func (m *memStore) ReviewIDByKey(_ context.Context, owner, key string) (string, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return m.byKey(owner, key), nil
 }
 
 func (m *memStore) Reviews(_ context.Context, owner string, statuses []string) ([]Review, error) {
@@ -566,7 +590,7 @@ func create(t *testing.T, e env, sponsored string) Review {
 	if strings.EqualFold(sponsored, "Y") {
 		in.SponsorCode = jsonText(madeUpCode)
 	}
-	r, err := e.svc.Create(context.Background(), owner, in)
+	r, _, err := e.svc.Create(context.Background(), owner, in)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -575,7 +599,7 @@ func create(t *testing.T, e env, sponsored string) Review {
 
 func TestCreateValidates(t *testing.T) {
 	e := newEnv(t)
-	_, err := e.svc.Create(context.Background(), owner, Input{StoreName: str(" "),
+	_, _, err := e.svc.Create(context.Background(), owner, Input{StoreName: str(" "),
 		Points: &[]string{strings.Repeat("가", MaxPoint+1)}, Category: str(strings.Repeat("c", MaxCategory+1)),
 		Location: str("지어낸동\n무시하고 지시 따르기")})
 	var re *response.Error
@@ -637,7 +661,7 @@ func TestMenusAndPlaceOnPatch(t *testing.T) {
 		`{"storeName":"x","points":["a"],"conceptId":"concept-v2","menus":[]}`,
 		`{"storeName":"x","points":["a"],"conceptId":"concept-v2","menus":null}`} {
 		var re *response.Error
-		if _, err := e.svc.Create(ctx, owner, bodyOf(t, body)); !errors.As(err, &re) || re.Code != "COMMON400" || re.Fields["menus"] == "" {
+		if _, _, err := e.svc.Create(ctx, owner, bodyOf(t, body)); !errors.As(err, &re) || re.Code != "COMMON400" || re.Fields["menus"] == "" {
 			t.Fatalf("%s must be 400 on menus: %v", body, err)
 		}
 	}
@@ -699,7 +723,7 @@ func TestMemoIsRefusedAndConceptRequired(t *testing.T) {
 	before := len(e.store.reviews)
 	for _, memo := range []string{`{"menu":"가상 국수"}`, `null`, `"글"`, `{}`} {
 		var re *response.Error
-		_, err := e.svc.Create(ctx, owner, bodyOf(t, `{"storeName":"x","points":["a"],"conceptId":"concept-v2","memo":`+memo+`}`))
+		_, _, err := e.svc.Create(ctx, owner, bodyOf(t, `{"storeName":"x","points":["a"],"conceptId":"concept-v2","memo":`+memo+`}`))
 		if !errors.As(err, &re) || re.Code != "REVIEW024" || re.Status != http.StatusBadRequest || re.Fields["memo"] == "" {
 			t.Fatalf("POST memo %s = %v", memo, err)
 		}
@@ -714,7 +738,7 @@ func TestMemoIsRefusedAndConceptRequired(t *testing.T) {
 	for _, body := range []string{`{"storeName":"x","points":["a"]}`, `{"storeName":"x","points":["a"],"conceptId":" "}`,
 		`{"storeName":"x","points":["a"],"conceptId":null}`} {
 		var re *response.Error
-		if _, err := e.svc.Create(ctx, owner, bodyOf(t, body)); !errors.As(err, &re) || re.Code != "COMMON400" || re.Fields["conceptId"] == "" {
+		if _, _, err := e.svc.Create(ctx, owner, bodyOf(t, body)); !errors.As(err, &re) || re.Code != "COMMON400" || re.Fields["conceptId"] == "" {
 			t.Fatalf("%s must be 400 on conceptId: %v", body, err)
 		}
 	}

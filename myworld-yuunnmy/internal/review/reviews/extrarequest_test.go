@@ -32,17 +32,17 @@ func TestExtraRequestOnPostAndPatch(t *testing.T) {
 		"a number":     raw(`3`),
 		"too long":     jsonString(strings.Repeat("가", MaxExtraRequest+1)),
 	} {
-		if _, err := e.svc.Create(ctx, owner, base(x)); code(t, err) != "COMMON400" {
+		if _, _, err := e.svc.Create(ctx, owner, base(x)); code(t, err) != "COMMON400" {
 			t.Fatalf("%s: err = %v, want COMMON400", name, err)
 		}
 	}
-	if r, err := e.svc.Create(ctx, owner, base(jsonString(strings.Repeat("가", MaxExtraRequest)))); err != nil || len([]rune(*r.ExtraRequest)) != MaxExtraRequest {
+	if r, _, err := e.svc.Create(ctx, owner, base(jsonString(strings.Repeat("가", MaxExtraRequest)))); err != nil || len([]rune(*r.ExtraRequest)) != MaxExtraRequest {
 		t.Fatalf("%d characters fit: %v", MaxExtraRequest, err)
 	}
-	if r, err := e.svc.Create(ctx, owner, base(nil)); err != nil || r.ExtraRequest != nil {
+	if r, _, err := e.svc.Create(ctx, owner, base(nil)); err != nil || r.ExtraRequest != nil {
 		t.Fatalf("no key, no request: %+v %v", r.ExtraRequest, err)
 	}
-	r, err := e.svc.Create(ctx, owner, base(jsonString("  "+madeUpRequest+"\n ")))
+	r, _, err := e.svc.Create(ctx, owner, base(jsonString("  "+madeUpRequest+"\n ")))
 	if err != nil || r.ExtraRequest == nil || *r.ExtraRequest != "주차 되는지 찾아서 한 줄 넣어줘\n웨이팅 팁 강조" {
 		t.Fatalf("create keeps the trimmed request: %+v %v", r.ExtraRequest, err)
 	}

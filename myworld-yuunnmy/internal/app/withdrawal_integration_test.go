@@ -99,8 +99,8 @@ func reviewKeys(id string) []string {
 /* review adds a review of user with a photo, its bucket objects, a draft (which writes a notification) and a save result. */
 func (w withdrawalWorld) review(id, user string) {
 	w.t.Helper()
-	if err := w.repo.CreateReview(w.ctx, reviews.Review{ReviewID: id, OwnerUserID: user, Status: reviews.StatusUploaded,
-		StoreName: itStoreName, SponsoredYn: "N"}, user); err != nil {
+	if _, err := w.repo.CreateReview(w.ctx, reviews.Review{ReviewID: id, OwnerUserID: user, Status: reviews.StatusUploaded,
+		StoreName: itStoreName, SponsoredYn: "N"}, nil, user); err != nil {
 		w.t.Fatal(err)
 	}
 	keys := reviewKeys(id)
@@ -399,8 +399,8 @@ func TestIntegrationWithdrawalLateReview(t *testing.T) {
 		t.Fatalf("%d reviews left after the cleanup", got)
 	}
 	/* The late request writes its row now, after the cleanup's last look. */
-	if err := w.repo.CreateReview(ctx, reviews.Review{ReviewID: "01JITWLATE0000000000000001", OwnerUserID: itLeaving,
-		Status: reviews.StatusUploaded, StoreName: itStoreName, SponsoredYn: "N"}, itLeaving); err != nil {
+	if _, err := w.repo.CreateReview(ctx, reviews.Review{ReviewID: "01JITWLATE0000000000000001", OwnerUserID: itLeaving,
+		Status: reviews.StatusUploaded, StoreName: itStoreName, SponsoredYn: "N"}, nil, itLeaving); err != nil {
 		t.Fatal(err)
 	}
 	if got := reviewsLeft(); got != 1 {

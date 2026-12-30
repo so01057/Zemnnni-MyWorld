@@ -69,8 +69,8 @@ func TestHandoverIntegration(t *testing.T) {
 	const owner, finishing, own, orphan = "user-handover-test", "01JITHANDOVER0000000000001", "01JITHANDOVER0000000000002", "01JITHANDOVER0000000000003"
 	repo := reviews.NewRepository(pool).Notifying(true)
 	for _, id := range []string{finishing, own, orphan} {
-		if err := repo.CreateReview(ctx, reviews.Review{ReviewID: id, OwnerUserID: owner, Status: reviews.StatusUploaded,
-			StoreName: "지어낸 가게", SponsoredYn: "N"}, "it"); err != nil {
+		if _, err := repo.CreateReview(ctx, reviews.Review{ReviewID: id, OwnerUserID: owner, Status: reviews.StatusUploaded,
+			StoreName: "지어낸 가게", SponsoredYn: "N"}, nil, "it"); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -188,8 +188,8 @@ func TestHandoverOfThreeIntegration(t *testing.T) {
 	}
 	const owner, orphan = "user-handover-test", "01JITHANDOVER0000000000011"
 	repo := reviews.NewRepository(pool).Notifying(true)
-	if err := repo.CreateReview(ctx, reviews.Review{ReviewID: orphan, OwnerUserID: owner, Status: reviews.StatusUploaded,
-		StoreName: "지어낸 가게", SponsoredYn: "N"}, "it"); err != nil {
+	if _, err := repo.CreateReview(ctx, reviews.Review{ReviewID: orphan, OwnerUserID: owner, Status: reviews.StatusUploaded,
+		StoreName: "지어낸 가게", SponsoredYn: "N"}, nil, "it"); err != nil {
 		t.Fatal(err)
 	}
 	/* alive is another server's lock session; closing its socket is that server's death. */
@@ -258,8 +258,8 @@ func TestHandoverLooksTwiceIntegration(t *testing.T) {
 	}
 	const owner, live = "user-handover-test", "01JITHANDOVER0000000000021"
 	repo := reviews.NewRepository(pool).Notifying(true)
-	if err := repo.CreateReview(ctx, reviews.Review{ReviewID: live, OwnerUserID: owner, Status: reviews.StatusUploaded,
-		StoreName: "지어낸 가게", SponsoredYn: "N"}, "it"); err != nil {
+	if _, err := repo.CreateReview(ctx, reviews.Review{ReviewID: live, OwnerUserID: owner, Status: reviews.StatusUploaded,
+		StoreName: "지어낸 가게", SponsoredYn: "N"}, nil, "it"); err != nil {
 		t.Fatal(err)
 	}
 	if err := repo.StartDrafting(ctx, live, owner); err != nil {

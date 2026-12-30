@@ -30,20 +30,50 @@ type Repository struct {
 
 func NewRepository(pool *pgxpool.Pool) *Repository { return &Repository{pool: pool} }
 
-// CreateReview adds a review.
-func (r *Repository) CreateReview(ctx context.Context, x Review, actor string) error {
+/* createTries bounds CreateReview when the review holding the key is deleted between its insert and its read. */
+const createTries = 3
+
+/*
+CreateReview adds a review and returns its id. With a key the owner already made a review with, it
+adds nothing and returns that review's id: an insert that meets one still being committed waits for
+it, so of requests at the same time one adds and the others read what it added.
+*/
+func (r *Repository) CreateReview(ctx context.Context, x Review, key *string, actor string) (string, error) {
 	points, menus, place, places, err := inputJSON(x)
 	if err != nil {
-		return err
+		return "", err
 	}
 	at := now()
-	_, err = r.pool.Exec(ctx, `INSERT INTO yu_review (review_id, owner_user_id, status, store_name, points, menus, place, location, concept_id,
-			sponsored_yn, category, sponsor_code_html, extra_request, creator, create_dt, modifier, modify_dt, sponsor_template_id, sponsor_code_value,
-			post_type, places)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $14, $15, $16, $17, $18, $19)`,
-		x.ReviewID, x.OwnerUserID, x.Status, x.StoreName, points, menus, place, x.Location, x.ConceptID, sponsoredYn(x.SponsorCode), x.Category,
-		x.SponsorCode, x.ExtraRequest, actor, at, x.SponsorTemplateID, x.SponsorCodeValue, postTypeOf(x), places)
-	return err
+	for try := 1; try <= createTries; try++ {
+		tag, err := r.pool.Exec(ctx, `INSERT INTO yu_review (review_id, owner_user_id, status, store_name, points, menus, place, location, concept_id,
+				sponsored_yn, category, sponsor_code_html, extra_request, creator, create_dt, modifier, modify_dt, sponsor_template_id, sponsor_code_value,
+				post_type, places, request_key)
+			VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $14, $15, $16, $17, $18, $19, $20)
+			ON CONFLICT (owner_user_id, request_key) WHERE request_key IS NOT NULL DO NOTHING`,
+			x.ReviewID, x.OwnerUserID, x.Status, x.StoreName, points, menus, place, x.Location, x.ConceptID, sponsoredYn(x.SponsorCode), x.Category,
+			x.SponsorCode, x.ExtraRequest, actor, at, x.SponsorTemplateID, x.SponsorCodeValue, postTypeOf(x), places, key)
+		if err != nil {
+			return "", err
+		}
+		if tag.RowsAffected() == 1 {
+			return x.ReviewID, nil
+		}
+		id, err := r.ReviewIDByKey(ctx, x.OwnerUserID, *key)
+		if err != nil || id != "" {
+			return id, err
+		}
+	}
+	return "", errors.New("같은 요청 키의 리뷰가 만드는 도중 거듭 지워짐")
+}
+
+// ReviewIDByKey returns the id of the owner's review made with the request key, or empty.
+func (r *Repository) ReviewIDByKey(ctx context.Context, owner, key string) (string, error) {
+	var id string
+	err := r.pool.QueryRow(ctx, `SELECT review_id FROM yu_review WHERE owner_user_id = $1 AND request_key = $2`, owner, key).Scan(&id)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return "", nil
+	}
+	return id, err
 }
 
 /* postTypeOf is the review's post type as its column keeps it: one made without a type is a store review. */

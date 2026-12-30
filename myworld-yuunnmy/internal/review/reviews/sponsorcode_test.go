@@ -37,7 +37,7 @@ func TestSponsorCodeAloneMakesAReviewSponsored(t *testing.T) {
 		"only javascript": base(jsonText(`<a href="javascript:alert(1)">x</a>`)),
 		"data: image":     base(jsonText(`<img src="data:image/gif;base64,R0lG">`)),
 	} {
-		_, err := e.svc.Create(ctx, owner, in)
+		_, _, err := e.svc.Create(ctx, owner, in)
 		if code(t, err) != "COMMON400" {
 			t.Fatalf("%s: err = %v, want COMMON400", name, err)
 		}
@@ -49,7 +49,7 @@ func TestSponsorCodeAloneMakesAReviewSponsored(t *testing.T) {
 	if err := json.Unmarshal([]byte(body), &in); err != nil {
 		t.Fatal(err)
 	}
-	r, err := e.svc.Create(ctx, owner, in)
+	r, _, err := e.svc.Create(ctx, owner, in)
 	if err != nil || r.SponsorCode == nil || *r.SponsorCode != madeUpClean || r.SponsoredYn != "Y" {
 		t.Fatalf("create keeps the cleaned code and is sponsored: %+v %v", r, err)
 	}
@@ -70,7 +70,7 @@ func TestSponsorCodeAloneMakesAReviewSponsored(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	plain, err := e.svc.Create(ctx, owner, base(nil))
+	plain, _, err := e.svc.Create(ctx, owner, base(nil))
 	if err != nil || plain.SponsoredYn != "N" || plain.SponsorCode != nil {
 		t.Fatalf("no code, not sponsored: %+v %v", plain, err)
 	}
