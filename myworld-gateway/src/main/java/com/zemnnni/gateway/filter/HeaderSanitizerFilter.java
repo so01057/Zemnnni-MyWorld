@@ -2,7 +2,7 @@
  * @작성자 : jaemin.shin
  * @파일명 : HeaderSanitizerFilter
  * @작성일 : 2026-06-02
- * @설명 : 외부 유입 HTTP 요청 헤더에서 커스텀 X-User-* 정보를 세척하여 인젝션을 방어하고, 게이트웨이가 붙인 헤더가 서비스까지 그대로 가게 Connection 값을 정리하는 전방 필터
+ * @설명 : 외부 유입 HTTP 요청 헤더에서 커스텀 X-User-* 정보를 세척하여 인젝션을 방어하고, Connection에는 연결 관리용 이름만 남기는 전방 필터
  */
 package com.zemnnni.gateway.filter;
 
@@ -23,7 +23,7 @@ import java.util.Set;
 @Component
 public class HeaderSanitizerFilter implements GlobalFilter, Ordered {
 
-    /* 밖에서 온 Connection 값 가운데 남기는 것. 헤더 이름은 남기지 않으므로 게이트웨이가 새 헤더를 붙여도 고칠 것이 없다 */
+    /* Connection에 남기는 연결 관리용 이름 */
     private static final Set<String> KEPT_CONNECTION_OPTIONS = Set.of("close", "keep-alive", "upgrade");
 
     @Override
@@ -48,7 +48,7 @@ public class HeaderSanitizerFilter implements GlobalFilter, Ordered {
         return chain.filter(exchange.mutate().request(sanitizedRequest).build());
     }
 
-    /* 연결 방식을 뜻하는 값만 남긴다. getConnection은 쉼표로 이은 값과 여러 줄로 온 값을 모두 나눠 준다 */
+    /* 연결 관리용 이름만 남기고, 남는 것이 없으면 헤더를 지운다. getConnection은 쉼표로 이은 값과 여러 줄로 온 값을 모두 나눠 준다 */
     private static void keepKnownConnectionOptions(final HttpHeaders headers) {
         List<String> kept = headers.getConnection().stream()
                 .filter(option -> KEPT_CONNECTION_OPTIONS.contains(option.toLowerCase(Locale.ROOT)))

@@ -47,7 +47,7 @@ import static org.mockito.Mockito.mock;
  * @파일명 : GatewayHeaderDeliveryTest
  * @작성일 : 2026-12-31
  * @설명 : 게이트웨이를 실제로 띄워, 가짜 서비스가 받은 헤더로 게이트웨이가 붙인 헤더가 모두 닿는지, 밖에서 보낸 식별 헤더는 버려지는지,
- *        이어 쓰는 연결과 upgrade가 그대로 되는지 검증 (T-159i)
+ *        이어 쓰는 연결, 청크 올리기, upgrade가 그대로 되는지 검증 (T-159i)
  */
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 class GatewayHeaderDeliveryTest {
@@ -164,6 +164,24 @@ class GatewayHeaderDeliveryTest {
                 .containsEntry("x-user-token-iat", List.of(String.valueOf(claims.getIssuedAt().getTime() / 1000L)))
                 .containsEntry("x-user-token-exp", List.of(String.valueOf(claims.getExpiration().getTime() / 1000L)));
         assertThat(RECEIVED.get(1)).doesNotContainKeys(IDENTITY_NAMES.toArray(String[]::new));
+    }
+
+    @ParameterizedTest
+    @EnumSource(ConnectionStyle.class)
+    @DisplayName("청크로 올린 8MB 본문이 빠짐없이 서비스에 닿는다")
+    void chunkedUploadReachesService(final ConnectionStyle style) throws IOException {
+        String chunk = "0123456789abcdef".repeat(4096);
+        int chunks = 128;
+        String framed = (Integer.toHexString(chunk.length()) + "\r\n" + chunk + "\r\n").repeat(chunks) + "0\r\n\r\n";
+        List<String> lines = new ArrayList<>(List.of("Authorization: Bearer " + token, "Content-Type: application/octet-stream",
+                "Transfer-Encoding: chunked"));
+        lines.addAll(style.lines(List.of("keep-alive", "transfer-encoding")));
+
+        assertThat(send("POST /api/v1/notify/upload HTTP/1.1", lines, framed)).startsWith("HTTP/1.1 200");
+
+        assertThat(RECEIVED_BODIES).hasSize(1);
+        assertThat(RECEIVED_BODIES.get(0).equals(chunk.repeat(chunks))).as("받은 본문이 보낸 본문과 같다").isTrue();
+        assertThat(RECEIVED.get(0)).containsEntry("x-user-id", List.of(USER));
     }
 
     @Test
