@@ -5,18 +5,19 @@
  *        사람이 메뉴를 지정했으면 음식, "메뉴 아님"이면 분석이 음식이라 해도 기타. 분석의 메뉴는 최종 종류가 음식이고
  *        확신(confidence)이 0.5 이상일 때만 쓴다(yuunnmy.md "사진 분석"). PATCH 응답이 메뉴 칸만 덮어도 화면이 바로 맞게
  *        서버의 effective 대신 지금 칸들로 다시 셈한다.
- *        묶음 순서는 외관 → 내부 → 메뉴판 → 시킨 메뉴마다 음식 → 메뉴 모름 음식 → 기타 → 분석 전(서버 배치 계획의 칸 순서와 같다).
+ *        서버가 화면이 모르는 종류를 주면 "기타"로 본다.
+ *        묶음 순서는 외관 → 내부 → 메뉴판 → 밑반찬(T-40dq) → 시킨 메뉴마다 음식 → 메뉴 모름 음식 → 기타 → 분석 전(서버 배치 계획의 칸 순서와 같다).
  *        분석 상태(분석 전·분석 중·완료·일부 못 함)와 다시 읽은 목록에서 분석 칸만 옮기는 것도 여기 있다.
  */
 import { NO_MENU } from './photoMenu.js';
 
-export const KINDS = ['exterior', 'interior', 'menuboard', 'food', 'other'];
-export const KIND_LABELS = { exterior: '외관', interior: '내부', menuboard: '메뉴판', food: '음식', other: '기타' };
+export const KINDS = ['exterior', 'interior', 'menuboard', 'side', 'food', 'other'];
+export const KIND_LABELS = { exterior: '외관', interior: '내부', menuboard: '메뉴판', side: '밑반찬', food: '음식', other: '기타' };
 export const MENU_CONFIDENCE = 0.5;
 export const OWNER = 'owner';
 export const ANALYSIS = 'analysis';
 
-/* 종류 고르기 select: "AI가 판단"(빈 값, 사람 값 풀기)과 다섯 종류 */
+/* 종류 고르기 select: "AI가 판단"(빈 값, 사람 값 풀기)과 여섯 종류 */
 export const KIND_OPTIONS = [{ value: '', label: 'AI가 판단' }, ...KINDS.map((k) => ({ value: k, label: KIND_LABELS[k] }))];
 
 /* 분석 중 다시 읽기 간격, 진척 없이 이만큼 지나면 멈추고 "일부 못 함"으로 본다 */
@@ -26,9 +27,13 @@ export const ANALYZE_STALL_MS = 60_000;
 /* 사진 n장을 다시 분석하는 호출 수(서버 vision.BatchSize 8장씩) */
 export const analyzeCalls = (n) => Math.ceil(Math.max(0, Number(n) || 0) / 8);
 
-export const kindLabel = (kind) => KIND_LABELS[kind] ?? '';
-
 const text = (v) => (typeof v === 'string' && v.trim() ? v.trim() : null);
+
+/* 종류 값. 없으면 null, 화면이 모르는 값이면 'other' */
+export const knownKind = (v) => {
+  if (!text(v)) return null;
+  return KINDS.includes(v) ? v : 'other';
+};
 
 /*
  * 사진 하나의 최종 값 { kind, kindBy, menu, menuBy, score }. 서버 vision.Resolve와 같은 규칙.
@@ -36,14 +41,14 @@ const text = (v) => (typeof v === 'string' && v.trim() ? v.trim() : null);
  */
 export function resolvePhoto(photo) {
   const a = photo?.analysis && typeof photo.analysis === 'object' ? photo.analysis : null;
-  const own = KINDS.includes(photo?.kind) ? photo.kind : null;
+  const own = knownKind(photo?.kind);
   const tag = text(photo?.menu);
   let kind = null;
   let kindBy = '';
   if (own) { kind = own; kindBy = OWNER; }
   else if (tag && tag !== NO_MENU) { kind = 'food'; kindBy = OWNER; }
   else if (a && tag && a.kind === 'food') { kind = 'other'; kindBy = OWNER; }
-  else if (a && KINDS.includes(a.kind)) { kind = a.kind; kindBy = ANALYSIS; }
+  else if (knownKind(a?.kind)) { kind = knownKind(a.kind); kindBy = ANALYSIS; }
   let menu = null;
   let menuBy = '';
   if (tag === NO_MENU) menuBy = OWNER;
@@ -96,9 +101,9 @@ export function photoGroups(photos, menus, { showMenus = true } = {}) {
     if (g.kind === null) return [9, 0];
     if (g.kind === 'food') {
       const i = g.menu ? order.indexOf(g.menu) : -1;
-      return [3, g.menu ? (i < 0 ? order.length : i) : order.length + 1];
+      return [4, g.menu ? (i < 0 ? order.length : i) : order.length + 1];
     }
-    return [{ exterior: 0, interior: 1, menuboard: 2, other: 4 }[g.kind], 0];
+    return [{ exterior: 0, interior: 1, menuboard: 2, side: 3, other: 5 }[g.kind], 0];
   };
   return [...buckets.values()].sort((x, y) => {
     const [a1, a2] = rank(x);

@@ -1293,6 +1293,17 @@ const PHOTO_GROUPS_FULFILL = [{
     return route.fulfill({ response: res, json });
   },
 }];
+/* 밑반찬(T-40dq): 2번째 사진을 분석이 메뉴 모르는 음식으로 읽은 것으로 둔다. 화면에서 고른 종류는 실제 PATCH로 저장한다 */
+const PHOTO_SIDE_FULFILL = [{
+  match: REVIEW_GET, method: 'GET',
+  respond: async (route) => {
+    const { res, json, review } = await reviewJson(route);
+    withAnalysis(review);
+    const second = review?.photos?.[1];
+    if (second) second.analysis = { kind: 'food', menu: null, confidence: 0.9, score: 3, note: '지어낸 설명: 작은 접시의 나물', model: 'fake-model' };
+    return route.fulfill({ response: res, json });
+  },
+}];
 /* "사진 분석"을 누르면: POST analyze 는 지어낸 응답(분석 없는 사진 목록), 그 뒤 리뷰 GET 은 지어낸 분석이 붙는다. 서버 분석은 돌지 않는다 */
 const analyzeState = new WeakMap();
 const PHOTO_ANALYZE_FULFILL = [
@@ -1334,6 +1345,18 @@ const FAKE_DRAFT_PHOTO_PLAN = {
       unused: [{ file: '01_menu-a.png', kind: '음식', menu: '지어낸 해물짬뽕탕', score: 2, reason: '점수 낮음(2점, 기준 3점)' }],
       menuBoard: [{ name: '지어낸 짬뽕', price: 9000 }],
       fixes: [],
+    },
+  },
+};
+/* 배치 계획에 밑반찬 칸이 시킨 메뉴 칸 앞에 있는 지어낸 초안(T-40dq) */
+const FAKE_DRAFT_PHOTO_SIDE = {
+  ...FAKE_DRAFT_PHOTO_PLAN,
+  editorReport: {
+    ...FAKE_DRAFT_PHOTO_PLAN.editorReport,
+    checks: [],
+    plan: {
+      slots: [{ kind: '밑반찬', shape: 'image', files: ['02_menu-b.png'] }, { kind: '음식', menu: '지어낸 해물짬뽕탕', shape: 'image', files: ['01_menu-a.png'] }],
+      unused: [], menuBoard: [], fixes: [],
     },
   },
 };
@@ -3549,6 +3572,16 @@ const APPS = {
         actions: [{ click: '가상 짬뽕집' }, { wait: 800 }, { focus: 'select[aria-label="2번째 사진 종류"]' }, { select: ['select[aria-label="2번째 사진 종류"]', '외관'] },
           { selected: ['select[aria-label="2번째 사진 종류"]', '외관'] }, { focusedOn: 'select[aria-label="2번째 사진 종류"]' }],
       },
+      /*
+       * 밑반찬(T-40dq): 메뉴 모름 음식으로 읽힌 2번째 사진의 종류를 밑반찬으로 바꾸면 실제 PATCH 뒤 "밑반찬" 묶음이
+       * 시킨 메뉴 묶음 앞에 생기고 포커스는 그 select에 남는다. 저장이 남으므로 시드를 따로 쓴다
+       */
+      {
+        name: 'review-photo-side', seed: 'yuunnmy-photo-side', expectText: '밑반찬', fulfill: PHOTO_SIDE_FULFILL, noRequest: /\/photos\/analyze/,
+        actions: [{ click: '가상 짬뽕집' }, { wait: 800 }, { focus: 'select[aria-label="2번째 사진 종류"]' }, { select: ['select[aria-label="2번째 사진 종류"]', '밑반찬'] },
+          { css: '.photo-group:has(ul[aria-label="밑반찬 사진"]) + .photo-group ul[aria-label="음식 · 지어낸 해물짬뽕탕 사진"]', shown: true },
+          { selected: ['select[aria-label="2번째 사진 종류"]', '밑반찬'] }, { focusedOn: 'select[aria-label="2번째 사진 종류"]' }],
+      },
       /* "사진 분석"을 누르면 분석 중을 보이다가 끝나면 "사진 분석 완료"와 종류별 묶음(분석은 지어낸 응답) */
       {
         name: 'review-photo-analyze', seed: 'yuunnmy-photo-menu', only: 'mobile', expectText: '사진 분석 완료 2장', fulfill: PHOTO_ANALYZE_FULFILL,
@@ -3744,6 +3777,13 @@ const APPS = {
         fulfill: [...draftFulfill(FAKE_DRAFT_PHOTO_PLAN), ...PHOTO_GROUPS_FULFILL],
         actions: [{ click: '가상 짬뽕집' }, { click: '1번째 초안' }, { wait: 800 }, { css: '.photo-plan > summary' }, { css: '.plan-unused > summary' },
           { select: ['select[aria-label="01_menu-a.png 넣기·빼기"]', '넣기'] }, { selected: ['select[aria-label="01_menu-a.png 넣기·빼기"]', '넣기'] }],
+      },
+      /* 배치 카드의 밑반찬 칸 이름(T-40dq) */
+      {
+        name: 'draft-photo-side', seed: 'yuunnmy-photo-menu', only: 'mobile', expectText: '밑반찬',
+        fulfill: [...draftFulfill(FAKE_DRAFT_PHOTO_SIDE), ...PHOTO_GROUPS_FULFILL],
+        actions: [{ click: '가상 짬뽕집' }, { click: '1번째 초안' }, { wait: 800 }, { css: '.photo-plan > summary' },
+          { css: '.plan-slot-head b:text-is("밑반찬")', shown: true }],
       },
       /* 슬라이드 사진을 크게 열었다 "크게 보기 닫기"를 누르면 포커스가 그 썸네일로 돌아온다 */
       {
@@ -4621,6 +4661,7 @@ const SEED = {
     const { photos } = await api('GET', `/api/v1/yuunnmy/review/reviews/${review.reviewId}`, undefined, token);
     await api('PATCH', `/api/v1/yuunnmy/review/reviews/${review.reviewId}/photos/${photos[0].photoId}`, { menu: '지어낸 해물짬뽕탕' }, token);
   },
+  async 'yuunnmy-photo-side'(token) { await SEED['yuunnmy-photo-menu'](token); },
   /* 지어낸 vlog 하나(간 곳 셋, 메뉴 없음) + 단색 PNG 두 장 */
   async 'yuunnmy-vlog'(token) {
     const places = [
