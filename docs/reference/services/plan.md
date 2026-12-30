@@ -95,6 +95,7 @@
 - 일정을 지우는 답은 그 일정의 창만 닫는다(`closeEvent`). 지우는 동안 창을 닫고 연 다른 창은 그대로다. 겹친 일정 읽기는 늦게 온 옛 답이 새 답을 덮지 않는다(`latestRead.js`).
 - 캘린더 설정의 별명은 칸을 떠날 때와 창을 닫을 때(✕, 바탕, Escape, 뒤로 가기) 저장한다. 바뀐 것이 없거나 같은 값을 보내는 중이면 보내지 않고, 실패하면 toast로 알린다. 캘린더 이름은 칸을 떠날 때만 저장한다.
 - 다른 페이지로 보내기 직전에는 `abandonBackEntry()`를 부른다. 되돌리는 `history.go()`가 그 이동을 취소한다. 로그인 화면으로 보내는 `goLogin`이 그렇게 한다.
+- 같은 탭의 계정이 바뀌면 공통 세션 훅이 첫 화면을 새로 연다. 그동안(토큰이 있다가 비고 `checking`이 `true`) `useUserChangeReopen`이 쌓은 칸을 포기해, 떠 있던 창이 사라지며 부르는 `history.go()`가 새로 열기를 취소하지 않게 한다. 하지 않으면 Chromium은 "연결이 늦어지고 있어요"에서 멈춘다. 그래도 5초 안에 새 화면이 뜨지 않으면 한 번만 더 연다(`REOPEN_AGAIN_MS`). e2e의 `new-event-user-changed` 장면이 본다.
 
 ### 앨범에서 올리기 (T-77g)
 
@@ -242,7 +243,7 @@ API는 모두 `/api/v1/plan/extractions` 아래이고 로그인이 필요하다.
 - `GET /`: 끝나지 않은 것(`PENDING`, 열린 후보가 있는 것, `FAILED`)을 최신순으로. `GET /{id}`: 하나. 후보가 0개인 `READY`는 목록에 없고 id로는 읽힌다.
 - 뽑기: `id`, `kind`, `status`(`PENDING`·`READY`·`FAILED`), `failCode`, `transcript`(음성·글의 전문. 사진이거나 열린 후보가 없는 `READY`면 `null`), `retryYn`, `createDt`, `items`.
 - 후보: `id`, `status`(`OPEN`·`SAVED`·`DISCARDED`), `title`, `memo`, `startDt`, `endDt`, `allDayYn`, `calendarId`, `color`, `unsureFields`(확신이 없는 칸 이름: `title`·`startDt`·`endDt`·`allDayYn`·`memo`·`calendarId`), `sourceLine`(근거가 된 한 줄), `eventId`(저장한 뒤). `OPEN`이 아니면 칸이 비어 있다: `SAVED`는 `title`과 `eventId`만 있고 `DISCARDED`는 모두 `null`이다(`unsureFields`는 빈 배열).
-- `PATCH /{id}/items/{itemId}`: 보낸 칸만 바꾼다(`title`, `startDt`, `endDt`, `allDayYn`, `memo`, `calendarId`, `color`). `memo`·`calendarId`·`color`는 `null`로 지운다. 사람이 고친 칸은 `unsureFields`에서 빠진다.
+- `PATCH /{id}/items/{itemId}`: 보낸 칸만 바꾼다(`title`, `startDt`, `endDt`, `allDayYn`, `memo`, `calendarId`, `color`). `memo`·`calendarId`·`color`는 `null`로 지운다. 사람이 고친 칸은 `unsureFields`에서 빠진다. `calendarId`를 보내지 않으면 후보의 캘린더는 다시 쓰지 않고, 답에는 지금 저장된 캘린더를 준다. 캘린더를 보내면 그 캘린더를 잡고(`calendar.HoldAsMember`) 쓰며, 없거나 멤버가 아니면 400 `PLAN056`이다.
 - `POST /{id}/items/{itemId}/save`: 본문의 칸을 먼저 적용하고, 일정 만들기와 후보의 `SAVED` 표시를 한 트랜잭션에서 한다. 일정 만들기 규칙(멤버 확인, 캘린더 잡기, 값 검사, 알림)은 `event.CreateIn` 한 곳이다. 두 번 불러도 일정은 하나이고 같은 일정을 준다. 캘린더가 없거나 멤버가 아니면 400 `PLAN056`("캘린더를 골라 주세요")이다.
 - `DELETE /{id}/items/{itemId}`: 후보를 버린다. `DELETE /{id}`: 뽑기를 통째로 버린다. 뽑는 중에도 된다. 이미 저장한 일정은 남는다.
 - `POST /{id}/retry`: `FAILED`이고 원본이 남아 있을 때만. 한 뽑기는 처음을 포함해 3번까지 돈다. 아니면 409 `PLAN065`다. 다시 하기도 하루 한도에 세므로 한도를 넘으면 429 `PLAN058`이고 뽑기는 `FAILED` 그대로다(`retryYn`은 한도를 보지 않는다).

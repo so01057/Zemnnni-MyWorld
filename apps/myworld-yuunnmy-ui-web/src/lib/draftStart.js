@@ -5,9 +5,10 @@
  *        리뷰를 다시 읽어 서버의 상태를 따른다(lib/review.js createReviewLoader.readState, 실패하면 STATE_RETRY_MS 뒤마다 한 번씩).
  *        저장과 새 리뷰 만들기는 30초에 끊지 않는다(sendWrite). 끊어도 서버가 저장을 마칠 수 있어, 단추를 풀면 같은 리뷰가 둘 생긴다.
  *        답이 늦으면 서버를 읽어 저장됐는지 보고(settleWrite), 결과를 알 때까지 다시 보내지 않는다.
+ *        새 리뷰 만들기는 화면마다 요청 키 하나를 실어(createReviewMaker, T-128n), 결과를 모른 채 끝난 뒤 다시 보내도 리뷰가 하나만 생긴다.
  */
 import { lostSave, sentFields } from './merge.js';
-import { patchBody } from './review.js';
+import { createBody, patchBody } from './review.js';
 
 export const ANSWER_WAIT_MS = 30_000;
 /* 상태 읽기가 실패했을 때 다시 읽기까지 기다리는 시간. 차례로 한 번씩, 모두 세 번 */
@@ -121,6 +122,39 @@ export const findCreated = (list, known, form) => (list ?? []).find((r) => {
   return !['postType', 'storeName', 'menus', 'points', 'extraRequest'].some((key) => key in differs);
 }) ?? null;
 
+/* 요청 키. randomUUID는 https와 localhost에서만 있어, 없으면 같은 길이의 임의 값을 짓는다 */
+export const newRequestKey = () => globalThis.crypto.randomUUID?.()
+  ?? Array.from(globalThis.crypto.getRandomValues(new Uint8Array(16)), (byte) => byte.toString(16).padStart(2, '0')).join('');
+
+/*
+ * 새 리뷰 화면 하나의 만들기(T-128n). 화면을 열 때 지은 요청 키를 이 화면의 모든 만들기에 싣는다. 글을 고쳐 다시 보내도 키는 같다:
+ * 서버는 같은 키로 이미 만든 리뷰가 있으면 새로 만들지 않고 그 리뷰를 준다. 키는 여기(메모리)에만 둔다.
+ * make(form)이 돌려주는 resent는 앞서 보낸 만들기의 결과를 몰랐다는 뜻이다. 그때 받은 리뷰(created)는 앞서 보낸 글로 만들어졌을 수 있다
+ *   known   이 화면을 열 때 있던 리뷰의 id(모르면 null)
+ *   settle  (write, look) 답이 늦은 만들기의 결과를 기다린다(settleWrite)
+ */
+export function createReviewMaker(requestKey = newRequestKey()) {
+  const unsure = []; /* 만들어졌는지 모르는 채 보낸 폼들 */
+  return {
+    async make(form, { create, list, known, settle }) {
+      const resent = unsure.length > 0;
+      unsure.push(form);
+      const write = sendWrite((signal) => create({ ...createBody(form), requestKey }, { signal }));
+      const look = () => list().then((reviews) => ({ found: unsure.map((sent) => findCreated(reviews, known, sent)).find(Boolean) ?? null }));
+      try {
+        const created = await write.first.catch((err) => {
+          if (err.noAnswer) return settle(write, look);
+          throw err;
+        });
+        return { created, resent };
+      } catch (err) {
+        if (isRefused(err)) unsure.pop();
+        throw err;
+      }
+    },
+  };
+}
+
 /* 결과를 아직 모르는 저장. 다시 읽을 때 겹친 칸으로 보지 않게 한다(lib/merge.js) */
 export const unsureSave = (form, body) => lostSave(form, body, null);
 
@@ -150,6 +184,12 @@ export function draftBlockText({ busy, waitingUploads }) {
   if (busy === 'check') return '지금 상태를 확인하는 중이라 지금은 누를 수 없어요.';
   if (busy === 'save') return '저장하는 중이라 지금은 누를 수 없어요.';
   return waitingUploads ? '사진을 올리는 중이라 지금은 누를 수 없어요. 다 올리면 초안을 만들어요.' : '';
+}
+
+/* "저장"을 누를 수 없는 까닭. 사진을 올리는 동안에는 누를 수 있다. 저장됐는지 모르는 동안(late)에는 옆 단추가 "다시 확인"이다 */
+export function saveBlockText({ busy, late }) {
+  if (late === 'waiting' || late === 'unread') return '저장됐는지 아직 몰라 지금은 누를 수 없어요. "다시 확인"을 눌러 주세요.';
+  return draftBlockText({ busy: late ?? busy });
 }
 
 /* 오래 기다릴 때 바에 보일 한 줄 */

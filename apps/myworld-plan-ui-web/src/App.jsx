@@ -24,6 +24,7 @@ import { computeSharedPeriodBars, groupOwnPeriodRanges, maxLanesByRow, periodRan
 import { loadRange, monthForms, monthTitle, stepCursor, weekDays, weekForms, weekTitle } from './weekLayout.js';
 import { CALENDAR_VIEWS, searchWithout } from './calendarView.js';
 import { abandonBackEntry } from './useBackClose.js';
+import { useUserChangeReopen } from './useUserChangeReopen.js';
 import { useCalendarView } from './useCalendarView.js';
 import { useHeldEscape } from './useHeldEscape.js';
 import { usePlanSettings } from './usePlanSettings.js';
@@ -1213,7 +1214,7 @@ function PeriodMarkerModal({ markers, settingsKnown, settingsUnread, periodDaysL
           </div>
           <div className="form-row">
             <label className="form-label" id={dateLabelId}>날짜</label>
-            <DatePicker mode="date" aria-labelledby={dateLabelId} selected={stringToDate(date)} onChange={(d) => setDate(dateToString(d, 'date'))} />
+            <DatePicker mode="date" aria-labelledby={dateLabelId} selected={stringToDate(date)} onChange={(d) => d && setDate(dateToString(d, 'date'))} />
           </div>
         </div>
 
@@ -1799,7 +1800,7 @@ function EventModal({ mode, initial, candidate, calendars, myUserId, api, onClos
               aria-labelledby={startLabelId}
               mode={form.allDayYn === 'Y' ? 'date' : 'datetime'}
               selected={stringToDate(form.startDt)}
-              onChange={(date) => set('startDt', form.allDayYn === 'Y'
+              onChange={(date) => date && set('startDt', form.allDayYn === 'Y'
                 ? `${dateToString(date, 'date')}T00:00`
                 : dateToString(date, 'datetime'))}
             />
@@ -1810,7 +1811,7 @@ function EventModal({ mode, initial, candidate, calendars, myUserId, api, onClos
               aria-labelledby={endLabelId}
               mode={form.allDayYn === 'Y' ? 'date' : 'datetime'}
               selected={stringToDate(form.endDt)}
-              onChange={(date) => set('endDt', form.allDayYn === 'Y'
+              onChange={(date) => date && set('endDt', form.allDayYn === 'Y'
                 ? `${dateToString(date, 'date')}T23:59`
                 : dateToString(date, 'datetime'))}
             />
@@ -2013,6 +2014,7 @@ export default function App() {
   /* 액세스 토큰은 메모리(state)에만 둔다. URL 파라미터 → SSO 자동 로그인(silent) 순으로 채우고,
      만료·로그아웃 처리는 4개 앱 공용 세션 훅이 맡는다 */
   const { accessToken, checking: ssoChecking, loginStalled, loginUnverified, retryLogin, api: sessionApi, logout: handleLogout, expire: expireSession } = useAuthSession(GATEWAY_URL);
+  useUserChangeReopen({ accessToken, checking: ssoChecking });
   const [showWithdrawal, setShowWithdrawal] = useState(false);
   /* 화면 테마(시스템/라이트/다크)는 계정 단위 설정이다. 훅이 <html>에 data-theme와 color-scheme을 붙이고,
      설정 API가 없거나 실패하면 SYSTEM으로 동작한다 */

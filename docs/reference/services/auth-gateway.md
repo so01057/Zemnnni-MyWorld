@@ -56,7 +56,7 @@
 - 로그: `[RefreshTokenService] 답을 받지 못한 갱신을 이어 감. userId: …`(INFO)와 `[RefreshTokenService] 이어 가면서 버린 토큰이 들어옴. userId: …`(WARN) 한 줄씩이고 토큰은 적지 않는다.
 - 테스트: `RefreshTokenResumeTest`(이어 가는 조건과 기간, 버린 토큰, 번갈아 갱신, 만료, 동시 갱신, 로그아웃), `RefreshTokenTransactionTest`, `RefreshTokenRevocationTest`.
 - 로그아웃은 그 사용자의 살아 있는 refresh 토큰을 모두 끊는다(`AuthService.logout` → `revokeAllForUser`). 전체 끊기는 만료된 지 하루(`REVOKE_DAYS_AFTER_EXPIRY`)가 넘은 토큰만 건너뛴다. 전체 끊기는 갱신으로 바뀌었거나 이어 간 지 1분 30초(유예 30초 + `GRACE_END_MARGIN_SECONDS`)가 지나지 않은 옛 토큰의 `rotated_dt`와 `resumed_dt`도 비운다. 그래서 전체 끊기 뒤에는 그 전에 나간 토큰이 어느 것이든 바로 401이다.
-- 한 사용자의 정보와 토큰을 바꾸는 일은 그 사용자 행(`auth_users`)을 먼저 잠가 차례로 처리한다: 로그인, 소셜 로그인 확인과 잇기, 갱신, 전체 끊기, 탈퇴, 사용 여부 바꾸기, 역할 바꾸기, 개인 설정 만들기·수정·빈 강조색 채우기, 아이콘 올리기, 본인 확인의 요청과 결과 저장. 다른 행은 그다음에 다룬다. 잠근 뒤의 값으로 판단하고(`UserRowLock.lockActiveUser`), 이미 탈퇴한 사용자면 아무것도 저장하지 않고 없는 사용자와 같게 답한다(404 `AUTH009`, 로그인은 401 `AUTH001`, 소셜 로그인은 403 `AUTH013`). 비밀번호를 견주거나 파일 저장소와 본인 확인 서비스를 부르는 동안에는 잠그지 않는다. 저장하지 못한 아이콘은 올린 파일을 바로 지운다. 사용자 정보를 바꾸거나 사용자에 딸린 행을 새로 넣는 코드를 더할 때도 이 규칙을 따른다. 저장할 것이 없는 개인 설정 조회는 잠그지 않는다. 역할 바꾸기는 고른 역할의 행이 이미 있으면 그 행을 두고 나머지만 지우며, 없으면 모두 지우고 새로 넣는다. 끝나면 고른 역할 하나만 남는다. 같은 쿠키로 갱신과 로그아웃이 겹쳐도 로그아웃이 끝나면 그 갱신이 내준 refresh 토큰까지 끊겨 있다. 같은 쿠키로 겹친 갱신 둘은 차례로 처리되고 둘 다 새 토큰을 받는다(유예). 요청 하나는 어느 길에서든 DB 커넥션을 하나만 쓴다. 잠금을 기다리는 시간은 5초까지이고 넘기면 503 `AUTH048`이다(아래 "요청 값 검사와 잠금 대기 제한"). 로그아웃·전체 끊기로 끊긴 토큰처럼 다시 들어와도 바뀔 것이 없는 토큰은 잠그지 않고 거절한다.
+- 한 사용자의 정보와 토큰을 바꾸는 일은 그 사용자 행(`auth_users`)을 먼저 잠가 차례로 처리한다: 로그인, 소셜 로그인 확인과 잇기, 갱신, 전체 끊기, 탈퇴, 사용 여부 바꾸기, 역할 바꾸기, 개인 설정 만들기·수정·빈 강조색 채우기, 아이콘 올리기, 본인 확인의 요청과 결과 저장, 개인 API 키 만들기·끊기·Redis에 다시 쓰기. 다른 행은 그다음에 다룬다. 잠근 뒤의 값으로 판단하고(`UserRowLock.lockActiveUser`), 이미 탈퇴한 사용자면 아무것도 저장하지 않고 없는 사용자와 같게 답한다(404 `AUTH009`, 로그인은 401 `AUTH001`, 소셜 로그인은 403 `AUTH013`). 비밀번호를 견주거나 파일 저장소와 본인 확인 서비스를 부르는 동안에는 잠그지 않는다. 저장하지 못한 아이콘은 올린 파일을 바로 지운다. 사용자 정보를 바꾸거나 사용자에 딸린 행을 새로 넣는 코드를 더할 때도 이 규칙을 따른다. 저장할 것이 없는 개인 설정 조회는 잠그지 않는다. 역할 바꾸기는 고른 역할의 행이 이미 있으면 그 행을 두고 나머지만 지우며, 없으면 모두 지우고 새로 넣는다. 끝나면 고른 역할 하나만 남는다. 같은 쿠키로 갱신과 로그아웃이 겹쳐도 로그아웃이 끝나면 그 갱신이 내준 refresh 토큰까지 끊겨 있다. 같은 쿠키로 겹친 갱신 둘은 차례로 처리되고 둘 다 새 토큰을 받는다(유예). 요청 하나는 어느 길에서든 DB 커넥션을 하나만 쓴다. 잠금을 기다리는 시간은 5초까지이고 넘기면 503 `AUTH048`이다(아래 "요청 값 검사와 잠금 대기 제한"). 로그아웃·전체 끊기로 끊긴 토큰처럼 다시 들어와도 바뀔 것이 없는 토큰은 잠그지 않고 거절한다.
 - 끊는 것은 refresh 토큰이다. 이미 나간 access token은 gateway의 로그아웃 시각 검사(`auth:logout:{userId}`)에 걸리지 않으면 만료(기본 60분)까지 쓸 수 있다. 로그아웃하면 요청에 실린 access token의 사용자와 refresh 쿠키의 사용자가 모두 끝나고(gateway는 `POST /api/v1/auth/logout`에 실려 온 access token이 만료·서명 오류·로그아웃 시각 검사에 걸려도 401로 끝내지 않고 사용자 헤더 없이 auth로 넘긴다. 다른 경로는 로그아웃 시각 검사에 걸리면 공개 경로라도 401이다, T-94a), 쿠키만으로 처리한 로그아웃도 로그아웃 시각을 적는다(T-94b). refresh 쿠키는 살아 있는 값(지금 갱신에 쓰면 새 토큰을 받는 값, 이어 갈 수 있는 옛 토큰도 든다. `RefreshTokenService.statusOf`)과 이어 가면서 버린 값만 받는다. 그 밖에 끊긴 쿠키, 만료된 쿠키, 모르는 값으로는 아무것도 바뀌지 않고 응답은 같다. 로그아웃 시각보다 뒤에 발급된 access token은 이 검사를 지난다.
 - V8 전에 있던 행은 `rotated_dt`가 NULL이라 유예가 없다. 끊긴 채 다시 들어오면 401 `AUTH003`이다.
 - 탈퇴는 사용자 행을 먼저 잠근 뒤 그 사용자의 refresh 토큰 행을 지운다(`UserWithdrawalService`). 비밀번호를 견주는 동안에는 잠그지 않는다. 잠근 뒤 이미 탈퇴한 회원이면 아무것도 바꾸지 않는다. 지워진 토큰은 없는 토큰과 같은 401 `AUTH003`이다.
@@ -361,6 +361,43 @@
 - 로그: 제한에 걸린 것은 아이디마다 15분에 한 줄이고, 찾은 계정이 있으면 `userId`를, 없으면 `없음`을 적는다. 넣은 아이디와 비밀번호는 적지 않는다. 공통 핸들러의 `요청 거절 code=AUTH050` 줄은 다른 4xx처럼 요청마다 남고 아이디는 들어 있지 않다.
 - 테스트: `LoginAttemptLimiterTest`(창, 초기화, 자리 잡기, 항목 상한, 로그), `LoginAttemptLimitTest`(로그인 응답, 없는 아이디, 동시 100번, 세션 갱신), `UserWithdrawalServiceTest`(탈퇴 확인).
 
+## 개인 API 키 (T-159a)
+
+계정마다 만드는 API 키다. 밖(사용자의 스크립트 등)에서 그 사용자로 API를 부르는 데 쓴다. 쓰는 쪽의 안내(헤더, scope, 오류)는 [open-api.md](../open-api.md)에 있다. auth는 키를 만들고 끊고 Redis에 두는 것까지만 한다. 키로 온 요청을 사용자로 바꾸는 것은 gateway의 일이고 아직 없다(T-159b).
+
+| API (로그인 필요, 늘 자기 것만) | 답 |
+|---|---|
+| `GET /api/v1/users/me/api-keys` | `[{id, name, keyPrefix, scopes, createDt, lastUsedDt}]`. 끊은 키는 빼고 새것부터 |
+| `POST /api/v1/users/me/api-keys` `{name, scopes}` | 201 `{id, name, keyPrefix, scopes, key}`. `key`(원문)는 이 답에만 있다 |
+| `DELETE /api/v1/users/me/api-keys/{id}` | 200. 남의 키, 없는 키, 이미 끊은 키, 키 id 꼴이 아닌 값은 똑같이 404 `AUTH054` |
+| `GET /api/v1/users/me/api-keys/scopes` | `[{scope, description}]` |
+
+- 거절: 살아 있는 키가 10개면 409 `AUTH053`, 모르는 scope 400 `AUTH055`, 이름이나 scope가 비면 400 `AUTH020`, 이름은 40자까지(400 `AUTH046`)이고 화면에 보이는 값의 문자 검사(400 `AUTH047`)를 거친다. 정지된 계정은 만들 수 없다(403 `AUTH013`).
+- 만들기는 사용자마다 1시간에 10번까지다(T-159e, `ApiKeyCreateLimiter`). 넘으면 429 `AUTH056`과 `Retry-After`(초, 가장 오래된 만들기가 1시간을 지날 때까지)다. 끊어도 횟수는 돌아오지 않는다. 위의 거절에 걸린 요청은 세지 않고, 센 뒤에 실패한 만들기는 센 채로 둔다. 살아 있는 키가 10개이면 429가 아니라 409다. 세는 곳은 Redis라 auth가 여럿이어도 맞다. 만들다가 Redis를 쓰지 못하면 503 `AUTH057`이고 아무것도 만들지 않는다.
+- 오류 답은 받은 값을 되돌려 주지 않는다(T-159e). 이 API의 오류 답은 `instance`가 늘 `/api/v1/users/me/api-keys`이고(`ApiKeyProblemAdvice`), 그 아래의 없는 주소와 메서드도 404 `AUTH054`다. 공통 핸들러의 로그는 주소에서 20자 이상 이어진 값을 가린다.
+- 키로 인증한 요청이 이 API에 닿지 못하게 막는 것은 gateway의 일이다(T-159b). auth는 `X-User-Id`만 보므로 둘을 가리지 못한다.
+- 키는 `mwk_` 뒤에 난수 32바이트를 base62로 적은 43자다. 표 `auth_api_key`(V12)에는 원문의 SHA-256 hex(`key_hash`)와 앞 8자(`key_prefix`)만 둔다. 끊은 키의 행은 `revoked_dt`를 적고 30일 동안 남긴다. `ApiKeyCleanupScheduler`가 매일 04:40(KST)에 끊은 지 30일이 지난 행을 1,000개씩, 하루에 100묶음까지 지운다. 남은 것은 다음 날 지운다. 다른 트랜잭션이 잠근 행은 건너뛰므로(`FOR UPDATE SKIP LOCKED`) auth가 둘이어도 괜찮다.
+- scope의 아는 값은 `ApiKeyScope` 한 곳에 있다. 지금은 `notify:send` 하나다.
+
+### Redis에 두는 값
+
+| 키 (`AuthConstants`) | 값 | TTL | 쓰는 쪽 → 읽는 쪽 |
+|---|---|---|---|
+| `auth:apikey:{key_hash}` | `{"userId","keyId","scopes":[...]}` | 15분 | auth → gateway |
+| `auth:apikey:used:{keyId}` | 마지막으로 쓴 시각, epoch 밀리초의 글자 | gateway가 정한다. auth의 주기(5분)보다 길어야 한다 | gateway(T-159b) → auth |
+| `auth:apikey:removed:{userId}` | 그 사용자의 키를 마지막으로 지운 표시. 지울 때마다 다른 값 | 1시간 | auth만(`ApiKeyRedisStore`) |
+| `auth:apikey:creates:{userId}` | 지난 1시간에 만든 시각들(sorted set) | 1시간 | auth만(`ApiKeyCreateLimiter`) |
+
+- 만들 때 쓰고, 끊을 때·탈퇴·정지 때 바로 지운다. `ApiKeySyncScheduler`가 auth가 뜰 때와 그 뒤 5분마다 살아 있는 키 전부를 다시 쓴다. Redis가 비워져도 5분 안에 돌아오고, auth가 15분 넘게 멈추면 키는 통하지 않는다.
+- 정지된 계정의 키는 다시 쓰지 않는다. 다시 살리면 다음 주기에 돌아온다. 로그아웃과 역할 바꾸기는 키를 끊지 않는다.
+- 키를 바꾸는 일과 다시 쓰는 일은 모두 사용자 행을 먼저 잠근다(`UserRowLock`). 이 순서가 없으면 다시 쓰는 일이 방금 끊은 키를 Redis에 되살릴 수 있다. 키를 다루는 코드를 더할 때도 지킨다.
+- 잠금만으로는 모자란다. 기다리기를 그만둔 쓰기도 이미 보냈으면 취소되지 않아, 잠금이 풀린 뒤에 Redis에 닿을 수 있다. 그래서 쓰는 쪽은 잠근 뒤 DB를 읽기 전에 쓰기표(Redis의 시각과 지금의 `removed` 표시)를 받고, 쓰는 스크립트가 표시가 그대로인지와 쓰기표가 30초를 넘지 않았는지를 보고 쓴다(T-159e). 지우는 스크립트는 표시를 새 값으로 바꾸면서 지운다. 30초 제한은 표시(1시간)가 사라진 뒤에 닿는 쓰기를 막는다. 다시 살린 계정은 다음 주기가 새 쓰기표를 받으므로 그대로 돌아온다. `auth:apikey:{해시}`를 쓰는 코드는 모두 `ApiKeyRedisStore`를 거친다.
+- Redis는 DB에 보낸 뒤 커밋 전에 고치고 2초까지만 기다린다. 고치지 못하면 만들기(503 `AUTH057`)와 끊기, 정지(500 `COMMON500`)는 되돌려진다(정지는 로그아웃 시각과 같은 규칙). 탈퇴만 경고 로그를 남기고 끝까지 하며, Redis에 남은 값은 길어야 15분 뒤 사라진다.
+- 다시 쓰는 일은 사용자마다 트랜잭션을 나눈다. 한 사용자가 실패해도 나머지는 계속하고, 연달아 5번 실패하면 그 회차를 끝낸다.
+- `last_used_dt`는 5분 주기에 옮긴 값이라 실제보다 늦을 수 있다. DB의 값보다 이른 시각과 숫자가 아닌 값은 옮기지 않고, auth의 지금보다 뒤의 시각은 지금으로 적는다.
+- 로그에는 키 id와 결과만 남긴다. 원문도 해시도 남기지 않는다. 해시는 Redis의 키 이름에 들어 있으므로 Redis 키 이름도 로그에 적지 않는다.
+- 테스트: `ApiKeyScenarios`(메모리 DB는 `ApiKeyServiceTest`, 실제 PostgreSQL과 V12는 `ApiKeyPostgresTest`. 둘 다 Redis는 흉내다), `ApiKeyRedisPostgresTest`(실제 Redis와 PostgreSQL: 횟수 제한, 늦게 닿는 쓰기. Redis는 `127.0.0.1:${MYWORLD_REDIS_PORT:-56379}`의 12번 DB), `ApiKeyControllerTest`, `ApiKeyGeneratorTest`, 스모크의 "개인 API 키" 단계.
+
 ## Redis (`k8s/23-redis.yaml`)
 
 auth와 gateway가 로그아웃 시각(`auth:logout:{userId}`, TTL은 토큰 최대 수명)을 두는 Redis다. 서비스 간 이벤트 스트림(`myworld:events:user-withdrawn`, `myworld:events:notification`)과 소비자 그룹도 같은 Redis에 있다.
@@ -368,7 +405,7 @@ auth와 gateway가 로그아웃 시각(`auth:logout:{userId}`, TTL은 토큰 최
 - 운영은 AOF(`--appendonly yes`, `--appendfsync everysec`)와 PVC `myworld-redis-data`(`local-path`, 1Gi)를 쓴다. 파드가 새로 떠도 스트림, 소비자 그룹, 로그아웃 기록이 남는다. 노드가 갑자기 꺼지면 마지막 1초 안의 쓰기는 잃을 수 있다.
 - 그래도 알림 스트림은 `MAXLEN ~ 10000`으로 잘린다. 받는 쪽이 10000건 넘게 밀리면 오래된 알림부터 사라진다. 재시작과는 상관없는 상한이다.
 - `MAXLEN` 상한은 알림 스트림(`myworld:events:notification`)에만 있다. 탈퇴 스트림(`myworld:events:user-withdrawn`)에는 상한이 없다. 탈퇴 이벤트는 잘리면 안 되고, 받는 서비스가 지우지 않아 탈퇴 건수만큼 계속 남는다.
-- AOF 파일에는 Redis에 쓴 값이 암호화 없이 노드 디스크에 남는다: 사용자 ID와 로그아웃 시각, 탈퇴 스트림의 `userId`, 알림 제목과 내용. 지운 메시지나 TTL이 지난 키도 AOF를 다시 쓸 때(파일이 커지면 Redis가 스스로 다시 쓴다)까지는 파일에 남는다. 보호 수준은 DB와 같다. 따로 암호화하지 않고 노드 접근 권한으로 지킨다. 그래서 알림에 넣어도 되는 내용을 계약([`../notification-events.md`](../notification-events.md) "넣어도 되는 내용")이 정한다.
+- AOF 파일에는 Redis에 쓴 값이 암호화 없이 노드 디스크에 남는다: 사용자 ID와 로그아웃 시각, 개인 API 키의 해시와 그 주인·권한, 탈퇴 스트림의 `userId`, 알림 제목과 내용. 지운 메시지나 TTL이 지난 키도 AOF를 다시 쓸 때(파일이 커지면 Redis가 스스로 다시 쓴다)까지는 파일에 남는다. 보호 수준은 DB와 같다. 따로 암호화하지 않고 노드 접근 권한으로 지킨다. 그래서 알림에 넣어도 되는 내용을 계약([`../notification-events.md`](../notification-events.md) "넣어도 되는 내용")이 정한다.
 - 영속 볼륨을 처음 적용할 때는 새 PVC가 비어 있어서 Redis가 한 번 비워진다(스트림, 소비자 그룹, 로그아웃 기록). 적용 직전에 스트림마다 `XINFO GROUPS <스트림>`으로 그룹의 `pending`과 `lag`이 0인지 본다. 적용 전 1시간 안에 로그아웃한 사용자의 옛 토큰은 만료(최대 1시간)까지 다시 통한다. 소비자 그룹은 받는 서비스가 `NOGROUP`을 보고 다시 만든다. 이것은 Go 쪽(go-common `withdrawal`, notify의 알림 소비자) 이야기다. Java `UserWithdrawalConsumer`(`myworld-common`)는 처음 한 번만 그룹을 만들고(`groupReady`) `NOGROUP`을 봐도 다시 만들지 않아, 서비스를 다시 띄워야 한다. 지금은 이 클래스를 쓰는 서비스가 없다.
 - 되돌릴 때는 옛 매니페스트를 apply한다. Redis가 다시 한 번 비워지고, PVC와 그 안의 AOF는 남아서 새 매니페스트를 다시 apply하면 되돌리기 직전 상태에서 이어진다.
 
@@ -449,6 +486,8 @@ auth와 gateway가 로그아웃 시각(`auth:logout:{userId}`, TTL은 토큰 최
 
 ## 이력
 
+- 2026-12-30 T-159e: 개인 API 키 만들기를 사용자마다 1시간에 10번으로 제한(429 `AUTH056`, Redis를 못 쓰면 503 `AUTH057`), 끊은 지 30일이 지난 행을 매일 04:40에 지움(`ApiKeyCleanupScheduler`), 늦게 닿는 쓰기가 지운 키를 다시 놓지 못하게 함, 오류 답이 받은 값을 되돌려 주지 않음. gateway가 읽는 값, 마이그레이션, `application*.yml`, k8s는 그대로.
+- 2026-12-30 T-159a: 계정의 개인 API 키를 더함(`/api/v1/users/me/api-keys`, V12 `auth_api_key`, 에러 코드 `AUTH053`~`AUTH055`). 살아 있는 키는 Redis `auth:apikey:{해시}`에 두고 5분마다 다시 씀. `AuthConstants`에 Redis 키와 헤더 `X-Api-Key`의 이름. gateway, `application*.yml`, k8s는 그대로.
 - 2026-12-30 T-145: jackson(2.21.10), tomcat(10.1.63), PostgreSQL 드라이버(42.7.15), netty(4.1.142)를 루트에서 올려 auth와 gateway가 같은 버전을 씀. 자원 처리 로그도 같은 규칙으로 가림(`FrameworkLogRedactor`, `ResourceLogRedactor`). gateway `application.yml`은 주석만 고침. API, 마이그레이션, k8s는 그대로.
 - 2026-12-29 T-120: Spring Boot를 공개된 마지막 3.5(3.5.16)로 올림(3.2.5 → 3.5.16, Spring Cloud 2023.0.1 → 2025.0.3). gateway 설정 이름이 `spring.cloud.gateway.server.webflux` 아래로 옮겨 감. Flyway의 PostgreSQL 지원이 따로 나뉘어 auth에 `flyway-database-postgresql`을 더함. API와 마이그레이션은 그대로. 테스트: `ForwardedHeadersTest`, `LongPasswordEncoderTest`.
 - 2026-12-28 T-130: gateway의 CPU 상한을 300m에서 1500m으로 올림(`k8s/03-gateway.yaml`). 배포 직후 첫 요청이 느린 것을 줄임. `requests`, 메모리, 코드는 그대로.

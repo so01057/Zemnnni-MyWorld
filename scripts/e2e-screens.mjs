@@ -883,9 +883,13 @@ const fakeSavedReview = ({ saveMs = 0, uploadMs = 0, draftMs = 0, lostSaves = 0,
  *   landMs      만들기 요청이 닿은 뒤 저장되기까지의 시간. answers 가 거짓이면 저장은 하고 답은 주지 않는다
  *   uploadMs    사진 한 장이 올라가는 시간. uploadFails 면 올리지 못한다(T-128l)
  *   needPhotos  초안을 시작할 때 있어야 하는 사진 수. 모자라면 서비스처럼 400 REVIEW021 로 거절한다
+ *   lost        처음 온 만들기는 저장하고 답을 끊는다. 같은 requestKey 로 다시 오면 서비스처럼 새로 만들지 않고 그 리뷰를 200 으로 준다(T-128n)
+ *   saveFails   PATCH 를 500 으로 거절한다. draft 는 초안 요청에 할 일(없으면 사진 수를 보고 답한다)
+ *   서버에 남은 값이 needSaved 와 다르거나 사진이 needPhotos 장이 아니면 초안을 시작하지 않는다
  */
-const fakeLateCreate = ({ landMs = 0, answers = true, uploadMs = 0, uploadFails = false, needPhotos = 1 } = {}) => {
+const fakeLateCreate = ({ landMs = 0, answers = true, uploadMs = 0, uploadFails = false, needPhotos = 1, lost = false, saveFails = false, needSaved = {}, draft = null } = {}) => {
   const tabs = new WeakMap();
+  const keys = new WeakMap(); /* 만든 리뷰 → 요청 키 */
   const madeIn = (route) => {
     const page = pageOf(route);
     if (!tabs.has(page)) tabs.set(page, []);
@@ -899,17 +903,32 @@ const fakeLateCreate = ({ landMs = 0, answers = true, uploadMs = 0, uploadFails 
       match: /\/api\/v1\/yuunnmy\/review\/reviews$/, method: 'POST',
       respond: async (route) => {
         const made = madeIn(route);
+        const { requestKey, ...body } = route.request().postDataJSON();
         await new Promise((r) => { setTimeout(r, landMs); });
-        made.unshift(FAKE_LIST_REVIEW(made.length + 1, '', { place: null, places: [], menus: [], conceptName: '지어낸 컨셉', photoCount: 0, ...route.request().postDataJSON(), photos: [] }));
+        const same = made.find((r) => keys.get(r) === requestKey);
+        if (same) return answer(route, same);
+        made.unshift(FAKE_LIST_REVIEW(made.length + 1, '', { place: null, places: [], menus: [], conceptName: '지어낸 컨셉', photoCount: 0, ...body, photos: [] }));
+        keys.set(made[0], requestKey);
+        if (lost && made.length === 1) return route.abort('connectionreset');
         return answers ? answer(route, made[0]) : undefined;
       },
     },
     { match: /\/api\/v1\/yuunnmy\/review\/reviews$/, method: 'GET', respond: (route) => answer(route, madeIn(route)) },
     { match: /\/reviews\/01JFAKELISTREVIEW[^/]+$/, method: 'GET', respond: (route) => answer(route, one(route)) },
+    {
+      match: /\/reviews\/01JFAKELISTREVIEW[^/]+$/, method: 'PATCH',
+      respond: (route) => (saveFails ? refuse(route, 500, 'COMMON500') : answer(route, Object.assign(one(route), route.request().postDataJSON()))),
+    },
     { match: /\/reviews\/01JFAKELISTREVIEW[^/]+\/drafts$/, method: 'GET', data: [] },
     {
       match: /\/reviews\/01JFAKELISTREVIEW[^/]+\/drafts$/, method: 'POST',
-      respond: (route) => (one(route).photos.length < needPhotos ? refuse(route, 400, 'REVIEW021') : answer(route, Object.assign(one(route), { draftingYn: 'Y' }))),
+      respond: (route) => {
+        if (draft) return draft(route, refuse);
+        const saved = one(route);
+        if (saved.photos.length < needPhotos) return refuse(route, 400, 'REVIEW021');
+        if ((lost && saved.photos.length !== needPhotos) || Object.entries(needSaved).some(([key, value]) => saved[key] !== value)) return refuse(route, 500, 'COMMON500');
+        return answer(route, Object.assign(saved, { draftingYn: 'Y' }));
+      },
     },
     {
       match: /\/reviews\/01JFAKELISTREVIEW[^/]+\/photos$/, method: 'POST',
@@ -969,9 +988,38 @@ const DRAFT_BLOCKED_WHY = (text) => ({ css: `xpath=//button[contains(@class, "ac
 const BAR_STATUS = '.action-bar [role="status"]';
 const PHOTOS_NAMED = (...names) => ({ files: [LATE_PHOTO.files[0], names.map((name) => ({ ...LATE_PHOTO.files[1][0], name }))] });
 const TWO_PHOTOS = PHOTOS_NAMED('late-a.png', 'late-b.png');
+const NO_DRAFT_REQUEST = { ...ONE_DRAFT_REQUEST, count: 0 };
+const NO_PHOTO_LINE = '사진을 한 장 이상 올린 뒤 초안을 만들어 주세요.';
+const NO_PHOTO_DRAFT = [
+  ...NEW_VLOG, ...VLOG_BASICS, { click: '초안 만들기' }, SEEN(BAR_WARNING('사진을 한 장 이상 골라 주세요.')), { click: '저장' }, SEEN({ css: 'text=0/200장' }),
+  { click: '초안 만들기' }, SEEN(BAR_WARNING(NO_PHOTO_LINE)), BUTTON_SAYS('초안 만들기'),
+];
+/* 새 리뷰 만들기의 답이 끊긴 화면(fakeLateCreate lost) */
+const CREATE_LOST = [...NEW_VLOG, ...VLOG_BASICS, TWO_PHOTOS, { click: '초안 만들기' }, SEEN({ css: '.action-bar .notice-warning' }), BUTTON_SAYS('초안 만들기')];
+const EDIT_TOPIC = { fill: ['input[required]', '지어낸 고친 주제'] };
+/* 내 리뷰 목록에 그 제목의 리뷰 하나만 있다 */
+const ONE_IN_LIST = (name) => [{ click: '← 내 리뷰' }, SEEN({ css: `text=${name}` }), SEEN({ css: 'xpath=//body[count(//a[contains(@href, "/reviews/01JFAKELISTREVIEW")]) = 1]' })];
 const ONE_REVIEW_MADE = { method: 'POST', match: /\/review\/reviews$/, count: 1 };
 const ONE_SAVE = { method: 'PATCH', match: /\/reviews\/[^/]+$/, count: 1 };
-const SAVE_BLOCKED = { css: '.action-bar .btn-secondary:disabled', shown: true };
+const SAVE_BUTTON = '.action-bar .btn-secondary';
+/* 막힌 "저장"도 disabled 가 아니라 aria-disabled 이고, aria-describedby 가 까닭을 가리킨다(T-154) */
+const SAVE_BLOCKED = { css: 'xpath=//div[@class="action-bar"]//button[contains(@class, "btn-secondary")][not(@disabled)][@aria-disabled="true"][@aria-describedby = //*[contains(., "지금은 누를 수 없어요")]/@id]', shown: true };
+/*
+ * 글자 200%(T-154). BIG_TEXT 처럼 뿌리 글자 크기를 키우고, 계산된 글자 크기와 화면 바닥에서의 자리를 속성(data-font, data-bottom)으로 적어 선택자로 볼 수 있게 한다.
+ * 알림, 단추, 입력 칸이 16px 의 두 배인 32px 이어야 한다. body 가 px 이면 16px 로 남는다
+ */
+const YUUNNMY_BIG_TEXT = {
+  match: /^\/src\/main\.jsx$/, method: 'GET',
+  respond: async (route) => {
+    const res = await route.fetch();
+    const mark = "for (const el of document.querySelectorAll('.action-bar, .notice-text, .btn, .input')) { const s = getComputedStyle(el); el.dataset.font = s.fontSize; el.dataset.bottom = s.bottom; }";
+    return route.fulfill({ response: res, body: `${await res.text()}\n;document.documentElement.style.fontSize = '200%';\nsetInterval(() => { ${mark} }, 100);\n` });
+  },
+};
+const FIELDS_DOUBLED = { css: 'form:has(.input[data-font="32px"]):not(:has(.input:not([data-font="32px"])))', shown: true };
+/* 바가 화면 바닥에 붙지 않고 내용 끝에 놓인다(bottom 이 음수) */
+const BAR_FLOWS = { css: '.action-bar[data-bottom^="-"]:has(.btn[data-font="32px"]):not(:has(.btn:not([data-font="32px"])))', shown: true };
+const BAR_NOTICE_DOUBLED = { css: '.action-bar .notice-text[data-font="32px"]', shown: true };
 const SAVE_THEN_30S = [{ css: OPEN_VLOG }, { wait: 800 }, { clock: 0 }, { fill: [FIRST_POINT, '지어낸 보낸 일'] }, { click: '저장' }, { wait: 300 }, { clock: 30000 }];
 const PHOTO_LOCKED = { css: 'button[aria-label="1번째 사진 지우기"]:disabled', shown: true };
 const PHOTOS_NOT_SAVED = BAR_WARNING('사진에서 바꾼 것을 저장하지 못해 초안을 만들지 않았어요.');
@@ -1711,6 +1759,24 @@ const OPEN_DAY_PHOTOS = [{ css: '.calendar-cell.selected' }, { css: '.day-sheet-
 /* 앞서 한 주간 → 월간 바꾸기가 앞 페이지 구실을 한다. 창을 닫은 뒤의 뒤로 가기 한 번에 주간으로 돌아가면 기록에 헛도는 칸이 없다 */
 const WEEK_THEN_MONTH = [{ css: '.calendar-view-switch [role="radio"]:has-text("주간")' }, { css: '.calendar-view-switch [role="radio"]:has-text("월간")' }];
 const LEFT_TO_WEEK = [{ back: true }, { focus: '.calendar-view-switch [role="radio"][aria-checked="true"]:has-text("주간")' }];
+/* 일정 저장이 401을 받고 다시 받은 토큰은 다른 사용자의 것이다. 새로 연 화면은 처음 토큰으로 로그인돼 진짜 API를 쓴다 */
+const USER_CHANGES = () => {
+  let first;
+  const other = `h.${Buffer.from(JSON.stringify({ sub: 'e2e-fake-other' })).toString('base64url')}.s`;
+  return [
+    {
+      match: /\/plan\/events$/, method: 'POST',
+      respond: (route) => {
+        first = (route.request().headers().authorization ?? '').replace(/^Bearer /, '');
+        return route.fulfill({ status: 401, contentType: 'application/problem+json', body: JSON.stringify({ status: 401, code: 'E2E401' }) });
+      },
+    },
+    {
+      match: /\/api\/v1\/auth\/silent$/, method: 'POST',
+      respond: (route, calls) => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ success: true, data: { accessToken: calls === 1 ? other : first } }) }),
+    },
+  ];
+};
 const NO_DIALOG = 'body:not(:has([role="dialog"])) [aria-label="캘린더 옵션"]';
 const OPEN_WEEK = { css: '.calendar-view-switch [role="radio"]:has-text("주간")' };
 /* 지어낸 Pink 기간. 내 기록(어제~오늘)에 예정(내일~모레)이 이어지고, 상대 기간은 앞 주에서 넘어와 오늘 겹친다 */
@@ -2323,6 +2389,12 @@ const APPS = {
           OPEN_NEW_EVENT, { fill: [EVENT_TITLE, '지어낸 모르는 일정'] }, { click: '저장' },
           { focus: '[role="dialog"]:has([role="alert"]:has-text("저장됐는지 알 수 없어요. 달력에서 확인해 주세요.")) .btn-primary:enabled' }, { back: true }, { focused: '계속 쓰기' },
         ],
+      },
+      /* 창을 띄운 채 계정이 바뀌면 화면이 새로 열린다. 창이 쌓은 기록을 되돌리다 새로 열기를 취소하면 5초 안에 알림이 보이지 않는다 */
+      {
+        name: 'new-event-user-changed', seed: true, expectText: '다른 계정으로 로그인되어 화면을 새로 열었어요.', noText: ['지어낸 앞사람 일정', '연결이 늦어지고 있어요'],
+        fulfill: USER_CHANGES(),
+        actions: [OPEN_NEW_EVENT, { fill: [EVENT_TITLE, '지어낸 앞사람 일정'] }, { click: '저장' }, { css: '.mw-toast', shown: true }, { focus: NO_DIALOG }],
       },
       /* 별명을 적고 뒤로 가기나 Escape로 닫아도 저장돼, 다시 열면 남아 있다 */
       {
@@ -4163,10 +4235,43 @@ const APPS = {
         actions: [...NEW_VLOG, ...VLOG_BASICS, LATE_PHOTO, { click: '초안 만들기' }, SEEN(BAR_WARNING('올리지 못한 사진이 1장 있어 초안을 만들지 않았어요.'))],
       },
       {
-        name: 'vlog-new-draft-no-photo', only: 'mobile', seed: 'yuunnmy-vlog', noText: ['만드는 중이에요'], fulfill: fakeLateCreate(),
+        name: 'vlog-new-draft-no-photo', only: 'mobile', seed: 'yuunnmy-vlog', noText: ['만드는 중이에요'], fulfill: fakeLateCreate(), requestCount: NO_DRAFT_REQUEST, actions: NO_PHOTO_DRAFT,
+      },
+      /* 사진이 없으면 요청하지 않으므로 서버가 늦거나 끊기거나 다른 까닭으로 거절할 때도 같은 안내가 보인다(T-128n) */
+      ...Object.entries({
+        hangs: () => undefined, cut: (route) => route.abort('connectionreset'), 'no-llm': (route, refuse) => refuse(route, 503, 'LLM002'),
+      }).map(([name, draft]) => ({
+        name: `vlog-new-draft-no-photo-${name}`, only: 'mobile', seed: 'yuunnmy-vlog', noText: ['만드는 중이에요'], fulfill: fakeLateCreate({ draft }), requestCount: NO_DRAFT_REQUEST, actions: NO_PHOTO_DRAFT,
+      })),
+      /* 올린 사진을 모두 지워도 같다 */
+      {
+        name: 'vlog-draft-photos-deleted', only: 'mobile', seed: 'yuunnmy-vlog', noText: ['만드는 중이에요'], fulfill: fakeSavedReview(), requestCount: NO_DRAFT_REQUEST,
         actions: [
-          ...NEW_VLOG, ...VLOG_BASICS, { click: '초안 만들기' }, SEEN(BAR_WARNING('사진을 한 장 이상 골라 주세요.')), { click: '저장' }, SEEN({ css: 'text=0/200장' }),
-          { click: '초안 만들기' }, SEEN(BAR_WARNING('사진을 한 장 이상 올린 뒤 초안을 만들어 주세요.')), BUTTON_SAYS('초안 만들기'),
+          { css: OPEN_VLOG }, { wait: 800 }, ...DELETE_FIRST_PHOTO, SEEN({ css: 'text=1/200장' }), { wait: 500 }, ...DELETE_FIRST_PHOTO, SEEN({ css: 'text=0/200장' }),
+          { click: '초안 만들기' }, SEEN(BAR_WARNING(NO_PHOTO_LINE)), BUTTON_SAYS('초안 만들기'),
+        ],
+      },
+      /*
+       * 만들기의 답이 끊긴 뒤 다시 누른다(T-128n). 같은 요청 키로 보내 이미 만든 리뷰를 받는다. 사진은 한 번씩만 올라가고(needPhotos 와 꼭 같아야 초안이 시작된다),
+       * 그사이 고친 제목은 한 번 저장된 뒤에 초안이 시작된다. 저장이 실패하면 시작하지 않는다
+       */
+      {
+        name: 'vlog-new-again', only: 'mobile', seed: 'yuunnmy-vlog', fulfill: fakeLateCreate({ lost: true, needPhotos: 2 }), requestCount: { ...ONE_SAVE, count: 0 },
+        actions: [...CREATE_LOST, { click: '초안 만들기' }, SEEN({ css: 'text=2/200장' }), ...DRAFT_STARTED, ...ONE_IN_LIST('지어낸 새 vlog 주제')],
+      },
+      {
+        name: 'vlog-new-again-edited', only: 'mobile', seed: 'yuunnmy-vlog', fulfill: fakeLateCreate({ lost: true, needPhotos: 2, needSaved: { storeName: '지어낸 고친 주제' } }), requestCount: ONE_SAVE,
+        actions: [...CREATE_LOST, EDIT_TOPIC, { click: '초안 만들기' }, SEEN({ css: 'h1:text-is("지어낸 고친 주제")' }), SEEN({ css: 'text=2/200장' }), ...DRAFT_STARTED, ...ONE_IN_LIST('지어낸 고친 주제')],
+      },
+      {
+        name: 'vlog-new-again-save', only: 'mobile', seed: 'yuunnmy-vlog', noText: ['만드는 중이에요'], fulfill: fakeLateCreate({ lost: true }), requestCount: ONE_SAVE,
+        actions: [...CREATE_LOST, EDIT_TOPIC, { click: '저장' }, SEEN({ css: 'h1:text-is("지어낸 고친 주제")' }), BAR_SAYS('저장했어요.'), SEEN({ css: 'text=2/200장' })],
+      },
+      {
+        name: 'vlog-new-again-save-fails', only: 'mobile', seed: 'yuunnmy-vlog', noText: ['만드는 중이에요'], fulfill: fakeLateCreate({ lost: true, saveFails: true }), requestCount: NO_DRAFT_REQUEST,
+        actions: [
+          ...CREATE_LOST, EDIT_TOPIC, { click: '초안 만들기' }, SEEN({ css: 'h1:text-is("지어낸 새 vlog 주제")' }), SEEN({ css: '.action-bar .notice-warning' }), SEEN({ css: 'text=2/200장' }),
+          { wait: 1000 }, BUTTON_SAYS('초안 만들기'), { valueIs: ['input[required]', '지어낸 고친 주제'] },
         ],
       },
       {
@@ -4186,8 +4291,16 @@ const APPS = {
         ],
       },
       {
-        name: 'vlog-draft-fails-big-text', only: 'mobile', width: 320, seed: 'yuunnmy-vlog', fulfill: [BIG_TEXT(200), ...fakeSavedReview({ photoMs: { order: 500 }, refusedPhotos: ['order'] })],
-        actions: [{ css: OPEN_VLOG }, { wait: 800 }, ...SWAP_PHOTOS, ...PRESS(DRAFT_BUTTON), PHOTOS_NOT_SAVED, { lines: { css: '.action-bar .notice-text', max: 3 } }],
+        name: 'vlog-draft-fails-big-text', only: 'mobile', width: 320, seed: 'yuunnmy-vlog', fulfill: [YUUNNMY_BIG_TEXT, ...fakeSavedReview({ photoMs: { order: 500 }, refusedPhotos: ['order'] })],
+        actions: [{ css: OPEN_VLOG }, { wait: 800 }, ...SWAP_PHOTOS, ...PRESS(DRAFT_BUTTON), PHOTOS_NOT_SAVED, BAR_NOTICE_DOUBLED, FIELDS_DOUBLED, BAR_FLOWS, { fitsWidth: true }],
+      },
+      { name: 'vlog-big-text-360', only: 'mobile', width: 360, seed: 'yuunnmy-vlog', fulfill: [YUUNNMY_BIG_TEXT], actions: [{ css: OPEN_VLOG }, { wait: 800 }, FIELDS_DOUBLED, BAR_FLOWS, { fitsWidth: true }] },
+      { name: 'review-big-text', only: 'mobile', seed: 'yuunnmy-photo-menu', fulfill: [YUUNNMY_BIG_TEXT], actions: [{ click: '가상 짬뽕집' }, { wait: 800 }, FIELDS_DOUBLED, BAR_FLOWS, { fitsWidth: true }] },
+      { name: 'list-big-text', only: 'mobile', width: 320, expectText: '2번째 리뷰', fulfill: [YUUNNMY_BIG_TEXT, ...SAME_STORE_FULFILL], actions: [{ css: '.page-head .btn[data-font="32px"]', shown: true }, { fitsWidth: true }] },
+      /* 저장하는 동안 "저장"이 포커스를 지키고 까닭을 읽어 준다 */
+      {
+        name: 'vlog-save-keeps-focus', only: 'mobile', seed: 'yuunnmy-vlog', fulfill: slowSave(), requestCount: ONE_SAVE,
+        actions: [{ css: OPEN_VLOG }, { wait: 800 }, { fill: [FIRST_POINT, '지어낸 보낸 일'] }, ...PRESS(SAVE_BUTTON), SAVE_BLOCKED, { focusedOn: SAVE_BUTTON }, { press: 'Enter' }, SEEN(BAR_SAYS('저장했어요.')), { focusedOn: `${SAVE_BUTTON}:not([aria-disabled])` }],
       },
       {
         name: 'draft-revise-use-late', seed: 'yuunnmy-photo-menu', expectText: '초안 만드는 중이에요.', fulfill: [...draftFulfill(FAKE_DRAFT_PHOTO_PLAN), ...fakeSavedReview({ start: withAnalysis, photoMs: { use: 3500 }, draftNeeds: USED })],

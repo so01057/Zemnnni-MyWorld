@@ -14,6 +14,7 @@
 - 공통 UI는 `@myworld/ui-common`에서 가져온다. 앱마다 같은 컴포넌트를 새로 만들지 않는다. 필요하면 ui-common을 고치는 spec을 먼저 만든다.
 - 날짜 입력은 공유 `DatePicker`를 쓴다(lint `web-use-common-datepicker`).
 - 날짜 칸은 `<label id>`와 DatePicker `aria-labelledby`(또는 `aria-label`)로 이름을 붙인다. 조각 input은 ui-common이 연도·월·일·시·분으로 이름 붙인다.
+- 날짜 칸의 조각을 모두 지우면 `onChange(null)`이 불린다. 앱이 `.myworld-seg`의 글자를 읽어 비었는지 가리지 않는다. 비울 수 있는 칸은 값을 비우고, 꼭 있어야 하는 칸은 `null`을 무시한다. 덜 적은 채 떠난 조각은 마지막 값으로 되돌아온다. 적던 글자를 두고 경고할 칸만 `onIncomplete`를 넘기고, 그동안 저장을 막는다. 규칙과 키보드 쓰는 법은 `apps/myworld-ui-common/README.md`의 `DatePicker`.
 - 모달은 ui-common `Dialog`를 쓴다. `Dialog`가 `role="dialog"`·`aria-modal="true"`·이름(`aria-labelledby`), 포털, 뒤 화면 `inert`(+ `aria-hidden`), 첫 포커스, Tab 가두기, Escape, 바탕 누름(누름과 뗌이 둘 다 바탕일 때만), 연 자리로 포커스 복귀, `busy`일 때 닫지 않기를 맡는다. 겹친 창은 맨 위만 Escape·바탕 누름에 반응한다. `Dialog`로 그리지 않는 시트는 같은 훅(`useModalLayer`, `useModalEscape`, `useBackdropPress`, `trapTabIn`)을 쓴다.
 - 로그인이 필요한 앱은 `useAuthSession`의 `checking`, `isLoggedIn`, `loginStalled`, `loginUnverified`, `retryLogin`을 ui-common `LoginRequired`에 넘겨 "로그인 확인 중", 로그인 화면으로 보내기, 실패 안내, "연결하지 못했어요" 안내를 그린다. 토큰을 주소에서 읽거나 `loginStalled`를 보지 않고 `redirectToLogin`을 부르지 않는다(로그인 화면과 끝없이 오간다). 흐름은 [jwt-security.md](../../explanation/jwt-security.md) 4.4.
 - 로그인을 확인하지 못한 것(5xx, 408, 429, 네트워크 오류, 답 없음, 깨진 본문)을 로그아웃으로 보지 않는다. 로그인이 끝난 것은 서버가 분명히 거절했을 때(408과 429를 뺀 4xx)뿐이다. 쓰던 중이면 토큰과 화면을 두고 요청만 "로그인을 확인하지 못했어요. 잠시 뒤 다시 시도해 주세요."로 끝난다. 처음 열 때면 "연결하지 못했어요"와 "다시 시도"를 보이고(확인이 길어져도 25초에는 보인다), 망이나 화면으로 돌아오면 스스로 다시 확인한다. 4초가 지난 확인과 다시 시도의 실패 안내는 ui-common의 `useSlowCheck`, `useRetryNotice`가 정한다. 앱이 직접 여는 연결은 `refresh`가 오류로 끝나면 끊긴 것처럼 다시 붙고, `null`일 때만 멈춘다. `LoginRequired`를 쓰지 않고 스스로 로그인 화면으로 보내는 곳(블로그 운영 관리 `AdminArea.jsx`)도 `loginUnverified`를 먼저 본다. auth-ui의 첫 화면은 확인하지 못하면 로그인 칸을 보인다. 재시도 규칙은 `apps/myworld-ui-common/README.md`의 "로그인을 확인하지 못하면".
@@ -35,8 +36,9 @@
 - 기준: 폭 320~412에서 문서가 가로로 밀리지 않는다(`scrollWidth`가 `clientWidth` 이하). 표는 `TableWrap` 안에서만 가로로 밀린다. `overflow-x: hidden`으로 덮지 않는다.
 - `auto-fit`·`auto-fill` 격자의 최소 폭은 `minmax(min(360px, 100%), 1fr)`처럼 `min(값, 100%)`로 쓴다. 값만 쓰면 그보다 좁은 화면에서 칸이 그 폭으로 남아 화면 밖으로 나간다. admin은 `src/layout.test.js`가 확인한다.
 - `verify:e2e` 화면은 폰 폭을 390 하나로, `scrollWidth - window.innerWidth`로 잰다. 그래서 390보다 좁을 때만 넘치는 것(admin의 360px 칸은 왼쪽 여백 24px를 더해 384px라 390에서는 오른쪽 여백만 먹고 넘침 0)과 세로 스크롤 막대가 자리를 차지하는 브라우저의 넘침(창 390, `clientWidth` 375)은 못 잡는다. 넘침은 경고로만 찍히고 실패는 아니다. 화면을 고치면 320·360에서도 열어 본다.
+- `html`과 `body`에 px 글자 크기를 박지 않는다(브라우저의 큰 글자 설정과 큰 글자 검사가 먹지 않는다).
 - 글자를 키운 기기(200%)에서도 문서가 가로로 밀리지 않고 모든 단추를 누를 수 있어야 한다. 폭과 글자 크기의 조합마다 예외를 두지 않고, 남은 자리로 모양이 바뀌게 한다: 줄바꿈(`flex-wrap`, `auto-fit`)이나 글자 크기를 따르는 `@container (max-width: …em)`. `@media`의 `em`은 앱의 글자 크기가 아니라 브라우저 기본값을 따른다. admin 헤더의 탭 줄(`40em`)과 portfolio 헤더의 새 포트폴리오 버튼(자리가 없으면 "+"만 남고 이름은 `aria-label`)이 이 방법이다.
-- 날짜 칸(`.myworld-segmented-date`)은 조각과 달력 버튼이 다 들어가는 폭보다 좁아지지 않는다(`min-width: max-content`). 날짜 칸을 나란히 놓는 줄은 `flex-wrap: wrap`으로 두고 칸에 `min-width: 0`을 주지 않는다. 그러면 자리가 모자랄 때 위아래로 놓인다. react-datepicker는 `withPortal`일 때 바깥 상자에 `.react-datepicker-wrapper` 클래스를 주지 않으므로 그 이름으로 고르지 않는다. `datePickerWidth.test.js`가 확인한다.
+- 날짜 칸(`.myworld-segmented-date`)은 조각과 달력 버튼이 다 들어가는 폭보다 좁아지지 않는다(`min-width: max-content`). 날짜 칸을 나란히 놓는 줄은 `flex-wrap: wrap`으로 두고 칸에 `min-width: 0`을 주지 않는다. 그러면 자리가 모자랄 때 위아래로 놓인다. react-datepicker는 `withPortal`일 때 바깥 상자에 `.react-datepicker-wrapper` 클래스를 주지 않으므로 그 이름으로 고르지 않는다. `datePickerWidth.test.js`가 확인한다. 자리 글자("MM", "YYYY")는 숫자보다 넓고, Pretendard를 못 받으면 브라우저의 대체 글꼴마다 폭이 다르다(Firefox의 "MM"이 가장 넓다). 칸 폭을 바꾸면 줄바꿈이 달라지므로, 빈 조각의 양옆 틈을 자리 글자에 내주어 맞춘다.
 
 ## 서비스 워커 (`public/sw.js`)
 

@@ -133,6 +133,20 @@ export function mergeAnswer({ review, form, clash = [], lost = [] }, now, { sent
   };
 }
 
+/*
+ * 만든 리뷰(created)로 넘어갈 때 가져갈 폼. sent는 보낸 폼, form은 지금 화면. resent면 앞서 보낸 글로 만들어진 리뷰일 수 있어(T-128n)
+ * 보낸 폼이 저장됐다고 보지 않고 받은 리뷰와 견준다.
+ *   left    답을 기다리는 동안 고친 칸이 남았다. 쓰다 만 글일 수 있어 대신 저장하지 않는다
+ *   resave  받은 리뷰가 보낸 글과 다르다. 넘어간 화면이 한 번 저장한다
+ */
+export function takeCreated(created, { sent, form, resent = false, concepts = null }) {
+  const got = mergeAnswer({ review: null, form }, created, { sent: { form: sent, fields: FIELD_NAMES }, concepts }).form;
+  const left = unsavedFields(created, got, concepts).length > 0;
+  if (!resent) return { form: got, left, resave: false };
+  const mine = mergeAnswer({ review: created, form }, created, { concepts }).form;
+  return { form: mine, left, resave: !left && unsavedFields(created, mine, concepts).length > 0 };
+}
+
 /* 저장하면 저장된 값과 달라질 칸. 맛집 리뷰는 첫 번째 곳만 보내므로 뒤에 남은 곳은 치지 않는다. 저장됐을 수 있는 값(lost)과 달라도 남은 칸이다 */
 export function unsavedFields(review, form, concepts, lost = []) {
   const saved = savedForm(review, concepts);

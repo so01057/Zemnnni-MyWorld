@@ -17,14 +17,27 @@ test('본문 글꼴은 다른 앱과 같은 Pretendard, 블로그 미리보기 �
   assert.match(rules.find((r) => r.selector === '.blog-preview').body, /var\(--blog-font\)/);
 });
 
+test('글자 크기는 px로 박지 않고, html과 body에는 두지 않는다(브라우저의 큰 글자 설정이 모든 글에 먹는다)', () => {
+  for (const { selector, body } of rules) {
+    const size = body.match(/(?<![-\w])font(?:-size)?:\s*([^;]+)/g)?.join(' ') ?? '';
+    assert.doesNotMatch(size, /\d(px|pt)\b/, selector);
+    if (/(^|,\s*)(html|body|:root)$/.test(selector)) assert.equal(size, '', selector);
+  }
+});
+
+test('큰 글자의 좁은 화면에서는 아래 바를 화면에 붙이지 않는다', () => {
+  assert.match(rules.find((r) => r.selector === '.action-bar').body, /bottom: min\(0px, \(100vw - 16rem\) \* 999\);/);
+});
+
 test('모서리는 토큰만 쓰고, 999px는 상태와 숫자 표시에만 쓴다', () => {
   const round = [];
   for (const { selector, body } of rules) {
     const radius = body.match(/border-radius:\s*([^;]+)/)?.[1].trim();
     if (!radius) continue;
     if (radius === '999px') round.push(selector);
-    else assert.ok(['var(--radius-sm)', 'var(--radius-md)', '50%'].includes(radius), `${selector}: ${radius}`);
+    else assert.ok(['var(--radius-sm)', 'var(--radius-md)', 'var(--radius-chip)', '50%'].includes(radius), `${selector}: ${radius}`);
     if (radius === 'var(--radius-md)') assert.equal(selector, '.card');
+    if (radius === 'var(--radius-chip)') assert.equal(selector, '.review-meta .chip');
   }
   assert.deepEqual(round.sort(), ['.chip', '.cover-badge', '.photo-badge, .photo-state']);
 });
@@ -54,6 +67,10 @@ test('두 단 배치에서도 입력, 사진, 초안의 순서가 그대로다',
   inOrder(head, ['photoCard = (\n    <PhotoManager', 'draftCard = !isNew && (\n    <DraftSection']);
   inOrder(vlog, ['<TopicCard', '<PlaceList', '{photoCard}', '{pointsCard}', '{conceptCard}', '{menusEditor}', '{extraCard}', '<SponsorField', '</form>', '{draftCard}']);
   inOrder(review, ['<StoreCard', '{menusEditor}', '{pointsCard}', '{conceptCard}', '{extraCard}', '</form>', 'review-side', '{photoCard}', '{draftCard}', 'className="action-bar"']);
+});
+
+test('글자를 키워 자리가 모자란 고르기 묶음은 다음 줄로 넘긴다', () => {
+  assert.match(rules.find((r) => r.selector.endsWith('.app-main .mw-segmented')).body, /flex-wrap: wrap/);
 });
 
 test('안내 글은 낱말 단위로 줄을 바꾼다', () => {

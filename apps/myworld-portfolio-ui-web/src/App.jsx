@@ -9,7 +9,7 @@ import { AppHeader, DatePicker, LoginRequired, OnboardingGuide, IconUploader, Pr
 import { createPortfolioApi } from './api/portfolioApi.js';
 import { createCloseGuard } from './closeGuard.js';
 import { logoutThenClear } from './logoutThenClear.js';
-import { cardPeriod, clearedDate, createRequest, detailPeriod, formOf, updateRequest } from './portfolioForm.js';
+import { cardPeriod, createRequest, detailPeriod, formOf, updateRequest } from './portfolioForm.js';
 import { createUnansweredSaves } from './unansweredSaves.js';
 
 
@@ -588,11 +588,6 @@ function PortfolioModal({ mode, initial, unsureFields, onClose, onSave, allStack
   const [description, setDescription] = useState(opened.description);
   const [links, setLinks] = useState(opened.links);
 
-  const clearWhenEmptied = (setDate) => (e) => {
-    const segments = e.currentTarget.querySelectorAll('.myworld-segmented-date input');
-    if (clearedDate(Array.from(segments, input => input.value))) setDate('');
-  };
-
   const handleSubmit = (e) => {
     e.preventDefault();
     if (!name.trim()) { alert('프로젝트 이름을 입력해 주세요.'); return; }
@@ -626,11 +621,11 @@ function PortfolioModal({ mode, initial, unsureFields, onClose, onSave, allStack
             <TechStackPicker selected={selectedStacks} onChange={setSelectedStacks} allStacks={allStacks} />
           </div>
           <div className="modal-dates" data-tour="modal-dates">
-            <div className="form-field" onChange={clearWhenEmptied(setStartDt)}>
+            <div className="form-field">
               <label className="form-label" id={startLabelId}>시작일</label>
               <DatePicker mode="date" aria-labelledby={startLabelId} selected={ymdToDate(startDt)} onChange={d => setStartDt(dateToYmd(d))} />
             </div>
-            <div className="form-field" onChange={clearWhenEmptied(setEndDt)}>
+            <div className="form-field">
               <label className="form-label" id={endLabelId}>종료일 (미입력 시 진행 중)</label>
               <DatePicker mode="date" aria-labelledby={endLabelId} selected={ymdToDate(endDt)} onChange={d => setEndDt(dateToYmd(d))} />
               {endDt && (

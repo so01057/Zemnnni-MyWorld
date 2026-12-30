@@ -37,6 +37,21 @@ func TestStreamSettings(t *testing.T) {
 	}
 }
 
+func TestSendSettings(t *testing.T) {
+	for _, bad := range []string{"", "0", "-1", "abc"} {
+		t.Setenv("NOTIFY_SEND_DAILY_LIMIT", bad)
+		t.Setenv("NOTIFY_SEND_KEEP", bad)
+		if c := LoadConfig(); c.SendDailyLimit != 1000 || c.SendKeep != 1000 {
+			t.Fatalf("%q: send settings = %d, %d", bad, c.SendDailyLimit, c.SendKeep)
+		}
+	}
+	t.Setenv("NOTIFY_SEND_DAILY_LIMIT", "20")
+	t.Setenv("NOTIFY_SEND_KEEP", "30")
+	if c := LoadConfig(); c.SendDailyLimit != 20 || c.SendKeep != 30 {
+		t.Fatalf("set send settings = %d, %d", c.SendDailyLimit, c.SendKeep)
+	}
+}
+
 func TestLoadConfigRefusesBadNumbers(t *testing.T) {
 	for _, bad := range []string{"0", "-3", "abc", "1.5"} {
 		t.Setenv("NOTIFY_RETENTION_DAYS", bad)

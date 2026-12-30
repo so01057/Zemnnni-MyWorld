@@ -20,9 +20,9 @@ type fakeAnnouncer struct {
 	err     error
 }
 
-func (f *fakeAnnouncer) Publish(_ context.Context, s live.Signal) error {
-	if f.err != nil {
-		return f.err
+func (f *fakeAnnouncer) Publish(ctx context.Context, s live.Signal) error {
+	if err := errors.Join(ctx.Err(), f.err); err != nil {
+		return err
 	}
 	f.signals = append(f.signals, s)
 	return nil
@@ -36,13 +36,16 @@ func madeUp() notifyevent.Event {
 func TestOnlyStoredChangesAreAnnounced(t *testing.T) {
 	ctx := context.Background()
 	fs, out := &fakeStore{deleted: true}, &fakeAnnouncer{}
-	s := NewService(fs, out)
+	s := NewService(fs, out, testKeep)
 
 	if stored, err := s.Save(ctx, madeUp()); err != nil || !stored {
 		t.Fatalf("save = %v, %v", stored, err)
 	}
 	if len(out.signals) != 1 || out.signals[0].Kind != KindNotification || out.signals[0].UserID != "u" || !isID(out.signals[0].ID) {
 		t.Fatalf("after a save = %+v", out.signals)
+	}
+	if len(fs.trims) != 0 {
+		t.Fatalf("a received event removed others: %v", fs.trims)
 	}
 	/* The signal is what crosses pods: it must not carry what the notification says. */
 	if b, _ := json.Marshal(out.signals[0]); strings.Contains(string(b), "지어낸") {
@@ -87,7 +90,7 @@ func TestOnlyStoredChangesAreAnnounced(t *testing.T) {
 
 func TestAnnounceFailureNeverFailsTheChange(t *testing.T) {
 	logs := captureLogs(t)
-	s := NewService(&fakeStore{deleted: true}, &fakeAnnouncer{err: errors.New("redis down")})
+	s := NewService(&fakeStore{deleted: true}, &fakeAnnouncer{err: errors.New("redis down")}, testKeep)
 	ctx := context.Background()
 	if stored, err := s.Save(ctx, madeUp()); err != nil || !stored {
 		t.Fatalf("save = %v, %v", stored, err)
@@ -103,7 +106,7 @@ func TestAnnounceFailureNeverFailsTheChange(t *testing.T) {
 func TestLowerCaseIDsAreReadAsUpperCase(t *testing.T) {
 	ctx := context.Background()
 	fs := &fakeStore{deleted: true}
-	s := NewService(fs, nil)
+	s := NewService(fs, nil, testKeep)
 	id := newID(time.Now(), time.Now())
 	lower := strings.ToLower(id)
 	if lower == id {
@@ -136,7 +139,7 @@ func TestOpening(t *testing.T) {
 	at := time.Date(2026, 12, 23, 1, 2, 3, 0, time.UTC)
 	last := newID(at, at)
 	fs := &fakeStore{unread: []RoomUnread{{Service: "invest", UnreadCount: 1}, {Service: "plan", UnreadCount: 2}}}
-	s := NewService(fs, nil)
+	s := NewService(fs, nil, testKeep)
 
 	/* Nothing to continue from: the counts only. */
 	events, err := s.Opening(ctx, "u", "")
@@ -190,7 +193,7 @@ func TestOpening(t *testing.T) {
 func TestEvents(t *testing.T) {
 	ctx := context.Background()
 	fs := &fakeStore{items: []Notification{{ID: "01", Service: "plan", Title: "제목"}}, unread: []RoomUnread{{Service: "plan", UnreadCount: 1}}}
-	s := NewService(fs, nil)
+	s := NewService(fs, nil, testKeep)
 	events, err := s.Events(ctx, live.Signal{Kind: KindNotification, UserID: "u", ID: "01"})
 	if err != nil || names(events) != "notification,unread" || events[0].ID != "01" {
 		t.Fatalf("stored = %s, %v", names(events), err)

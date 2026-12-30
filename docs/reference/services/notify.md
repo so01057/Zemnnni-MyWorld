@@ -56,6 +56,8 @@ NOTIFY_IT_ADMIN_URL="postgres://postgres@127.0.0.1:55432/postgres?sslmode=disabl
 | `NOTIFY_STREAM_MAX_AGE_MS` | `900000` | 실시간 연결 하나의 최대 수명(15분). 지나면 서버가 끊고 화면이 새 토큰으로 다시 붙는다. 토큰 만료가 더 이르면 그 시각에 끊는다 |
 | `NOTIFY_STREAM_LOGOUT_CHECK_MS` | `10000` | 연결된 사용자의 로그아웃 시각을 Redis에서 읽는 주기. 로그아웃한 사용자의 연결은 이 시간 안에 끊긴다 |
 | `NOTIFY_STREAM_MAX_PER_USER` | `5` | 사용자 한 명이 파드 하나에 동시에 열 수 있는 실시간 연결 수 |
+| `NOTIFY_SEND_DAILY_LIMIT` | `1000` | 사용자 한 명이 하루(Asia/Seoul 날짜)에 `POST /send`를 부를 수 있는 횟수(1 이상) |
+| `NOTIFY_SEND_KEEP` | `1000` | `POST /send`로 만든 알림을 사용자마다 남기는 개수(1 이상). 넘으면 옛것부터 지운다 |
 
 숫자 변수에 1 이상의 정수가 아닌 값을 넣으면 경고 로그를 남기고 기본값을 쓴다. 보관 일수 0은 첫 정리에서 모든 알림을 지우므로 받지 않는다.
 
@@ -69,6 +71,7 @@ NOTIFY_IT_ADMIN_URL="postgres://postgres@127.0.0.1:55432/postgres?sslmode=disabl
 | `GET /rooms/{service}/notifications?before=<id>&limit=<n>` | 그 방의 알림을 새것부터. `limit` 기본 30, 100보다 크면 100. `{items: [{id, service, type, title, body, path, level, occurredAt, readYn, readAt}], hasNext, nextBefore}`. 다음 쪽은 `before=<nextBefore>` |
 | `POST /rooms/{service}/read` 본문 `{"upTo": "<id>"}` | 그 방에서 `upTo`까지(포함) 읽음으로 바꾼다. `{service, unreadCount}`(읽은 뒤 그 방의 안 읽은 수). 여러 번 불러도 같고, 이미 읽은 알림의 `read_at`은 바뀌지 않는다 |
 | `DELETE /notifications/{id}` | 자기 알림 하나를 지운다. 남의 것이거나 없으면 똑같이 404 `COMMON404` |
+| `POST /send` 본문 `{title, body?, level?, dedupeKey?}` | 부른 사용자 자신에게 알림을 보낸다. 새로 저장하면 201 `{id}`. 아래 "나에게 알림 보내기" |
 | `GET /stream` | 실시간 연결(`text/event-stream`). 아래 "실시간 연결(SSE)" |
 
 - `limit`이 1 이상의 정수가 아니거나 `before`·`upTo`·`Last-Event-ID`가 ULID가 아니면 400 `COMMON400`.
@@ -77,6 +80,54 @@ NOTIFY_IT_ADMIN_URL="postgres://postgres@127.0.0.1:55432/postgres?sslmode=disabl
 - `upTo`는 찾는 값이 아니라 위치다. 남의 알림 id를 넣어도 바뀌는 것은 부른 사용자의 알림뿐이다.
 - 알림이 없는 방을 물으면 빈 목록이 나온다. `service` 값이 계약의 목록에 있는지는 보지 않는다(모양만 본다).
 - 게이트웨이 라우트가 있다(T-57d): `/api/v1/notify/**`와 `/notify/health`가 `NOTIFY_SERVICE_URL`(기본 `http://localhost:8087`)로 간다. 로컬은 `http://127.0.0.1:8080/api/v1/notify/rooms`에 `Authorization: Bearer <토큰>`으로 부른다. 토큰은 헤더로만 받는다. `?access_token=` 쿼리는 notify에서 통하지 않는다([auth-gateway.md](auth-gateway.md) "notify 라우트와 오래 열린 연결(SSE)").
+
+## 나에게 알림 보내기
+
+`POST /api/v1/notify/send`(T-159c). 부른 사용자 자신의 "시스템" 방에 알림을 넣는다. 받는 사람은 늘 `X-User-Id`의 사용자이고, 다른 사람에게 보내는 길은 없다. 코드는 `internal/inbox/send.go`(본문 검사·저장)와 `limit.go`(요청 수)다.
+
+**토큰, 비밀번호, 인증 코드, API 키를 알림에 넣지 않는다.** 제목과 본문은 알림 DB에 암호화 없이 남는다([계약](../notification-events.md) "넣어도 되는 내용").
+
+```bash
+# <개인 API 키> 자리에 내 키를 넣는다. 주소는 지어낸 것이다
+curl -X POST https://api.example.com/api/v1/notify/send \
+  -H "X-Api-Key: <개인 API 키>" \
+  -H "Content-Type: application/json" \
+  -d '{"title": "백업이 끝났다", "body": "파일 12개", "dedupeKey": "backup:2026-12-30"}'
+```
+
+`X-Api-Key`로 부르는 길은 gateway가 키를 받기 시작한 뒤(T-159b)부터 열린다. 그 전에는 `Authorization: Bearer <토큰>`으로만 부른다.
+
+| 칸 | 필수 | 규칙 |
+|---|---|---|
+| `title` | 예 | 200자까지, 공백만으로 채울 수 없음, 제어 문자 없음 |
+| `body` | 아니오 | 1000자까지, 줄바꿈 가능 |
+| `level` | 아니오 | `info`(기본) 또는 `important` |
+| `dedupeKey` | 아니오 | 100자까지, 공백만으로 채울 수 없음, 제어 문자 없음. 같은 일을 가리키는 키 |
+
+- 선택 칸의 `null`과 빈 문자열은 없는 것과 같다. 칸 이름은 대소문자를 가린다.
+- 모르는 칸은 무시하지 않고 거절한다. `path`와 `userId`도 모르는 칸이다. 보낸 사람이 그 칸이 먹혔다고 믿지 않게 하려는 것이다.
+- 저장되는 값: `service`는 `system`, `type`은 `api.message`, `path`는 빈 값, `occurredAt`은 서버 시각. `title`·`body`의 검사는 계약의 `Event.Validate`를 그대로 쓴다.
+- 저장은 스트림을 거치지 않고 `inbox.Service`가 받은 알림을 저장하는 길을 바로 쓴다. 그래서 실시간 연결에 `notification`과 `unread`가 그대로 간다.
+- `dedupeKey`는 앞에 `api:`를 붙여 저장한다. 서비스가 `system` 방에 보내는 알림의 키와 섞이지 않게 하려는 것이므로, 서비스는 `api:`로 시작하는 키를 쓰지 않는다. 키가 없으면 요청마다 새 값을 만든다.
+- 같은 `dedupeKey`를 다시 보내면 새로 만들지 않고 200에 앞의 알림 `id`를 준다. 제목이나 본문이 달라도 앞의 것이 그대로 남는다. 앞의 알림을 지웠거나, 보관 기간이 지났거나, 아래 개수 한도로 지워졌으면 새로 만든다.
+- **최근 1,000개만 남는다.** 이 API로 만든 알림(`type`이 `api.message`)이 계정마다 1,000개(`NOTIFY_SEND_KEEP`)를 넘으면 옛것부터 지워진다. 읽었는지는 보지 않는다. 서비스가 보낸 알림은 세지도 지우지도 않는다. 새 알림을 저장한 바로 뒤에 넘는 만큼만 지우고(`Repository.TrimType`), 그다음에 실시간 연결에 알리므로 함께 가는 `unread`는 지운 뒤의 수다. 지우지 못하면 로그만 남기고 다음 보내기 때 지운다.
+- 저장을 시작한 뒤에는 보낸 쪽이 연결을 끊어도 저장과 실시간 알리기를 끝까지 한다.
+
+| 상태 | `code` | 까닭 |
+|---|---|---|
+| 400 | `COMMON400` | 본문이 틀렸다. `errors`에 `{"칸": "까닭"}`이 있다. JSON 객체가 아니거나 UTF-8이 깨졌으면 `errors`가 없다 |
+| 401 | `COMMON401` | 로그인하지 않았다 |
+| 413 | `COMMON413` | 본문이 16KB를 넘는다 |
+| 429 | `COMMON429` | 1분에 60번을 넘었다. `Retry-After`(초)만큼 기다린다 |
+| 429 | `NOTIFY001` | 하루에 1,000번을 넘었다. `Retry-After`는 다음 날 0시(Asia/Seoul)까지 남은 초다 |
+| 503 | `COMMON503` | Redis를 읽지 못해 요청 수를 셀 수 없다. 저장하지 않았다 |
+
+- 요청 수는 Redis 키로 세므로 파드가 여럿이어도 맞다. 1분은 `myworld:notify:send:{userId}`, 하루는 `myworld:notify:send-day:{userId}:{yyyymmdd}`이고 둘 다 스스로 사라진다.
+- 1분 한도는 첫 요청부터 60초인 고정 창이라, 짧은 순간에는 한도의 두 배 가까이 받을 수 있다.
+- 하루 한도는 1,000번(`NOTIFY_SEND_DAILY_LIMIT`)이고 Asia/Seoul 날짜로 센다. 1분 한도에 걸린 요청은 하루에 세지 않는다.
+- 본문이 틀린 요청과 같은 `dedupeKey`로 다시 보낸 요청도 두 한도에 모두 한 번으로 센다. 거절된 요청은 창을 늘리지 않는다.
+- Redis가 답하지 않으면 3초쯤 안에 503으로 끝난다.
+- 로그에 제목과 본문을 남기지 않는다(`TestSendNeverLogsTitleOrBody`).
 
 ## 실시간 연결(SSE)
 
@@ -318,7 +369,7 @@ npm run dist                                         # dist/MyWorld-Notify-Setup
 
 ## 열린 과제
 
-- smoke: `scripts/e2e-smoke.mjs`가 `/notify/health` 200, 토큰 없이 `/api/v1/notify/rooms` 401, `?access_token=`만으로 401, 로그인한 새 사용자의 빈 방 목록을 본다(T-57i). 두 사용자가 각자 자기 알림만 보는지는 스모크에 없다. 스모크는 HTTP만 부르고, 알림은 스트림에 넣어야 생기기 때문이다. 그 확인은 `TestIntegration`이 한다.
+- smoke: `scripts/e2e-smoke.mjs`가 `/notify/health` 200, 토큰 없이 `/api/v1/notify/rooms` 401, `?access_token=`만으로 401, 로그인한 새 사용자의 빈 방 목록을 보고(T-57i), 나에게 알림 보내기로 시스템 방에 알림이 하나 생기는 것을 본다(T-159c). 두 사용자가 각자 자기 알림만 보는지는 스모크에 없다. 그 확인은 `TestIntegration`이 한다.
 - 실시간 연결의 남은 일: 지워진 알림을 다른 창에 알리는 이벤트, 운영에서 Traefik과 중간 프록시가 heartbeat 25초로 연결을 유지하는지 확인.
 - 휴대폰 푸시.
 - 대화: `internal/chat`, 테이블 `nt_chat_*`.

@@ -1,5 +1,6 @@
 package com.zemnnni.auth.domain.user.service;
 
+import com.zemnnni.auth.domain.apikey.service.ApiKeyService;
 import com.zemnnni.auth.domain.auth.repository.RefreshTokenRepository;
 import com.zemnnni.auth.domain.auth.support.LoginAttemptLimiter;
 import com.zemnnni.auth.domain.auth.support.LogoutTimeRecorder;
@@ -72,6 +73,7 @@ class UserWithdrawalServiceTest {
     @Mock private UserRowLock userRowLock;
     @Mock private EntityManager entityManager;
     @Mock private LastAdminGuard lastAdminGuard;
+    @Mock private ApiKeyService apiKeyService;
 
     private final LoginAttemptLimiter loginAttemptLimiter = new LoginAttemptLimiter();
     private UserWithdrawalService service;
@@ -85,7 +87,7 @@ class UserWithdrawalServiceTest {
         return new UserWithdrawalService(userRepository, userRoleRepository, userOauthRepository, refreshTokenRepository,
                 userPreferenceRepository, userAppIconRepository, tossVerificationRepository,
                 LogoutTimeRecorder.withWriteLimit(stringRedisTemplate, writeLimitMs), passwordEncoder, loginAttemptLimiter,
-                userRowLock, entityManager, lastAdminGuard);
+                userRowLock, entityManager, lastAdminGuard, apiKeyService);
     }
 
     @Test
