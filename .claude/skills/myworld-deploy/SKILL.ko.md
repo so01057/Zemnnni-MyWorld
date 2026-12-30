@@ -1,4 +1,4 @@
-<!-- source: .claude/skills/myworld-deploy/SKILL.md sha256:c512c77f37fd -->
+<!-- source: .claude/skills/myworld-deploy/SKILL.md sha256:3cc2f99ddbba -->
 ---
 name: myworld-deploy
 description: myworld를 k3s 클러스터에 배포하고 운영 상태를 확인한다. 배포, 롤아웃, 이미지 반영, 파드 로그, 인증서, 도메인 변경을 다룰 때 쓴다.
@@ -367,7 +367,7 @@ CronJob `myworld-db-backup`이 하루에 한 번 모든 서비스의 DB를 떠�
 | 어디로 | 폴더 `myworld-backup` 안의 `db-daily/<서비스>/<서비스>-YYYYMMDD-HHMMSS.dump.gpg`(한국 시각). 옆에 `.sha256`이 있다. `db-dumps/`와 사진 사본은 읽지도 바꾸지도 않는다 |
 | 남기는 것 | 서비스마다 백업이 있는 최근 14일치와, 최근 6달의 달마다 첫 백업. **그래서 사용자가 지운 것이나 탈퇴로 지워진 데이터가 잠긴 덤프에는 길게 6달쯤 남는다** |
 | 잠그기 | `gpg`. 공개키는 ConfigMap `myworld-db-backup-public-key`에 있다. 푸는 키는 서버에 두지 않는다: 그 키 없이는 서버를 포함해 아무도 백업을 읽지 못한다 |
-| 논리 | `k8s/db-backup.sh`. ConfigMap `myworld-db-backup-script`로 실린다. `k8s/db-backup.test.sh`가 가짜 `pg_dump`로 규칙을 시험하고, `k8s/db-backup-restore.test.sh`가 CI(`db-backup` 워크플로)의 임시 kind 클러스터에 매니페스트를 그대로 올려 뜨기, 잠그기, 풀기, 새 서버에 되살리기, 모든 줄 견주기를 한다 |
+| 논리 | `k8s/db-backup.sh`. ConfigMap `myworld-db-backup-script`로 실린다. `k8s/db-backup.test.sh`가 가짜 `pg_dump`로 규칙을 시험하고, `k8s/db-backup-restore.test.sh`가 CI(`db-backup` 워크플로)의 임시 kind 클러스터에 매니페스트를 그대로 올려 뜨기, 잠그기, 풀기, 새 서버에 되살리기, 모든 줄 견주기를 한다. `k8s/db-backup-ntfs.test.sh`는 둘째 디스크와 같은 NTFS에서 `store`를 돌린다 |
 | 이미지 | 공식 `postgres:14-bookworm`, digest로 고정. 서버와 같은 판의 `pg_dump`와 `gpg`가 들어 있어 이미지를 만들지 않는다 |
 
 어떻게 도는가:
@@ -377,8 +377,9 @@ CronJob `myworld-db-backup`이 하루에 한 번 모든 서비스의 DB를 떠�
 - **덜 받은 파일이 온전해 보이지 않는다.** `.incoming`으로 쓰고, 디스크까지 내려 쓰고, 해시를 확인한 뒤에야 이름을 바꾼다.
 - **하나가 실패해도 나머지는 돈다.** 실패한 서비스는 `✗` 줄로 남고, 나머지는 그대로 두고, Job은 실패로 끝난다. 계정이 읽지 못하는 표나 시퀀스, 표가 하나도 없는 DB, 없는 Secret, 8분을 넘는 덤프가 모두 실패다. Job은 처음부터 한 번 더 해 보므로 하루에 파일이 둘일 수 있다.
 - **옛것은 새것을 둔 뒤에만 지운다.** 서비스마다, 한 번에 3개까지, 나이가 아니라 있는 날의 수로 센다. 시계가 틀리거나 오래 쉬어도 한꺼번에 지워지지 않는다. 새것보다 뒤 날짜의 파일이 있으면 아무것도 지우지 않고 실행마다 `주의:` 줄을 찍는다: 시계를 확인하고, 날짜가 틀린 파일은 주인이 root로 지운다. 이름이 다른 파일은 세지도 지우지도 않는다.
-- **표식과 잠금.** 표식 파일 `.myworld-backup-disk`는 사진 백업과 함께 쓰고 읽기만 한다. 잠금은 따로다(`db-daily/state/lock`): 함께 쓰면 강제로 죽은 DB 백업이 04:30의 사진 백업을 막는다.
-- **로그**에는 서비스 이름, 크기, 걸린 시간, 실패한 단계만 있다.
+- **갑자기 작아진 백업은 실패다.** 새 파일이 그 서비스에 남아 있는 하루치 백업 가운데 가장 큰 것의 절반보다 작으면, 새 파일은 두고, 그 서비스의 옛것은 하나도 지우지 않고, 누가 볼 때까지 Job이 날마다 실패한다. 표는 있는데 줄이 사라진 DB가 이렇게 보인다. 달마다 첫 것으로만 남은 파일과는 견주지 않는다. 알려진 한계: 작은 DB는 덤프의 대부분이 구조라서 줄을 잃어도 절반까지 줄지 않을 수 있다.
+- **표식과 잠금.** 표식 파일 `.myworld-backup-disk`는 사진 백업과 함께 쓰고 읽기만 한다. 잠금은 따로다(`db-daily/state/lock`): 두 백업은 같은 폴더에 쓰지 않는다. 커널의 파일 잠금(`flock`)이라 실행이 어떻게 죽어도 그 순간 풀리고, 시계가 틀려도 상관없다. 빈 파일 `lock`은 늘 남아 있다.
+- **로그**에는 서비스 이름, 크기, 걸린 시간, 실패한 단계, 공개키의 지문만 있다. 지문은 `last-success`와 `history.log`에도 있어, 어느 백업을 어느 키로 푸는지 알 수 있다.
 
 #### 키 만들기 (한 번, 주인의 PC에서)
 
@@ -403,7 +404,7 @@ gpg --armor --export-secret-keys 'myworld db backup' > myworld-db-backup.sec.asc
    ./k8s/db-backup-apply.sh --remote myworld-srv --public-key myworld-db-backup.pub.asc
    ```
 
-2. 첫 백업을 손으로 돌리고 로그를 통째로 읽는다. `DB 백업 성공:`으로 끝나고 `서비스=7`이어야 한다.
+2. 첫 백업을 손으로 돌리고 로그를 통째로 읽는다. `DB 백업 성공:`으로 끝나고 `서비스=7`이어야 하며, `키지문=`이 주인이 만든 키의 지문과 같은지 본다(`gpg --fingerprint`는 빈칸을 넣어 보여 준다).
 
    ```bash
    ssh myworld-srv 'sudo k3s kubectl -n myworld create job --from=cronjob/myworld-db-backup myworld-db-backup-first'
@@ -421,7 +422,18 @@ gpg --armor --export-secret-keys 'myworld db backup' > myworld-db-backup.sec.asc
 last=$(ssh myworld-srv "sudo k3s kubectl -n myworld get cronjob myworld-db-backup -o jsonpath='{.status.lastSuccessfulTime}'")
 if [ -n "$last" ] && [ $(( $(date -u +%s) - $(date -u -d "$last" +%s) )) -lt 172800 ]; then echo "db backup ok: last success $last"; else echo "DB BACKUP NEEDS A LOOK: last success ${last:-never}"; fi
 ssh myworld-srv 'sudo k3s kubectl -n myworld get jobs -l app=myworld-db-backup'
+ssh myworld-srv 'sudo k3s kubectl -n myworld logs job/<job name> --all-containers --tail=40'
 ```
+
+- 마지막 줄의 `키지문=`이 주인이 만든 키의 지문과 같은지 본다.
+- **"절반보다 작다"가 보이면** 먼저 까닭을 찾는다. 그 서비스의 주요 표의 줄 수를 센다. 데이터를 잃은 것이면 서비스를 멈추고 되살린다: 옛 백업은 모두 그대로 있다. 일부러 줄인 것이면 서비스와 작아진 첫 날을 적는다. 그 날보다 앞의 백업과는 더 견주지 않고, 다음 실행부터 평소처럼 옛것을 지운다:
+
+  ```bash
+  ssh myworld-srv 'sudo k3s kubectl -n myworld set env cronjob/myworld-db-backup -c store BACKUP_ACCEPT_SMALLER=<service>=<YYYYMMDD>'
+  ```
+
+  서비스가 여럿이면 빈칸으로 잇고 따옴표로 묶는다. 그 날에 큰 파일도 있으면 다음 날을 적는다. 값은 그대로 두어도 된다: 그 날 뒤에 또 작아지는 것은 계속 잡는다. 다음에 `db-backup-apply.sh`를 돌리면 값이 비는데, 큰 백업이 다 없어진 뒤(두 주쯤)라면 괜찮다. 아직 남아 있으면 Job이 다시 실패하니 값을 다시 적는다.
+- 03:00 앞뒤에는 마이그레이션이 있는 배포를 피한다: `ALTER TABLE`은 돌고 있는 그 서비스의 덤프가 끝날 때까지 기다린다.
 
 #### DB 되살리기
 
@@ -433,12 +445,15 @@ ssh myworld-srv 'sudo k3s kubectl -n myworld get jobs -l app=myworld-db-backup'
 
    ```sql
    CREATE ROLE <계정> LOGIN PASSWORD '<비밀번호>';
-   CREATE DATABASE <새 DB> OWNER <계정>;
+   CREATE DATABASE <새 DB> OWNER <계정> ENCODING 'UTF8' TEMPLATE template0;
    ```
 
-4. 그 계정으로 풀면서 되살린다. `pg_restore`는 14 이상이다. 잠그지 않은 덤프는 파일이 되지 않는다. `--single-transaction`이라 하나라도 실패하면 DB는 빈 채로 남는다. `-j`는 붙이지 않는다: 파이프에서는 읽지 못한다. `GNUPGHOME`은 키를 만든 폴더다. 다른 PC라면 같은 식으로 빈 폴더를 만들고, 보관한 키를 먼저 넣는다: `gpg --import myworld-db-backup.sec.asc`.
+   덤프에는 DB의 인코딩과 `ALTER DATABASE ... SET`, `ALTER ROLE ... SET`으로 단 설정이 없다. 달아 둔 설정이 있으면 다시 단다.
+
+4. 그 계정으로 풀면서 되살린다. `pg_restore`는 14 이상이다. 잠그지 않은 덤프는 파일이 되지 않는다. `--single-transaction`이라 하나라도 실패하면 DB는 빈 채로 남는다. `-j`는 붙이지 않는다: 파이프에서는 읽지 못한다. `pipefail`이 있어 `gpg`만 실패해도 명령이 실패한다: `echo $?`가 0인지 본다. `GNUPGHOME`은 키를 만든 폴더다. 다른 PC라면 같은 식으로 빈 폴더를 만들고, 보관한 키를 먼저 넣는다: `gpg --import myworld-db-backup.sec.asc`.
 
    ```bash
+   set -o pipefail
    export GNUPGHOME=~/myworld-db-key/gnupg
    gpg --decrypt <파일> | pg_restore --no-owner --no-privileges --exit-on-error --single-transaction -h <호스트> -p <포트> -U <계정> -d <새 DB>
    ```

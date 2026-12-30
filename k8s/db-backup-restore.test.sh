@@ -62,12 +62,19 @@ DB_IP="$(docker inspect -f '{{.NetworkSettings.Networks.kind.IPAddress}}' "$SRC"
 
 echo "▶ 지어낸 DB 일곱 개와 서비스의 ConfigMap·Secret"
 kubectl --context "$CHECK_CTX" apply -f "$ROOT/k8s/00-namespace.yaml" >/dev/null
-sed -E "s#://[0-9.]+:[0-9]+/#://${DB_IP}:${PORT}/#" "$ROOT/k8s/02-configmaps.yaml" | k apply -f - >/dev/null
+sed -E -e '/^ *#/d' -e "s#://[0-9.]+:[0-9]+/#://${DB_IP}:${PORT}/#" "$ROOT/k8s/02-configmaps.yaml" > "$WORK/config.yaml"
+# 바꾼 뒤 지어낸 주소만 남았는지 본다. 하나라도 다르면 시험 클러스터에 넣지 않는다. 주소는 찍지 않는다.
+[ "$(grep -cE 'postgres(ql)?://' "$WORK/config.yaml")" = 7 ] \
+  && [ "$(grep -cE "postgres(ql)?://${DB_IP//./\\.}:${PORT}/" "$WORK/config.yaml")" = 7 ] \
+  && [ "$(grep -cE '^ *(DB_URL|SPRING_DATASOURCE_URL):' "$WORK/config.yaml")" = 7 ] \
+  && [ "$(grep -oE '[0-9]{1,3}(\.[0-9]{1,3}){3}' "$WORK/config.yaml" | sort -u)" = "$DB_IP" ] \
+  || { echo "✗ 02-configmaps.yaml 의 DB 주소를 지어낸 것으로 다 바꾸지 못했다" >&2; exit 1; }
+k apply -f "$WORK/config.yaml" >/dev/null
 for s in $SERVICES; do
   pw="$(openssl rand -hex 16)"
   # 되살릴 곳에는 문서대로 계정과 빈 DB 만 만든다.
   for c in "$SRC" "$DST"; do
-    printf "CREATE ROLE check_%s LOGIN PASSWORD '%s';\nCREATE DATABASE myworld_%s OWNER check_%s;\n" "$s" "$pw" "$s" "$s" | sql "$c" postgres
+    printf "CREATE ROLE check_%s LOGIN PASSWORD '%s';\nCREATE DATABASE myworld_%s OWNER check_%s ENCODING 'UTF8' TEMPLATE template0;\n" "$s" "$pw" "$s" "$s" | sql "$c" postgres
   done
   sql "$SRC" "myworld_$s" <<SQL
 SET ROLE check_$s;
@@ -105,6 +112,11 @@ if apply >/dev/null 2>&1; then fail "공개키 없이 적용됐다"; fi
 apply --public-key "$WORK/pub.asc"
 PATH="$WORK/bin:$PATH" bash "$ROOT/k8s/db-backup-apply.sh" --remote check --render | k apply --dry-run=server -f - >/dev/null || fail "매니페스트가 API 서버의 검사를 통과하지 못했다"
 
+# 문서의 "작아진 것을 받아들이는" 명령이 store 에 값을 그대로 넣는지만 본다(적용하지 않는다).
+[ "$(k set env cronjob/myworld-db-backup -c store BACKUP_ACCEPT_SMALLER="plan=20270103 blog=20270104" --dry-run=server \
+  -o jsonpath='{.spec.jobTemplate.spec.template.spec.containers[?(@.name=="store")].env[?(@.name=="BACKUP_ACCEPT_SMALLER")].value}')" = "plan=20270103 blog=20270104" ] \
+  || fail "BACKUP_ACCEPT_SMALLER 를 넣는 명령이 듣지 않는다"
+
 # Job $1 을 CronJob 에서 만들어 끝날 때까지 기다린다. JOB_END 에 Complete 또는 Failed.
 run_job() {
   k create job --from=cronjob/myworld-db-backup "$1" >/dev/null
@@ -123,6 +135,8 @@ run_job backup-ok
 [ "$JOB_END" = Complete ] || fail "백업이 실패했다"
 k logs job/backup-ok --all-containers | tee "$WORK/log"
 if grep -qE "$DB_IP|check_|marker_|myworld_" "$WORK/log"; then fail "로그에 주소나 이름이 있다"; fi
+fpr="$(GNUPGHOME="$WORK/home" gpg --with-colons --fingerprint | awk -F: '$1 == "fpr" { print $10; exit }')"
+docker exec "$NODE" grep -q "키지문=$fpr " "$DISK/db-daily/state/last-success" || fail "기록의 키 지문이 만든 키와 다르다"
 [ "$(files | wc -l)" = 7 ] || fail "백업 파일이 일곱이 아니다"
 docker exec "$NODE" sh -c "cd $DISK && for d in db-daily/*/; do case \$d in */state/) ;; *) (cd \$d && sha256sum -c --quiet *.sha256) || exit 1 ;; esac; done" || fail "해시가 맞지 않는다"
 if docker exec "$NODE" grep -rqaE 'PGDMP|marker_' "$DISK/db-daily"; then fail "둘째 디스크에 잠그지 않은 내용이 있다"; fi

@@ -17,9 +17,9 @@
 #   db-daily/<서비스>/<서비스>-YYYYMMDD-HHMMSS.dump.gpg          잠긴 덤프. 이름의 시각은 한국 시각이다
 #   db-daily/<서비스>/<서비스>-YYYYMMDD-HHMMSS.dump.gpg.sha256   그 해시(sha256sum -c 로 본다)
 #   db-daily/<서비스>/.incoming                                 받는 중인 파일. 해시가 맞으면 위 이름으로 바꾼다
-#   db-daily/state/                                              last-success, last-failure, history.log, lock/
+#   db-daily/state/                                              last-success, last-failure, history.log, lock(파일 잠금)
 # 사진 백업(k8s/minio-backup.sh)과 함께 쓰는 것은 표식 파일 .myworld-backup-disk 하나이고 읽기만 한다. 잠금은 따로 둔다:
-# 같은 잠금을 쓰면 강제로 죽은 DB 백업이 남긴 잠금이 04:30 의 사진 백업을 막는다. 두 백업은 쓰는 폴더가 겹치지 않는다.
+# 두 백업은 쓰는 폴더가 겹치지 않으므로 서로 기다릴 까닭이 없다.
 #
 # 지키는 것:
 #   - 잠그지 않은 덤프는 파일로 만들지 않는다. pg_dump 의 출력이 파이프로 gpg 에 들어가고, 같은 흐름을 pg_restore 가
@@ -32,7 +32,13 @@
 #     그 서비스의 새 백업이 성공했을 때만 지우고, 한 번에 MAX_PRUNE 개까지만 지운다. 방금 쓴 것보다 뒤 날짜의
 #     파일이 있으면(시계가 앞서 있었거나 지금 뒤처졌다) 지우지 않는다. 이름이 이 꼴이 아닌 파일은 세지도 지우지도 않는다.
 #
-# 환경 변수: <서비스>_DB_URL, <서비스>_DB_USERNAME, <서비스>_DB_PASSWORD (dump).
+#   - 새 덤프가 남아 있는 하루치 백업 가운데 가장 큰 것의 절반보다 작으면(표는 있는데 줄이 사라진 DB 일 수 있다) 새 파일은
+#     두되 그 서비스의 옛것을 하나도 지우지 않고 실패로 끝난다. 달마다 첫 것으로만 남은 파일과는 견주지 않는다.
+#     정말로 줄어든 것이면 BACKUP_ACCEPT_SMALLER="plan=20270103" 처럼 작아진 첫 날을 적는다(여럿이면 빈칸으로 잇는다).
+#     그 날보다 앞의 백업과는 견주지 않는다. 그 뒤에 또 작아지는 것은 계속 잡으므로 지우는 것을 잊어도 된다.
+#   - 어느 키로 잠갔는지 공개키의 지문을 로그와 기록에 적는다.
+#
+# 환경 변수: <서비스>_DB_URL, <서비스>_DB_USERNAME, <서비스>_DB_PASSWORD (dump), BACKUP_ACCEPT_SMALLER (store).
 # BACKUP_ROOT, BACKUP_STAGE_DIR, BACKUP_PUBLIC_KEY, BACKUP_NOW(초), BACKUP_SERVICES, DB_WAIT_SECONDS, DUMP_TIMEOUT 은 시험할 때만 바꾼다.
 # ==========================================================================
 set -euo pipefail
@@ -43,7 +49,6 @@ SERVICES="${BACKUP_SERVICES:-auth portfolio invest plan blog yuunnmy notify}"
 KEEP_DAYS=14
 KEEP_MONTHS=6
 MAX_PRUNE=3
-LOCK_STALE_SECONDS=7200
 MARKER=".myworld-backup-disk"
 
 ROOT="${BACKUP_ROOT:-/backup}"
@@ -56,7 +61,7 @@ DB_WAIT_SECONDS="${DB_WAIT_SECONDS:-60}"
 DUMP_TIMEOUT="${DUMP_TIMEOUT:-480}"
 NOW=""
 WORK=""
-LOCKED=""
+KEY_FPR=""
 PROBLEMS=""
 
 say() { printf '%s\n' "$*"; }
@@ -75,7 +80,6 @@ need_tools() {
 
 cleanup() {
   trap '' INT TERM HUP PIPE
-  if [ -n "$LOCKED" ]; then rm -rf "$DAILY/state/lock"; fi
   if [ -n "$WORK" ]; then rm -rf "$WORK"; fi
 }
 
@@ -100,19 +104,20 @@ parse_url() {
   if [[ $options =~ $re_ssl ]]; then U_SSLMODE=${BASH_REMATCH[1]}; fi
 }
 
-# 공개키 파일을 본다: 공개키 하나, 푸는 키 없음, 잠글 수 있고 기한이 지나지 않은 것.
+# 공개키 파일을 본다: 공개키 하나, 푸는 키 없음, 잠글 수 있고 기한이 지나지 않은 것. KEY_FPR 에 지문을 담는다.
 check_key() {
-  local info type validity caps rest pubs=0 usable=""
+  local info type validity f10 caps rest pubs=0 usable=""
   [ -s "$PUBLIC_KEY" ] || die "공개키가 없다(ConfigMap myworld-db-backup-public-key)."
   if grep -q 'PRIVATE KEY' "$PUBLIC_KEY"; then die "공개키 자리에 푸는 키가 들어 있다. 아무것도 뜨지 않았다. 그 키는 버리고 새로 만든다."; fi
   info=$(gpg --batch --show-keys --with-colons "$PUBLIC_KEY" 2>/dev/null) || die "공개키를 읽지 못했다."
-  while IFS=: read -r type validity _ _ _ _ _ _ _ _ _ caps rest; do
+  while IFS=: read -r type validity _ _ _ _ _ _ _ f10 _ caps rest; do
     case "$type" in
       sec) die "공개키 자리에 푸는 키가 들어 있다. 아무것도 뜨지 않았다. 그 키는 버리고 새로 만든다." ;;
       pub)
         pubs=$((pubs + 1))
         if [[ $caps == *E* && $validity != [erdi] ]]; then usable="y"; fi
         ;;
+      fpr) KEY_FPR=${KEY_FPR:-$f10} ;;  # 첫 지문이 주 키의 것이다(gpg --fingerprint 가 보여 주는 것)
     esac
   done <<< "$info"
   [ "$pubs" = 1 ] || die "공개키 파일에 키가 하나가 아니다."
@@ -180,7 +185,7 @@ cmd_dump() {
   need_tools pg_dump pg_restore pg_isready gpg timeout tee mkfifo mktemp stat sha256sum grep
   umask 022
   [ -d "$STAGE" ] || die "임시 폴더가 없다."
-  rm -f "$STAGE"/*.dump.gpg "$STAGE"/*.result
+  rm -f "$STAGE"/*.dump.gpg "$STAGE"/*.result "$STAGE/key.fpr"
   WORK=$(mktemp -d "${TMPDIR:-/tmp}/db-backup.XXXXXX") || die "임시 폴더를 만들지 못했다."
   trap cleanup EXIT
   trap 'exit 1' INT TERM HUP
@@ -188,7 +193,8 @@ cmd_dump() {
   export GNUPGHOME
   (umask 077 && mkdir "$GNUPGHOME") || die "임시 폴더를 만들지 못했다."
   check_key
-  say "== DB 덤프"
+  say "$KEY_FPR" > "$STAGE/key.fpr"
+  say "== DB 덤프 (키 지문 $KEY_FPR)"
   for svc in $SERVICES; do
     started=$SECONDS
     dump_one "$svc"
@@ -206,14 +212,14 @@ cmd_dump() {
 
 preflight() {
   local d svc
-  need_tools stat sha256sum cp mv rm mkdir sync date
+  need_tools stat sha256sum cp mv rm mkdir sync date flock
   NOW="${BACKUP_NOW:-$(date +%s)}"
   [[ $NOW =~ ^[1-9][0-9]{0,11}$ ]] || die "시각을 읽지 못했다. 아무것도 쓰지 않았다."
   [ -d "$ROOT" ] || die "백업 폴더가 없다. 둘째 디스크가 마운트되지 않았다. 아무것도 쓰지 않았다."
   if [ ! -f "$ROOT/$MARKER" ] || [ -L "$ROOT/$MARKER" ]; then
     die "표식 파일 $MARKER 이 백업 폴더에 없다. 둘째 디스크가 아닌 곳일 수 있다. 아무것도 쓰지 않았다."
   fi
-  for d in "$DAILY" "$DAILY/state" "$DAILY/state/history.log"; do
+  for d in "$DAILY" "$DAILY/state" "$DAILY/state/history.log" "$DAILY/state/lock"; do
     if [ -L "$d" ]; then die "백업 폴더의 ${d#"$ROOT"/} 자리에 심볼릭 링크가 있다. 아무것도 쓰지 않았다."; fi
   done
   for svc in $SERVICES; do
@@ -221,21 +227,19 @@ preflight() {
   done
 }
 
+# 두 실행이 db-daily 를 함께 고치지 않게 한다. 커널의 파일 잠금(flock)이라 실행이 어떻게 죽어도 그 순간 풀린다:
+# 시각도 PID 도 보지 않으므로 강제로 죽은 뒤의 재시도나 틀어진 시계에 막히지 않는다. 잠금 파일은 지우지 않고 둔다.
+# 같은 서버의 파드끼리만 듣는다. 둘째 디스크가 그 서버에 붙은 hostPath 라 다른 서버에서는 쓸 수 없다.
 take_lock() {
-  local started=""
+  local rc=0
   mkdir -p "$DAILY/state" 2>/dev/null || die "백업 폴더에 쓰지 못했다."
-  if ! mkdir "$DAILY/state/lock" 2>/dev/null; then
-    if [ -f "$DAILY/state/lock/started" ]; then IFS= read -r started < "$DAILY/state/lock/started" || true; fi
-    [[ $started =~ ^[1-9][0-9]{0,11}$ ]] || started=0
-    if [ $((NOW - started)) -lt "$LOCK_STALE_SECONDS" ]; then
-      die "다른 DB 백업 실행이 돌고 있다(잠금 db-daily/state/lock). 끝난 뒤 다시 돌린다."
-    fi
-    say "주의: 오래된 잠금을 풀었다(강제로 죽은 전 실행이 남긴 것)."
-    rm -rf "$DAILY/state/lock"
-    mkdir "$DAILY/state/lock" || die "잠금을 잡지 못했다."
-  fi
-  LOCKED="y"
-  say "$NOW" > "$DAILY/state/lock/started"
+  { exec 9>> "$DAILY/state/lock"; } 2>/dev/null || die "백업 폴더에 쓰지 못했다."
+  flock -n -E 75 9 2>/dev/null || rc=$?
+  case "$rc" in
+    0) ;;
+    75) die "다른 DB 백업 실행이 돌고 있다(잠금 db-daily/state/lock). 끝난 뒤 다시 돌린다." ;;
+    *) die "이 디스크에서 파일 잠금을 쓰지 못했다. 아무것도 두지 않았다." ;;
+  esac
 }
 
 # 잠긴 파일 하나를 둘째 디스크에 둔다. 다른 이름으로 쓰고, 디스크까지 내려 쓴 뒤 해시를 다시 보고 이름을 바꾼다.
@@ -265,11 +269,20 @@ store_one() {
   return 1
 }
 
+# BACKUP_ACCEPT_SMALLER 에서 서비스 $1 의 날(YYYYMMDD)을 ACCEPT_FROM 에 담는다. 없으면 빈 글.
+accept_from() {
+  local item
+  ACCEPT_FROM=""
+  for item in ${BACKUP_ACCEPT_SMALLER:-}; do
+    if [[ $item =~ ^([a-z]+)=(20[0-9]{6})$ ]] && [ "${BASH_REMATCH[1]}" = "$1" ]; then ACCEPT_FROM=${BASH_REMATCH[2]}; fi
+  done
+}
+
 # 서비스 $1 의 옛 백업을 정리한다. $2 = 방금 쓴 파일. P_KEPT(남은 수), P_GONE(지운 수)을 채운다.
 prune() {
-  local svc=$1 new=$2 dir="$DAILY/$1" path name day month prev="" odd=0 i kept_days=0
+  local svc=$1 new=$2 dir="$DAILY/$1" path name day month prev="" odd=0 i kept_days=0 size biggest=0 ignored=0
   local re="^$1-(20[2-9][0-9](0[1-9]|1[0-2]))(0[1-9]|[12][0-9]|3[01])-[0-9]{6}\.dump\.gpg$"
-  local -a files=() days=() firsts=() doomed=()
+  local -a files=() days=() firsts=() doomed=() sizes=()
   local -A keep_day=() keep_file=()
   P_KEPT=0 P_GONE=0
   # LC_ALL=C 의 글자 순서가 곧 시각 순서다.
@@ -288,19 +301,40 @@ prune() {
   done
   P_KEPT=${#files[@]}
   if [ "$odd" != 0 ]; then say "  주의: $svc: 이름이나 모양이 뜻밖인 파일이 $odd 개다. 세지 않고 지우지 않았다."; fi
-  if [ "$P_KEPT" = 0 ] || [ "${files[P_KEPT - 1]}" != "$new" ]; then
+  if [ "$P_KEPT" = 0 ]; then problem "$svc: 방금 쓴 백업이 보이지 않는다"; return 1; fi
+  i=$((${#days[@]} - KEEP_DAYS))
+  for ((i = i > 0 ? i : 0; i < ${#days[@]}; i++)); do keep_day[${days[i]}]=y; done
+  i=$((${#firsts[@]} - KEEP_MONTHS))
+  for ((i = i > 0 ? i : 0; i < ${#firsts[@]}; i++)); do keep_file[${firsts[i]}]=y; done
+  accept_from "$svc"
+  mapfile -t sizes < <(cd "$dir" && stat -c %s -- "${files[@]}" 2>/dev/null)
+  if [ "${#sizes[@]}" != "$P_KEPT" ]; then problem "$svc: 백업의 크기를 읽지 못했다. 옛것을 지우지 않았다"; return 1; fi
+  for ((i = 0; i < P_KEPT; i++)); do
+    name=${files[i]} size=${sizes[i]}
+    day=${name#"$svc"-}
+    day=${day%%-*}
+    if [ -z "${keep_day[$day]:-}" ]; then
+      if [ -n "${keep_file[$name]:-}" ]; then continue; fi
+      doomed+=("$name")
+    fi
+    if [ "$name" = "$new" ]; then continue; fi
+    if [ -n "$ACCEPT_FROM" ] && [[ $day < $ACCEPT_FROM ]]; then
+      if [ "$size" -gt "$ignored" ]; then ignored=$size; fi
+    elif [ "$size" -gt "$biggest" ]; then biggest=$size
+    fi
+  done
+  if [ $((S_SIZE * 2)) -lt "$biggest" ]; then
+    problem "$svc: 새 백업(${S_SIZE}B)이 남아 있는 것 가운데 가장 큰 것(${biggest}B)의 절반보다 작다. 새것은 두었고 옛것은 지우지 않았다"
+    return 1
+  fi
+  if [ $((S_SIZE * 2)) -lt "$ignored" ]; then
+    say "  주의: $svc: 새 백업(${S_SIZE}B)이 $ACCEPT_FROM 앞의 것(${ignored}B)의 절반보다 작다. BACKUP_ACCEPT_SMALLER 에 적혀 있어 받아들인다."
+  fi
+  if [ "${files[P_KEPT - 1]}" != "$new" ]; then
     say "  주의: $svc: 방금 쓴 것이 가장 뒤 날짜의 백업이 아니다(시계를 본다). 옛것을 지우지 않았다."
     return 0
   fi
   if [ "${#days[@]}" -le "$KEEP_DAYS" ]; then return 0; fi
-  for ((i = ${#days[@]} - KEEP_DAYS; i < ${#days[@]}; i++)); do keep_day[${days[i]}]=y; done
-  i=$((${#firsts[@]} - KEEP_MONTHS))
-  for ((i = i > 0 ? i : 0; i < ${#firsts[@]}; i++)); do keep_file[${firsts[i]}]=y; done
-  for name in "${files[@]}"; do
-    day=${name#"$svc"-}
-    day=${day%%-*}
-    if [ -z "${keep_day[$day]:-}" ] && [ -z "${keep_file[$name]:-}" ]; then doomed+=("$name"); fi
-  done
   # 지우기 전에 남을 날을 디스크에서 다시 센다. 모자라면 아무것도 지우지 않는다.
   for day in "${!keep_day[@]}"; do
     for path in "$dir/$svc-$day"-*.dump.gpg; do
@@ -324,7 +358,7 @@ prune() {
 }
 
 cmd_store() {
-  local svc stamp started failed=0 count=0 summary="" record line
+  local svc stamp started failed=0 count=0 summary="" record line item
   preflight
   trap cleanup EXIT
   trap 'exit 1' INT TERM HUP PIPE
@@ -332,7 +366,14 @@ cmd_store() {
   take_lock
   # 이름의 시각은 한국 시각(UTC+9)이다. 시간대 자료에 기대지 않고 더해서 만든다.
   stamp=$(date -u -d "@$((NOW + 32400))" +%Y%m%d-%H%M%S) || die "시각을 풀지 못했다."
-  say "== 둘째 디스크에 두기"
+  if [ -f "$STAGE/key.fpr" ]; then IFS= read -r KEY_FPR < "$STAGE/key.fpr" || true; fi
+  [[ $KEY_FPR =~ ^([0-9A-F]{40}|[0-9A-F]{64})$ ]] || die "덤프 단계가 적은 키 지문이 없다. 아무것도 두지 않았다."
+  say "== 둘째 디스크에 두기 (키 지문 $KEY_FPR)"
+  for item in ${BACKUP_ACCEPT_SMALLER:-}; do
+    if [[ ! $item =~ ^([a-z]+)=20[0-9]{6}$ ]] || [[ " $SERVICES " != *" ${BASH_REMATCH[1]} "* ]]; then
+      say "  주의: BACKUP_ACCEPT_SMALLER 에 <서비스>=YYYYMMDD 꼴이 아니거나 모르는 서비스인 것이 있다. 그것은 쓰지 않는다."
+    fi
+  done
   for svc in $SERVICES; do
     started=$SECONDS
     if store_one "$svc" "$svc-$stamp.dump.gpg"; then
@@ -347,10 +388,10 @@ cmd_store() {
   done
   if [ "$failed" != 0 ]; then
     rm -f "$DAILY/state/last-failure" 2>/dev/null || true
-    say "$stamp 실패 $PROBLEMS" > "$DAILY/state/last-failure" 2>/dev/null || true
+    say "$stamp 실패 키지문=$KEY_FPR | $PROBLEMS" > "$DAILY/state/last-failure" 2>/dev/null || true
     die "DB 백업이 끝까지 가지 못했다(둔 것 $count 개). 위 ✗ 줄을 본다. 성공 기록은 남기지 않았다."
   fi
-  record="$stamp 성공 서비스=$count | $summary"
+  record="$stamp 성공 서비스=$count 키지문=$KEY_FPR | $summary"
   rm -f "$DAILY/state/last-success.tmp" \
     && say "$record" >> "$DAILY/state/history.log" \
     && say "$record" > "$DAILY/state/last-success.tmp" \
