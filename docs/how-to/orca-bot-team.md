@@ -9,12 +9,12 @@
 | 1. 접수·계획 | myworld-planner | 스레드 `[T-n] 제목` + Worker spec (아래 형식), 순서·의존 PR |
 | 2. 구현 | myworld-builder | PR (automerge 라벨 없음) + `npm run verify` 결과 |
 | 3. 검증 | myworld-verifier | PR 코멘트 `PASS` / `PASS+NOTES` / `FAIL` + 증거(CI 실행 기록과, 바뀐 동작을 시험한 단계·장면이나 직접 확인) |
-| 3'. 검토 | myworld-reviewer | PR 코멘트 `REVIEW OK` / `REVIEW CHANGES` (화면·컨벤션) |
+| 3'. 검토 | myworld-reviewer | PR 코멘트 `REVIEW OK` / `REVIEW CHANGES` |
 | 4. 머지 | CI | `verify`, `secret-scan`, `owner-gate` |
 | 5. 배포 | myworld-ops | 운영 반영 결과, 되돌리기 방법 |
 
 - 새 일의 창구는 planner다. 따로 조율 봇을 두지 않는다. 봇마다 맡은 단계가 분명해서 창구를 한 번 더 거치면 넘기는 비용만 는다.
-- 3과 3'은 동시에 돈다. 3'은 화면(`apps/`)이나 공통 UI가 바뀐 PR, 또는 planner가 spec에 `Review: yes`를 적은 PR에만 돈다.
+- 3'은 화면(`apps/`)이나 공통 UI가 바뀐 PR, 또는 planner가 spec에 `Review: yes`를 적은 PR에만 돈다.
 - `npm run verify`와 CI의 `verify`는 머지하면 main에서 바뀌는 단위만 돈다(고른 것과 건너뛴 것, 이유를 첫머리에 찍는다. 규칙은 `scripts/verify-scope.mjs`, 전부는 `VERIFY_ALL=1`). 바뀐 파일은 `origin/main` 끝과 거기에 HEAD를 머지한 결과의 차이로 읽으므로, main보다 뒤처진 브랜치와 교차 merge도 같은 방식으로 고르고, main과 충돌하면 전부 돈다. CI는 `package.json`의 스크립트를 거치지 않고 `bash scripts/verify.sh full`을 직접 부른다. `package.json`은 민감한 경로가 아니라서, `npm run`으로 부르면 PR이 `verify` 줄만 바꿔 검증을 비울 수 있다. 이것으로 닫히는 것은 그 한 길뿐이다. `npm ci`가 `package.json`의 lifecycle 스크립트(`prepare` 등)를 돌리고 그 스크립트가 `scripts/verify.sh`를 덮어쓸 수 있어, PR이 검증을 비우는 길은 남아 있다. 그 job들은 읽기 권한뿐이고 secret이 없어 설치 스크립트를 막지 않기로 했다. 나중에 쓰기 권한이나 secret을 넣게 되면 그때 `--ignore-scripts`를 함께 넣는다. 공통 코드나 `.github/`·`scripts/`가 바뀌면 전부 돈다. main 전체는 매일 새벽(KST) 예약 실행이 `VERIFY_ALL=1`로 돈다. 그 결과를 확인하는 자동화는 이 워크플로가 main에 들어간 뒤 myworld-ops가 둔다.
 - CI의 `verify`는 나뉜 job의 결과를 모으는 필수 check다. 동시에 도는 job은 이렇다.
   - `verify-plan`: 지금 main에 PR head를 합쳐 검증할 트리를 정하고, 앞선 검증을 다시 쓸지와 화면 job 개수를 정한다.
@@ -31,7 +31,27 @@
   - 여러 PR이 준비되면 라벨을 한꺼번에 붙이지 말고, 하나가 머지된 뒤 다음 PR에 붙인다. 한꺼번에 붙이면 먼저 머지된 PR이 main을 움직여 나머지가 멈춘다. 2026-12-24~25에 머지된 PR 40개에 이 규칙을 대 보면 4개가 멈췄을 것이고, 모두 여러 PR의 실행이 겹친 때였다.
   - 남는 틈: 지금 값을 읽는 조회와 GitHub가 머지를 처리하는 때 사이에 main이나 PR의 base 브랜치가 바뀌면 잡지 못한다. head는 `--match-head-commit`으로 GitHub가 머지할 때 다시 보지만, base를 함께 못박는 머지 요청은 없다. 크기는 몇 초다(이 확인을 넣기 전 머지 단계 6번이 라벨 조회까지 4~6초였다).
   - 틈을 완전히 닫는 길은 저장소 설정이라 주인이 정한다: 브랜치 보호의 "Require branches to be up to date before merging"(main이 움직일 때마다 PR 브랜치를 맞추고 다시 검증한다) 또는 merge queue. 지금은 둘 다 쓰지 않는다.
-- 검증 스크립트(`scripts/verify.sh`, `scripts/verify-scope.mjs`, `scripts/verify-reuse.mjs`)와 그 시험·시험 도우미(`scripts/verify-scope.test.mjs`, `scripts/verify-reuse.test.mjs`, `scripts/verify-testrepo.mjs`), 운영을 건드리지 못하게 막는 가드(`scripts/e2e-prod-guard.mjs`, `scripts/k8s-local-guard.mjs`), 훅 순서 검사(`eslint.config.mjs`, `scripts/lint-hooks.mjs`와 그 시험)도 `.github/CODEOWNERS`의 민감한 경로다. 무엇을 검증할지 정하거나 운영을 지키는 파일이라, 고치는 PR은 보안 점검을 거친다. 그 밖의 lint 스크립트와 `scripts/lint-baseline.json`, `scripts/dev-stack.sh`, `scripts/e2e-screens.mjs`, `scripts/e2e-smoke.mjs`, `package.json`은 기능 PR이 자주 고쳐서 넣지 않는다. 이 파일들이 약해져도 `owner-gate`는 알리지 않으니, 검증과 검토가 잡아야 한다.
+- 검증 스크립트(`scripts/verify.sh`, `scripts/verify-scope.mjs`, `scripts/verify-reuse.mjs`)와 그 시험·시험 도우미(`scripts/verify-scope.test.mjs`, `scripts/verify-reuse.test.mjs`, `scripts/verify-testrepo.mjs`), 운영을 건드리지 못하게 막는 가드(`scripts/e2e-prod-guard.mjs`, `scripts/k8s-local-guard.mjs`), 훅 순서 검사(`eslint.config.mjs`, `scripts/lint-hooks.mjs`와 그 시험)도 `.github/CODEOWNERS`의 민감한 경로다. 무엇을 검증할지 정하거나 운영을 지키는 파일이라, 고치는 PR은 보안 점검을 거친다. 그 밖의 lint 스크립트와 `scripts/lint-baseline.json`, `scripts/dev-stack.sh`, `scripts/e2e-screens.mjs`, `scripts/e2e-smoke.mjs`, `package.json`은 기능 PR이 자주 고쳐서 넣지 않는다. 이 파일들이 약해져도 `owner-gate`는 알리지 않으니, verifier가 잡아야 한다.
+
+## 검증과 검토가 보는 것
+
+verifier는 제대로 동작하는지를 모든 PR에서 본다. reviewer는 보기 좋고 누구나 쓸 수 있고 규칙에 맞는지를 검토 대상 PR(위 3')에서 본다. 한 항목은 한쪽만 본다.
+
+| 맡는 쪽 | 보는 것 |
+|---|---|
+| verifier | 바뀐 기능을 실제로 띄워 써 본다: 끊김, 느림, 겹침, 다시 누르기, 브라우저 셋에서의 동작 |
+| verifier | 데이터가 맞게 저장되고 지워지는지, 남의 것이 보이지 않는지, main보다 나빠진 동작이 없는지 |
+| verifier | 시험이 고친 것을 정말 지키는지(고친 것을 되돌리면 떨어지는지), 이미지 빌드, 문서가 동작과 맞는지 |
+| verifier | 보안 점검, automerge 라벨과 머지 확인, Docker 차례 |
+| reviewer | 글자 100%·200%, 폭별 깨짐, 라이트·다크, 대비, 누르는 곳 44px, 키보드와 포커스, 화면 낭독기, 색과 간격, 캡처 견주기 |
+| reviewer | 디자인 시스템(`@myworld/ui-common`, 토큰), 다른 서비스 화면과의 어울림, 문구, 화면 코드의 컨벤션 |
+| reviewer | 앱 전체 화면 점검과 디자인 제안 |
+
+- 둘은 서로를 기다리지 않고 나란히 본다.
+- verifier는 reviewer 몫을 재지 않는다. 쓰다가 눈에 띈 것은 reviewer에게 한 줄로 넘긴다. `Review: no`인데 화면이 바뀐 PR도 직접 재지 말고 reviewer에게 넘긴다. 단, 화면이 깨져 기능을 쓸 수 없으면 동작 문제이므로 `FAIL`이다.
+- reviewer는 CI의 화면 캡처와 장면을 먼저 쓰고, 모자란 것만 읽기 전용 워커로 직접 재거나 찍는다. 저장·겹침·권한·보안, 서버 동작을 보거나 시험을 되돌려 보지 않고, 의심되는 것은 verifier에게 한 줄로 넘긴다.
+- 고친 뒤 새 head가 오면 각자 자기 몫에 걸린 것만 다시 본다.
+- builder는 이 구분대로 넘기고, `FAIL`과 `REVIEW CHANGES`가 함께 오면 한 번에 모아 고친다.
 
 ## 넘기는 방법
 
@@ -68,7 +88,7 @@ Language: 커밋·PR·보고는 한글. 코드·식별자·명령어·경로·�
 
 ### 판정은 CI 결과로 한다
 
-PR의 CI가 같은 head 커밋에서 `verify.sh full`을 통과했으면 이 PC에서 `verify:e2e`를 다시 돌리지 않는다. verifier는 CI 기록과 `verify-evidence*`의 스크린샷을 받아 직접 보고 판정한다.
+PR의 CI가 같은 head 커밋에서 `verify.sh full`을 통과했으면 이 PC에서 `verify:e2e`를 다시 돌리지 않는다. verifier는 CI 기록과 `verify-evidence*`를 받아 직접 보고 판정한다. 스크린샷은 바뀐 동작이 실제로 돌았는지 확인하는 데 쓴다.
 
 CI 통과만으로 PASS하지 않는다. 이 PR이 바꾼 동작이 CI의 어느 단계나 장면에서 실제로 시험됐는지 확인하고, 아니면 시험을 더해 본다(아래 "CI 결과만으로 모자랄 때").
 
