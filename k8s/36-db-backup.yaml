@@ -1,0 +1,254 @@
+# ==========================================================================
+# [myworld] 서비스 DB 를 매일 떠서 잠근 뒤 서버의 둘째 디스크에 백업 (T-166)
+# 무엇을: 서비스 일곱 개의 DB 를 하나씩 pg_dump -Fc 로. 역할은 담지 않는다(앱 계정으로는 뜰 수 없다).
+# 어디로: 둘째 디스크의 폴더 myworld-backup 안의 db-daily/. 사진 백업(34-minio-backup.yaml)의 폴더는 건드리지 않는다.
+# 언제: 매일 03:00 KST. auth 의 정리(04:20)와 사진 백업(04:30) 전에 끝난다(늦어도 04:10 에 실패로 끝낸다).
+# 논리: k8s/db-backup.sh (ConfigMap myworld-db-backup-script). 적용은 k8s/db-backup-apply.sh 가 한다. deploy.sh 는 적용하지 않는다.
+#       HOST_DB_ADDRESS 와 HOST_DB_PORT 는 그 스크립트가 적용할 때 바꿔 넣는다. 이 파일을 그대로 apply 하지 않는다.
+# 절차(키 만들기, 적용, 점검, 되살리기)는 myworld-deploy 스킬의 "DB 백업" 절에 있다.
+#
+# 실패가 보이는 모양: 어느 경우든 CronJob 의 status.lastSuccessfulTime 이 멈춘다.
+#   - 둘째 디스크가 마운트되지 않았다 → hostPath(type Directory)의 폴더가 없어 파드가 뜨지 못하고 activeDeadlineSeconds 뒤 Job 이
+#     Failed 가 된다. 폴더는 있는데 표식 파일이 없으면 store 가 아무것도 쓰지 않고 실패한다.
+#   - 공개키 ConfigMap 이 없다 → 파드가 뜨지 못하고 같은 식으로 Failed 가 된다.
+#   - 어느 서비스의 ConfigMap 이나 Secret 이 없다, 접속하지 못한다, 읽지 못하는 표가 있다 → 그 서비스만 실패하고
+#     나머지는 끝까지 뜬 뒤 store 가 1 로 끝난다. 한 번 더 해 본 뒤 Job 이 Failed 가 된다.
+#
+# 왜 컨테이너가 둘인가: 둘째 디스크는 root 만 쓸 수 있다(까닭은 34-minio-backup.yaml 머리말). 그 root 컨테이너(store)에
+#   DB 비밀번호와 잠그지 않은 덤프를 보이지 않으려고, 뜨고 잠그는 일은 root 가 아닌 initContainer(dump)가 한다.
+#   dump 는 둘째 디스크를 보지 못하고, store 는 잠긴 파일만 본다. 둘 다 capability 를 모두 내린다.
+# 임시 자리: 잠그지 않은 덤프는 파일로 만들지 않는다(파이프로 바로 잠근다). 잠긴 파일만 emptyDir staging(4Gi)에 있다가
+#   파드가 지워질 때 사라진다. 메모리에 둔 /tmp(32Mi)에는 덤프의 목차와 오류 글만 잠깐 있고 서비스마다 지운다.
+# ==========================================================================
+
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: myworld-db-backup
+  namespace: myworld
+  labels:
+    app: myworld-db-backup
+spec:
+  podSelector:
+    matchLabels:
+      app: myworld-db-backup
+  policyTypes:
+    - Ingress
+    - Egress
+  # 들어오는 것은 없다. 나가는 것은 DB 와 클러스터의 DNS 뿐이다.
+  ingress: []
+  egress:
+    - to:
+        - ipBlock:
+            cidr: HOST_DB_ADDRESS/32
+      ports:
+        - protocol: TCP
+          port: HOST_DB_PORT
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: kube-system
+          podSelector:
+            matchLabels:
+              k8s-app: kube-dns
+      ports:
+        - protocol: UDP
+          port: 53
+        - protocol: TCP
+          port: 53
+
+---
+
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: myworld-db-backup
+  namespace: myworld
+  labels:
+    app: myworld-db-backup
+spec:
+  schedule: "0 3 * * *"
+  timeZone: Asia/Seoul
+  # 앞 실행이 아직 돌고 있으면 새로 띄우지 않는다. 스크립트도 디스크의 잠금(db-daily/state/lock)으로 한 번 더 막는다.
+  concurrencyPolicy: Forbid
+  # 서버가 꺼져 있어 제시간을 놓쳤으면 3시간 안에만 뒤늦게 띄운다. 사진 백업과 겹쳐도 쓰는 폴더와 잠금이 달라 서로 막지 않는다.
+  startingDeadlineSeconds: 10800
+  successfulJobsHistoryLimit: 3
+  failedJobsHistoryLimit: 5
+  jobTemplate:
+    metadata:
+      labels:
+        app: myworld-db-backup
+    spec:
+      # 실패하면 한 번만 더 해 본다. 다시 할 때는 모든 서비스를 새로 뜬다(그날 파일이 둘이 될 수 있다. 남기는 수는 날로 센다).
+      backoffLimit: 1
+      activeDeadlineSeconds: 4200
+      template:
+        metadata:
+          labels:
+            app: myworld-db-backup
+        spec:
+          restartPolicy: Never
+          automountServiceAccountToken: false
+          enableServiceLinks: false
+          securityContext:
+            seccompProfile:
+              type: RuntimeDefault
+          initContainers:
+            - name: dump
+              # PostgreSQL 공식 이미지 postgres:14-bookworm. 서버와 같은 14 판이고 gpg 가 들어 있다.
+              # digest 를 바꿀 때 아래 store 도 함께 바꾼다. 판을 올리면 되살릴 때도 그 판의 pg_restore 가 있어야 한다.
+              image: postgres@sha256:a54c8b1e143b22f16b0fd3e249e9297a6f08828a143ee7108b1b5ca51f352765
+              imagePullPolicy: IfNotPresent
+              command: ["bash", "/scripts/db-backup.sh"]
+              args: ["dump"]
+              env:
+                - name: HOME
+                  value: /tmp
+                - name: TMPDIR
+                  value: /tmp
+                # 서비스마다 이미 있는 ConfigMap 과 Secret 을 읽는다. 하나가 없어도 나머지는 뜨도록 optional 이고,
+                # 없으면 그 서비스가 실패로 끝난다. auth 만 주소의 키 이름이 다르고, 계정의 키 이름은 서비스마다 두 가지다.
+                - name: AUTH_DB_URL
+                  valueFrom:
+                    configMapKeyRef: { name: myworld-auth-config, key: SPRING_DATASOURCE_URL, optional: true }
+                - name: AUTH_DB_USERNAME
+                  valueFrom:
+                    secretKeyRef: { name: myworld-auth-db-secret, key: SPRING_DATASOURCE_USERNAME, optional: true }
+                - name: AUTH_DB_PASSWORD
+                  valueFrom:
+                    secretKeyRef: { name: myworld-auth-db-secret, key: SPRING_DATASOURCE_PASSWORD, optional: true }
+                - name: PORTFOLIO_DB_URL
+                  valueFrom:
+                    configMapKeyRef: { name: myworld-portfolio-config, key: DB_URL, optional: true }
+                - name: PORTFOLIO_DB_USERNAME
+                  valueFrom:
+                    secretKeyRef: { name: myworld-portfolio-db-secret, key: SPRING_DATASOURCE_USERNAME, optional: true }
+                - name: PORTFOLIO_DB_PASSWORD
+                  valueFrom:
+                    secretKeyRef: { name: myworld-portfolio-db-secret, key: SPRING_DATASOURCE_PASSWORD, optional: true }
+                - name: INVEST_DB_URL
+                  valueFrom:
+                    configMapKeyRef: { name: myworld-invest-config, key: DB_URL, optional: true }
+                - name: INVEST_DB_USERNAME
+                  valueFrom:
+                    secretKeyRef: { name: myworld-invest-db-secret, key: SPRING_DATASOURCE_USERNAME, optional: true }
+                - name: INVEST_DB_PASSWORD
+                  valueFrom:
+                    secretKeyRef: { name: myworld-invest-db-secret, key: SPRING_DATASOURCE_PASSWORD, optional: true }
+                - name: PLAN_DB_URL
+                  valueFrom:
+                    configMapKeyRef: { name: myworld-plan-config, key: DB_URL, optional: true }
+                - name: PLAN_DB_USERNAME
+                  valueFrom:
+                    secretKeyRef: { name: myworld-plan-db-secret, key: SPRING_DATASOURCE_USERNAME, optional: true }
+                - name: PLAN_DB_PASSWORD
+                  valueFrom:
+                    secretKeyRef: { name: myworld-plan-db-secret, key: SPRING_DATASOURCE_PASSWORD, optional: true }
+                - name: BLOG_DB_URL
+                  valueFrom:
+                    configMapKeyRef: { name: myworld-blog-config, key: DB_URL, optional: true }
+                - name: BLOG_DB_USERNAME
+                  valueFrom:
+                    secretKeyRef: { name: myworld-blog-db-secret, key: DB_USERNAME, optional: true }
+                - name: BLOG_DB_PASSWORD
+                  valueFrom:
+                    secretKeyRef: { name: myworld-blog-db-secret, key: DB_PASSWORD, optional: true }
+                - name: YUUNNMY_DB_URL
+                  valueFrom:
+                    configMapKeyRef: { name: myworld-yuunnmy-config, key: DB_URL, optional: true }
+                - name: YUUNNMY_DB_USERNAME
+                  valueFrom:
+                    secretKeyRef: { name: myworld-yuunnmy-db-secret, key: DB_USERNAME, optional: true }
+                - name: YUUNNMY_DB_PASSWORD
+                  valueFrom:
+                    secretKeyRef: { name: myworld-yuunnmy-db-secret, key: DB_PASSWORD, optional: true }
+                - name: NOTIFY_DB_URL
+                  valueFrom:
+                    configMapKeyRef: { name: myworld-notify-config, key: DB_URL, optional: true }
+                - name: NOTIFY_DB_USERNAME
+                  valueFrom:
+                    secretKeyRef: { name: myworld-notify-db-secret, key: DB_USERNAME, optional: true }
+                - name: NOTIFY_DB_PASSWORD
+                  valueFrom:
+                    secretKeyRef: { name: myworld-notify-db-secret, key: DB_PASSWORD, optional: true }
+              securityContext:
+                # 이미지의 postgres 계정
+                runAsUser: 999
+                runAsGroup: 999
+                runAsNonRoot: true
+                privileged: false
+                allowPrivilegeEscalation: false
+                readOnlyRootFilesystem: true
+                capabilities:
+                  drop: ["ALL"]
+              resources:
+                requests:
+                  memory: "64Mi"
+                  cpu: "50m"
+                limits:
+                  memory: "512Mi"
+                  cpu: "1000m"
+              volumeMounts:
+                - name: staging
+                  mountPath: /staging
+                - name: public-key
+                  mountPath: /key
+                  readOnly: true
+                - name: script
+                  mountPath: /scripts
+                  readOnly: true
+                - name: tmp
+                  mountPath: /tmp
+          containers:
+            - name: store
+              image: postgres@sha256:a54c8b1e143b22f16b0fd3e249e9297a6f08828a143ee7108b1b5ca51f352765
+              imagePullPolicy: IfNotPresent
+              command: ["bash", "/scripts/db-backup.sh"]
+              args: ["store"]
+              securityContext:
+                runAsUser: 0
+                runAsGroup: 0
+                privileged: false
+                allowPrivilegeEscalation: false
+                readOnlyRootFilesystem: true
+                capabilities:
+                  drop: ["ALL"]
+              resources:
+                requests:
+                  memory: "32Mi"
+                  cpu: "50m"
+                limits:
+                  memory: "256Mi"
+                  cpu: "500m"
+              volumeMounts:
+                - name: backup
+                  mountPath: /backup
+                - name: staging
+                  mountPath: /staging
+                  readOnly: true
+                - name: script
+                  mountPath: /scripts
+                  readOnly: true
+          volumes:
+            # 디스크 전체가 아니라 그 안의 폴더 하나만 잡는다. type Directory 라 폴더가 없으면(디스크가 빠짐) 파드가 뜨지 않는다.
+            - name: backup
+              hostPath:
+                path: /mnt/myworld-disk2/myworld-backup
+                type: Directory
+            # 잠긴 파일만 잠깐 둔다. 넘으면 파드가 쫓겨나 Job 이 실패로 보인다.
+            - name: staging
+              emptyDir:
+                sizeLimit: 4Gi
+            - name: public-key
+              configMap:
+                name: myworld-db-backup-public-key
+                defaultMode: 0444
+            - name: script
+              configMap:
+                name: myworld-db-backup-script
+                defaultMode: 0444
+            - name: tmp
+              emptyDir:
+                medium: Memory
+                sizeLimit: 32Mi
