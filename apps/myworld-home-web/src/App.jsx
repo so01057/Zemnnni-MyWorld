@@ -3,12 +3,15 @@
  * @파일명 : App
  * @작성일 : 2026-06-29
  * @설명 : zemnnni.com 홈 포털 — 서비스 디렉터리 + 사이트맵.
- *        누구나 로그인 없이 본다. SSO 세션은 조용히 한 번 확인해서, 로그인한 경우에만 더보기에 로그아웃을 보인다.
+ *        누구나 로그인 없이 본다. SSO 세션은 조용히 한 번 확인해서, 로그인한 경우에만 더보기에 개발자 센터와 로그아웃을 보인다.
+ *        /developer는 개발자 센터(developer/DeveloperPage.jsx)를 그린다.
  */
 import React, { useState, useEffect } from 'react';
-import { AppHeader, ThemeModeControl, useAuthSession, useThemePreference } from '@myworld/ui-common';
-
-const API_URL = import.meta.env.VITE_API_URL ?? 'https://api.zemnnni.com';
+import { useAuthSession, useThemePreference } from '@myworld/ui-common';
+import { API_URL } from './config.js';
+import SiteHeader from './SiteHeader.jsx';
+import DeveloperPage from './developer/DeveloperPage.jsx';
+import { DEVELOPER_PATH, isDeveloperPath } from './developer/apiKeys.js';
 
 const CATEGORY_LABEL = {
   finance: '금융 · 투자',
@@ -25,7 +28,13 @@ const STATUS_META = {
   COMING_SOON: { label: '준비 중', tone: 'soon' },
 };
 
+const DEVELOPER_ACTION = { key: 'developer', label: '개발자 센터', onClick: () => window.location.assign(DEVELOPER_PATH) };
+
 export default function App() {
+  return isDeveloperPath(window.location.pathname) ? <DeveloperPage /> : <HomePage />;
+}
+
+function HomePage() {
   const [services, setServices] = useState([]);
   const [loading, setLoading]   = useState(true);
   const [failed, setFailed]     = useState(false);
@@ -56,14 +65,7 @@ export default function App() {
 
   return (
     <div className="home-layout">
-      <AppHeader
-        logo="W"
-        serviceName="Home"
-        activeService="home"
-        onBrandClick={() => window.location.assign('/')}
-        moreChildren={<ThemeModeControl mode={theme.mode} onChange={theme.setMode} />}
-        moreActions={session.isLoggedIn ? [{ key: 'logout', label: '로그아웃', onClick: session.logout }] : []}
-      />
+      <SiteHeader session={session} theme={theme} actions={[DEVELOPER_ACTION]} />
 
       <main>
         {/* 히어로 */}

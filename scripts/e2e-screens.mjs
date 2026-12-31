@@ -2178,6 +2178,101 @@ const until = (css) => ({ css, shown: true });
 const SUBMIT = 'form button:not([type="button"])';
 
 /*
+ * 홈의 개발자 센터(/developer, T-159d). 키, 비밀번호, 이름은 모두 지어낸 것이고 키 API의 답도 지어낸다.
+ * 가짜 서버는 창마다 목록을 기억한다: 만들면 목록에 들어가고 끊으면 빠진다
+ */
+const DEV_KEY = `mwk_${'e2eFake'.repeat(7).slice(0, 43)}`;
+const DEV_TYPED = `지어낸 값 ${Date.now().toString(36)}`;
+const DEV_NAME = '지어낸 새 키';
+const DEV_SCOPES = [{ scope: 'notify:send', description: '내 알림 방에 알림 보내기' }];
+const DEV_TWO_SCOPES = [...DEV_SCOPES, { scope: 'fake:read', description: '지어낸 둘째 일' }];
+const DEV_KEYS = [
+  { id: '01JFAKEKEY0000000000000002', name: '지어낸 집 PC 백업 스크립트가 끝나면 알리는 아주 긴 이름의 키', keyPrefix: 'mwk_Fak2', scopes: ['notify:send'], createDt: '2026-12-30T09:10:11', lastUsedDt: '2026-12-31T08:05:00' },
+  { id: '01JFAKEKEY0000000000000001', name: '지어낸 서버', keyPrefix: 'mwk_Fak1', scopes: ['notify:send'], createDt: '2026-12-29T21:00:00', lastUsedDt: null },
+];
+const devNewKey = (name, scopes) => ({ id: '01JFAKEKEY0000000000000003', name, keyPrefix: DEV_KEY.slice(0, 8), scopes, createDt: '2026-12-31T10:00:00', lastUsedDt: null });
+const devJson = (route, status, body, headers = {}) => route.fulfill({
+  status, contentType: status < 400 ? 'application/json' : 'application/problem+json', body: JSON.stringify(body),
+  headers: { 'access-control-allow-origin': '*', 'access-control-expose-headers': 'Retry-After', ...headers },
+});
+const devProblem = (status, code, detail, retryAfter) => (route) => devJson(route, status, { status, code, detail }, retryAfter ? { 'Retry-After': String(retryAfter) } : {});
+/*
+ * 키 원문과 비밀번호가 저장소·쿠키·주소·콘솔에 나타나면 예외를 던진다(장면이 실패한다).
+ * 원문이 문서나 입력 칸 어디에든 있는지는 html[data-key]의 shown, gone으로, 복사한 것이 원문인지는 html[data-copied]로 알린다
+ */
+const watchDevSecrets = (key, password, copyFails) => {
+  document.currentScript.remove();
+  navigator.clipboard.writeText = async (text) => {
+    if (copyFails) throw new DOMException('지어낸 거절', 'NotAllowedError');
+    document.documentElement.dataset.copied = text === key ? 'key' : 'other';
+  };
+  const secrets = [key, password];
+  const check = (where, text) => { if (secrets.some((secret) => text.includes(secret))) throw new Error(`키나 비밀번호가 ${where}에 남았다`); };
+  for (const level of ['debug', 'log', 'info', 'warn', 'error']) {
+    const write = console[level].bind(console);
+    console[level] = (...args) => { write(...args); check('콘솔', args.map(String).join(' ')); };
+  }
+  setInterval(() => {
+    const inputs = [...document.querySelectorAll('input')].map((el) => el.value).join(' ');
+    document.documentElement.dataset.key = (document.documentElement.outerHTML + inputs).includes(key) ? 'shown' : 'gone';
+    check('브라우저 저장소', JSON.stringify([{ ...localStorage }, { ...sessionStorage }]));
+    check('쿠키나 주소', decodeURIComponent(document.cookie + window.location.href));
+  }, 100);
+};
+const devCenter = ({ scopes = DEV_SCOPES, keys = DEV_KEYS, create, list, css = '', copyFails = false } = {}) => {
+  const lists = new WeakMap();
+  const pageOf = (route) => route.request().frame().page();
+  const now = (route) => lists.get(pageOf(route)) ?? keys;
+  const add = (route) => {
+    const { name, scopes: chosen, password } = route.request().postDataJSON();
+    if (name !== DEV_NAME || chosen.length !== 1 || password !== DEV_TYPED) return devProblem(400, 'E2E400', '지어낸 서버가 모르는 요청이다')(route);
+    lists.set(pageOf(route), [devNewKey(name, chosen), ...now(route)]);
+    return null;
+  };
+  return [
+    {
+      match: /^\/developer$/, method: 'GET',
+      respond: async (route) => {
+        const html = await (await route.fetch()).text();
+        const head = `<head><style>${css}</style><script>(${watchDevSecrets})(${JSON.stringify(DEV_KEY)}, ${JSON.stringify(DEV_TYPED)}, ${copyFails});</script>`;
+        return route.fulfill({ status: 200, contentType: 'text/html; charset=utf-8', body: html.replace('<head>', () => head) });
+      },
+    },
+    { match: /\/api-keys\/scopes$/, method: 'GET', data: scopes },
+    { match: /\/api-keys$/, method: 'GET', respond: (route) => (list ? list(route) : devJson(route, 200, { success: true, data: now(route) })) },
+    {
+      match: /\/api-keys$/, method: 'POST',
+      respond: (route) => (create ? create(route, () => add(route)) : add(route) ?? devJson(route, 201, { success: true, data: { ...now(route)[0], key: DEV_KEY } })),
+    },
+    {
+      match: /\/api-keys\/[^/]+$/, method: 'DELETE',
+      respond: (route) => {
+        const id = route.request().url().split('/').pop();
+        lists.set(pageOf(route), now(route).filter((k) => k.id !== id));
+        return devJson(route, 200, { success: true, data: null });
+      },
+    },
+  ];
+};
+const DEV_CREATE_COUNT = (count) => ({ method: 'POST', match: /\/api-keys$/, count });
+const DEV_SUBMIT = '[role="dialog"] button[type="submit"]';
+const DEV_PASSWORD_INPUT = '[role="dialog"] input[type="password"]';
+const DEV_NAME_INPUT = '[role="dialog"] input[type="text"]';
+const DEV_OPEN_CREATE = [tap('button:text-is("새 키 만들기")'), until(DEV_NAME_INPUT)];
+const DEV_FILL = [...DEV_OPEN_CREATE, { fill: [DEV_NAME_INPUT, DEV_NAME] }, { fill: [DEV_PASSWORD_INPUT, DEV_TYPED] }];
+/* 비밀번호 칸에서 Enter를 꾹 누른다. 요청은 한 번이어야 한다 */
+const DEV_CREATE = [...DEV_FILL, { focus: DEV_PASSWORD_INPUT }, { hold: 'Enter' }];
+const DEV_CREATED = [...DEV_CREATE, until('html[data-key="shown"]'), until('[role="dialog"] h2:text-is("키를 만들었어요")')];
+/* 실패한 뒤: 창과 이름은 남고 비밀번호 칸은 비었다 */
+const DEV_KEPT = [{ valueIs: [DEV_NAME_INPUT, DEV_NAME] }, { valueIs: [DEV_PASSWORD_INPUT, ''] }];
+const DEV_OPEN_REVOKE = [tap('button[aria-label="지어낸 서버 끊기"]'), until('[role="dialog"]')];
+const DEV_MISMATCH_TEXT = '비밀번호가 맞지 않아요.';
+const DEV_ONCE = '이 창을 닫으면 다시 볼 수 없어요.';
+const DEV_WIDTHS = [320, 390, 1280];
+const DEV_MAIN_OK = [{ fitsWidth: true }, { tall: { css: 'main button', min: 44, widths: DEV_WIDTHS } }];
+const DEV_DIALOG_OK = [{ fits: { css: '.dev-form', widths: DEV_WIDTHS } }, { tall: { css: '[role="dialog"] button', min: 44, widths: DEV_WIDTHS } }];
+const devFailure = (name, create, extra) => ({ name, path: '/developer', only: 'mobile', fulfill: devCenter({ create }), requestCount: DEV_CREATE_COUNT(1), ...extra });
+/*
  * 화면 목록. 화면 하나는 { name, path?, actions?, mock?, seed?, anonymous? }.
  *   actions: 순서대로 실행한다. { click: '텍스트' } | { css: '선택자' } | { noHash: true }(주소의 # 뒤에 값이 없는지 본다) | { fill: ['선택자', '값'] } | { press: '키' } | { wait: ms }
  *            | { files: ['선택자', [{ name, mimeType, buffer }]] } (파일 고르기 칸에 지어낸 파일을 넣는다)
@@ -2243,15 +2338,73 @@ const APPS = {
   },
   home: {
     port: 5180,
-    env: { VITE_API_URL: gateway },
-    anonymousOnly: true,
+    env: { VITE_API_URL: gateway, VITE_AUTH_UI_URL: AUTH_UI },
     scenes: [
-      { name: 'services' },
-      { name: 'loading', mock: 'loading' },
-      { name: 'error', mock: 'error' },
-      /* 로그인 없이 보는 앱이라 확인 중에도 본문이 그대로 보인다. 로그인된 것은 더보기의 로그아웃으로 안다 */
-      { name: 'silent-login', login: 'silent', checking: '개인 서비스 포털', actions: [{ css: '.header-more-btn' }], expectText: '로그아웃' },
-      { name: 'login-none', login: 'none', stays: '개인 서비스 포털', actions: [{ css: '.header-more-btn' }], noText: ['로그아웃'] },
+      { name: 'services', anonymous: true },
+      { name: 'loading', anonymous: true, mock: 'loading' },
+      { name: 'error', anonymous: true, mock: 'error' },
+      /* 로그인 없이 보는 앱이라 확인 중에도 본문이 그대로 보인다. 로그인된 것은 더보기의 로그아웃으로 안다. 이어서 더보기로 개발자 센터에 들어간다(키 API는 진짜) */
+      {
+        name: 'silent-login', login: 'silent', checking: '개인 서비스 포털',
+        actions: [{ css: '.header-more-btn' }, until('button:text-is("로그아웃")'), tap('button:text-is("개발자 센터")'), until('h1:text-is("개발자 센터")'), until('text=아직 만든 키가 없어요.')],
+        expectText: ['내 계정으로 MyWorld API를 부르는 키를 만들어요.', '아직 만든 키가 없어요.'],
+      },
+      { name: 'login-none', login: 'none', stays: '개인 서비스 포털', actions: [{ css: '.header-more-btn' }], noText: ['로그아웃', '개발자 센터'] },
+      {
+        name: 'developer-login-none', path: '/developer', anonymous: true, only: 'mobile',
+        fulfill: [{ match: /^\/$/, method: 'GET', respond: (route) => route.fulfill({ status: 200, contentType: 'text/html; charset=utf-8', body: `<!doctype html><title>로그인</title><main>${LOGIN_STUB_TEXT}</main>` }) }],
+        actions: [until(`text=${LOGIN_STUB_TEXT}`)], expectText: LOGIN_STUB_TEXT, noRequest: /\/api-keys/,
+      },
+      {
+        name: 'developer', path: '/developer', fulfill: devCenter(), actions: DEV_MAIN_OK,
+        expectText: ['mwk_Fak1…', '내 알림 방에 알림 보내기', '2026-12-30', '2026-12-31 08:05', '아직 안 씀', 'X-Api-Key: <키>', 'title', 'body', 'level', 'dedupeKey', '1분에 60번', '비밀번호나 인증 코드는 알림에 넣지 마세요', '키가 새면 바로 끊으세요'],
+      },
+      { name: 'developer-320', path: '/developer', only: 'mobile', width: 320, fulfill: devCenter(), actions: DEV_MAIN_OK },
+      { name: 'developer-large', path: '/developer', fulfill: devCenter({ css: LARGE_TEXT }), actions: [{ fitsWidth: true }, { tall: { css: 'main button', min: 44, widths: DEV_WIDTHS } }] },
+      { name: 'developer-320-large', path: '/developer', only: 'mobile', width: 320, fulfill: devCenter({ css: LARGE_TEXT }), actions: [{ fitsWidth: true }] },
+      { name: 'developer-list-error', path: '/developer', only: 'mobile', fulfill: devCenter({ list: devProblem(500, 'E2E500', '지어낸 오류') }), actions: [until('button:text-is("다시 시도")')], expectText: '키 목록을 불러오지 못했어요.' },
+      {
+        name: 'developer-create', path: '/developer', fulfill: devCenter(), requestCount: DEV_CREATE_COUNT(0),
+        actions: [...DEV_OPEN_CREATE, { focusedOn: DEV_NAME_INPUT }, until('[role="dialog"] input[type="checkbox"]:checked'), ...DEV_DIALOG_OK, { focus: DEV_NAME_INPUT }],
+        expectText: ['지금 비밀번호', '키가 만들어지면 알림으로 알려 드려요.'],
+      },
+      { name: 'developer-create-320-large', path: '/developer', only: 'mobile', width: 320, fulfill: devCenter({ css: LARGE_TEXT }), actions: [{ focus: 'button:text-is("새 키 만들기")' }, { press: 'Enter' }, until(DEV_NAME_INPUT), ...DEV_DIALOG_OK] },
+      {
+        name: 'developer-two-scopes', path: '/developer', only: 'mobile', fulfill: devCenter({ scopes: DEV_TWO_SCOPES }), requestCount: DEV_CREATE_COUNT(0),
+        actions: [...DEV_FILL, until('[role="dialog"]:not(:has(input:checked))'), tap(DEV_SUBMIT), { focusedOn: '[role="dialog"] input[type="checkbox"]' }],
+        expectText: ['지어낸 둘째 일', '할 수 있는 일을 하나 이상 골라 주세요.'],
+      },
+      {
+        name: 'developer-sending', path: '/developer', only: 'mobile', fulfill: devCenter({ create: () => new Promise(() => {}) }), requestCount: DEV_CREATE_COUNT(1),
+        actions: [...DEV_FILL, { twice: DEV_SUBMIT }, { press: 'Enter' }, { press: 'Escape' }, { allDisabled: '[role="dialog"]' }, until(`${DEV_SUBMIT}:disabled`), { valueIs: [DEV_PASSWORD_INPUT, ''] }],
+        expectText: '만드는 중…',
+      },
+      {
+        name: 'developer-created', path: '/developer', fulfill: devCenter(), requestCount: DEV_CREATE_COUNT(1),
+        actions: [...DEV_CREATED, { focusedOn: 'button:text-is("키 복사")' }, until('html:not([data-copied])'), { press: 'Escape' }, until('html[data-key="shown"]'), ...DEV_DIALOG_OK],
+        expectText: [DEV_ONCE, DEV_KEY, `X-Api-Key: ${DEV_KEY}`],
+      },
+      { name: 'developer-created-320-large', path: '/developer', only: 'mobile', width: 320, fulfill: devCenter({ css: LARGE_TEXT, copyFails: true }), actions: [{ focus: 'button:text-is("새 키 만들기")' }, { press: 'Enter' }, { wait: 300 }, ...DEV_CREATED.slice(DEV_OPEN_CREATE.length), { press: 'Enter' }, until('text=복사하지 못해 글을 골라 두었어요.'), ...DEV_DIALOG_OK], expectText: DEV_ONCE },
+      {
+        name: 'developer-created-closed', path: '/developer', only: 'mobile', fulfill: devCenter(), requestCount: DEV_CREATE_COUNT(1),
+        actions: [...DEV_CREATED, { press: 'Enter' }, until('html[data-copied="key"]'), until('text=복사했어요.'), { focus: 'button:text-is("닫기")' }, { press: 'Enter' }, until('html[data-key="gone"]'), until(`h3:text-is("${DEV_NAME}")`), { focused: '새 키 만들기' }, { wait: 300 }],
+        expectText: [`${DEV_KEY.slice(0, 8)}…`, DEV_NAME], noText: [DEV_KEY, DEV_KEY.slice(0, 9), DEV_ONCE],
+      },
+      devFailure('developer-password-wrong', devProblem(400, 'AUTH058', '지어낸 서버 문구'), { actions: [...DEV_CREATE, until(`text=${DEV_MISMATCH_TEXT}`), { focusedOn: `${DEV_PASSWORD_INPUT}[aria-invalid="true"]` }, ...DEV_KEPT] }),
+      devFailure('developer-429-auth', devProblem(429, 'AUTH060', '지어낸 서버 문구', 790), { actions: [...DEV_CREATE, until('[role="alert"]'), ...DEV_KEPT], expectText: '14분 뒤에 다시 해 주세요.', noText: [DEV_MISMATCH_TEXT] }),
+      devFailure('developer-429-gateway', devProblem(429, 'GATEWAY429', '지어낸 서버 문구', 20), { actions: [...DEV_CREATE, until('[role="alert"]'), ...DEV_KEPT], expectText: '잠시 뒤에 다시 해 주세요.', noText: [DEV_MISMATCH_TEXT] }),
+      devFailure('developer-no-password', devProblem(403, 'AUTH059', '비밀번호가 있는 계정만 API 키를 만들 수 있어요.'), { actions: [...DEV_CREATE, until('[role="alert"]')], expectText: '비밀번호가 있는 계정만 API 키를 만들 수 있어요.' }),
+      devFailure('developer-limit', devProblem(409, 'AUTH053', 'API 키는 10개까지 만들 수 있어요. 쓰지 않는 키를 끊고 다시 만들어 주세요.'), { actions: [...DEV_CREATE, until('[role="alert"]')], expectText: 'API 키는 10개까지 만들 수 있어요.' }),
+      /* 서버는 키를 만들었는데 답이 끊겼다. 목록을 다시 읽어 그 키가 보인다 */
+      devFailure('developer-lost', (route, add) => { add(); return route.abort('connectionreset'); }, {
+        actions: [...DEV_CREATE, until(`h3:text-is("${DEV_NAME}")`), { focused: '새 키 만들기' }], expectText: '키가 만들어졌을 수도 있으니 아래 목록에 모르는 키가 있으면 끊고 새로 만들어 주세요.',
+      }),
+      { name: 'developer-revoke', path: '/developer', fulfill: devCenter(), actions: [...DEV_OPEN_REVOKE, ...DEV_DIALOG_OK], expectText: ['지어낸 서버 키를 끊을까요?', '되돌릴 수 없어요'] },
+      {
+        name: 'developer-revoked', path: '/developer', only: 'mobile', fulfill: devCenter(),
+        actions: [{ focus: 'button[aria-label="지어낸 서버 끊기"]' }, { press: 'Enter' }, until('[role="dialog"]'), { press: 'Tab' }, { focused: '끊기' }, { press: 'Enter' }, until('text=키를 끊었어요.'), { focused: '내 API 키' }, { wait: 300 }],
+        noText: ['지어낸 서버', 'mwk_Fak1'],
+      },
     ],
   },
   portfolio: {
