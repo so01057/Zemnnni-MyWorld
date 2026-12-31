@@ -16,11 +16,13 @@ const (
 	withdrawalGroup  = "myworld-blog"
 	withdrawalField  = "userId"
 	consumerName     = "blog-1"
+	withdrawalBatch  = 50
 )
 
 // ConsumeWithdrawals reads user-withdrawn events with the blog's own consumer group and
-// removes that user's comments. It retries quietly until ctx ends, like the Java consumer.
-func ConsumeWithdrawals(ctx context.Context, rdb *redis.Client, svc *Service, every time.Duration) {
+// calls remove for each user, which must be safe to run twice. A user it fails for is tried again
+// next round and does not hold up the others. It goes on until ctx ends, like the Java consumer.
+func ConsumeWithdrawals(ctx context.Context, rdb *redis.Client, remove func(ctx context.Context, userID string) error, every time.Duration) {
 	slog.Info("[ConsumeWithdrawals] 탈퇴 이벤트 소비 시작", "group", withdrawalGroup, "every", every.String())
 	groupReady := false
 	for {
@@ -33,7 +35,7 @@ func ConsumeWithdrawals(ctx context.Context, rdb *redis.Client, svc *Service, ev
 			}
 		}
 		if groupReady {
-			if err := readOnce(ctx, rdb, svc); err != nil && !errors.Is(err, context.Canceled) {
+			if err := readOnce(ctx, rdb, remove); err != nil && !errors.Is(err, context.Canceled) {
 				slog.Warn("[ConsumeWithdrawals] 탈퇴 이벤트 읽기 실패, 다음 주기에 다시 시도", "error", err.Error())
 				if strings.Contains(err.Error(), "NOGROUP") {
 					groupReady = false
@@ -48,35 +50,49 @@ func ConsumeWithdrawals(ctx context.Context, rdb *redis.Client, svc *Service, ev
 	}
 }
 
-func readOnce(ctx context.Context, rdb *redis.Client, svc *Service) error {
-	// "0" first re-reads messages this consumer took but never acknowledged, then ">" reads new ones.
-	for _, start := range []string{"0", ">"} {
-		res, err := rdb.XReadGroup(ctx, &redis.XReadGroupArgs{
-			Group: withdrawalGroup, Consumer: consumerName, Streams: []string{withdrawalStream, start}, Count: 50, Block: -1,
-		}).Result()
-		if errors.Is(err, redis.Nil) {
-			continue
-		}
+// readOnce first re-reads every message this consumer took but never acknowledged, batch by batch
+// from "0", so any number of failing ones cannot hide the ones after them. Then ">" reads new ones.
+func readOnce(ctx context.Context, rdb *redis.Client, remove func(ctx context.Context, userID string) error) error {
+	for start := "0"; start != ""; {
+		last, err := readBatch(ctx, rdb, remove, start)
 		if err != nil {
 			return err
 		}
-		for _, s := range res {
-			for _, m := range s.Messages {
-				userID, _ := m.Values[withdrawalField].(string)
-				if userID != "" {
-					n, err := svc.RemoveUser(ctx, userID)
-					if err != nil {
-						return err
-					}
-					slog.Info("[ConsumeWithdrawals] 탈퇴 회원 댓글 정리", "userId", userID, "comments", n)
+		start = last
+	}
+	_, err := readBatch(ctx, rdb, remove, ">")
+	return err
+}
+
+// readBatch handles one batch after start and returns its last message ID, empty when there was none.
+func readBatch(ctx context.Context, rdb *redis.Client, remove func(ctx context.Context, userID string) error, start string) (string, error) {
+	res, err := rdb.XReadGroup(ctx, &redis.XReadGroupArgs{
+		Group: withdrawalGroup, Consumer: consumerName, Streams: []string{withdrawalStream, start}, Count: withdrawalBatch, Block: -1,
+	}).Result()
+	if errors.Is(err, redis.Nil) {
+		return "", nil
+	}
+	if err != nil {
+		return "", err
+	}
+	last := ""
+	for _, s := range res {
+		for _, m := range s.Messages {
+			last = m.ID
+			userID, _ := m.Values[withdrawalField].(string)
+			if userID != "" {
+				if err := remove(ctx, userID); err != nil {
+					/* Left unacknowledged: the read from "0" picks it up next round. The others go on. */
+					slog.Error("[ConsumeWithdrawals] 탈퇴 회원 데이터 정리 실패, 다음 주기에 다시 시도", "userId", userID, "error", err.Error())
+					continue
 				}
-				if err := rdb.XAck(ctx, withdrawalStream, withdrawalGroup, m.ID).Err(); err != nil {
-					return err
-				}
+			}
+			if err := rdb.XAck(ctx, withdrawalStream, withdrawalGroup, m.ID).Err(); err != nil {
+				return "", err
 			}
 		}
 	}
-	return nil
+	return last, nil
 }
 
 // ForgetOldIPsDaily clears expired IP hashes now and then once a day.

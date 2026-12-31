@@ -10,6 +10,7 @@ import (
 	"io/fs"
 	"log/slog"
 	"os"
+	"strings"
 
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/jackc/pgx/v5/stdlib"
@@ -35,6 +36,8 @@ type Config struct {
 	// BlogDraftRepo is the GitHub repository (owner/name) whose merged PRs' blog draft comments
 	// the service saves as DRAFT posts. Empty turns the import off: local stack, CI and tests.
 	BlogDraftRepo string
+	// ReportUserIDs are the only users who may save work reports. Empty means nobody.
+	ReportUserIDs []string
 }
 
 // LoadConfig reads the environment, with local defaults for everything that is not secret.
@@ -50,7 +53,19 @@ func LoadConfig() Config {
 		IPHashSecret:  os.Getenv("IP_HASH_SECRET"),
 		BlogWebURL:    env("BLOG_WEB_URL", "https://blog.zemnnni.com"),
 		BlogDraftRepo: os.Getenv("BLOG_DRAFT_REPO"),
+		ReportUserIDs: list(os.Getenv("REPORT_USER_IDS")),
 	}
+}
+
+// list splits a comma-separated value, without the spaces around each part and the empty parts.
+func list(s string) []string {
+	var out []string
+	for part := range strings.SplitSeq(s, ",") {
+		if part = strings.TrimSpace(part); part != "" {
+			out = append(out, part)
+		}
+	}
+	return out
 }
 
 func env(key, fallback string) string {
