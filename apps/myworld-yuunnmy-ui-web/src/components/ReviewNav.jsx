@@ -9,7 +9,7 @@
 import { createContext, useCallback, useContext, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { ScrollFade, useMediaQuery } from '@myworld/ui-common';
-import { foldEntries, panelHeight, pickSection } from '../lib/reviewNav.js';
+import { foldEntries, panelHeight, peekHeight, pickSection, watchPerson } from '../lib/reviewNav.js';
 import { draftPath, reviewPath } from '../lib/review.js';
 import { Link } from '../router.jsx';
 
@@ -44,7 +44,7 @@ export function NavSlot() {
 
 /*
  * 입력 칸으로 가기와 지금 보는 칸. titleOf(key)는 그 칸의 제목 요소, onOpen(key)는 접어 둔 칸을 펴는 일.
- * settled가 바뀌면(늦게 온 목록이 위쪽 칸의 높이를 바꿨으면) 포커스가 아직 그 제목에 있을 때만 다시 맞춘다
+ * settled가 바뀌면(늦게 온 목록이 위쪽 칸의 높이를 바꿨으면) 그 사이 사람이 스크롤하거나 누르거나 키보드를 쓰지 않았고 포커스가 아직 그 제목에 있을 때만 다시 맞춘다
  */
 export function useSections({ location, ready, settled, keys, titleOf, onOpen }) {
   const { setSpot, placed } = useContext(NavContext);
@@ -62,13 +62,16 @@ export function useSections({ location, ready, settled, keys, titleOf, onOpen })
   }, [setSpot]);
 
   const went = useRef(null); /* 마지막으로 옮겨 간 주소 */
+  const acted = useRef(false); /* 옮겨 간 뒤 사람이 스크롤하거나 누르거나 키보드를 썼다 */
+  useEffect(() => watchPerson(window, () => { acted.current = true; }, () => kept.current.y), []);
   const spot = location.hash.slice(1);
   useEffect(() => {
     const title = ready && placed && spot ? live.current.titleOf(spot) : null;
-    if (!title || (went.current === location && document.activeElement !== title)) return undefined;
+    if (!title || (went.current === location && (acted.current || document.activeElement !== title))) return undefined;
     const go = () => {
       if (went.current !== location) live.current.onOpen?.(spot);
       went.current = location;
+      acted.current = false;
       title.focus({ preventScroll: true });
       title.closest('.card').scrollIntoView({ block: 'start' });
       kept.current = { key: spot, y: window.scrollY };
@@ -113,7 +116,8 @@ function NavState({ state }) {
 const fieldPath = (reviewId, key) => `${reviewId ? reviewPath(reviewId) : '/reviews/new'}#${key}`;
 const hereIf = (on) => (on ? 'location' : undefined);
 
-function DraftLinks({ nav, reviewId, version, onPicked }) {
+/* onGo는 어느 줄로든 옮겨 간 뒤에 부른다. 떠나기 확인에서 멈추면 부르지 않는다 */
+function DraftLinks({ nav, reviewId, version, onPicked, onGo }) {
   const [open, setOpen] = useState(false);
   if (!nav.drafts) return null;
   const { shown } = foldEntries(nav.drafts, { open, current: version });
@@ -122,11 +126,11 @@ function DraftLinks({ nav, reviewId, version, onPicked }) {
     <>
       <ul className="nav-list">
         {nav.run && (
-          <li><Link to={fieldPath(reviewId, 'drafts')} className="nav-link"><span className="nav-label">새 초안</span><NavState state={nav.run} /></Link></li>
+          <li><Link to={fieldPath(reviewId, 'drafts')} className="nav-link" onGo={onGo}><span className="nav-label">새 초안</span><NavState state={nav.run} /></Link></li>
         )}
         {shown.map((d) => (
           <li key={d.version}>
-            <Link to={draftPath(reviewId, d.version)} className="nav-link" onGo={onPicked} aria-current={d.version === version ? 'page' : undefined}>
+            <Link to={draftPath(reviewId, d.version)} className="nav-link" onGo={() => { onPicked(); onGo?.(); }} aria-current={d.version === version ? 'page' : undefined}>
               <span className="nav-label">{d.label}</span><NavState state={d.state} />
               {d.note && <>{' '}<span className="nav-note">{d.note}</span></>}
             </Link>
@@ -203,9 +207,22 @@ function StripDrafts({ nav, reviewId, version, spot, open, setOpen, panelId, onP
   );
 }
 
+/* 목록 글줄마다의 가운데 자리(목록 내용의 위에서) */
+function lineCenters(panel) {
+  const top = panel.getBoundingClientRect().top - panel.scrollTop;
+  const range = document.createRange();
+  const walker = document.createTreeWalker(panel, NodeFilter.SHOW_TEXT);
+  const centers = [];
+  for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+    range.selectNodeContents(node);
+    for (const rect of range.getClientRects()) centers.push(rect.top + rect.height / 2 - top);
+  }
+  return centers;
+}
+
 /*
  * 펼친 목록의 마지막 줄까지 아래 고정 바 위에서 보이게 한다. 메뉴 줄이 아직 제목 아래에 있으면 머리 아래에 붙을 때까지 화면을 올리고,
- * 목록 높이는 남은 자리만큼으로 한다. 바의 높이는 scroll-padding(lib/scrollPadding.js)에서 읽고, 화면이나 바가 바뀌면 다시 잰다
+ * 목록 높이는 남은 자리만큼으로 한다. 넘치면 글줄 가운데에서 끊는다(peekHeight). 바의 높이는 scroll-padding(lib/scrollPadding.js)에서 읽고, 화면이나 바가 바뀌면 다시 잰다
  */
 function useRoomyPanel(ref, open) {
   useLayoutEffect(() => {
@@ -213,15 +230,22 @@ function useRoomyPanel(ref, open) {
     const strip = ref.current;
     const root = document.documentElement;
     const header = document.querySelector('.app-header');
+    const panel = strip.querySelector('.strip-panel');
     const fit = () => {
       const height = panelHeight({ top: strip.getBoundingClientRect().bottom, viewport: window.innerHeight, bar: parseFloat(root.style.scrollPaddingBottom) || 0 });
-      strip.querySelector('.strip-panel').style.maxHeight = `${height}px`;
+      const at = panel.scrollTop;
+      panel.style.maxHeight = `${height}px`;
+      const border = panel.offsetHeight - panel.clientHeight;
+      const cut = peekHeight({ lines: lineCenters(panel), max: height - border, full: panel.scrollHeight });
+      panel.style.maxHeight = `${cut + border}px`;
+      panel.scrollTop = at;
     };
     const above = strip.getBoundingClientRect().top - (header?.getBoundingClientRect().bottom ?? 0);
     if (above > 0) window.scrollBy({ top: above, behavior: 'instant' });
     fit();
     const watcher = new MutationObserver(fit);
     watcher.observe(root, { attributes: true, attributeFilter: ['style'] });
+    watcher.observe(panel, { childList: true, subtree: true });
     window.addEventListener('resize', fit);
     window.addEventListener('scroll', fit, { passive: true });
     return () => {
@@ -268,15 +292,16 @@ function StripNav({ nav, reviewId, version, spot, onPicked }) {
         )}
         {nav.fields.map((f) => (
           <li key={f.key}>
-            <Link to={fieldPath(reviewId, f.key)} className="strip-link" aria-current={hereIf(spot === f.key)}>
+            <Link to={fieldPath(reviewId, f.key)} className="strip-link" onGo={() => setOpen(false)} aria-current={hereIf(spot === f.key)}>
               <span>{f.short}{f.count && ` ${f.count}`}</span><NavState state={f.state} />
             </Link>
           </li>
         ))}
       </ScrollFade>
       {open && (
-        <div className="strip-panel" id={panelId} role="group" aria-label="초안 고르기" onClick={(e) => { if (e.target.closest('a')) setOpen(false); }}>
-          <DraftLinks nav={nav} reviewId={reviewId} version={version} onPicked={onPicked} />
+        /* 지금 보는 초안을 누르면 옮길 곳이 없어 onGo가 없다. 목록만 닫는다 */
+        <div className="strip-panel" id={panelId} role="group" aria-label="초안 고르기" onClick={(e) => { if (e.target.closest('a[aria-current="page"]')) setOpen(false); }}>
+          <DraftLinks nav={nav} reviewId={reviewId} version={version} onPicked={onPicked} onGo={() => setOpen(false)} />
         </div>
       )}
     </nav>

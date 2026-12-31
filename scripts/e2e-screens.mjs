@@ -3413,6 +3413,12 @@ const APPS = {
         actions: [...OPEN_NAV, { css: '.strip-drafts' }, { lastClear: ['.strip-panel', '.action-bar'] }, { css: '.strip-panel .nav-more' }, { lastClear: ['.strip-panel', '.action-bar'] },
           { css: '.strip-panel a:has-text("1번째 초안")' }, { wait: 800 }, { focusedOn: DRAFT_TITLE(1) }, { back: true }, { wait: 800 }, { css: '.strip-drafts' }],
       })),
+      /* 펼친 목록의 끝은 반쯤 걸치고(글자 200%도), 펼친 채 다른 칸을 누르면 목록을 닫고 그 칸으로 간다(T-40dz) */
+      ...[[844, 390, []], [390, 844, []], [844, 390, [YUUNNMY_BIG_TEXT]], [390, 844, [YUUNNMY_BIG_TEXT]]].map(([width, height, big]) => ({
+        name: `nav-strip-peek-${width}x${height}${big.length ? '-large-text' : ''}`, seed: true, only: 'mobile', width, height, fulfill: [...NAV_FULFILL(7), ...big],
+        actions: [...OPEN_NAV, { css: '.strip-drafts' }, { wait: 300 }, { peek: '.strip-panel' }, { css: '.strip-link:has-text("컨셉")' }, { wait: 1000 },
+          { focusedOn: '[id$="conceptId-label"]' }, { css: '.review-strip:not(:has(.strip-panel))', shown: true }],
+      })),
       /* # 주소로 바로 열어도 붙은 메뉴 줄이 칸 제목을 가리지 않는다 */
       {
         name: 'nav-strip-hash', path: `/reviews/${NAV_REVIEW.reviewId}`, hash: '#concept', only: 'mobile', fulfill: [...NAV_FULFILL(7), { match: /\/api\/v1\/yuunnmy\/review\/reviews\/01JFAKENAVREVIEW0000000001$/, method: 'GET', data: NAV_REVIEW }],
@@ -3427,10 +3433,11 @@ const APPS = {
       /* 만드는 중과 실패는 메뉴와 맨 위의 초안 칸에 글로 */
       { name: 'nav-drafting', seed: true, only: 'mobile', width: 1280, fulfill: NAV_FULFILL(1, { review: { draftingYn: 'Y' } }), actions: [...OPEN_NAV, { css: '.review-nav .nav-state:text-is("만드는 중")', shown: true }] },
       { name: 'nav-failed', seed: true, only: 'mobile', fulfill: NAV_FULFILL(0, { review: { draftError: '지어낸 실패 까닭' } }), actions: [...OPEN_NAV, { css: '.review-strip .nav-state:text-is("실패")', shown: true }] },
-      /* 저장하지 않은 내용: 칸을 옮길 때는 묻지 않고, 초안으로 갈 때 묻는다(장면은 확인 창을 "취소"로 닫는다) */
+      /* 저장하지 않은 내용: 칸을 옮길 때는 묻지 않고, 초안이나 목록으로 갈 때 묻는다(장면은 확인 창을 "취소"로 닫는다) */
       {
         name: 'nav-unsaved', seed: true, only: 'mobile', width: 1280, fulfill: NAV_FULFILL(2),
-        actions: [...OPEN_NAV, { fill: [POINT_1, '지어낸 고친 포인트'] }, { css: NAV_LINK('추가 요청') }, { wait: 300 }, NAV_HERE('추가 요청'), { css: NAV_LINK('2번째 초안') }, { wait: 500 }, { valueIs: [POINT_1, '지어낸 고친 포인트'] }],
+        actions: [...OPEN_NAV, { fill: [POINT_1, '지어낸 고친 포인트'] }, { css: NAV_LINK('추가 요청') }, { wait: 300 }, NAV_HERE('추가 요청'), { css: NAV_LINK('2번째 초안') }, { wait: 500 }, { valueIs: [POINT_1, '지어낸 고친 포인트'] },
+          { css: '.back-link' }, { wait: 500 }, { valueIs: [POINT_1, '지어낸 고친 포인트'] }],
       },
       /* 올리는 중에 초안으로 옮겨도 남은 사진까지 끝까지 올라간다 */
       {
@@ -4872,6 +4879,22 @@ async function expectLastClear(page, list, bar) {
   if (!at.clear) throw new Error(`${list} 의 마지막 줄이 가려졌다: 끝 ${at.bottom}, ${bar} 위쪽 ${at.bar}, 화면 ${at.height}`);
 }
 
+/* 넘치는 목록은 마지막에 보이는 글줄이 반쯤 걸쳐야 더 있는 줄 안다(T-40dz) */
+async function expectPeek(page, list) {
+  const at = await page.locator(list).first().evaluate((el) => {
+    const edge = el.getBoundingClientRect().bottom - (el.offsetHeight - el.clientHeight);
+    const range = document.createRange();
+    const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+    const seen = [];
+    for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+      range.selectNodeContents(node);
+      for (const r of range.getClientRects()) if (r.top < edge && r.bottom > edge) seen.push(Math.round(((edge - r.top) / r.height) * 100));
+    }
+    return { over: el.scrollHeight > el.clientHeight + 1, seen };
+  });
+  if (at.over && !at.seen.some((percent) => percent >= 25 && percent <= 75)) throw new Error(`${list} 가 줄 끝에서 끊겼다: 걸친 글줄 ${JSON.stringify(at.seen)}`);
+}
+
 async function expectBelow(page, css, over) {
   const [top, bottom] = await Promise.all([page.locator(css).first().evaluate((el) => el.getBoundingClientRect().top), page.locator(over).first().evaluate((el) => el.getBoundingClientRect().bottom)]);
   if (top < bottom) throw new Error(`${css} 가 ${over} 에 ${Math.round(bottom - top)}px 가려졌다`);
@@ -5157,6 +5180,7 @@ async function act(page, a, variant) {
   if (a.fitsWidth) return expectFitsWidth(page);
   if (a.lastClear) return expectLastClear(page, a.lastClear[0], a.lastClear[1]);
   if (a.below) return expectBelow(page, a.below[0], a.below[1]);
+  if (a.peek) return expectPeek(page, a.peek);
   if (a.clearOf) return expectClearOf(page, a.clearOf[0], a.clearOf[1]);
   if (a.tabClear) return expectTabClear(page, a.tabClear);
   if (a.scroll !== undefined) {

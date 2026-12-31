@@ -57,8 +57,9 @@ import { Notice } from './Notice.jsx';
 import { PhotoPlan } from './PhotoPlan.jsx';
 import { NavSlot, useFocusPicked, useIsNavNarrow, useReviewNav } from './ReviewNav.jsx';
 import { useDraftPolling } from './useDraftPolling.js';
-import { confirmDropUploads, useSendUploads, useUnloadWarning } from './useSendUploads.js';
+import { dropUploadsAsk, useSendUploads, useUnloadWarning } from './useSendUploads.js';
 import { useUploads } from './useUploads.js';
+import { uploads } from '../lib/uploadStore.js';
 
 function WebInfo({ view }) {
   if (!view.searched && view.facts.length === 0) return null;
@@ -268,7 +269,7 @@ function DraftEditor({ draft, vlog, photos, accessToken, onCancel, onSave, onDir
   const dirty = useRef(false);
   const markDirty = () => { if (!dirty.current) onDirty(true); dirty.current = true; };
 
-  useEffect(() => setLeaveGuard(() => !dirty.current || window.confirm('고친 내용을 저장하지 않고 나갈까요?')), []);
+  useEffect(() => setLeaveGuard(() => (dirty.current ? { text: '고친 내용을 저장하지 않고 나갈까요?', why: '고친 내용이 사라져요.' } : null)), []);
 
   useEffect(() => {
     if (!focusKey.current) return;
@@ -551,8 +552,8 @@ export function DraftPage({ reviews, accessToken, reviewId, version }) {
       return { ...d, review: { ...d.review, photos: [...had, ...photos.filter((p) => !had.some((h) => h.photoId === p.photoId))] } };
     })).catch(() => {});
   }, [ready, progress, reviews, reviewId]);
-  useEffect(() => setLeaveGuard((to) => parseRoute(to).id === reviewId || confirmDropUploads(reviewId)), [reviewId]);
-  useUnloadWarning(sum.active);
+  useEffect(() => setLeaveGuard((to) => (parseRoute(to).id === reviewId ? null : dropUploadsAsk(reviewId))), [reviewId]);
+  useUnloadWarning(sum.active || (editing && dirty));
 
   const form = useMemo(() => formFromReview(data?.review), [data?.review]);
   useReviewNav(data && {
@@ -618,7 +619,7 @@ export function DraftPage({ reviews, accessToken, reviewId, version }) {
     setConfirmBusy(true);
     setConfirmError(null);
     try {
-      await reviews.confirmDraft(reviewId, version);
+      await uploads.dropDraftAfter(reviewId, () => reviews.confirmDraft(reviewId, version));
       setConfirming(false);
       await load();
       setNotice(`이 초안으로 확정했어요. 이제 ${isVlog(data?.review) ? `vlog 전체(${DAY_WHAT}` : '리뷰 전체(포인트'}·사진·초안)가 읽기 전용이에요.`);
@@ -641,7 +642,7 @@ export function DraftPage({ reviews, accessToken, reviewId, version }) {
         setReviseError({ local: true, message: held });
         return false;
       }
-      const review = await reviews.reviseDraft(reviewId, version, body);
+      const review = await uploads.dropDraftAfter(reviewId, () => reviews.reviseDraft(reviewId, version, body));
       setEditing(false);
       setNotice('');
       sent.current = true;

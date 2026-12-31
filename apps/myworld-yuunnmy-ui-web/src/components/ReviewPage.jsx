@@ -6,7 +6,7 @@
  *        "초안 만들기"는 바뀐 칸을 저장하고, 사진이 다 올라간 뒤 초안을 시작한다(실패한 사진이 있으면 멈추고 알린다).
  *        시작하면 기다리게 하지 않는다(T-40bh): "다른 일 하셔도 돼요" 안내만 두고, 끝나면 이 화면에서는 초안 목록과 "초안 보기" 링크를,
  *        목록에서는 "초안 완료" 배지를 보인다. 초안 목록 줄마다 그 초안의 비용 합계 한 줄(usageTotal).
- *        사진을 올리는 중에 떠나면 묻는다. 확정 뒤 상태(CONFIRMED·SAVED·PUBLISHED, isLocked)의 리뷰는 모두 읽기 전용이고 안내를 보인다.
+ *        저장하지 않은 고침이 있거나 사진을 올리는 중에 떠나면 한 창으로 묻고, 새로 고침·창 닫기는 브라우저가 묻는다. 확정 뒤 상태(CONFIRMED·SAVED·PUBLISHED, isLocked)의 리뷰는 모두 읽기 전용이고 안내를 보인다.
  *        직접 적는 위치 칸은 없다(T-40an). 예전 리뷰에 위치가 있으면 읽기 글로 보이고 "지우기" 뒤 저장하면 PATCH location: ""로 지운다.
  *        협찬은 "협찬 코드(있으면 붙여 넣기)" 여러 줄 칸 하나다(T-40bo). 협찬 여부·협찬처·협찬 문구는 없고, 코드가 있으면 협찬 리뷰다.
  *        관리자가 사이트 템플릿을 등록했으면 "협찬 없음 / 사이트들 / 직접 붙여 넣기"를 고르고, 사이트면 더 넣을 것이 없다(T-139b, SponsorField).
@@ -64,7 +64,7 @@ import {
   SPONSOR_CODE_HINT, SPONSOR_CODE_LABEL, SPONSOR_CODE_LIMIT, SPONSOR_NONE, SPONSOR_PASTE, applySponsorChoice, codeLength, showsSponsorChoice, sponsorChoice, sponsorCodeSummaryText, sponsorOptions,
 } from '../lib/sponsors.js';
 import { useDraftPolling } from './useDraftPolling.js';
-import { confirmDropUploads, useSendUploads, useUnloadWarning } from './useSendUploads.js';
+import { dropUploadsAsk, useSendUploads, useUnloadWarning } from './useSendUploads.js';
 import { useUploads } from './useUploads.js';
 import { DAY_WHAT, NEXT_PLACE_TEXT, POST_TYPES, UNPICKED_QUERY_TEXT, afterHeadRemoved, editHead, hasUnpickedQuery, headSlot, isVlog, postTypeLabel, switchPostType } from '../lib/vlog.js';
 import { cleanMenus } from '../lib/menus.js';
@@ -647,25 +647,28 @@ export function ReviewPage({ reviews: api, accessToken, reviewId, location }) {
     if ((drafts?.[0]?.version ?? 0) < latest) reviews.drafts(reviewId).then((d) => setDrafts(d ?? [])).catch(() => {});
   }, [latest]);
 
-  /* 떠나기 확인: 사진을 올리는 중, 또는 새 리뷰에 적거나 고른 것이 있으면. 이 리뷰의 초안으로 갈 때는 올리기가 이어지므로 저장하지 않은 내용만 본다 */
+  /* 떠나기 확인: 저장하지 않은 고침, 사진을 올리는 중, 새 리뷰에 적거나 고른 것. 이 리뷰의 초안으로 갈 때는 올리기가 이어지므로 고침만 본다 */
   const dirtyNew = isNew && (isTouched(form) || upload.queue.length > 0);
   const guardRef = useRef({});
   guardRef.current = { dirtyNew, late, unsaved };
   useEffect(() => setLeaveGuard((to) => {
     const { dirtyNew: dirty, late: unsure, unsaved: left } = guardRef.current;
     if (!isNew) {
-      if (parseRoute(to).id !== reviewId) return confirmDropUploads(reviewId);
-      return !left || window.confirm('저장하지 않은 내용이 있어요. 떠나면 사라져요. 떠날까요?');
+      return [
+        left ? { text: '저장하지 않은 내용이 있어요. 떠나면 사라져요. 떠날까요?', why: '고친 내용이 사라져요.' } : null,
+        parseRoute(to).id === reviewId ? null : dropUploadsAsk(reviewId),
+      ];
     }
-    if (dirty) {
-      if (!window.confirm(unsure ? '새 리뷰가 저장됐는지 아직 몰라요. 떠나면 고른 사진은 올리지 않아요. 떠날까요?' : '저장하지 않은 새 리뷰가 있어요. 떠날까요?')) return false;
-      uploads.dropWaiting(NEW_QUEUE);
-      uploads.setAutoDraft(NEW_QUEUE, false);
-      return true;
-    }
-    return true;
+    if (!dirty) return null;
+    return {
+      text: unsure ? '새 리뷰가 저장됐는지 아직 몰라요. 떠나면 고른 사진은 올리지 않아요. 떠날까요?' : '저장하지 않은 새 리뷰가 있어요. 떠날까요?',
+      leave: () => {
+        uploads.dropWaiting(NEW_QUEUE);
+        uploads.setAutoDraft(NEW_QUEUE, false);
+      },
+    };
   }), [isNew, reviewId]);
-  useUnloadWarning((sum.active && !isNew) || dirtyNew);
+  useUnloadWarning((sum.active && !isNew) || dirtyNew || unsaved);
 
   /* 메뉴에 보일 초안과 칸 */
   const hasSponsor = sponsorChoice(form) !== SPONSOR_NONE;
@@ -833,7 +836,7 @@ export function ReviewPage({ reviews: api, accessToken, reviewId, location }) {
    * 저장하지 않은 글이 있으면 쓰다 만 글일 수 있어 대신 저장하지 않고 거둔다
    */
   useEffect(() => {
-    if (isNew || !review || !upload.autoDraft || sum.active || busy || unread) return;
+    if (isNew || !review || !upload.autoDraft || upload.deciding || sum.active || busy || unread) return;
     uploads.setAutoDraft(reviewId, false);
     if (sum.failed > 0) {
       setMessage('');
@@ -847,7 +850,7 @@ export function ReviewPage({ reviews: api, accessToken, reviewId, location }) {
     }
     setBusy('draft');
     begin(() => startWhenSaved(Date.now()));
-  }, [isNew, review?.reviewId, upload.autoDraft, sum.active, sum.failed, busy, unread]);
+  }, [isNew, review?.reviewId, upload.autoDraft, upload.deciding, sum.active, sum.failed, busy, unread]);
 
   /* 오류 중 화면에서 가장 위 칸으로 포커스. 그런 칸이 없으면 fallback이면 첫 입력 칸으로. 옮겼으면 true */
   const focusError = (found, { fallback = true } = {}) => {
