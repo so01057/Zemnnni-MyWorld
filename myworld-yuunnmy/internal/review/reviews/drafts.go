@@ -204,15 +204,15 @@ func (s *Service) build(ctx context.Context, id string, guide Guide, rec *llm.Re
 		return 0, err
 	}
 	res.Report.PhotoAnalysis = &analysis
-	return s.saveDraft(ctx, id, guide, concept, res, nil, rec)
+	return s.saveDraft(ctx, guide, concept, b, res, Draft{ReviewID: id}, rec)
 }
 
 /*
 buildFeedback writes the next version of draft version from the owner's feedback. The draft is
 read again here, so an edit the owner saved before the run started is what the writer rewrites. The
 feedbacks that led to it (feedbackChain) and the newest version go with the run. The new version
-keeps the draft's tags unless the feedback changes them (compose.RunFeedback), and its cover while
-the new blocks still use that photo.
+keeps the draft's tags unless the feedback changes them (compose.RunFeedback), and its cover as
+nextCover says.
 */
 func (s *Service) buildFeedback(ctx context.Context, id string, guide Guide, version int, feedback string, rec *llm.Recorder) (int, error) {
 	d, err := s.store.Draft(ctx, id, version)
@@ -243,11 +243,7 @@ func (s *Service) buildFeedback(ctx context.Context, id string, guide Guide, ver
 		return 0, err
 	}
 	res.Report.PhotoAnalysis = &analysis
-	photos, err := s.photos(ctx, id)
-	if err != nil {
-		return 0, err
-	}
-	return s.saveDraft(ctx, id, guide, concept, res, keptCover(d.CoverPhotoID, photos, res.Doc.Blocks), rec)
+	return s.saveDraft(ctx, guide, concept, b, res, *d, rec)
 }
 
 // MaxFeedbackHops is the most versions feedbackChain walks back.
@@ -353,18 +349,28 @@ func (s *Service) failedUsage(ctx context.Context, id string) *llm.UsageReport {
 	return &u
 }
 
-/* saveDraft stores a finished generation as the review's next DRAFT version, with its tags and cover (nil on a first draft). */
-func (s *Service) saveDraft(ctx context.Context, id string, guide Guide, concept *blocks.Concept, res compose.Result, cover *string,
+/*
+saveDraft stores a finished generation as the review's next DRAFT version, with its tags and its
+cover (nextCover). base is the version it was rewritten from, with only the review's id on a first draft.
+*/
+func (s *Service) saveDraft(ctx context.Context, guide Guide, concept *blocks.Concept, b blocks.Brief, res compose.Result, base Draft,
 	rec *llm.Recorder) (int, error) {
+	id := base.ReviewID
 	usage := rec.Usage()
 	res.Report.Usage = &usage
 	slog.InfoContext(ctx, "[Service] 초안 호출 비용", "reviewId", id, "calls", len(usage.Calls), "apiUsd", usage.Total.APIUSD,
 		"apiEquivUsd", usage.Total.APIEquivUSD, "unpricedCalls", usage.Total.UnpricedCalls)
 	saveCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
 	defer cancel()
+	photos, err := s.photos(saveCtx, id)
+	if err != nil {
+		return 0, err
+	}
+	cover := nextCover(base.cover(), b.Vlog(), res.MainMenu, b.Menus, photos, res.Doc.Blocks)
+	slog.InfoContext(ctx, "[Service] 초안 대표사진", "reviewId", id, "auto", cover.auto())
 	return s.store.SaveDraft(saveCtx, Draft{ReviewID: id, Status: DraftDraft, Title: res.Doc.Title, Blocks: res.Doc.Blocks,
 		Report: &res.Report, Rounds: res.Report.Rounds, StyleGuideVersion: guide.Version, ConceptID: &concept.ID, Tags: res.Tags,
-		CoverPhotoID: cover}, generatorActor)
+		CoverPhotoID: cover.PhotoID, AutoCoverPhotoID: cover.Auto}, generatorActor)
 }
 
 /*
@@ -551,8 +557,8 @@ HTML is cleaned, the sponsor code stays first, and an image block must be one of
 photos. A draft that fails those answers REVIEW019 and is not saved; unused photos and removed
 formatting are only reported. Tags and the cover change only when the body has their key: tags
 that are not 0 to blocks.MaxTags clean ones answer 400 errors.tags, and a cover that is not one of
-the review's photos the edited blocks use 400 errors.coverPhotoId. A kept cover the edit took out
-of the blocks becomes null.
+the review's photos the edited blocks use 400 errors.coverPhotoId. editedCover says what the cover
+and who decided it become.
 */
 func (s *Service) UpdateDraft(ctx context.Context, a Actor, id string, version int, in DraftInput) (Draft, error) {
 	r, err := s.editable(ctx, a, id)
@@ -598,10 +604,8 @@ func (s *Service) UpdateDraft(ctx context.Context, a Actor, id string, version i
 	if setTags {
 		d.Tags = tags
 	}
-	if setCover {
-		d.CoverPhotoID = cover
-	}
-	d.CoverPhotoID = keptCover(d.CoverPhotoID, photos, doc.Blocks)
+	next := editedCover(d.cover(), cover, setCover, photos, doc.Blocks)
+	d.CoverPhotoID, d.AutoCoverPhotoID = next.PhotoID, next.Auto
 	d.Title, d.Blocks, d.Report = doc.Title, doc.Blocks, &rep
 	if err := s.store.UpdateDraft(ctx, *d, a.ID); err != nil {
 		return Draft{}, err

@@ -398,12 +398,14 @@ type WebReport struct {
 
 /*
 Result is a finished generation. Tags are the draft's suggested tags (blocks.SuggestTags), never
-nil; they are not blocks, so no check, length or fix round reads them.
+nil; they are not blocks, so no check, length or fix round reads them. MainMenu is the dish the
+writer called the main one, as it wrote it, empty when it named none; no fix round changes it.
 */
 type Result struct {
-	Doc    blocks.Document
-	Report Report
-	Tags   []string
+	Doc      blocks.Document
+	Report   Report
+	Tags     []string
+	MainMenu string `json:",omitempty"`
 }
 
 // Run writes, reviews and fixes one draft.
@@ -429,6 +431,7 @@ func Run(ctx context.Context, w *writer.Writer, e *editor.Editor, b blocks.Brief
 	}
 	res, err := rounds(ctx, w, e, b, out, rep)
 	res.Tags = blocks.SuggestTags(out.Tags, b.TagFacts())
+	res.MainMenu = out.MainMenu
 	return res, err
 }
 
@@ -493,6 +496,7 @@ func RunFeedback(ctx context.Context, w *writer.Writer, e *editor.Editor, b bloc
 	addBackend(&rep, out.Backend)
 	b.WebFacts = rep.Web.Facts
 	res, err := rounds(ctx, w, e, b, out, rep)
+	res.MainMenu = out.MainMenu
 	res.Tags = append([]string{}, fb.Tags...)
 	if len(out.Tags) > 0 {
 		res.Tags = blocks.SuggestRewrittenTags(out.Tags, fb.Tags, b.TagFacts())

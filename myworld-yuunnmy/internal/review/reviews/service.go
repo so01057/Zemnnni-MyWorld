@@ -215,11 +215,13 @@ type Draft struct {
 	// Tags are the post's tags (T-40da), never blocks: suggested by the writer and the server
 	// (blocks.SuggestTags) or the owner's own, [] on a draft made before them.
 	Tags []string `json:"tags"`
-	// CoverPhotoID is the photo the owner picked as the post's cover, one the draft's blocks use;
-	// null leaves it to the blog.
-	CoverPhotoID *string   `json:"coverPhotoId"`
-	CreatedAt    time.Time `json:"createdAt"`
-	ModifiedAt   time.Time `json:"modifiedAt"`
+	// CoverPhotoID is the post's cover photo, one the draft's blocks use; null leaves it to the blog.
+	CoverPhotoID *string `json:"coverPhotoId"`
+	// AutoCoverPhotoID is the photo the server picked as the cover, or the one the owner took off
+	// (T-40dw). The API gives coverBy instead, read from the two (coverPick.by).
+	AutoCoverPhotoID *string   `json:"-"`
+	CreatedAt        time.Time `json:"createdAt"`
+	ModifiedAt       time.Time `json:"modifiedAt"`
 }
 
 // FeedbackSummaryChars is how much of the owner's feedback a version's summary keeps.
