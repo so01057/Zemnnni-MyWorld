@@ -1308,7 +1308,7 @@ const FAKE_DRAFT_UNREVIEWED_PASSED = {
   },
 };
 const OPEN_DRAFT_1 = [{ click: '가상 국수집' }, { click: '1번째 초안' }, { wait: 800 }];
-/* 리뷰 메뉴(T-40dr): 초안이 count개인 리뷰. review는 리뷰 응답에 덮어쓸 값, last는 마지막 초안의 값 */
+/* 리뷰 메뉴(T-40dr): 초안이 count개인 리뷰. review는 리뷰 응답에 덮어쓸 값이나 route로 그것을 만드는 함수, last는 마지막 초안의 값 */
 const NAV_FULFILL = (count, { review = {}, last = {} } = {}) => {
   const list = Array.from({ length: count }, (_, i) => ({
     version: count - i, status: 'DRAFT', title: `지어낸 ${count - i}번째 제목`, rounds: 1,
@@ -1321,7 +1321,7 @@ const NAV_FULFILL = (count, { review = {}, last = {} } = {}) => {
       match: /\/api\/v1\/yuunnmy\/review\/reviews\/[^/]+$/, method: 'GET',
       respond: async (route) => {
         const read = await reviewJson(route);
-        Object.assign(read.review, { latestDraftVersion: count || null, status: count ? 'DRAFTED' : 'UPLOADED', draftingYn: 'N', draftError: null }, review);
+        Object.assign(read.review, { latestDraftVersion: count || null, status: count ? 'DRAFTED' : 'UPLOADED', draftingYn: 'N', draftError: null }, typeof review === 'function' ? review(route) : review);
         return route.fulfill({ response: read.res, json: read.json });
       },
     },
@@ -1339,14 +1339,29 @@ const NAV_REVIEW = {
   reviewId: '01JFAKENAVREVIEW0000000001', storeName: '가상 국수집', category: '맛집', status: 'DRAFTED', draftingYn: 'N', draftError: null, latestDraftVersion: 7,
   menus: [{ name: '가상 국수', price: null }], points: ['지어낸 포인트'], conceptId: null, extraRequest: null, photos: [], createdAt: '2026-12-19T10:00:00+09:00',
 };
-/* 사진 한 장이 2.5초 걸려 올라간다. 올리는 것은 진짜 서버다 */
-const SLOW_PHOTO = {
-  match: /\/reviews\/[^/]+\/photos$/, method: 'POST',
-  respond: async (route) => {
-    await new Promise((r) => { setTimeout(r, 2500); });
-    return route.fallback();
-  },
+/*
+ * 사진 한 장이 2.5초 걸려 올라간다. 처음에는 사진이 없다. 시드 리뷰는 다른 장면과 다른 테마가 함께 쓰므로 올린 사진을 서버에 남기지 않고 page마다 따로 센다
+ */
+const navPhotos = new WeakMap(); /* page → 올라간 사진 */
+const navPhotosOf = (route) => {
+  const page = pageOf(route);
+  if (!navPhotos.has(page)) navPhotos.set(page, []);
+  return navPhotos.get(page);
 };
+const NAV_UPLOADS = (count) => [
+  ...NAV_FULFILL(count, { review: (route) => ({ photos: navPhotosOf(route) }) }),
+  { match: /\/api\/v1\/yuunnmy\/fake-photo$/, method: 'GET', respond: (route) => route.fulfill({ contentType: 'image/png', body: solidPng([94, 53, 177]) }) },
+  {
+    match: /\/reviews\/[^/]+\/photos$/, method: 'POST',
+    respond: async (route) => {
+      await new Promise((done) => { setTimeout(done, 2500); });
+      const photos = navPhotosOf(route);
+      const n = photos.length + 1;
+      photos.push({ photoId: `01JFAKENAVPHOTO${String(n).padStart(11, '0')}`, url: '/api/v1/yuunnmy/fake-photo', fileName: `0${n}_nav.png`, caption: null, menu: null, kind: null, use: null, analysis: null, analysisAt: null, takenAt: null });
+      return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ success: true, data: photos }) });
+    },
+  },
+];
 
 /* 예전에 직접 적은 위치가 있는 리뷰(T-40an 전). 실제 리뷰 응답에 위치만 지어낸 값으로 넣는다 */
 const OLD_LOCATION = '지어낸시 지어낸구 지어낸로 1';
@@ -3400,7 +3415,7 @@ const APPS = {
       })),
       /* # 주소로 바로 열어도 붙은 메뉴 줄이 칸 제목을 가리지 않는다 */
       {
-        name: 'nav-strip-hash', path: `/reviews/${NAV_REVIEW.reviewId}`, hash: '#concept', only: 'mobile', fulfill: [...NAV_FULFILL(7), { match: /\/reviews\/01JFAKENAVREVIEW0000000001$/, method: 'GET', data: NAV_REVIEW }],
+        name: 'nav-strip-hash', path: `/reviews/${NAV_REVIEW.reviewId}`, hash: '#concept', only: 'mobile', fulfill: [...NAV_FULFILL(7), { match: /\/api\/v1\/yuunnmy\/review\/reviews\/01JFAKENAVREVIEW0000000001$/, method: 'GET', data: NAV_REVIEW }],
         actions: [{ focusedOn: '[id$="conceptId-label"]' }, { below: ['[id$="conceptId-label"]', '.review-strip'] }],
       },
       {
@@ -3419,15 +3434,15 @@ const APPS = {
       },
       /* 올리는 중에 초안으로 옮겨도 남은 사진까지 끝까지 올라간다 */
       {
-        name: 'nav-uploading', seed: true, only: 'mobile', width: 1280, fulfill: [SLOW_PHOTO, ...NAV_FULFILL(2)],
+        name: 'nav-uploading', seed: true, only: 'mobile', width: 1280, fulfill: NAV_UPLOADS(2),
         actions: [...OPEN_NAV, NAV_PHOTOS(3), { css: NAV_LINK('2번째 초안') }, { wait: 300 },
-          { css: DRAFT_TITLE(2), shown: true }, { css: '.review-nav .nav-state:text-is("올리는 중")', shown: true }, { css: NAV_LINK('사진 3장'), shown: true }, { css: NAV_LINK('사진 4장'), shown: true }, { css: NAV_LINK('사진 5장'), shown: true }],
+          { css: DRAFT_TITLE(2), shown: true }, { css: '.review-nav .nav-state:text-is("올리는 중")', shown: true }, { css: NAV_LINK('사진 1장'), shown: true }, { css: NAV_LINK('사진 2장'), shown: true }, { css: NAV_LINK('사진 3장'), shown: true }],
       },
       /* 마지막 사진이 올라가는 중에 초안에서 돌아와도, 새로 고치지 않고 그 사진이 목록에 나온다 */
       {
-        name: 'nav-uploading-back', seed: true, only: 'mobile', fulfill: [SLOW_PHOTO, ...NAV_FULFILL(1)],
+        name: 'nav-uploading-back', seed: true, only: 'mobile', fulfill: NAV_UPLOADS(1),
         actions: [...OPEN_NAV, NAV_PHOTOS(1), { css: '.strip-link:has-text("초안")' }, { css: DRAFT_TITLE(1), shown: true }, { css: '.strip-link:has-text("사진")' },
-          { css: '.strip-link:has-text("사진 3장")', shown: true }, { css: '.photo-grid > li:nth-child(3)', shown: true }],
+          { css: '.strip-link:has-text("사진 1장")', shown: true }, { css: '.photo-grid img', shown: true }],
       },
       { name: 'nav-vlog', seed: 'yuunnmy-vlog', only: 'mobile', width: 1280, expectText: '협찬 코드 (선택)', actions: [{ css: OPEN_VLOG }, { wait: 800 }, { css: NAV_LINK('협찬 코드') }, { wait: 500 }, { focusedOn: '[id$="sponsor-label"]' }, NAV_HERE('협찬 코드')] },
       { name: 'nav-new-review', only: 'mobile', width: 1280, noText: ['아직 없어요'], actions: [{ click: '새 리뷰' }, { wait: 500 }, { css: NAV_LINK('시킨 메뉴') }, { wait: 500 }, { focusedOn: MENUS_TITLE }] },
