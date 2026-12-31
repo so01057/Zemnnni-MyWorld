@@ -250,6 +250,8 @@
 | `/api/v1/notify/**` | notify (`localhost:8087`) | `NOTIFY_SERVICE_URL` | JWT. 로그인한 사용자 누구나(허용 목록 없음). 토큰은 `Authorization` 헤더로만 받는다. `POST /api/v1/notify/send`는 개인 API 키로도 된다 |
 | `/<서비스>/health` | 각 서비스의 `/health`로 RewritePath | 위와 같음 | 공개 |
 
+블로그 API(`/api/v1/blog`)와 `/blog/health`에는 gateway 앞의 Traefik이 주소마다 동시 요청 한도를 둔다(`k8s/37-blog-api-limit.yaml`). 넘으면 429다.
+
 ## 게이트웨이가 서비스에 넘기는 헤더
 
 인증된 요청(서명·만료·로그아웃 검사를 지난 토큰)에 `JwtAuthorizationFilter`가 넷을 붙인다. 서비스는 JWT를 보지 않고 이 헤더만 믿는다.
