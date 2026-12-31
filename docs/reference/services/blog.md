@@ -8,14 +8,37 @@
 - 글·카테고리·시리즈 원본은 DB(`bl_post`, `bl_category`, `bl_series`), 관리 화면 `/manage`와 관리자 API `/api/v1/blog/admin/*`
 - 화면: `apps/myworld-blog-ui-web/`
 - 테이블: `bl_`
+- 본인만 보는 작업 보고와 릴리즈 노트: `bl_report`, `/api/v1/blog/reports`
 
 ## 지켜야 할 것
 
 - 글 형식은 서버(`postadmin` 필드 검사)가 확인한다. 400 응답 `errors`에 칸별 이유가 온다.
 - PR #65(2026-12-14) 뒤로 글 추가·수정·발행은 재배포 없이 `/manage`에서 한다. blog 이미지 재배포는 서비스 코드나 마이그레이션이 바뀔 때만 한다.
 - 글 이미지 업로드는 없다. 본문 이미지는 https 절대 주소만 보인다(파일 이미지 제공 `/api/v1/blog/assets`는 T-7b에서 걷어냈다). 업로드가 필요하면 새 과제로 연다.
-- 옛 파일 글(`blog/posts`)은 goose 데이터 마이그레이션 00005·00006으로 옮겼고 파일은 T-7b에서 지웠다. 00007은 초안 가져오기 기록(`bl_draft_import`, `bl_draft_import_status`, `bl_draft_import_cursor`)이다. 다음 blog 마이그레이션 번호는 00008이다.
+- 옛 파일 글(`blog/posts`)은 goose 데이터 마이그레이션 00005·00006으로 옮겼고 파일은 T-7b에서 지웠다. 00007은 초안 가져오기 기록(`bl_draft_import`, `bl_draft_import_status`, `bl_draft_import_cursor`)이다. 00008은 작업 보고(`bl_report`)와 알림 outbox(`bl_notify_outbox`)다. 다음 blog 마이그레이션 번호는 00009다.
 - 편집기·관리 화면 오류 안내는 앰버(`--color-warning` ← `--mw-color-warning`)와 ! 아이콘을 쓴다. `--color-danger`는 위험 동작과 글 본문 danger 콜아웃·배지에만 쓴다.
+
+## 작업 보고와 릴리즈 노트 (`internal/report`)
+
+로그인한 사용자가 하루 보고(`daily`)와 서비스별 릴리즈 노트(`release`)를 두고 본인만 읽는다(T-167a). 공개 글과 다른 테이블(`bl_report`)이라 글 목록, 찾기, 시리즈, 댓글, `llms.txt`에 섞여 나갈 길이 없다. `bl_post`와 이어 붙이지 않는다.
+
+| API (`/api/v1/blog` 아래) | 하는 일 |
+|---|---|
+| `POST /reports` | 새로 만들면 201, 같은 `kind`+`key`가 있으면 내용을 바꾸고 200. 답은 `{kind, key, path}` |
+| `GET /reports?kind=&service=&before=&limit=` | 새것부터(`reportDate`, 같은 날은 나중에 만든 것부터), 본문 없이. 답은 `{items, hasNext, nextBefore, services}`. 다음 쪽은 `before`에 `nextBefore`를 넣는다. `limit` 기본 30, 100을 넘으면 100 |
+| `GET /reports/{kind}/{key}` | 하나. 본문 `body`는 markdown 원문이다 |
+| `DELETE /reports/{kind}/{key}` | 하나를 지운다. 이미 보낸 알림은 남는다 |
+
+- 사용자는 `X-User-Id`로만 안다. 없으면 401. 역할은 보지 않는다(개인 API 키 요청에는 역할 헤더가 없다). ADMIN도 남의 것은 볼 수 없고, 남의 것과 없는 것은 같은 404다. 게이트웨이는 `/api/v1/blog/**`를 로그인 없이도 통과시키므로 401은 blog가 낸다.
+- `POST` 칸: `kind`, `key`, `service`, `reportDate`, `title`, `summary`, `body`, `notify`. 모르는 칸은 400이고 `errors`에 칸별 이유가 온다.
+  - `key`는 `[a-z0-9-]` 1~80자. `daily`는 `reportDate`와 같아야 하고, `release`는 보내는 쪽이 정한다(`plan-20270101-0930`).
+  - `service`는 `release`에만, 필수다. 목록은 코드 `report.Services` 한 곳에 있고, 화면은 목록 답의 `services`를 쓴다.
+  - `reportDate`는 한국 날짜로 오늘부터 7일 전까지. `notify`가 `false`인 `release`만 1년 전까지. 고칠 때도 같은 검사를 한다.
+  - `title` 1~200자, `summary` 200자까지, `body` 1바이트~64KB(UTF-8 바이트). `title`과 `summary`는 알림 계약(`notifyevent.Event.Validate`)에 직접 물어보므로 `notify`가 `false`여도 규칙이 같다.
+- 사용자마다 `daily` 400개, `release` 2,000개만 남긴다. 새로 만들 때 `reportDate`가 가장 오래된 것부터 지운다. 꽉 찬 상태에서 가장 오래된 날짜로 새로 넣으면 방금 넣은 것이 지워진다.
+- 알림은 새로 만들 때만 같은 트랜잭션에서 `bl_notify_outbox`에 적고, `notifyevent.Relay`가 2초마다 보낸다. `service` `blog`, `type` `report.daily`·`report.release`, 제목은 `title`, 본문은 `summary`, `path` `/reports/<kind>/<key>`, `dedupeKey` `report.<kind>:<key>`. 고칠 때와 `notify`가 `false`일 때는 만들지 않는다. 보고 본문은 넣지 않는다. 지우고 같은 `key`로 다시 만들면 outbox에는 적히지만, 앞의 알림이 남아 있으면 받는 쪽이 같은 알림으로 보고 거른다.
+- 모든 답에 `Cache-Control: private, no-store`. 로그에는 갈래, `key`, 본문 크기만 남긴다.
+- 탈퇴 이벤트를 받으면 댓글과 함께 그 사용자의 보고와 아직 안 보낸 알림을 지운다(`app.removeUser`).
 
 ## 에이전트 글 등록
 
