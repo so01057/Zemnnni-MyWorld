@@ -283,3 +283,24 @@ test('새 리뷰의 줄은 만든 리뷰로 통째로 옮겨 가, 고른 사진�
   await new Promise((resolve) => { setTimeout(resolve, 20); });
   assert.deepEqual([sent, store.get('new').queue.length, store.get('r1').queue.length], [['a.jpg', 'b.jpg'], 0, 0]);
 });
+
+test('줄: 확정·의견이 받아들여지면 예약한 초안을 지우고, 실패하면 둔다. 답을 기다리는 동안은 deciding이다', async () => {
+  const store = createUploadStore();
+  store.setAutoDraft('R3', true);
+  const during = [];
+  await assert.rejects(store.dropDraftAfter('R3', async () => { during.push(store.get('R3').deciding); throw new Error('지어낸 실패'); }));
+  assert.equal(store.get('R3').autoDraft, true);
+  assert.ok(!store.get('R3').deciding);
+  assert.equal(await store.dropDraftAfter('R3', async () => { during.push(store.get('R3').deciding); return 'ok'; }), 'ok');
+  assert.equal(store.get('R3').autoDraft, false);
+  assert.deepEqual(during, [true, true]);
+});
+
+test('줄: 예약을 지워도 올리던 사진은 그대로 남는다', async () => {
+  const store = createUploadStore();
+  store.add('R4', [file('a.jpg'), file('b.jpg')], 0);
+  store.setAutoDraft('R4', true);
+  await store.dropDraftAfter('R4', async () => null);
+  assert.equal(store.summary('R4').waiting, 2);
+  assert.equal(store.get('R4').autoDraft, false);
+});

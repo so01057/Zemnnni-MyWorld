@@ -49,6 +49,37 @@ export function panelHeight({ top, viewport, bar = 0 }) {
   return Math.floor(clear >= PANEL_MIN ? clear : Math.max(viewport - top, PANEL_MIN));
 }
 
+/*
+ * 목록이 max보다 길면 마지막에 보이는 글줄의 가운데에서 끊어 더 있다는 것을 알린다. 줄 끝에서 딱 끊기면 그게 끝인 줄 안다.
+ * full은 목록 전체 높이, lines는 목록 위에서 잰 글줄 가운데 자리
+ */
+export function peekHeight({ lines, max, full }) {
+  const inside = lines.filter((y) => y < max);
+  return full > max && inside.length ? Math.floor(Math.max(...inside)) : max;
+}
+
+const PERSON_EVENTS = ['wheel', 'touchstart', 'pointerdown', 'keydown'];
+
+/*
+ * 사람이 화면을 만지면 told를 부른다. 스크롤 막대를 끌면 입력 사건이 없으므로 scroll도 본다:
+ * 문서 높이가 그대로인데 자리가 화면이 옮긴 곳(at)도 직전 자리도 아니면 사람이다. 늦게 온 자료로 브라우저가 자리를 맞추는 때는 높이가 달라진다
+ */
+export function watchPerson(win, told, at) {
+  const root = win.document.documentElement;
+  let last = { y: win.scrollY, height: root.scrollHeight };
+  const onScroll = () => {
+    const now = { y: win.scrollY, height: root.scrollHeight };
+    if (now.height === last.height && Math.abs(now.y - last.y) > 1 && Math.abs(now.y - at()) > 1) told();
+    last = now;
+  };
+  win.addEventListener('scroll', onScroll, { passive: true });
+  PERSON_EVENTS.forEach((type) => win.addEventListener(type, told, { capture: true, passive: true }));
+  return () => {
+    win.removeEventListener('scroll', onScroll);
+    PERSON_EVENTS.forEach((type) => win.removeEventListener(type, told, { capture: true }));
+  };
+}
+
 /* 초안 칸이 입력보다 먼저 나오는가: 초안이 있거나, 만드는 중이거나, 만들지 못했다는 안내가 있을 때 */
 export const isDraftsFirst = (review, drafts) => Boolean(runState(review)) || (drafts ? drafts.length > 0 : Boolean(review?.latestDraftVersion));
 

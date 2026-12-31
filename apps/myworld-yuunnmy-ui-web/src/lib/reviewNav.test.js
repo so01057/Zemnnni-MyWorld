@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { EMPTY_STATE, WRONG_STATE, draftEntries, fieldEntries, foldEntries, isDraftsFirst, panelHeight, pickSection, runState } from './reviewNav.js';
+import { EMPTY_STATE, WRONG_STATE, draftEntries, fieldEntries, foldEntries, isDraftsFirst, panelHeight, peekHeight, pickSection, runState, watchPerson } from './reviewNav.js';
 import { formFromReview } from './review.js';
 import { POST_VLOG } from './vlog.js';
 
@@ -97,4 +97,37 @@ test('지금 보는 칸: 고른 칸이 먼저, 아니면 줄을 지난 마지막
   assert.equal(pickSection(rects, { line: 100, kept: 'gone' }), 'menus');
   assert.equal(pickSection(rects, { line: -500 }), 'store');
   assert.equal(pickSection([], { line: 100 }), null);
+});
+
+test('넘치는 목록은 마지막에 보이는 글줄의 가운데에서 끊고, 다 들어가면 남은 자리를 그대로 둔다', () => {
+  const lines = [22, 66, 110, 154, 198];
+  assert.equal(peekHeight({ lines, max: 130, full: 220 }), 110);
+  assert.equal(peekHeight({ lines, max: 154, full: 220 }), 110, '자리 끝에 걸친 가운데는 반이 보이지 않는다');
+  assert.equal(peekHeight({ lines, max: 250, full: 220 }), 250);
+  assert.equal(peekHeight({ lines: [], max: 130, full: 220 }), 130);
+});
+
+test('늦게 온 자료로 다시 맞추기 전: 사람이 스크롤·누르기·키보드를 썼는지 안다. 화면이 옮긴 것과 높이가 바뀌며 밀린 것은 치지 않는다', () => {
+  const heard = {};
+  const root = { scrollHeight: 2000 };
+  const win = {
+    scrollY: 0, document: { documentElement: root },
+    addEventListener: (type, fn) => { heard[type] = fn; },
+    removeEventListener: (type) => { delete heard[type]; },
+  };
+  let told = 0;
+  let at = 0;
+  const stop = watchPerson(win, () => { told += 1; }, () => at);
+  const scroll = (y, height = root.scrollHeight) => { win.scrollY = y; root.scrollHeight = height; heard.scroll(); };
+  at = 500;
+  scroll(500);
+  assert.equal(told, 0, '화면이 스스로 옮긴 스크롤');
+  scroll(800, 2300);
+  assert.equal(told, 0, '늦게 온 자료로 높이가 늘며 밀린 것');
+  scroll(900);
+  assert.equal(told, 1, '스크롤 막대를 끈 것');
+  for (const type of ['wheel', 'touchstart', 'pointerdown', 'keydown']) heard[type]();
+  assert.equal(told, 5);
+  stop();
+  assert.deepEqual(Object.keys(heard), []);
 });

@@ -186,6 +186,20 @@ export function createUploadStore({ preview = () => null, release = () => {} } =
       if (state !== EMPTY) states.set(to, { ...state, queue: [...get(to).queue, ...state.queue] });
       emit();
     },
+    /*
+     * 받아들여지면 예약한 초안이 필요 없어지는 요청(확정, 의견)을 보낸다. 성공하면 예약을 지우고 실패하면 둔다. 사진 올리기는 그대로다.
+     * 답을 기다리는 동안은 deciding이라 화면이 예약한 초안을 시작하지 않는다
+     */
+    async dropDraftAfter(id, request) {
+      set(id, () => ({ deciding: true }));
+      try {
+        const result = await request();
+        set(id, () => ({ autoDraft: false }));
+        return result;
+      } finally {
+        set(id, () => ({ deciding: false }));
+      }
+    },
     /* 올리기가 끝나면 초안을 만들지. 화면이 다시 그려져도 남도록 여기 둔다 */
     setAutoDraft(id, autoDraft) {
       set(id, () => ({ autoDraft }));

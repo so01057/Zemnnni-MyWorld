@@ -128,7 +128,7 @@ export function App() {
   }, [revealed]);
 
   if (checking || !isLoggedIn) {
-    const goLogin = () => redirectToLogin(AUTH_UI_URL, window.location.origin + window.location.pathname + window.location.search);
+    const goLogin = () => redirectToLogin(AUTH_UI_URL, window.location.origin + window.location.pathname + window.location.search + window.location.hash);
     return <LoginRequired checking={checking} stalled={loginStalled} unverified={loginUnverified} onRetry={retryLogin} onLogin={goLogin} />;
   }
 
