@@ -49,8 +49,10 @@ type memStore struct {
 	templateNames map[string]string
 	/* keys maps an owner and a request key (keyOf) to the review made with it. */
 	keys map[string]string
-	/* claims holds the claimedAt and unknown of each review's publication; the rest is in the review. */
-	claims map[string]publication
+	/* claims are each review's publish claims; the rest of its publication is in the review. */
+	claims map[string][]publishClaim
+	/* dueAt is when each daily write came. */
+	dueAt []time.Time
 }
 
 func deletedKey(id string, v int) string { return fmt.Sprintf("%s/%d", id, v) }
@@ -71,7 +73,7 @@ func newMemStore() *memStore {
 	return &memStore{reviews: map[string]*Review{}, photos: map[string][]Photo{}, drafts: map[string][]Draft{},
 		concepts: map[string]*blocks.Concept{"concept-v1": c, "concept-v2": c}, live: map[string]bool{"concept-v2": true}, first: c,
 		deleted: map[string]bool{}, templates: map[string]string{}, templateNames: map[string]string{}, keys: map[string]string{},
-		claims: map[string]publication{}}
+		claims: map[string][]publishClaim{}}
 }
 
 func (m *memStore) SponsorTemplateHTML(_ context.Context, id string) (*string, error) {
@@ -416,7 +418,7 @@ func (m *memStore) SaveResult(_ context.Context, x SaveResult, _ string) (string
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	at := now()
-	p, err := m.publication(x.ReviewID).report(x.Result, x.ScheduledAt, at)
+	p, err := m.publication(x.ReviewID).report(x.ClaimID, x.Result, x.ScheduledAt, at)
 	if err != nil {
 		return "", err
 	}

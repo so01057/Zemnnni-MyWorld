@@ -153,7 +153,7 @@ type Review struct {
 	LatestDraftAt *time.Time `json:"latestDraftAt"`
 	// ScheduledAt is when Naver was told to publish; PublishedAt and PublishedBy (PublishedByApp and
 	// the others) are of a PUBLISHED review only. PublishUnknownYn is Y when an app was about to
-	// publish and never told what came of it, so the owner should look at the blog.
+	// publish and never told what came of it, or two did publish, so the owner should look at the blog.
 	ScheduledAt      *time.Time `json:"scheduledAt"`
 	PublishedAt      *time.Time `json:"publishedAt"`
 	PublishedBy      *string    `json:"publishedBy"`
@@ -274,8 +274,8 @@ type Store interface {
 	SaveAnalysis(ctx context.Context, reviewID, photoID string, a vision.Analysis) error
 	ClearAnalysis(ctx context.Context, reviewID string) error
 	SaveResult(ctx context.Context, r SaveResult, actor string) (string, error)
-	/* ClaimPublish takes the review for one publish and returns when; of many at once one gets it. */
-	ClaimPublish(ctx context.Context, reviewID, actor string) (time.Time, error)
+	/* ClaimPublish takes the review for one publish as claimID and returns when; of many at once one gets it. */
+	ClaimPublish(ctx context.Context, reviewID, claimID, actor string) (time.Time, error)
 	MarkPublished(ctx context.Context, reviewID, actor string) error
 	UnmarkPublished(ctx context.Context, reviewID, actor string) error
 	/* PublishDue writes PUBLISHED to the reviews whose schedule has passed and returns how many. */

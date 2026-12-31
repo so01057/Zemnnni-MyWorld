@@ -97,8 +97,12 @@ func TestIntegrationPublishState(t *testing.T) {
 			t.Fatalf("%s %s = %s, want %s", method, path, out, code)
 		}
 	}
+	claimID := ""
 	report := func(result string, at *time.Time) map[string]any {
 		b := map[string]any{"draftVersion": 1, "result": result, "appVersion": "0.2.0"}
+		if result != "SAVED" {
+			b["claimId"] = claimID
+		}
 		if at != nil {
 			b["scheduledAt"] = at.Format(time.RFC3339)
 		}
@@ -132,20 +136,21 @@ func TestIntegrationPublishState(t *testing.T) {
 
 	claims := func() (won int) {
 		t.Helper()
-		errs := make([]error, 16)
+		errs, got := make([]error, 16), make([]reviews.PublishClaim, 16)
 		start := make(chan struct{})
 		var wg sync.WaitGroup
 		for i := range errs {
 			wg.Go(func() {
 				<-start
-				_, errs[i] = svc.ClaimPublish(ctx, reviews.Actor{ID: itPublishOwner}, id)
+				got[i], errs[i] = svc.ClaimPublish(ctx, reviews.Actor{ID: itPublishOwner}, id)
 			})
 		}
 		close(start)
 		wg.Wait()
-		for _, err := range errs {
+		for i, err := range errs {
 			if err == nil {
 				won++
+				claimID = got[i].ClaimID
 			} else if !isCode(err, "REVIEW050") {
 				t.Fatal(err)
 			}
@@ -159,11 +164,12 @@ func TestIntegrationPublishState(t *testing.T) {
 		t.Fatalf("claimed = %+v", got)
 	}
 	refused(http.MethodDelete, r+"/published", nil, "REVIEW050")
-	exec(`UPDATE yu_review SET publish_claim_dt = publish_claim_dt - interval '9 minutes' WHERE review_id = $1`, id)
+	first := claimID
+	exec(`UPDATE yu_review_publish_claim SET claim_dt = claim_dt - interval '9 minutes' WHERE review_id = $1`, id)
 	if n := claims(); n != 0 || get().PublishUnknownYn != "N" {
 		t.Fatalf("a claim nine minutes old still holds, %d given", n)
 	}
-	exec(`UPDATE yu_review SET publish_claim_dt = publish_claim_dt - interval '1 minute' WHERE review_id = $1`, id)
+	exec(`UPDATE yu_review_publish_claim SET claim_dt = claim_dt - interval '1 minute' WHERE review_id = $1`, id)
 	if got := get(); got.PublishUnknownYn != "Y" {
 		t.Fatalf("a claim that ran out = %+v", got)
 	}
@@ -171,7 +177,25 @@ func TestIntegrationPublishState(t *testing.T) {
 		t.Fatalf("a claim that ran out gives way once, %d given, and stays unknown", n)
 	}
 	call(itPublishOwner, "USER", http.MethodPost, r+"/save-results", report("SAVED", nil), http.StatusOK)
+	old := report("FAILED", nil)
+	delete(old, "claimId")
+	call(itPublishOwner, "USER", http.MethodPost, r+"/save-results", old, http.StatusOK)
 	refused(http.MethodPost, r+"/publish-claims", nil, "REVIEW050")
+	if get().PublishUnknownYn != "Y" {
+		t.Fatal("a report without a claim leaves the unknown outcome")
+	}
+	second := claimID
+	claimID = first
+	call(itPublishOwner, "USER", http.MethodPost, r+"/save-results", report("FAILED", nil), http.StatusOK)
+	refused(http.MethodPost, r+"/publish-claims", nil, "REVIEW050")
+	if get().PublishUnknownYn != "N" {
+		t.Fatal("the first claim's own FAILED settles it")
+	}
+	claimID = "01JITNOTACLAIM000000000001"
+	if out := call(itPublishOwner, "USER", http.MethodPost, r+"/save-results", report("PUBLISHED", nil), http.StatusBadRequest); !strings.Contains(out, "claimId") {
+		t.Fatalf("a claim nobody got = %s", out)
+	}
+	claimID = second
 	locked()
 
 	later := time.Now().Add(time.Hour).Truncate(time.Second)
@@ -223,17 +247,57 @@ func TestIntegrationPublishState(t *testing.T) {
 	}
 	exec(`DELETE FROM yu_review_save_result WHERE review_id = $1 AND result = 'SAVED'`, id)
 	call(itPublishOwner, "USER", http.MethodPost, r+"/published", nil, http.StatusOK)
-	if got := get(); got.Status != "PUBLISHED" || *got.PublishedBy != "MANUAL" || time.Since(*got.PublishedAt).Abs() > time.Minute {
+	claimID = first
+	call(itPublishOwner, "USER", http.MethodPost, r+"/save-results", report("PUBLISHED", nil), http.StatusOK)
+	if got := get(); got.Status != "PUBLISHED" || *got.PublishedBy != "MANUAL" || got.PublishUnknownYn != "N" || time.Since(*got.PublishedAt).Abs() > time.Minute {
 		t.Fatalf("marked = %+v", got)
 	}
 	call(itPublishOwner, "USER", http.MethodDelete, r+"/published", nil, http.StatusOK)
 	if got := get(); got.Status != "CONFIRMED" {
 		t.Fatalf("undone with no save report = %+v", got)
 	}
-	call(itPublishOwner, "USER", http.MethodPost, r+"/publish-claims", nil, http.StatusCreated)
+	if n := claims(); n != 1 {
+		t.Fatalf("%d claims after the undo", n)
+	}
+	refused(http.MethodDelete, r+"/published", nil, "REVIEW050")
 	call(itPublishOwner, "USER", http.MethodPost, r+"/save-results", report("PUBLISHED", nil), http.StatusOK)
 	if got := get(); got.Status != "PUBLISHED" || *got.PublishedBy != "APP" || got.PublishUnknownYn != "N" {
 		t.Fatalf("published by the app = %+v", got)
+	}
+
+	/* A claim that ran out before another app published: its late PUBLISHED is a second post until the owner looks. */
+	call(itPublishOwner, "USER", http.MethodDelete, r+"/published", nil, http.StatusOK)
+	claims()
+	first = claimID
+	exec(`UPDATE yu_review_publish_claim SET claim_dt = claim_dt - interval '10 minutes' WHERE claim_id = $1`, first)
+	claims()
+	call(itPublishOwner, "USER", http.MethodPost, r+"/save-results", report("PUBLISHED", nil), http.StatusOK)
+	claimID = first
+	for range 2 {
+		call(itPublishOwner, "USER", http.MethodPost, r+"/save-results", report("PUBLISHED", nil), http.StatusOK)
+		if got := get(); got.Status != "PUBLISHED" || got.PublishUnknownYn != "Y" {
+			t.Fatalf("two posts = %+v", got)
+		}
+	}
+	var twice int
+	if err := pool.QueryRow(ctx, `SELECT count(*) FROM yu_review_publish_claim WHERE review_id = $1 AND result = 'PUBLISHED' AND twice_yn = 'Y'
+		AND undone_yn = 'N' AND result_dt IS NOT NULL AND modifier = $2`, id, itPublishOwner).Scan(&twice); err != nil || twice != 1 {
+		t.Fatalf("the late claim's row: %d, %v", twice, err)
+	}
+	call(itPublishOwner, "USER", http.MethodPost, r+"/published", nil, http.StatusOK)
+	if got := get(); *got.PublishedBy != "APP" || got.PublishUnknownYn != "N" {
+		t.Fatalf("the owner has looked = %+v", got)
+	}
+
+	/* A claim that runs out unheard and is taken back: closed as the owner's, for good. */
+	call(itPublishOwner, "USER", http.MethodDelete, r+"/published", nil, http.StatusOK)
+	claims()
+	exec(`UPDATE yu_review_publish_claim SET claim_dt = claim_dt - interval '10 minutes' WHERE claim_id = $1`, claimID)
+	call(itPublishOwner, "USER", http.MethodDelete, r+"/published", nil, http.StatusOK)
+	var result string
+	if err := pool.QueryRow(ctx, `SELECT result FROM yu_review_publish_claim WHERE claim_id = $1`, claimID).Scan(&result); err != nil || result != "OWNER" ||
+		get().PublishUnknownYn != "N" {
+		t.Fatalf("the owner's word = %q, %v, %+v", result, err, get())
 	}
 	locked()
 	call(itPublishOwner, "USER", http.MethodDelete, r, nil, http.StatusOK)
@@ -288,7 +352,7 @@ func TestIntegrationPublishStateMigration(t *testing.T) {
 		if _, err := p.UpTo(ctx, 25); err != nil {
 			t.Fatalf("up %d: %v", round, err)
 		}
-		if count(`SELECT count(*) FROM yu_review WHERE status = review_id AND scheduled_dt IS NULL AND publish_claim_dt IS NULL AND publish_unknown_yn = 'N'`) != len(statuses) ||
+		if count(`SELECT count(*) FROM yu_review WHERE status = review_id AND scheduled_dt IS NULL`) != len(statuses) ||
 			count(`SELECT count(*) FROM yu_review WHERE published_dt = '2026-05-17 12:00' AND published_by = 'MANUAL'`) != 1 ||
 			count(`SELECT count(*) FROM yu_review WHERE published_dt IS NOT NULL OR published_by IS NOT NULL`) != 1 {
 			t.Fatalf("up %d: the reviews must stay as they were", round)
@@ -296,10 +360,15 @@ func TestIntegrationPublishStateMigration(t *testing.T) {
 		bad(`UPDATE yu_review SET status = 'SCHEDULED' WHERE review_id = 'SAVED'`)
 		bad(`UPDATE yu_review SET status = 'PUBLISHED' WHERE review_id = 'SAVED'`)
 		bad(`UPDATE yu_review SET published_by = 'NAVER' WHERE review_id = 'SAVED'`)
-		bad(`UPDATE yu_review SET publish_unknown_yn = 'X' WHERE review_id = 'SAVED'`)
+		for _, v := range []string{`'A', 'NONE', now(), NULL, NULL, 'N', 'N'`, `'A', 'SAVED', now(), 'SAVED', now(), 'N', 'N'`,
+			`'A', 'SAVED', now(), 'FAILED', NULL, 'N', 'N'`, `'A', 'SAVED', now(), NULL, now(), 'N', 'N'`, `'A', 'SAVED', now(), NULL, NULL, 'X', 'N'`,
+			`'A', 'SAVED', now(), NULL, NULL, 'Y', 'N'`, `'A', 'SAVED', now(), 'FAILED', now(), 'N', 'Y'`} {
+			bad(`INSERT INTO yu_review_publish_claim (claim_id, review_id, claim_dt, result, result_dt, undone_yn, twice_yn) VALUES (` + v + `)`)
+		}
 		for _, q := range []string{
-			`UPDATE yu_review SET status = 'SCHEDULED', scheduled_dt = '2026-05-18 09:00', publish_unknown_yn = 'Y' WHERE review_id = 'SAVED'`,
+			`UPDATE yu_review SET status = 'SCHEDULED', scheduled_dt = '2026-05-18 09:00' WHERE review_id = 'SAVED'`,
 			`INSERT INTO yu_review_save_result (result_id, review_id, draft_version, result, app_version) VALUES ('NEW', 'SAVED', 1, 'SCHEDULED', '0.2.0')`,
+			`INSERT INTO yu_review_publish_claim (claim_id, review_id, claim_dt, result, result_dt, twice_yn) VALUES ('C', 'SAVED', now(), 'SCHEDULED', now(), 'Y')`,
 		} {
 			if _, err := pool.Exec(ctx, q); err != nil {
 				t.Fatalf("up %d: %v", round, err)

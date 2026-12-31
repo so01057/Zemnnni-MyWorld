@@ -247,6 +247,8 @@ type SaveResultInput struct {
 	AppVersion   string  `json:"appVersion"`
 	/* ScheduledAt goes with SCHEDULED alone: when Naver will publish, RFC 3339 with its offset. */
 	ScheduledAt *string `json:"scheduledAt"`
+	/* ClaimID is the publish claim the report is about: required on SCHEDULED and PUBLISHED. */
+	ClaimID *string `json:"claimId"`
 }
 
 // SaveResult is one report as it was kept, with the review's status after it.
@@ -261,6 +263,8 @@ type SaveResult struct {
 	CreatedAt    time.Time `json:"createdAt"`
 	/* ScheduledAt is the time of a SCHEDULED report, nil for every other. */
 	ScheduledAt *time.Time `json:"scheduledAt"`
+	/* ClaimID is not in the answer: the app that took the claim has it, and nobody else needs it. */
+	ClaimID *string `json:"-"`
 }
 
 var appVersionPattern = regexp.MustCompile(`^[0-9A-Za-z][0-9A-Za-z.+_-]*$`)
@@ -302,7 +306,8 @@ func CleanSaveError(s string) string {
 
 /*
 check validates a report: a draft version, one of the four results, a reason only on FAILED and
-bounded, an app version, and a time on SCHEDULED alone. The time may have passed: a report can come late.
+bounded, an app version, a claim on SCHEDULED and PUBLISHED, and a time on SCHEDULED alone. The time
+may have passed: a report can come late.
 */
 func (in SaveResultInput) check() (*string, *time.Time, error) {
 	fields := map[string]string{}
@@ -317,6 +322,9 @@ func (in SaveResultInput) check() (*string, *time.Time, error) {
 	at, msg := in.scheduleTime()
 	if msg != "" {
 		fields["scheduledAt"] = msg
+	}
+	if in.ClaimID == nil && (in.Result == ResultScheduled || in.Result == ResultPublished) {
+		fields["claimId"] = "SCHEDULED와 PUBLISHED에는 publish-claims가 준 claimId를 넣어 주세요."
 	}
 	var reason *string
 	if in.Error != nil {
@@ -360,11 +368,11 @@ func (in SaveResultInput) scheduleTime() (*time.Time, string) {
 }
 
 /*
-ReportSave keeps the desktop app's report on a CONFIRMED or SAVED review. SAVED moves the review
-to SAVED (again is fine: the owner may save it once more), SCHEDULED and PUBLISHED to those; FAILED
-leaves the status as it is. On a review that is scheduled or published already only the same report
-once more is taken, and any other answers REVIEW028 (publication.report). The
-version must be the confirmed draft's, or REVIEW029, so a report about a draft the app fetched
+ReportSave keeps the desktop app's report on a confirmed review. SAVED moves the review to SAVED
+(again is fine: the owner may save it once more), SCHEDULED and PUBLISHED to those; FAILED leaves
+the status as it is. A report with a claim's id settles that claim, late or not; an id that is not
+this review's answers 400, and SAVED or a FAILED without a claim answers REVIEW028 once the post is
+out (publication.report). The version must be the confirmed draft's, or REVIEW029, so a report about a draft the app fetched
 before cannot pass for this one. The store checks status and version again under the row lock.
 */
 func (s *Service) ReportSave(ctx context.Context, a Actor, id string, in SaveResultInput) (SaveResult, error) {
@@ -376,7 +384,7 @@ func (s *Service) ReportSave(ctx context.Context, a Actor, id string, in SaveRes
 		return SaveResult{}, err
 	}
 	res := SaveResult{ResultID: ids.NewULID(), ReviewID: id, DraftVersion: in.DraftVersion, Result: in.Result, Error: reason,
-		AppVersion: in.AppVersion, CreatedAt: now(), ScheduledAt: scheduledAt}
+		AppVersion: in.AppVersion, CreatedAt: now(), ScheduledAt: scheduledAt, ClaimID: in.ClaimID}
 	status, err := s.store.SaveResult(ctx, res, a.ID)
 	if err != nil {
 		return SaveResult{}, err

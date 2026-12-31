@@ -30,7 +30,7 @@ func isCode(err error, code string) bool {
 func reviewRows(t *testing.T, ctx context.Context, pool *pgxpool.Pool, id string) int {
 	t.Helper()
 	n := 0
-	for _, table := range []string{"yu_review", "yu_review_photo", "yu_review_draft", "yu_review_save_result"} {
+	for _, table := range []string{"yu_review", "yu_review_photo", "yu_review_draft", "yu_review_save_result", "yu_review_publish_claim"} {
 		var c int
 		if err := pool.QueryRow(ctx, `SELECT count(*) FROM `+table+` WHERE review_id = $1`, id).Scan(&c); err != nil {
 			t.Fatal(err)
@@ -94,6 +94,10 @@ func TestIntegrationReviewDelete(t *testing.T) {
 		}
 		if _, err := pool.Exec(ctx, `INSERT INTO yu_review_save_result (result_id, review_id, draft_version, result, app_version)
 			VALUES ($1, $2, 1, 'SAVED', '0.0.1')`, "01JITSAVE"+id[len(id)-17:], id); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := pool.Exec(ctx, `INSERT INTO yu_review_publish_claim (claim_id, review_id, claim_dt) VALUES ($1, $2, now())`,
+			"01JITCLAIM"+id[len(id)-16:], id); err != nil {
 			t.Fatal(err)
 		}
 		if _, err := pool.Exec(ctx, `UPDATE yu_review SET status = $2, scheduled_dt = now(), published_dt = now(), published_by = 'APP'

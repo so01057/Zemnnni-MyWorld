@@ -6,9 +6,11 @@ import (
 	"errors"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/go-chi/chi/v5"
@@ -20,15 +22,14 @@ import (
 
 /* publication is the review's row as Postgres would hold it. The caller holds mu. */
 func (m *memStore) publication(id string) publication {
-	r, p := m.reviews[id], m.claims[id]
-	p.status, p.scheduledAt, p.publishedAt, p.publishedBy = r.Status, r.ScheduledAt, r.PublishedAt, r.PublishedBy
-	return p
+	r := m.reviews[id]
+	return publication{standing: standing{r.Status, r.ScheduledAt, r.PublishedAt, r.PublishedBy}, claims: m.claims[id]}
 }
 
 func (m *memStore) keep(id string, p publication) {
 	r := m.reviews[id]
 	r.Status, r.ScheduledAt, r.PublishedAt, r.PublishedBy = p.status, p.scheduledAt, p.publishedAt, p.publishedBy
-	m.claims[id] = p
+	m.claims[id] = p.claims
 }
 
 /* settled is a copy of the review as a read gives it. */
@@ -49,8 +50,8 @@ func (m *memStore) change(id string, f func(publication, time.Time) (publication
 	return at, err
 }
 
-func (m *memStore) ClaimPublish(_ context.Context, id, _ string) (time.Time, error) {
-	return m.change(id, publication.claim)
+func (m *memStore) ClaimPublish(_ context.Context, id, claimID, _ string) (time.Time, error) {
+	return m.change(id, func(p publication, at time.Time) (publication, error) { return p.claim(claimID, at) })
 }
 
 func (m *memStore) MarkPublished(_ context.Context, id, _ string) error {
@@ -70,23 +71,25 @@ func (m *memStore) UnmarkPublished(_ context.Context, id, _ string) error {
 }
 
 func (m *memStore) PublishDue(context.Context) (int64, error) {
-	return 0, errors.New("the daily write is tested against Postgres")
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.dueAt = append(m.dueAt, now())
+	return 0, nil
 }
 
-/* backdate moves the review's claim to d ago. */
+/* backdate moves the review's last claim to d ago. */
 func (m *memStore) backdate(id string, d time.Duration) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	p := m.publication(id)
-	p.claimedAt = new(now().Add(-d))
-	m.keep(id, p)
+	claims := m.claims[id]
+	claims[len(claims)-1].claimedAt = now().Add(-d)
 }
 
 var noon = time.Date(2026, 5, 17, 12, 0, 0, 0, post.KST)
 
 func TestAScheduleIsPublishedFromItsTimeOn(t *testing.T) {
-	p := publication{status: StatusScheduled, scheduledAt: &noon}
-	if got := p.at(noon.Add(-time.Second)); got != p {
+	p := publication{standing: standing{status: StatusScheduled, scheduledAt: &noon}}
+	if got := p.at(noon.Add(-time.Second)); got.standing != p.standing {
 		t.Fatalf("a second before = %+v", got)
 	}
 	for _, at := range []time.Time{noon, noon.Add(time.Hour)} {
@@ -97,49 +100,231 @@ func TestAScheduleIsPublishedFromItsTimeOn(t *testing.T) {
 	}
 }
 
-func TestAClaimHoldsTenMinutesAndItsLossIsRemembered(t *testing.T) {
-	p, err := publication{status: StatusSaved}.claim(noon)
-	if err != nil || p.status != StatusSaved || p.publishUnknown(noon) {
-		t.Fatalf("claim = %+v, %v", p, err)
+/*
+play is a review whose publishing state is moved one step after another, as time goes by. Each step
+is checked to leave the state it started from alone, since the store compares the two.
+*/
+type play struct {
+	t   *testing.T
+	p   publication
+	now time.Time
+}
+
+func newPlay(t *testing.T) *play {
+	return &play{t: t, p: publication{standing: standing{status: StatusConfirmed}}, now: noon}
+}
+
+func (y *play) step(want error, f func(publication) (publication, error)) *play {
+	y.t.Helper()
+	before := slices.Clone(y.p.claims)
+	p, err := f(y.p)
+	if err != want {
+		y.t.Fatalf("err = %v, want %v", err, want)
 	}
-	last := noon.Add(PublishClaimFor - time.Second)
-	if _, err := p.claim(last); err != ErrPublishClaimed || p.publishUnknown(last) {
-		t.Fatalf("a second before it runs out: %v", err)
+	if !slices.Equal(before, y.p.claims) {
+		y.t.Fatal("a change must not write into the state it was given")
 	}
-	if _, err := p.unmark(false, last); err != ErrPublishClaimed {
-		t.Fatalf("nothing is taken back while an app publishes: %v", err)
+	if err == nil {
+		y.p = p
 	}
-	out := noon.Add(PublishClaimFor)
-	if !p.publishUnknown(out) {
-		t.Fatal("a claim that ran out without a word leaves the outcome unknown")
+	return y
+}
+
+func (y *play) claim(id string) *play {
+	y.t.Helper()
+	return y.step(nil, func(p publication) (publication, error) { return p.claim(id, y.now) })
+}
+
+func (y *play) held() *play {
+	y.t.Helper()
+	return y.step(ErrPublishClaimed, func(p publication) (publication, error) { return p.claim("no", y.now) })
+}
+
+/* says reports result with the claim id, or with none when it is empty. A schedule is for an hour later. */
+func (y *play) says(id, result string) *play {
+	y.t.Helper()
+	return y.saysOr(nil, id, result)
+}
+
+func (y *play) saysOr(want error, id, result string) *play {
+	y.t.Helper()
+	var claimID *string
+	if id != "" {
+		claimID = &id
 	}
-	again, err := p.claim(out)
-	if err != nil || !again.publishUnknown(out) {
-		t.Fatalf("the next claim is given and the first one's outcome stays unknown: %+v, %v", again, err)
+	var at *time.Time
+	if result == ResultScheduled {
+		at = new(y.now.Add(time.Hour))
 	}
-	if failed, err := again.report(ResultFailed, nil, out); err != nil || failed.claimedAt != nil || !failed.publishUnknown(out) {
-		t.Fatalf("a failed second try says nothing of the first: %+v, %v", failed, err)
+	return y.step(want, func(p publication) (publication, error) { return p.report(claimID, result, at, y.now) })
+}
+
+func (y *play) mark() *play {
+	y.t.Helper()
+	return y.step(nil, func(p publication) (publication, error) { return p.mark(y.now) })
+}
+
+func (y *play) unmark() *play {
+	y.t.Helper()
+	return y.step(nil, func(p publication) (publication, error) { return p.unmark(false, y.now) })
+}
+
+func (y *play) wait(d time.Duration) *play { y.now = y.now.Add(d); return y }
+
+/* is checks the status, by whom it is published ("" for nobody) and whether the owner should look. */
+func (y *play) is(status, by string, unknown bool) *play {
+	y.t.Helper()
+	p := y.p.at(y.now)
+	got := ""
+	if p.publishedBy != nil {
+		got = *p.publishedBy
 	}
-	if failed, err := p.report(ResultFailed, nil, out); err != nil || failed.publishUnknown(out) {
-		t.Fatalf("a late FAILED of the only try settles it: %+v, %v", failed, err)
+	if p.status != status || got != by || p.publishUnknown(y.now) != unknown {
+		y.t.Fatalf("status %s by %q, unknown %t; want %s by %q, %t", p.status, got, p.publishUnknown(y.now), status, by, unknown)
 	}
-	if saved, err := p.report(ResultSaved, nil, noon); err != nil || !saved.claimed(noon) {
-		t.Fatalf("SAVED is no outcome of a publish, the claim stays: %+v, %v", saved, err)
+	return y
+}
+
+func TestAClaimHoldsTenMinutes(t *testing.T) {
+	y := newPlay(t).claim("a").is(StatusConfirmed, "", false).wait(PublishClaimFor-time.Second).held().is(StatusConfirmed, "", false)
+	y.step(ErrPublishClaimed, func(p publication) (publication, error) { return p.unmark(false, y.now) })
+	y.wait(time.Second).is(StatusConfirmed, "", true).claim("b").held().is(StatusConfirmed, "", true)
+}
+
+func TestAReportWithoutAClaimTouchesNone(t *testing.T) {
+	newPlay(t).claim("a").says("", ResultFailed).held().says("", ResultSaved).held().
+		wait(PublishClaimFor).is(StatusSaved, "", true).says("", ResultFailed).is(StatusSaved, "", true).
+		says("", ResultSaved).is(StatusSaved, "", true)
+	for _, result := range []string{ResultScheduled, ResultPublished} {
+		newPlay(t).claim("a").saysOr(errClaim, "", result).saysOr(errClaim, "other", result).held()
 	}
-	for name, f := range map[string]func() (publication, error){
-		"PUBLISHED": func() (publication, error) { return again.report(ResultPublished, nil, out) },
-		"SCHEDULED": func() (publication, error) { return again.report(ResultScheduled, new(out.Add(time.Hour)), out) },
-		"mark":      func() (publication, error) { return again.mark(out) },
-		"unmark":    func() (publication, error) { return again.unmark(true, out.Add(PublishClaimFor)) },
-	} {
-		if got, err := f(); err != nil || got.publishUnknown(out.Add(time.Hour)) || got.claimedAt != nil {
-			t.Fatalf("%s settles it: %+v, %v", name, got, err)
+	newPlay(t).claim("a").saysOr(errClaim, "other", ResultFailed).saysOr(errClaim, "other", ResultSaved).held()
+}
+
+func TestAReportSettlesItsOwnClaimAlone(t *testing.T) {
+	for _, late := range []bool{false, true} {
+		wait := time.Duration(0)
+		if late {
+			wait = PublishClaimFor
 		}
+		newPlay(t).claim("a").wait(wait).says("a", ResultFailed).is(StatusConfirmed, "", false).claim("b")
+		newPlay(t).claim("a").wait(wait).says("a", ResultSaved).is(StatusSaved, "", late)
+		newPlay(t).claim("a").wait(wait).says("a", ResultPublished).is(StatusPublished, PublishedByApp, false)
+		newPlay(t).claim("a").wait(wait).says("a", ResultScheduled).is(StatusScheduled, "", false)
+	}
+
+	/* The first app speaks after the second took the review: the second still holds it. */
+	held := func() *play { return newPlay(t).claim("a").wait(PublishClaimFor).claim("b") }
+	held().says("a", ResultFailed).held().is(StatusConfirmed, "", false).wait(PublishClaimFor).is(StatusConfirmed, "", true)
+	held().says("b", ResultFailed).is(StatusConfirmed, "", true).says("a", ResultFailed).is(StatusConfirmed, "", false)
+	for result, by := range map[string]string{ResultPublished: PublishedByApp, ResultScheduled: ""} {
+		y := held().says("a", result).is(result, by, false)
+		y.step(ErrPublishClaimed, func(p publication) (publication, error) { return p.unmark(false, y.now) })
+		y.says("b", ResultFailed).is(result, by, false)
+		held().says("a", result).wait(PublishClaimFor).is(result, by, true)
 	}
 }
 
-func TestNextPublishDueIsOncePerDay(t *testing.T) {
-	due := time.Date(2026, 5, 17, publishDueHour, 0, 0, 0, post.KST)
+func TestTheSameOutcomeAgainAndTheOrderOfOutcomes(t *testing.T) {
+	for _, result := range []string{ResultFailed, ResultScheduled, ResultPublished} {
+		y := newPlay(t).claim("a").says("a", result)
+		first := y.p
+		y.wait(time.Minute).says("a", result)
+		if y.p.standing != first.standing || !slices.Equal(y.p.claims, first.claims) {
+			t.Fatalf("%s again changed something: %+v", result, y.p)
+		}
+	}
+	y := newPlay(t).claim("a").says("a", ResultFailed).says("a", ResultPublished).is(StatusPublished, PublishedByApp, false)
+	y.says("a", ResultFailed).says("a", ResultScheduled).is(StatusPublished, PublishedByApp, false)
+	if y.p.claims[0].result != ResultPublished {
+		t.Fatalf("a post that went out stays so: %+v", y.p.claims)
+	}
+	newPlay(t).claim("a").says("a", ResultFailed).says("a", ResultScheduled).says("a", ResultFailed).is(StatusScheduled, "", false).
+		says("a", ResultPublished).is(StatusPublished, PublishedByApp, false)
+	/* Once the schedule's time has come it is published by it, and PUBLISHED adds nothing. */
+	newPlay(t).claim("a").says("a", ResultScheduled).wait(time.Hour).says("a", ResultPublished).is(StatusPublished, PublishedBySchedule, false)
+	for _, result := range []string{ResultFailed, ResultSaved} {
+		newPlay(t).claim("a").says("a", ResultPublished).saysOr(ErrPublished, "", result)
+	}
+}
+
+func TestTwoClaimsThatBothWentOut(t *testing.T) {
+	for _, c := range []struct{ first, second, status, by string }{
+		{ResultPublished, ResultPublished, StatusPublished, PublishedByApp},
+		{ResultPublished, ResultScheduled, StatusPublished, PublishedByApp},
+		{ResultScheduled, ResultPublished, StatusPublished, PublishedByApp},
+		{ResultScheduled, ResultScheduled, StatusScheduled, ""},
+	} {
+		both := func() *play {
+			return newPlay(t).claim("a").wait(PublishClaimFor).claim("b").says("b", c.first).is(c.first, map[bool]string{true: PublishedByApp}[c.first == ResultPublished], true).
+				says("a", c.second).is(c.status, c.by, true)
+		}
+		both().says("a", c.second).says("b", ResultFailed).is(c.status, c.by, true)
+		both().unmark().is(StatusConfirmed, "", false).claim("c").says("c", ResultPublished).is(StatusPublished, PublishedByApp, false)
+		by := PublishedByApp
+		if c.status == StatusScheduled {
+			by = PublishedByManual
+		}
+		both().mark().is(StatusPublished, by, false).says("a", c.second).is(StatusPublished, by, false)
+	}
+	/* A mark settles what was known. A third post that turns up later is news again. */
+	newPlay(t).claim("a").wait(PublishClaimFor).claim("b").wait(PublishClaimFor).claim("c").says("c", ResultPublished).
+		says("b", ResultPublished).mark().is(StatusPublished, PublishedByApp, false).
+		says("a", ResultPublished).is(StatusPublished, PublishedByApp, true)
+}
+
+func TestTheOwnersMarkAndAClaimThatHolds(t *testing.T) {
+	marked := func() *play { return newPlay(t).claim("a").mark().is(StatusPublished, PublishedByManual, false) }
+	undoRefused := func(y *play) *play {
+		return y.step(ErrPublishClaimed, func(p publication) (publication, error) { return p.unmark(false, y.now) })
+	}
+	/* The mark leaves the claim alone, so nothing is taken back until it runs out. */
+	undoRefused(marked().wait(PublishClaimFor-time.Second)).wait(time.Second).is(StatusPublished, PublishedByManual, false).
+		unmark().is(StatusConfirmed, "", false).wait(time.Hour).is(StatusConfirmed, "", false).claim("b")
+	/* The app tells what it did after the mark: the same post, and the owner's mark stays. */
+	for _, wait := range []time.Duration{0, PublishClaimFor} {
+		for _, result := range []string{ResultPublished, ResultScheduled} {
+			y := marked().wait(wait).says("a", result).is(StatusPublished, PublishedByManual, false)
+			if y.p.claims[0].result != result {
+				t.Fatalf("%s after the mark is not kept: %+v", result, y.p.claims)
+			}
+			y.unmark().is(StatusConfirmed, "", false)
+		}
+		marked().wait(wait).says("a", ResultFailed).is(StatusPublished, PublishedByManual, false).unmark().claim("b")
+	}
+	/* A second post is not the marked one any more. */
+	newPlay(t).claim("a").wait(PublishClaimFor).claim("b").mark().says("a", ResultPublished).is(StatusPublished, PublishedByManual, false).
+		says("b", ResultPublished).is(StatusPublished, PublishedByManual, true)
+	/* On a post an app reported, the mark is not the owner's own: another claim that runs out still counts. */
+	newPlay(t).claim("a").wait(PublishClaimFor).claim("b").says("a", ResultPublished).mark().is(StatusPublished, PublishedByApp, false).
+		wait(PublishClaimFor).is(StatusPublished, PublishedByApp, true).mark().is(StatusPublished, PublishedByApp, false)
+}
+
+func TestReportsAfterTheOwnerDecided(t *testing.T) {
+	for name, decide := range map[string]func(*play) *play{"unmark": (*play).unmark,
+		"mark and unmark": func(y *play) *play { return y.mark().unmark() }} {
+		decided := func() *play {
+			y := decide(newPlay(t).claim("a").wait(PublishClaimFor).is(StatusConfirmed, "", true)).is(StatusConfirmed, "", false)
+			if y.p.claims[0].result != resultOwner {
+				t.Fatalf("%s must close the claim as the owner's: %+v", name, y.p.claims)
+			}
+			return y
+		}
+		decided().says("a", ResultPublished).is(StatusPublished, PublishedByApp, false)
+		decided().says("a", ResultScheduled).is(StatusScheduled, "", false)
+		decided().says("a", ResultFailed).is(StatusConfirmed, "", false)
+		decided().claim("b").says("a", ResultFailed).held().is(StatusConfirmed, "", false)
+	}
+	/* The post was taken back: the report of it once more does not bring it back, a new one counts alone. */
+	y := newPlay(t).claim("a").says("a", ResultPublished).unmark().says("a", ResultPublished).is(StatusConfirmed, "", false)
+	y.claim("b").says("b", ResultPublished).is(StatusPublished, PublishedByApp, false)
+	newPlay(t).claim("a").says("a", ResultScheduled).unmark().says("a", ResultPublished).is(StatusPublished, PublishedByApp, false)
+	newPlay(t).claim("a").says("a", ResultScheduled).unmark().claim("b").says("b", ResultPublished).
+		says("a", ResultPublished).is(StatusPublished, PublishedByApp, true)
+}
+
+func TestNextPublishDueIsFourInTheMorningInKorea(t *testing.T) {
+	due := time.Date(2026, 5, 17, 4, 0, 0, 0, post.KST)
 	for at, want := range map[time.Time]time.Time{
 		due.Add(-time.Minute): due,
 		due:                   due.AddDate(0, 0, 1),
@@ -153,6 +338,30 @@ func TestNextPublishDueIsOncePerDay(t *testing.T) {
 	}
 }
 
+/* TestTheServiceWritesPassedSchedulesDaily lets three made-up days pass over a service nobody calls. */
+func TestTheServiceWritesPassedSchedulesDaily(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		base, stop := context.WithCancel(context.Background())
+		defer stop()
+		store := newMemStore()
+		NewService(base, store, nil, nil, nil, "", DraftSettings{}, nil)
+		first := nextPublishDue(now())
+		time.Sleep(3 * 24 * time.Hour)
+		synctest.Wait()
+		stop()
+		time.Sleep(3 * 24 * time.Hour)
+		synctest.Wait()
+		if len(store.dueAt) != 3 {
+			t.Fatalf("written at %v, want once a day for three days and never after the end", store.dueAt)
+		}
+		for i, at := range store.dueAt {
+			if !at.Equal(first.AddDate(0, 0, i)) || at.In(post.KST).Hour() != 4 {
+				t.Fatalf("write %d at %s, want 04:00 in Korea", i, at)
+			}
+		}
+	})
+}
+
 func scheduled(at time.Time) SaveResultInput {
 	return SaveResultInput{DraftVersion: 1, Result: ResultScheduled, AppVersion: "0.2.0", ScheduledAt: new(at.Format(time.RFC3339))}
 }
@@ -164,6 +373,22 @@ func oldReport(result string) SaveResultInput {
 
 var publishedReport = SaveResultInput{DraftVersion: 1, Result: ResultPublished, AppVersion: "0.2.0"}
 
+/* with is the report with a claim. */
+func (in SaveResultInput) with(claimID string) SaveResultInput {
+	in.ClaimID = &claimID
+	return in
+}
+
+/* take claims the review as a new app does and returns the claim's id. */
+func take(t *testing.T, e env, id string) string {
+	t.Helper()
+	c, err := e.svc.ClaimPublish(context.Background(), owner, id)
+	if err != nil || c.ClaimID == "" {
+		t.Fatalf("claim = %+v, %v", c, err)
+	}
+	return c.ClaimID
+}
+
 /*
 TestEveryWriteIsRefusedOnceConfirmed walks every write of the owner's API over every status from
 CONFIRMED on: 409 REVIEW012 each time and the draft unchanged, while the review, its drafts and its
@@ -172,7 +397,14 @@ photos still open, the export goes only before the post is out, and the delete w
 func TestEveryWriteIsRefusedOnceConfirmed(t *testing.T) {
 	ctx := context.Background()
 	report := func(in func() SaveResultInput) func(env, string) error {
-		return func(e env, id string) error { _, err := e.svc.ReportSave(ctx, owner, id, in()); return err }
+		return func(e env, id string) error {
+			r := in()
+			if r.Result != ResultSaved {
+				r = r.with(take(t, e, id))
+			}
+			_, err := e.svc.ReportSave(ctx, owner, id, r)
+			return err
+		}
 	}
 	for name, c := range map[string]struct {
 		status, export string
@@ -263,19 +495,34 @@ func TestReportsOfAScheduleAndAPublish(t *testing.T) {
 			t.Errorf("%s = %v, want 400 on scheduledAt", name, err)
 		}
 	}
-	if _, err := report(open.ReviewID, scheduled(later)); code(t, err) != "REVIEW028" {
+	if _, err := report(open.ReviewID, scheduled(later).with("made-up")); code(t, err) != "REVIEW028" {
 		t.Fatal("a review that is not confirmed takes no report")
 	}
 
-	r := confirmed(t, e, "N")
+	r, p := confirmed(t, e, "N"), confirmed(t, e, "N")
+	claim, other := take(t, e, r.ReviewID), take(t, e, p.ReviewID)
+	for name, in := range map[string]SaveResultInput{"SCHEDULED, no claim": scheduled(later), "PUBLISHED, no claim": publishedReport,
+		"SCHEDULED, another review's": scheduled(later).with(other), "PUBLISHED, another review's": publishedReport.with(other),
+		"FAILED, another review's": oldReport(ResultFailed).with(other), "SAVED, made up": oldReport(ResultSaved).with("made-up"),
+		"PUBLISHED, empty": publishedReport.with("")} {
+		var re *response.Error
+		if _, err := report(r.ReviewID, in); !errors.As(err, &re) || re.Status != http.StatusBadRequest || re.Fields["claimId"] == "" {
+			t.Errorf("%s = %v, want 400 on claimId", name, err)
+		}
+	}
+	if got, _ := e.svc.Get(ctx, owner, r.ReviewID); got.Status != StatusConfirmed || len(e.store.results) != 0 {
+		t.Fatalf("a refused report leaves nothing: %+v, %d kept", got, len(e.store.results))
+	}
 	for i := range 2 {
-		res, err := report(r.ReviewID, scheduled(later))
+		res, err := report(r.ReviewID, scheduled(later).with(claim))
 		if err != nil || res.ReviewStatus != StatusScheduled || res.ScheduledAt == nil || res.ScheduledAt.Unix() != later.Unix() {
 			t.Fatalf("schedule %d = %+v, %v", i, res, err)
 		}
 	}
-	for name, in := range map[string]SaveResultInput{"other time": scheduled(later.Add(time.Hour)), "PUBLISHED": publishedReport,
-		"old SAVED": oldReport(ResultSaved), "old FAILED": oldReport(ResultFailed)} {
+	if _, err := report(r.ReviewID, oldReport(ResultFailed).with(claim)); err != nil {
+		t.Fatalf("a FAILED after the post went out is taken and ignored: %v", err)
+	}
+	for name, in := range map[string]SaveResultInput{"old SAVED": oldReport(ResultSaved), "old FAILED": oldReport(ResultFailed)} {
 		if _, err := report(r.ReviewID, in); err == nil || code(t, err) != "REVIEW028" {
 			t.Fatalf("%s on a scheduled review = %v", name, err)
 		}
@@ -292,13 +539,12 @@ func TestReportsOfAScheduleAndAPublish(t *testing.T) {
 	if got.Status != StatusPublished || !got.PublishedAt.Equal(past) || *got.PublishedBy != PublishedBySchedule || !got.ScheduledAt.Equal(past) {
 		t.Fatalf("passed = %+v", got)
 	}
-	if res, err := report(r.ReviewID, scheduled(past)); err != nil || res.ReviewStatus != StatusPublished {
+	if res, err := report(r.ReviewID, scheduled(past).with(claim)); err != nil || res.ReviewStatus != StatusPublished {
 		t.Fatalf("the same report after the time = %+v, %v", res, err)
 	}
 
-	p := confirmed(t, e, "N")
 	for i := range 2 {
-		if res, err := report(p.ReviewID, publishedReport); err != nil || res.ReviewStatus != StatusPublished {
+		if res, err := report(p.ReviewID, publishedReport.with(other)); err != nil || res.ReviewStatus != StatusPublished {
 			t.Fatalf("publish %d = %+v, %v", i, res, err)
 		}
 	}
@@ -333,7 +579,7 @@ func TestMarkAndUnmark(t *testing.T) {
 			t.Fatalf("never saved goes back to CONFIRMED: %+v, %v", got, err)
 		}
 	}
-	for _, in := range []SaveResultInput{oldReport(ResultSaved), scheduled(time.Now().Add(time.Hour))} {
+	for _, in := range []SaveResultInput{oldReport(ResultSaved), scheduled(time.Now().Add(time.Hour)).with(take(t, e, r.ReviewID))} {
 		if _, err := e.svc.ReportSave(ctx, owner, r.ReviewID, in); err != nil {
 			t.Fatal(err)
 		}
@@ -380,7 +626,7 @@ func TestPublishEndpoints(t *testing.T) {
 	do(stranger.ID, http.MethodPost, base+"/publish-claims", "", http.StatusNotFound)
 	var claim struct{ Data PublishClaim }
 	if err := json.Unmarshal([]byte(do(owner.ID, http.MethodPost, base+"/publish-claims", "", http.StatusCreated)), &claim); err != nil ||
-		claim.Data.ReviewID != r.ReviewID || claim.Data.ExpiresAt.Sub(claim.Data.ClaimedAt) != PublishClaimFor {
+		claim.Data.ReviewID != r.ReviewID || len(claim.Data.ClaimID) != 26 || claim.Data.ExpiresAt.Sub(claim.Data.ClaimedAt) != PublishClaimFor {
 		t.Fatalf("claim = %+v, %v", claim, err)
 	}
 	if body := do(owner.ID, http.MethodPost, base+"/publish-claims", "", http.StatusConflict); !strings.Contains(body, "REVIEW050") {
@@ -393,7 +639,7 @@ func TestPublishEndpoints(t *testing.T) {
 	list(`"publishUnknownYn":"N"`)
 
 	do(owner.ID, http.MethodPost, base+"/save-results",
-		`{"draftVersion":1,"result":"SCHEDULED","scheduledAt":"`+time.Now().Add(time.Hour).UTC().Format(time.RFC3339)+`","appVersion":"0.2.0"}`, http.StatusOK)
+		`{"draftVersion":1,"result":"SCHEDULED","claimId":"`+claim.Data.ClaimID+`","scheduledAt":"`+time.Now().Add(time.Hour).UTC().Format(time.RFC3339)+`","appVersion":"0.2.0"}`, http.StatusOK)
 	list(`"status":"SCHEDULED"`, `+09:00","publishedAt":null`)
 	if body := do(owner.ID, http.MethodPost, base+"/publish-claims", "", http.StatusConflict); !strings.Contains(body, "REVIEW028") {
 		t.Fatalf("a scheduled review = %s", body)
