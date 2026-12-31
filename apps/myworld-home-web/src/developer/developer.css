@@ -1,0 +1,125 @@
+/* 개발자 센터(/developer). 색과 모서리는 홈의 토큰(index.css)과 공통 --mw-color-* 를 따른다 */
+
+.home-layout > .dev-main { width: 100%; max-width: 800px; padding-top: 48px; padding-bottom: 64px; }
+
+.dev-title { font-size: 1.75rem; font-weight: 800; line-height: 1.3; word-break: keep-all; }
+.dev-lead { margin-top: 8px; color: var(--color-text-2); line-height: 1.6; word-break: keep-all; }
+
+.dev-section { margin-top: 40px; }
+.dev-section-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 12px; }
+.dev-section-title { font-size: 1.2rem; font-weight: 700; }
+.dev-section-title:focus { outline: none; }
+.dev-subtitle { margin-top: 16px; font-size: 1rem; font-weight: 700; }
+
+.dev-text { margin-top: 8px; color: var(--color-text-2); font-size: 0.95rem; line-height: 1.6; word-break: keep-all; overflow-wrap: anywhere; }
+.dev-hint { color: var(--color-text-3); font-size: 0.85rem; line-height: 1.5; word-break: keep-all; overflow-wrap: anywhere; }
+.dev-state { padding: 24px 0; color: var(--color-text-3); }
+.dev-state .dev-btn { margin-top: 12px; }
+
+.dev-warning {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  color: var(--mw-color-warning);
+  font-size: 0.9rem;
+  line-height: 1.5;
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+}
+.dev-warning:focus { outline: none; }
+.dev-warning-icon {
+  flex: none;
+  width: 1.3em;
+  height: 1.3em;
+  margin-top: 0.1em;
+  border: 1px solid currentColor;
+  border-radius: 50%;
+  font-size: 0.9em;
+  font-weight: 700;
+  line-height: 1.2;
+  text-align: center;
+}
+
+/* ── 단추 ── */
+.dev-btn {
+  min-width: 44px;
+  min-height: 44px;
+  padding: 8px 16px;
+  border: 1px solid var(--mw-color-border-strong);
+  border-radius: var(--radius-sm);
+  background: var(--color-bg-surface);
+  color: var(--color-text-1);
+  font: inherit;
+  font-size: 0.9rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+.dev-btn:hover { background: var(--color-bg-alt); }
+.dev-btn:focus-visible,
+.dev-check input:focus-visible { outline: 2px solid var(--mw-color-primary-text); outline-offset: 2px; }
+.dev-btn:disabled { opacity: 0.55; cursor: not-allowed; }
+.dev-btn-primary { border-color: transparent; background: var(--mw-color-primary); color: var(--mw-color-on-primary); }
+.dev-btn-primary:hover { background: var(--mw-color-primary-hover); }
+.dev-btn-danger { border-color: transparent; background: var(--mw-color-danger); color: var(--mw-color-on-danger); }
+.dev-btn-danger:hover { background: var(--mw-color-danger-hover); }
+.dev-btn-revoke { flex: none; color: var(--mw-color-danger); }
+
+/* ── 키 목록 ── */
+.dev-keys { display: grid; gap: 12px; margin-top: 8px; list-style: none; }
+.dev-key { padding: 16px; border: 1px solid var(--color-border); border-radius: var(--radius-md); background: var(--color-bg-surface); }
+.dev-key-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
+.dev-key-name { min-width: 0; font-size: 1rem; font-weight: 700; line-height: 1.5; word-break: keep-all; overflow-wrap: anywhere; }
+.dev-key-facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(9rem, 100%), 1fr)); gap: 12px; margin-top: 12px; }
+.dev-key-facts dt { color: var(--color-text-3); font-size: 0.8rem; }
+.dev-key-facts dd { margin-top: 2px; font-size: 0.9rem; line-height: 1.5; word-break: keep-all; overflow-wrap: anywhere; }
+
+/* ── 고정폭 글 ── */
+.dev-mono,
+.dev-code,
+.dev-params code { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+.dev-code {
+  min-width: 0;
+  padding: 12px;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-sm);
+  background: var(--color-bg-alt);
+  color: var(--color-text-1);
+  font-size: 0.85rem;
+  line-height: 1.6;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.dev-code code { font: inherit; }
+.dev-copy { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; margin-top: 8px; }
+.dev-copy-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
+
+/* ── 쓰는 법 ── */
+.dev-params { display: grid; gap: 12px; margin-top: 20px; }
+.dev-params dt { font-size: 0.9rem; font-weight: 600; }
+.dev-params dd { margin-top: 2px; color: var(--color-text-2); font-size: 0.9rem; line-height: 1.6; word-break: keep-all; overflow-wrap: anywhere; }
+.dev-notes { margin-top: 20px; padding-left: 1.2em; color: var(--color-text-2); font-size: 0.95rem; line-height: 1.8; word-break: keep-all; }
+
+/* ── 창 안 ── */
+.dev-form { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; min-width: 0; border: 0; }
+.dev-form .dev-text,
+.dev-form .dev-subtitle,
+.dev-form .dev-copy { margin-top: 0; }
+.dev-field { display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; min-width: 0; border: 0; }
+.dev-field > label:not(.dev-check),
+.dev-field > legend { color: var(--color-text-2); font-size: 0.9rem; font-weight: 600; }
+.dev-input {
+  width: 100%;
+  min-height: 44px;
+  padding: 8px 12px;
+  border: 1px solid var(--mw-color-border-strong);
+  border-radius: var(--radius-sm);
+  background: var(--color-bg-base);
+  color: var(--color-text-1);
+  font: inherit;
+}
+.dev-input::placeholder { color: var(--color-text-3); opacity: 1; }
+.dev-input:focus-visible { outline: 2px solid var(--mw-color-primary-text); outline-offset: -1px; }
+.dev-input[aria-invalid="true"] { border-color: var(--mw-color-warning); }
+.dev-check { display: flex; align-items: center; gap: 10px; min-height: 44px; font-size: 0.95rem; line-height: 1.5; word-break: keep-all; cursor: pointer; }
+.dev-check input { flex: none; width: 24px; height: 24px; accent-color: var(--mw-color-primary); }
+.dev-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }

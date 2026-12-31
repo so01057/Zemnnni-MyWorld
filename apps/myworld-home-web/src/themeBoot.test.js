@@ -54,16 +54,20 @@ test('다크 색은 prefers-color-scheme가 아니라 data-theme를 따른다', 
 });
 
 test('앱은 자기 다크 상태나 matchMedia 대신 공통 훅, 컨트롤, 헤더를 쓴다', () => {
-  const app = read('./App.jsx');
-  assert.doesNotMatch(app, /darkMode|matchMedia|darkModeYn/);
-  assert.match(app, /useAuthSession\(/);
-  assert.match(app, /useThemePreference\(\{ accessToken: session\.accessToken, api: session\.api \}\)/);
-  assert.match(app, /<AppHeader/);
-  assert.match(app, /moreChildren=\{<ThemeModeControl /);
+  const header = read('./SiteHeader.jsx');
+  for (const page of [read('./App.jsx'), read('./developer/DeveloperPage.jsx')]) {
+    assert.doesNotMatch(page + header, /darkMode|matchMedia|darkModeYn/);
+    assert.match(page, /useAuthSession\(/);
+    assert.match(page, /useThemePreference\(\{ accessToken: session\.accessToken, api: session\.api \}\)/);
+    assert.match(page, /<SiteHeader session=\{session\} theme=\{theme\}/);
+  }
+  assert.match(header, /<AppHeader/);
+  assert.match(header, /moreChildren=\{<ThemeModeControl /);
 });
 
-test('로그인을 강제하지 않고, 로그인한 경우에만 로그아웃을 moreActions로 넘긴다', () => {
+test('홈은 로그인을 강제하지 않고, 로그인한 경우에만 개발자 센터와 로그아웃을 moreActions로 넘긴다', () => {
   const app = read('./App.jsx');
   assert.doesNotMatch(app, /redirectToLogin|loginPageUrl/);
-  assert.match(app, /moreActions=\{session\.isLoggedIn \? \[\{ key: 'logout'/);
+  assert.match(app, /actions=\{\[DEVELOPER_ACTION\]\}/);
+  assert.match(read('./SiteHeader.jsx'), /moreActions=\{session\.isLoggedIn \? \[\.\.\.actions, \{ key: 'logout'[^\]]*\] : \[\]\}/);
 });
