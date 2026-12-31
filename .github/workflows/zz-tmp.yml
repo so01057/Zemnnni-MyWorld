@@ -1,0 +1,66 @@
+name: tmp
+on:
+  push:
+    branches: ['verify/pr-556-r']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  img:
+    if: ${{ '52913208032' == 'none' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        i: [auth, gateway, notify, home, homemain, authui]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - run: bash scripts/tmp/img.sh ${{ matrix.i }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: img-${{ matrix.i }}
+          path: img.tzst
+          compression-level: 0
+          retention-days: 1
+  t:
+    needs: img
+    if: ${{ !cancelled() && (needs.img.result == 'success' || needs.img.result == 'skipped') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        n: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+      - run: node scripts/tmp/box.mjs key "$RUNNER_TEMP/k" pub.pem
+      - uses: actions/upload-artifact@v4
+        with:
+          name: p-${{ matrix.n }}
+          path: pub.pem
+          retention-days: 1
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: img-*
+          path: imgs
+          run-id: ${{ '52913208032' == 'none' && github.run_id || '52913208032' }}
+          github-token: ${{ github.token }}
+      - run: bash scripts/tmp/prep.sh ${{ matrix.n }}
+      - run: bash scripts/tmp/go.sh ${{ matrix.n }}
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: r-${{ matrix.n }}
+          path: out.enc
+          retention-days: 1
