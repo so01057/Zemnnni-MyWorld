@@ -47,6 +47,7 @@ func Router(pool *pgxpool.Pool, cfg platform.Config) http.Handler {
 	settings := setting.NewService(setting.NewRepository(pool))
 	comments := comment.NewService(comment.NewRepository(pool), settings, ipHashSecret(cfg))
 	admin := postadmin.NewService(postadmin.NewRepository(pool), cfg.BlogWebURL)
+	logReportSavers(cfg.ReportUserIDs)
 	r := chi.NewRouter()
 	r.Use(middleware.Recoverer, trace.Middleware, authheader.Optional)
 	r.Get("/health", health.Handler)
@@ -55,7 +56,7 @@ func Router(pool *pgxpool.Pool, cfg platform.Config) http.Handler {
 		comment.NewHandler(comments).Routes(r)
 		setting.NewHandler(settings).Routes(r)
 		postadmin.NewHandler(admin).Routes(r)
-		report.NewHandler(report.NewService(report.NewRepository(pool), time.Now)).Routes(r)
+		report.NewHandler(report.NewService(report.NewRepository(pool), time.Now), cfg.ReportUserIDs).Routes(r)
 	})
 	return r
 }
@@ -109,6 +110,15 @@ func startDraftImport(ctx context.Context, pool *pgxpool.Pool, cfg platform.Conf
 	posts := postadmin.NewService(postadmin.NewRepository(pool), cfg.BlogWebURL)
 	im := draftimport.New(cfg.BlogDraftRepo, draftimport.NewRepository(pool), posts, draftimport.Options{})
 	go im.Run(ctx, draftImportEvery)
+}
+
+// logReportSavers says how many users may save reports, never who.
+func logReportSavers(ids []string) {
+	if len(ids) == 0 {
+		slog.Warn("[app] REPORT_USER_IDS 가 비어 있어 아무도 작업 보고를 저장하지 못한다", "users", 0)
+		return
+	}
+	slog.Info("[app] 작업 보고를 저장할 수 있는 계정", "users", len(ids))
 }
 
 // ipHashSecret is IP_HASH_SECRET, or a random value when it is unset. A random value still

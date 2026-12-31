@@ -39,15 +39,21 @@ type row struct {
 // Save writes one report of userID and reports whether it is new; the same kind and key is
 // overwritten. For a new one it also drops the user's oldest reports of that kind past keep and
 // stores event, when there is one and the new report is still there. A save over one of the
-// user's limits at now fails with overLimit. All of it is one transaction, so a save that fails
-// counts nothing.
+// user's limits fails with overLimit. All of it is one transaction, so a save that fails counts
+// nothing.
 //
 // The lock makes a user's saves run one after another, so two at once cannot leave more than
-// keep or pass a limit together.
-func (r *Repository) Save(ctx context.Context, userID string, in row, event *notifyevent.Event, keep int, now time.Time) (bool, error) {
+// keep or pass a limit together. The limits go by the database's clock, read once the lock is
+// held: servers can disagree about the time, and a save that waited would count at an old one.
+func (r *Repository) Save(ctx context.Context, userID string, in row, event *notifyevent.Event, keep int) (bool, error) {
 	created := false
 	err := pgx.BeginFunc(ctx, r.pool, func(tx pgx.Tx) error {
 		if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtextextended('bl_report:' || $1, 0))`, userID); err != nil {
+			return err
+		}
+		/* Not now(): that is when the transaction began, before the wait for the lock. */
+		var now time.Time
+		if err := tx.QueryRow(ctx, `SELECT clock_timestamp()`).Scan(&now); err != nil {
 			return err
 		}
 		used, err := usageOf(ctx, tx, userID)

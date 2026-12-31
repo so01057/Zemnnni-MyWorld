@@ -27,13 +27,16 @@ type saveServer struct {
 	onCheck func(ctx context.Context)
 }
 
+/* savers are who may save here. */
+var savers = []string{"a", "b", "other", "usera", "userb", "userc", "userd", "usere", "userf"}
+
 func newSaveServer(t *testing.T, readLimit time.Duration) *saveServer {
 	s := &saveServer{t: t, onCheck: func(context.Context) {}}
 	ctxs := make(chan context.Context, 2*MaxSaves)
 	h := NewHandler(NewService(nil, func() time.Time {
 		s.onCheck(<-ctxs)
 		return testNow
-	}))
+	}), savers)
 	h.slots.readLimit = readLimit
 	s.slots = h.slots
 	r := chi.NewRouter()
@@ -53,6 +56,7 @@ func newSaveServer(t *testing.T, readLimit time.Duration) *saveServer {
 type saveAnswer struct {
 	status           int
 	code, retryAfter string
+	closed           bool
 	err              error
 }
 
@@ -70,7 +74,7 @@ func (s *saveServer) post(ctx context.Context, user string, body io.Reader) save
 	var problem struct{ Code string }
 	raw, _ := io.ReadAll(res.Body)
 	_ = json.Unmarshal(raw, &problem)
-	return saveAnswer{status: res.StatusCode, code: problem.Code, retryAfter: res.Header.Get("Retry-After")}
+	return saveAnswer{status: res.StatusCode, code: problem.Code, retryAfter: res.Header.Get("Retry-After"), closed: res.Close}
 }
 
 const ruleBreaker = `{"kind":"weekly"}`
@@ -80,6 +84,8 @@ func (s *saveServer) begin(ctx context.Context, user string) (finish func(), don
 	body, send := io.Pipe()
 	out := make(chan saveAnswer, 1)
 	go func() { out <- s.post(ctx, user, body) }()
+	/* The transport waits for the body even when ctx has ended. */
+	context.AfterFunc(ctx, func() { _ = send.CloseWithError(ctx.Err()) })
 	go func() { _, _ = io.WriteString(send, ruleBreaker[:5]) }()
 	return func() {
 		_, _ = io.WriteString(send, ruleBreaker[5:])
@@ -113,7 +119,7 @@ func (s *saveServer) wantRead(user string) {
 
 func (s *saveServer) wantBusy(user string) {
 	s.t.Helper()
-	busy := saveAnswer{status: 429, code: "COMMON429", retryAfter: "3"}
+	busy := saveAnswer{status: 429, code: "COMMON429", retryAfter: "3", closed: true}
 	if got := s.post(s.t.Context(), user, strings.NewReader(ruleBreaker)); got != busy {
 		s.t.Fatalf("no slot free: %+v", got)
 	}
@@ -165,6 +171,29 @@ func TestSavesOfOneUser(t *testing.T) {
 	cancel()
 	s.waitHeld(0)
 	s.wantRead("a")
+}
+
+/* 저장할 수 없는 사용자는 본문을 보내다 말아도 바로 거절되고, 자리를 쓰지 않는다. */
+func TestSavesOfOthersTakeNoSlot(t *testing.T) {
+	s := newSaveServer(t, time.Minute)
+	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
+	defer cancel()
+	/* No slot is free, so a save that asks for one gets 429. */
+	s.slots.all, s.slots.byUser["a"] = MaxSaves, MaxUserSaves
+	for user, want := range map[string]saveAnswer{
+		"":         {status: 401, code: "COMMON401", closed: true},
+		"outsider": {status: 403, code: "COMMON403", closed: true},
+		"A":        {status: 403, code: "COMMON403", closed: true},
+	} {
+		_, done := s.begin(ctx, user)
+		if got := <-done; got != want {
+			t.Fatalf("save as %q = %+v, want %+v", user, got, want)
+		}
+		if got := s.post(ctx, user, strings.NewReader(ruleBreaker)); got != want {
+			t.Fatalf("whole save as %q = %+v, want %+v", user, got, want)
+		}
+	}
+	s.wantBusy("a")
 }
 
 /* 본문이 제한 시간 안에 다 오지 않으면 408로 끝나고 자리가 돌아온다. */

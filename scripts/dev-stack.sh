@@ -157,6 +157,10 @@ service_env() {
     if [ "$svc" = invest ]; then
       echo "INVEST_ENCRYPTION_KEY=$ENCRYPTION_KEY_LOCAL"
     fi
+    # 작업 보고는 정한 계정만 저장한다. 로컬에서만 쓰는 지어낸 ID이고 scripts/e2e-smoke.mjs 의 reporter 와 같다
+    if [ "$svc" = blog ]; then
+      echo "REPORT_USER_IDS=01smokereporter00000000000"
+    fi
     # notify 는 새 알림을 1초 안에 받는다(운영 기본은 2초). 게이트웨이가 /api/v1/notify/** 와 /notify/health 를 8087 로 넘긴다(기본값 localhost:8087)
     if [ "$svc" = notify ]; then
       echo "NOTIFY_CONSUME_INTERVAL_MS=1000"

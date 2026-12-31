@@ -32,8 +32,14 @@ import (
 const (
 	reportOwner = "01itreportowner00000000000"
 	reportOther = "01itreportother00000000000"
+	reportPager = "01itreportpager00000000000"
+	reportOften = "01itreportoften00000000000"
 	reportsPath = "/api/v1/blog/reports"
 )
+
+/* The users these tests save as. */
+var reportConfig = platform.Config{ReportUserIDs: []string{reportOwner, reportOther, reportPager, reportOften,
+	"keepdaily", "wholerelease", "newerdaily"}}
 
 type reportAPI struct {
 	t    *testing.T
@@ -199,7 +205,7 @@ saving again changes it without a second notification, and the public blog answe
 */
 func TestIntegrationReports(t *testing.T) {
 	ctx, pool := reportDatabase(t, "myworld_blog_it_report")
-	srv := httptest.NewServer(Router(pool, platform.Config{}))
+	srv := httptest.NewServer(Router(pool, reportConfig))
 	defer srv.Close()
 	api := reportAPI{t, srv.URL}
 	var logs bytes.Buffer
@@ -341,7 +347,7 @@ func TestIntegrationReports(t *testing.T) {
 /* reportPaging walks a third user's list: newest first, no bodies, the cursor survives a delete. */
 func reportPaging(t *testing.T, api reportAPI) {
 	t.Helper()
-	const user = "01itreportpager00000000000"
+	const user = reportPager
 	/* Two notes on one day, so the cursor has to split a day. */
 	for _, x := range []struct {
 		key, service string
@@ -390,7 +396,7 @@ func reportPaging(t *testing.T, api reportAPI) {
 /* The same new report sent many times at once: one row, one 201, one notification. */
 func TestIntegrationReportsAtOnce(t *testing.T) {
 	ctx, pool := reportDatabase(t, "myworld_blog_it_report_race")
-	srv := httptest.NewServer(Router(pool, platform.Config{}))
+	srv := httptest.NewServer(Router(pool, reportConfig))
 	defer srv.Close()
 	api := reportAPI{t, srv.URL}
 	day := koreaDay(1)
@@ -440,7 +446,7 @@ func TestIntegrationReportsAtOnce(t *testing.T) {
 /* Past the limit the oldest of that user and kind go, and nothing else does. */
 func TestIntegrationReportsKeepLimit(t *testing.T) {
 	ctx, pool := reportDatabase(t, "myworld_blog_it_report_keep")
-	srv := httptest.NewServer(Router(pool, platform.Config{}))
+	srv := httptest.NewServer(Router(pool, reportConfig))
 	defer srv.Close()
 	api := reportAPI{t, srv.URL}
 	const fill = `INSERT INTO bl_report (report_id, user_id, kind, report_key, service, report_date, title, body_md, create_dt)
@@ -486,7 +492,7 @@ func TestIntegrationReportsKeepLimit(t *testing.T) {
 /* A save that fails at commit leaves neither the report nor its notification. */
 func TestIntegrationReportsRollBack(t *testing.T) {
 	ctx, pool := reportDatabase(t, "myworld_blog_it_report_rollback")
-	srv := httptest.NewServer(Router(pool, platform.Config{}))
+	srv := httptest.NewServer(Router(pool, reportConfig))
 	defer srv.Close()
 	api := reportAPI{t, srv.URL}
 	mustExec(t, ctx, pool, `CREATE FUNCTION it_refuse() RETURNS trigger AS $$ BEGIN RAISE EXCEPTION 'made-up failure at commit'; END $$ LANGUAGE plpgsql`)
@@ -507,7 +513,7 @@ func TestIntegrationReportsRollBack(t *testing.T) {
 /* Withdrawal removes that user's reports, comments and unsent notifications, and nobody else's. Twice is once. */
 func TestIntegrationReportsWithdrawal(t *testing.T) {
 	ctx, pool := reportDatabase(t, "myworld_blog_it_report_withdraw")
-	srv := httptest.NewServer(Router(pool, platform.Config{}))
+	srv := httptest.NewServer(Router(pool, reportConfig))
 	defer srv.Close()
 	api := reportAPI{t, srv.URL}
 	for _, user := range []string{reportOwner, reportOther} {
@@ -543,7 +549,7 @@ func TestIntegrationReportsKoreanMidnight(t *testing.T) {
 	now := time.Date(2027, 1, 1, 14, 59, 59, 0, time.UTC)
 	r := chi.NewRouter()
 	r.Use(authheader.Optional)
-	r.Route(BasePath, report.NewHandler(report.NewService(report.NewRepository(pool), func() time.Time { return now })).Routes)
+	r.Route(BasePath, report.NewHandler(report.NewService(report.NewRepository(pool), func() time.Time { return now }), reportConfig.ReportUserIDs).Routes)
 	srv := httptest.NewServer(r)
 	defer srv.Close()
 	api := reportAPI{t, srv.URL}

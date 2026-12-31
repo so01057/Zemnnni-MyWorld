@@ -18,17 +18,26 @@ import (
 
 // Handler is the HTTP layer for reports.
 type Handler struct {
-	svc   *Service
-	slots *slots
+	svc    *Service
+	savers map[string]bool
+	slots  *slots
 }
 
-func NewHandler(svc *Service) *Handler { return &Handler{svc: svc, slots: newSlots()} }
+// NewHandler takes the ids of the users who may save. With none, nobody saves.
+func NewHandler(svc *Service, savers []string) *Handler {
+	h := &Handler{svc: svc, savers: map[string]bool{}, slots: newSlots()}
+	for _, id := range savers {
+		h.savers[id] = true
+	}
+	return h
+}
 
 // Routes mounts /reports under the blog base path. It needs a signed-in user and no role: a
-// request with a personal API key carries none, and ADMIN opens nobody else's reports.
+// request with a personal API key carries none, and ADMIN opens nobody else's reports. Only the
+// configured users save; everyone reads and deletes their own.
 func (h *Handler) Routes(r chi.Router) {
 	r.Route("/reports", func(r chi.Router) {
-		r.Use(noStore, authheader.RequireUser)
+		r.Use(noStore, h.onlySavers, authheader.RequireUser)
 		r.NotFound(func(w http.ResponseWriter, r *http.Request) { response.Fail(w, r, response.ErrNotFound) })
 		r.Post("/", h.save)
 		r.Get("/", h.list)
@@ -42,6 +51,24 @@ func noStore(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Cache-Control", "private, no-store")
 		next.ServeHTTP(w, r)
+	})
+}
+
+// onlySavers answers a save by anyone else before it takes a slot or reads the body, and closes
+// the connection: without that net/http waits for some of the body before it sends the answer.
+func (h *Handler) onlySavers(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		user := userID(r)
+		if (r.Method != http.MethodPost && r.Method != http.MethodPut) || h.savers[user] {
+			next.ServeHTTP(w, r)
+			return
+		}
+		refusal := response.ErrForbidden
+		if user == "" {
+			refusal = response.ErrUnauthorized
+		}
+		w.Header().Set("Connection", "close")
+		response.Fail(w, r, refusal)
 	})
 }
 

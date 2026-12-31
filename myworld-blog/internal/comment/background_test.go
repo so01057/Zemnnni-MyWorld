@@ -3,6 +3,7 @@ package comment
 import (
 	"context"
 	"errors"
+	"fmt"
 	"slices"
 	"testing"
 
@@ -58,5 +59,41 @@ func TestReadOnceGoesOnAfterAFailure(t *testing.T) {
 	}
 	if tried, _ := round(); len(tried) != 0 {
 		t.Fatalf("done, but tried %v", tried)
+	}
+}
+
+/* More failing users than one batch holds do not keep the failed ones after them from another try. */
+func TestReadOnceRetriesPastAFullBatchOfFailures(t *testing.T) {
+	ctx := t.Context()
+	rdb := redis.NewClient(&redis.Options{Addr: miniredis.RunT(t).Addr()})
+	defer rdb.Close()
+	if err := rdb.XGroupCreateMkStream(ctx, withdrawalStream, withdrawalGroup, "0").Err(); err != nil {
+		t.Fatal(err)
+	}
+	const stuck = 2 * withdrawalBatch
+	for i := range stuck + 1 {
+		if err := rdb.XAdd(ctx, &redis.XAddArgs{Stream: withdrawalStream, Values: map[string]any{withdrawalField: fmt.Sprint(i)}}).Err(); err != nil {
+			t.Fatal(err)
+		}
+	}
+	round := func(works string) {
+		t.Helper()
+		if err := readOnce(ctx, rdb, func(_ context.Context, userID string) error {
+			if userID == works {
+				return nil
+			}
+			return errors.New("made up")
+		}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	/* A round takes one batch of new ones: after three every user has failed. */
+	for range 3 {
+		round("")
+	}
+	round(fmt.Sprint(stuck))
+	p, err := rdb.XPending(ctx, withdrawalStream, withdrawalGroup).Result()
+	if err != nil || p.Count != stuck {
+		t.Fatalf("%d left, want %d: %v", p.Count, stuck, err)
 	}
 }

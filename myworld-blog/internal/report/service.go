@@ -109,8 +109,7 @@ func NewService(repo *Repository, now func() time.Time) *Service {
 
 // Save stores one report of userID and reports whether it is new. Only a new one is notified.
 func (s *Service) Save(ctx context.Context, userID string, in Input) (*Saved, bool, error) {
-	now := s.now()
-	x, err := check(in, now)
+	x, err := check(in, s.now())
 	if err != nil {
 		return nil, false, err
 	}
@@ -118,7 +117,7 @@ func (s *Service) Save(ctx context.Context, userID string, in Input) (*Saved, bo
 	if notifies(in) {
 		event = newEvent(userID, x)
 	}
-	created, err := s.repo.Save(ctx, userID, x, event, keepOf[x.Kind], now)
+	created, err := s.repo.Save(ctx, userID, x, event, keepOf[x.Kind])
 	if err != nil {
 		return nil, false, err
 	}
