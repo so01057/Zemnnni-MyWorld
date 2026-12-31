@@ -121,6 +121,9 @@ type Output struct {
 	// Tags are the blog tags the answer suggests as it wrote them (T-40da), set by Write and
 	// Feedback; blocks.SuggestTags cleans them. Empty when the answer had none or got them wrong.
 	Tags []string
+	// MainMenu is the ordered dish the answer calls the meal's main one (T-40dw), as it wrote it,
+	// set by Write and Feedback; empty when it named none. The caller checks it against the dishes.
+	MainMenu string
 	// DroppedEdits are the edits of a fix answer that did not fit the draft and were left out,
 	// each as the server's reason, set only by Revise and ReviseAgain.
 	DroppedEdits []string
@@ -148,6 +151,7 @@ func (w *Writer) Write(ctx context.Context, b blocks.Brief) (Output, error) {
 	out := searched(req, res, a)
 	out.PhotoPlan = blocks.CleanPhotoPlan(a.plan, b.Context().Files)
 	out.Tags = a.tags
+	out.MainMenu = a.main
 	return out, nil
 }
 
@@ -193,6 +197,7 @@ func (w *Writer) Feedback(ctx context.Context, b blocks.Brief, doc blocks.Docume
 	out.MenuBoardExclude = a.exclude
 	out.SlotOrder = a.order
 	out.Tags = a.tags
+	out.MainMenu = a.main
 	return out, nil
 }
 
@@ -434,7 +439,7 @@ func Parse(text string) (blocks.Document, error) {
 	return a.doc, err
 }
 
-/* answer is a writer's answer read: the draft, its web facts, its photo plan, its feedback note, the menu board lines to take out, the slot order and its tags. */
+/* answer is a writer's answer read: the draft, its web facts, its photo plan, its feedback note, the menu board lines to take out, the slot order, its tags and the main dish. */
 type answer struct {
 	doc     blocks.Document
 	facts   []blocks.WebFact
@@ -443,6 +448,7 @@ type answer struct {
 	exclude []string
 	order   []string
 	tags    []string
+	main    string
 }
 
 func parse(text string) (answer, error) {
@@ -458,6 +464,7 @@ func parse(text string) (answer, error) {
 		Exclude      json.RawMessage  `json:"menuBoardExclude"`
 		Order        json.RawMessage  `json:"slotOrder"`
 		Tags         json.RawMessage  `json:"tags"`
+		MainMenu     json.RawMessage  `json:"mainMenu"`
 	}
 	if err := json.Unmarshal(raw, &d); err != nil {
 		return answer{}, err
@@ -476,6 +483,10 @@ func parse(text string) (answer, error) {
 	if json.Unmarshal(d.Tags, &a.tags) != nil {
 		a.tags = nil
 	}
+	if json.Unmarshal(d.MainMenu, &a.main) != nil {
+		a.main = ""
+	}
+	a.main = oneLine(a.main)
 	if json.Unmarshal(d.Order, &a.order) != nil {
 		a.order = nil
 	}
@@ -692,7 +703,14 @@ const minLength = "본문(글·인용구·소제목 글자, 공백 포함, 맨 �
 
 const systemTail = answerShape + `photoPlan은 "분석:"이 없는 사진마다 하나, 사진 목록의 파일 이름 그대로 쓴다. kind는 외관·내부·메뉴판·밑반찬·음식·기타 중 하나다. menu는 음식이면 시킨 메뉴 목록의 이름 그대로(사람이 지정했으면 그 이름, 알 수 없으면 "모름"), 음식이 아니면(밑반찬도) null이다.
 ` + answerBlocks + `지도(장소)와 스티커는 넣지 않는다. 지도는 서버가 맨 끝에 붙이고, 스티커는 주인이 직접 넣는다.
-%s`
+%s
+` + MainMenuRule
+
+/*
+MainMenuRule is how the writer names the meal's main dish (T-40dw), whose best photo the server makes
+the post's cover. Only a store review has it.
+*/
+const MainMenuRule = "답 JSON에 \"mainMenu\":\"시킨 메뉴 이름\"을 더한다. mainMenu에는 이 식사의 중심이 되는 요리 하나를 시킨 메뉴 목록의 이름 그대로 적는다. 음료·사이드·후식은 다른 요리가 없을 때만 고르고, 정하기 어려우면 null로 둔다. 지적을 고치는 답에는 쓰지 않는다."
 
 /* answerShape and answerBlocks are the parts of the answer's description a store review and a vlog share. */
 const (

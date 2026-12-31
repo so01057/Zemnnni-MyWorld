@@ -114,6 +114,25 @@ func prices(text string) []won {
 	return out
 }
 
+/*
+Won is the dish's price in won, with or without 원 ("12,000원", "12000", "1.2만"), the highest when it
+has several, and 0 when it has none or it is no amount ("시가").
+*/
+func (m Menu) Won() int64 {
+	if m.Price == nil {
+		return 0
+	}
+	found := prices(*m.Price)
+	if len(found) == 0 {
+		found = prices(strings.TrimSpace(*m.Price) + "원")
+	}
+	var top int64
+	for _, p := range found {
+		top = max(top, p.Value)
+	}
+	return top
+}
+
 func amount(s string) float64 {
 	v, _ := strconv.ParseFloat(strings.ReplaceAll(s, ",", ""), 64)
 	return v
