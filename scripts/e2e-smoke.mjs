@@ -815,6 +815,50 @@ await step('blog 글 관리: 일반 사용자 403 → 카테고리·시리즈 �
   return `글 ${slug}: 초안 → 발행(${published.json.data.publishDateText}) → 취소 → 숨김`;
 });
 
+/* 작업 보고는 본인만 본다. 다른 사용자와 관리자는 스모크에 로그인이 없어 blog 내부 포트를 게이트웨이처럼 헤더를 넣어 부른다 */
+await step('blog 보고: 로그인 없이 401 → 저장 201 → 블로그 방에 알림 하나 → 고치면 200(알림 그대로) → 목록 → 다른 사용자·관리자 404 → 모르는 칸 400 → 지우면 404', async () => {
+  const reports = '/api/v1/blog/reports';
+  const key = `smoke-${Date.now().toString(36)}`;
+  const path = `${reports}/release/${key}`;
+  const today = new Date(Date.now() + 9 * 3600 * 1000).toISOString().slice(0, 10);
+  const note = { kind: 'release', key, service: 'blog', reportDate: today, title: '스모크 노트', summary: '지어낸 요약', body: '## 지어낸 본문' };
+  for (const [method, to] of [['GET', reports], ['GET', path], ['POST', reports], ['DELETE', path]]) {
+    const anonymous = await call(method, to, method === 'POST' ? note : undefined, { auth: false });
+    expect(anonymous.status === 401, `로그인 없이 ${method} status ${anonymous.status}`);
+  }
+  const saved = await call('POST', reports, note);
+  expect(saved.status === 201 && saved.json?.data?.path === `/reports/release/${key}`, `저장 status ${saved.status}`);
+  const notices = async () => ((await call('GET', '/api/v1/notify/rooms/blog/notifications')).json?.data?.items ?? []).filter((n) => n.path === saved.json.data.path);
+  let mine = [];
+  for (let i = 0; i < 40 && mine.length === 0; i++) {
+    if (i > 0) await new Promise((resolve) => setTimeout(resolve, 500));
+    mine = await notices();
+  }
+  expect(mine.length === 1 && mine[0].title === note.title && mine[0].body === note.summary, `블로그 방 알림 ${mine.length}개`);
+  const edited = await call('POST', reports, { ...note, title: '고친 노트' });
+  expect(edited.status === 200, `고치기 status ${edited.status}`);
+  const one = await call('GET', path);
+  expect(ok(one) && one.json.data.title === '고친 노트' && one.json.data.body === note.body, `하나 읽기 status ${one.status}`);
+  const list = await call('GET', `${reports}?kind=release&service=blog`);
+  expect(ok(list) && list.json.data.items.length === 1 && list.json.data.items[0].key === key && !('body' in list.json.data.items[0]), `목록 status ${list.status}`);
+  for (const [other, role] of [['01smokeother00000000000000', 'USER'], ['01smokeadmin00000000000000', 'ADMIN']]) {
+    for (const method of ['GET', 'DELETE']) {
+      const r = await callAs(internal.blog, other, role, method, path);
+      expect(r.status === 404 && r.json?.code === 'COMMON404', `${role} ${method} status ${r.status}`);
+    }
+  }
+  const unknown = await call('POST', reports, { ...note, userId: '01smokeother00000000000000' });
+  expect(unknown.status === 400 && unknown.json?.errors?.userId, `모르는 칸 status ${unknown.status}`);
+  /* 고친 것이 알림을 냈다면 벌써 왔을 만큼(발행 주기 2초) 기다린 뒤 센다 */
+  await new Promise((resolve) => setTimeout(resolve, 3000));
+  expect((await notices()).length === 1, '고친 뒤 알림이 더 생김');
+  expect(ok(await call('DELETE', `/api/v1/notify/notifications/${mine[0].id}`)), '알림 지우기 실패');
+  expect(ok(await call('DELETE', path)), '보고 지우기 실패');
+  const gone = await call('GET', path);
+  expect(gone.status === 404, `지운 뒤 status ${gone.status}`);
+  return `${saved.status} / ${edited.status} / 알림 ${mine.length}개 / ${gone.status}`;
+});
+
 await step('로그아웃 → 같은 토큰이 모든 서비스에서 거부됨', async () => {
   expect(ok(await call('POST', '/api/v1/auth/logout')), '로그아웃 실패');
   const r = await call('GET', `/api/v1/users/${userId}`);
