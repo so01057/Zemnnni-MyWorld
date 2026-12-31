@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"slices"
 	"strings"
 	"time"
 
@@ -117,17 +118,51 @@ const reviewColumns = `r.review_id, r.owner_user_id, r.status, r.store_name, r.p
 	r.extra_request, r.drafting_yn, r.draft_started_at, r.draft_error, r.create_dt, r.modify_dt,
 	(SELECT count(*) FROM yu_review_photo p WHERE p.review_id = r.review_id),
 	(SELECT max(version) FROM yu_review_draft d WHERE d.review_id = r.review_id AND d.deleted_yn = 'N'),
-	(SELECT max(create_dt) FROM yu_review_draft d WHERE d.review_id = r.review_id AND d.deleted_yn = 'N'), r.post_type, r.places`
+	(SELECT max(create_dt) FROM yu_review_draft d WHERE d.review_id = r.review_id AND d.deleted_yn = 'N'), r.post_type, r.places,
+	` + openClaims + `, ` + postedTwice + `, ` + standingColumns
+
+/*
+openClaims and postedTwice are all a read needs of the review's publish claims (publishUnknown):
+when each one without an outcome was taken, and whether two went out.
+*/
+const (
+	openClaims  = `ARRAY(SELECT c.claim_dt FROM yu_review_publish_claim c WHERE c.review_id = r.review_id AND c.result IS NULL)`
+	postedTwice = `EXISTS (SELECT 1 FROM yu_review_publish_claim c WHERE c.review_id = r.review_id AND c.twice_yn = 'Y')`
+)
+
+/* standingColumns are the columns of a standing, in the order dest takes them. */
+const standingColumns = `status, scheduled_dt, published_dt, published_by`
+
+/* dest is where standingColumns are scanned; inKST must follow. */
+func (s *standing) dest() []any {
+	return []any{&s.status, &s.scheduledAt, &s.publishedAt, &s.publishedBy}
+}
+
+/* inKST finishes a scan of standingColumns: the times are Korea's wall clock. */
+func (s *standing) inKST() {
+	s.scheduledAt, s.publishedAt = post.InKST(s.scheduledAt), post.InKST(s.publishedAt)
+}
 
 func scanReview(row pgx.Row) (Review, error) {
 	var x Review
 	var points, menus, place, places []byte
-	if err := row.Scan(&x.ReviewID, &x.OwnerUserID, &x.Status, &x.StoreName, &points, &menus, &place, &x.Location, &x.ConceptID, &x.ConceptName,
+	var p publication
+	var open []time.Time
+	var twice bool
+	if err := row.Scan(append([]any{&x.ReviewID, &x.OwnerUserID, &x.Status, &x.StoreName, &points, &menus, &place, &x.Location, &x.ConceptID, &x.ConceptName,
 		&x.Category, &x.SponsorCode, &x.SponsorTemplateID, &x.SponsorCodeValue, &x.SponsorTemplateName,
 		&x.ExtraRequest, &x.DraftingYn, &x.DraftStartedAt, &x.DraftError, &x.CreatedAt, &x.ModifiedAt, &x.PhotoCount, &x.LatestDraft, &x.LatestDraftAt,
-		&x.PostType, &places); err != nil {
+		&x.PostType, &places, &open, &twice}, p.dest()...)...); err != nil {
 		return x, err
 	}
+	p.inKST()
+	for _, at := range open {
+		p.claims = append(p.claims, publishClaim{claimedAt: *post.InKST(&at)})
+	}
+	if twice {
+		p.claims = append(p.claims, publishClaim{result: ResultPublished, twice: true})
+	}
+	x.setPublication(p, now())
 	x.SponsoredYn = sponsoredYn(x.SponsorCode)
 	x.DraftStartedAt = post.InKST(x.DraftStartedAt)
 	x.LatestDraftAt = post.InKST(x.LatestDraftAt)
@@ -161,18 +196,24 @@ func scanReview(row pgx.Row) (Review, error) {
 }
 
 // Reviews lists one owner's reviews, or everyone's when owner is empty, newest first; only those
-// in statuses when it is not empty.
+// in statuses when it is not empty. A schedule that passed counts as PUBLISHED though its row may
+// still say SCHEDULED, so asking for PUBLISHED reads both and the status worked out decides.
 func (r *Repository) Reviews(ctx context.Context, owner string, statuses []string) ([]Review, error) {
-	if statuses == nil {
-		statuses = []string{}
+	stored := append([]string{}, statuses...)
+	if slices.Contains(statuses, StatusPublished) {
+		stored = append(stored, StatusScheduled)
 	}
 	rows, err := r.pool.Query(ctx, `SELECT `+reviewColumns+` FROM yu_review r
 		WHERE ($1 = '' OR r.owner_user_id = $1) AND (cardinality($2::text[]) = 0 OR r.status = ANY($2::text[]))
-		ORDER BY r.create_dt DESC, r.review_id DESC`, owner, statuses)
+		ORDER BY r.create_dt DESC, r.review_id DESC`, owner, stored)
 	if err != nil {
 		return nil, err
 	}
-	return pgx.CollectRows(rows, func(row pgx.CollectableRow) (Review, error) { return scanReview(row) })
+	out, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (Review, error) { return scanReview(row) })
+	if err != nil {
+		return nil, err
+	}
+	return slices.DeleteFunc(out, func(x Review) bool { return len(statuses) > 0 && !slices.Contains(statuses, x.Status) }), nil
 }
 
 // Review returns one review, or nil.
@@ -927,49 +968,149 @@ func (r *Repository) SetPhotoSHA256(ctx context.Context, reviewID, photoID, sum 
 }
 
 /*
-SaveResult keeps the desktop app's report under the review's row lock, so a confirm or another
-report cannot slip in between: the review must be CONFIRMED or SAVED and the version its confirmed
-draft's. A SAVED report moves the review to SAVED. It returns the review's status after.
+changePublication applies change to where the review stands with Naver, under the review's row lock,
+so of two requests at once the second sees what the first left. at is the one time change should
+use. Only what change made different is written: the review's row, a new claim, a claim's outcome.
 */
-func (r *Repository) SaveResult(ctx context.Context, x SaveResult, actor string) (string, error) {
-	var status string
-	err := r.inTx(ctx, func(tx pgx.Tx) error {
-		err := tx.QueryRow(ctx, `SELECT status FROM yu_review WHERE review_id = $1 FOR UPDATE`, x.ReviewID).Scan(&status)
+func (r *Repository) changePublication(ctx context.Context, reviewID, actor string,
+	change func(tx pgx.Tx, was publication, at time.Time) (publication, error)) error {
+	return r.inTx(ctx, func(tx pgx.Tx) error {
+		var was publication
+		err := tx.QueryRow(ctx, `SELECT `+standingColumns+` FROM yu_review WHERE review_id = $1 FOR UPDATE`, reviewID).
+			Scan(was.dest()...)
 		if errors.Is(err, pgx.ErrNoRows) {
 			return ErrReviewNotFound
 		}
 		if err != nil {
 			return err
 		}
-		if !exportable(status) {
-			return ErrNotExportable
+		was.inKST()
+		if was.claims, err = publishClaims(ctx, tx, reviewID); err != nil {
+			return err
+		}
+		at := now()
+		p, err := change(tx, was, at)
+		if err != nil {
+			return err
+		}
+		if err := keepClaims(ctx, tx, reviewID, was.claims, p.claims, actor, at); err != nil {
+			return err
+		}
+		if p.standing == was.standing {
+			return nil
+		}
+		_, err = tx.Exec(ctx, `UPDATE yu_review SET status = $2, scheduled_dt = $3, published_dt = $4, published_by = $5,
+				modifier = $6, modify_dt = $7
+			WHERE review_id = $1`,
+			reviewID, p.status, p.scheduledAt, p.publishedAt, p.publishedBy, actor, at)
+		return err
+	})
+}
+
+/* publishClaims are the review's publish claims, oldest first. */
+func publishClaims(ctx context.Context, tx pgx.Tx, reviewID string) ([]publishClaim, error) {
+	rows, err := tx.Query(ctx, `SELECT claim_id, claim_dt, COALESCE(result, ''), result_dt, undone_yn = 'Y', twice_yn = 'Y'
+		FROM yu_review_publish_claim WHERE review_id = $1 ORDER BY claim_dt, claim_id`, reviewID)
+	if err != nil {
+		return nil, err
+	}
+	return pgx.CollectRows(rows, func(row pgx.CollectableRow) (publishClaim, error) {
+		var c publishClaim
+		err := row.Scan(&c.id, &c.claimedAt, &c.result, &c.resultAt, &c.undone, &c.twice)
+		c.claimedAt, c.resultAt = *post.InKST(&c.claimedAt), post.InKST(c.resultAt)
+		return c, err
+	})
+}
+
+/* keepClaims writes the claims that differ from was. A change never drops or reorders one, and a new one is last. */
+func keepClaims(ctx context.Context, tx pgx.Tx, reviewID string, was, claims []publishClaim, actor string, at time.Time) error {
+	for i, c := range claims {
+		if i < len(was) && c == was[i] {
+			continue
+		}
+		if _, err := tx.Exec(ctx, `INSERT INTO yu_review_publish_claim (claim_id, review_id, claim_dt, result, result_dt, undone_yn, twice_yn,
+				creator, create_dt, modifier, modify_dt)
+			VALUES ($1, $2, $3, NULLIF($4, ''), $5, $6, $7, $8, $9, $8, $9)
+			ON CONFLICT (claim_id) DO UPDATE SET result = EXCLUDED.result, result_dt = EXCLUDED.result_dt, undone_yn = EXCLUDED.undone_yn,
+				twice_yn = EXCLUDED.twice_yn, modifier = EXCLUDED.modifier, modify_dt = EXCLUDED.modify_dt`,
+			c.id, reviewID, c.claimedAt, c.result, c.resultAt, ids.YN(c.undone), ids.YN(c.twice), actor, at); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+/*
+SaveResult keeps the desktop app's report under the review's row lock, so a confirm or another
+report cannot slip in between: the version must be the confirmed draft's, and publication.report
+decides what the report does to the review. It returns the review's status after.
+*/
+func (r *Repository) SaveResult(ctx context.Context, x SaveResult, actor string) (string, error) {
+	var status string
+	err := r.changePublication(ctx, x.ReviewID, actor, func(tx pgx.Tx, was publication, at time.Time) (publication, error) {
+		p, err := was.report(x.ClaimID, x.Result, x.ScheduledAt, at)
+		if err != nil {
+			return p, err
 		}
 		var version int
 		err = tx.QueryRow(ctx, `SELECT version FROM yu_review_draft WHERE review_id = $1 AND status = 'CONFIRMED'`, x.ReviewID).Scan(&version)
 		if errors.Is(err, pgx.ErrNoRows) {
-			return ErrNotExportable
+			return p, ErrNotExportable
 		}
 		if err != nil {
-			return err
+			return p, err
 		}
 		if version != x.DraftVersion {
-			return ErrDraftVersion
+			return p, ErrDraftVersion
 		}
 		if _, err := tx.Exec(ctx, `INSERT INTO yu_review_save_result (result_id, review_id, draft_version, result, error_message,
 				app_version, creator, create_dt, modifier, modify_dt)
 			VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $7, $8)`,
 			x.ResultID, x.ReviewID, x.DraftVersion, x.Result, x.Error, x.AppVersion, actor, x.CreatedAt); err != nil {
-			return err
+			return p, err
 		}
-		if x.Result != ResultSaved {
-			return nil
+		status = p.at(at).status
+		if x.Result == ResultSaved {
+			return p, touch(ctx, tx, x.ReviewID, actor)
 		}
-		status = StatusSaved
-		_, err = tx.Exec(ctx, `UPDATE yu_review SET status = 'SAVED', modifier = $2, modify_dt = $3 WHERE review_id = $1`,
-			x.ReviewID, actor, x.CreatedAt)
-		return err
+		return p, nil
 	})
 	return status, err
+}
+
+// ClaimPublish takes the review for one publish as claimID (publication.claim) and returns when it did.
+func (r *Repository) ClaimPublish(ctx context.Context, reviewID, claimID, actor string) (time.Time, error) {
+	var claimed time.Time
+	err := r.changePublication(ctx, reviewID, actor, func(_ pgx.Tx, p publication, at time.Time) (publication, error) {
+		claimed = at
+		return p.claim(claimID, at)
+	})
+	return claimed, err
+}
+
+// MarkPublished marks the review as published by hand (publication.mark).
+func (r *Repository) MarkPublished(ctx context.Context, reviewID, actor string) error {
+	return r.changePublication(ctx, reviewID, actor, func(_ pgx.Tx, p publication, at time.Time) (publication, error) { return p.mark(at) })
+}
+
+// UnmarkPublished takes the schedule or the publish back (publication.unmark), to SAVED when the
+// desktop app ever reported a save.
+func (r *Repository) UnmarkPublished(ctx context.Context, reviewID, actor string) error {
+	return r.changePublication(ctx, reviewID, actor, func(tx pgx.Tx, p publication, at time.Time) (publication, error) {
+		var saved bool
+		if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM yu_review_save_result WHERE review_id = $1 AND result = 'SAVED')`,
+			reviewID).Scan(&saved); err != nil {
+			return p, err
+		}
+		return p.unmark(saved, at)
+	})
+}
+
+// PublishDue writes what publication.at works out to every review whose schedule has passed.
+func (r *Repository) PublishDue(ctx context.Context) (int64, error) {
+	tag, err := r.pool.Exec(ctx, `UPDATE yu_review SET status = 'PUBLISHED', published_dt = scheduled_dt, published_by = 'SCHEDULE'
+		WHERE status = 'SCHEDULED' AND scheduled_dt <= $1`, now())
+	return tag.RowsAffected(), err
 }
 
 // ApprovedGuide is the APPROVED style guide, or nil.
