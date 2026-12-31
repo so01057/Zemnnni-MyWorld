@@ -7,6 +7,7 @@
  *        서비스가 있다는 티를 내지 않도록 정회원 확인이 끝나기 전(확인 중·확인 실패)에는 공통 헤더(서비스 이름)를 숨기고,
  *        문서 제목도 index.html의 중립 제목("MyWorld")으로 둔다. 확인이 끝나 서비스가 답했으면(정회원·신청 화면) "리뷰 노트"로 바꾼다.
  *        정회원에게는 더보기에 "오토 포스팅"(/autopost, 데스크톱 앱 내려받기)을 보인다.
+ *        쓰던 중 로그인이 끊겼는데 고친 것이 있으면 화면을 그대로 두고 그 위에 창(LoginEndedDialog)을 띄운다. 로그아웃은 떠나기 확인을 먼저 거친다(useKeptLogin, T-40ee).
  *        관리자 화면(/admin/access·/admin/concepts·/admin/sponsor-templates·/admin/style-guide)은 확인이 막힘 없이 끝나면 정회원이 아니어도 관리자에게 연다(자기 신청을 승인할 수 있게).
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -25,6 +26,7 @@ import { AdminConcepts } from './components/AdminConcepts.jsx';
 import { AdminSponsorTemplates } from './components/AdminSponsorTemplates.jsx';
 import { AdminStyleGuide } from './components/AdminStyleGuide.jsx';
 import { AutopostPage } from './components/AutopostPage.jsx';
+import { LoginEndedDialog } from './components/LoginEndedDialog.jsx';
 import { LogoutButton } from './components/LogoutButton.jsx';
 import { NotFoundPage } from './components/NotFoundPage.jsx';
 import { Notice } from './components/Notice.jsx';
@@ -32,6 +34,7 @@ import { ReviewList } from './components/ReviewList.jsx';
 import { ReviewWorkspace } from './components/ReviewNav.jsx';
 import { ReviewPage } from './components/ReviewPage.jsx';
 import { DraftPage } from './components/DraftPage.jsx';
+import { useKeptLogin } from './components/useKeptLogin.js';
 
 /*
  * 정회원 확인 한 번. 돌려주는 status:
@@ -92,13 +95,21 @@ function useMembership(api, accessToken) {
 }
 
 export function App() {
-  const { accessToken, checking, isLoggedIn, loginStalled, loginUnverified, retryLogin, api, logout, expire } = useAuthSession(GATEWAY_URL);
+  const session = useAuthSession(GATEWAY_URL);
+  const { checking, isLoggedIn, loginStalled, loginUnverified, retryLogin } = session;
+  const login = useKeptLogin(session);
+  /* 화면은 이 api와 토큰만 쓴다. 로그인이 끊긴 동안과 다른 사람이 로그인했을 때의 요청을 여기서 막는다 */
+  const { api, accessToken, sendWhenBack, signOut } = login;
   const { mode, setMode } = useThemePreference({ accessToken, api });
   const membership = useMembership(api, accessToken);
   const location = useLocation();
   const { path } = location;
   const route = parseRoute(path);
-  const reviews = useMemo(() => reviewApi(api), [api]);
+  /* 로그인이 끊겨 거절된 사진은 실패로 두지 않고 다시 로그인하면 이어서 올린다 */
+  const reviews = useMemo(() => {
+    const calls = reviewApi(api);
+    return { ...calls, uploadPhoto: (...args) => sendWhenBack(() => calls.uploadPhoto(...args)) };
+  }, [api, sendWhenBack]);
   const access = useMemo(() => accessApi(api), [api]);
   const desktop = useMemo(() => desktopApi(api), [api]);
   const [showWithdrawal, setShowWithdrawal] = useState(false);
@@ -127,13 +138,13 @@ export function App() {
     return () => { document.title = before; };
   }, [revealed]);
 
-  if (checking || !isLoggedIn) {
+  if (login.leaving || (!login.holding && (checking || !isLoggedIn))) {
     const goLogin = () => redirectToLogin(AUTH_UI_URL, window.location.origin + window.location.pathname + window.location.search + window.location.hash);
-    return <LoginRequired checking={checking} stalled={loginStalled} unverified={loginUnverified} onRetry={retryLogin} onLogin={goLogin} />;
+    return <LoginRequired checking={checking || login.other} stalled={loginStalled} unverified={loginUnverified} onRetry={retryLogin} onLogin={goLogin} />;
   }
 
   /* 허용 목록 밖 사용자: 서비스 이름·관리 메뉴·다른 API 없이 없는 페이지만. 관리자 주소에서도 같다 */
-  if (membership.status === 'notFound') return <NotFoundPage onLogout={logout} />;
+  if (membership.status === 'notFound') return <NotFoundPage onLogout={signOut} />;
 
   /* 확인 중·확인 실패: 서비스 이름 없이 가운데 안내만 */
   if (!revealed) {
@@ -145,7 +156,7 @@ export function App() {
           )}>
             {membership.status === 'joinError' ? '승인은 됐는데 등록에 실패했어요.' : '불러오지 못했어요.'} {errorText(membership.error)}
           </Notice>
-          <LogoutButton onLogout={logout} />
+          <LogoutButton onLogout={signOut} />
         </main>
       );
     }
@@ -206,15 +217,16 @@ export function App() {
             { key: 'admin-style-guide', label: '말투 가이드', onClick: () => navigate(ADMIN_STYLE_GUIDE_PATH) },
             { key: 'admin-access', label: '사용 신청 관리', onClick: () => navigate(ADMIN_ACCESS_PATH) },
           ] : []),
-          { key: 'logout', label: '로그아웃', onClick: logout },
+          { key: 'logout', label: '로그아웃', onClick: signOut },
           { key: 'withdraw', label: '회원 탈퇴', onClick: () => setShowWithdrawal(true) },
         ]}
       />
       {showWithdrawal && (
         <WithdrawalDialog api={api} onClose={() => setShowWithdrawal(false)}
-                          onWithdrawn={() => { setShowWithdrawal(false); expire(); }} />
+                          onWithdrawn={() => { setShowWithdrawal(false); login.withdrawn(); }} />
       )}
       <main className="app-main">{body}</main>
+      {login.asking && <LoginEndedDialog look={login.look} onCheck={login.check} onLeave={login.abandon} />}
     </div>
   );
 }
