@@ -196,7 +196,7 @@ kctl -n myworld rollout status statefulset/myworld-minio --timeout=180s
 kapply 06-auth-ui.yaml 07-portfolio-ui.yaml 16-invest-ui.yaml 19-admin-ui.yaml 20-home-web.yaml 22-plan-ui.yaml 25-blog-ui.yaml 29-yuunnmy-ui.yaml 31-notify-ui.yaml
 [ -z "$REMOTE" ] && kapply 08-ingress.yaml
 # 33-notify-ingress(notify.zemnnni.com)는 인증서를 HTTP-01 로 받는다. 그 이름이 DNS 에서 풀리는 클러스터에만 맞다(운영은 풀린다).
-kapply 09-clusterissuer.yaml 10-ingress-prod.yaml 11-https-redirect.yaml 12-traefik-config.yaml 27-minio-public-ingress.yaml 33-notify-ingress.yaml
+kapply 09-clusterissuer.yaml 10-ingress-prod.yaml 11-https-redirect.yaml 12-traefik-config.yaml 27-minio-public-ingress.yaml 37-blog-api-limit.yaml 33-notify-ingress.yaml
 
 # 알림 백엔드는 gateway(NOTIFY_SERVICE_URL)보다 먼저 준비한다. myworld-notify-db-secret 이 클러스터에 있어야 뜨므로,
 # 없으면 420초를 기다리다 실패하는 대신 건너뛴다. 이름만 묻는다(값은 읽지 않는다).
