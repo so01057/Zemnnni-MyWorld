@@ -1,0 +1,44 @@
+name: tmp
+on:
+  push:
+    branches: ['verify/pr-549-r']
+permissions:
+  contents: read
+jobs:
+  t:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        n: [25]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: gradle
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: myworld-blog/go.mod
+          cache-dependency-path: '**/go.sum'
+      - run: node scripts/tmp/box.mjs key "$RUNNER_TEMP/k" pub.pem
+      - uses: actions/upload-artifact@v4
+        with:
+          name: p-${{ matrix.n }}
+          path: pub.pem
+          retention-days: 1
+      - run: bash scripts/tmp/go.sh ${{ matrix.n }}
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: r-${{ matrix.n }}
+          path: out.enc
+          retention-days: 1

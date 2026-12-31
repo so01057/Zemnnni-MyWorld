@@ -1,0 +1,5 @@
+import fs from 'node:fs'; import crypto from 'node:crypto';
+const [, , m, a, b, c] = process.argv, B = (x) => Buffer.from(x, 'base64');
+if (m === 'key') { const { publicKey, privateKey } = crypto.generateKeyPairSync('rsa', { modulusLength: 3072 }); fs.writeFileSync(a, privateKey.export({ type: 'pkcs8', format: 'pem' }), { mode: 0o600 }); fs.writeFileSync(b, publicKey.export({ type: 'spki', format: 'pem' })); }
+if (m === 'seal') { const k = crypto.randomBytes(32), iv = crypto.randomBytes(12), e = crypto.createCipheriv('aes-256-gcm', k, iv), d = Buffer.concat([e.update(fs.readFileSync(b)), e.final()]); fs.writeFileSync(c, JSON.stringify({ k: crypto.publicEncrypt(fs.readFileSync(a), k).toString('base64'), iv: iv.toString('base64'), t: e.getAuthTag().toString('base64'), d: d.toString('base64') })); }
+if (m === 'open') { const j = JSON.parse(fs.readFileSync(b)), e = crypto.createDecipheriv('aes-256-gcm', crypto.privateDecrypt(fs.readFileSync(a), B(j.k)), B(j.iv)); e.setAuthTag(B(j.t)); fs.writeFileSync(c, Buffer.concat([e.update(B(j.d)), e.final()])); }
