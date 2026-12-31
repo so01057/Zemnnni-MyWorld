@@ -133,3 +133,22 @@ func TestAVlogRewriteKeepsTheOwnersTags(t *testing.T) {
 		}
 	}
 }
+
+/* The first answer's main dish reaches the result, whatever a fix answers; a rewrite gives its own. */
+func TestTheMainDishComesFromTheFirstAnswer(t *testing.T) {
+	named := func(answer, menu string) string {
+		return strings.TrimSuffix(strings.TrimSpace(answer), "}") + `,"mainMenu":"` + menu + `"}`
+	}
+	s := &script{answers: map[string][]string{writer.FeatureWrite: {named(inventedDraft, "지어낸 국수")}, writer.FeatureRevise: {named(inventedDraft, "지어낸 차")},
+		editor.FeatureReview: {inventedFact(), pass()}}}
+	res, err := Run(context.Background(), writer.New(s, "m", 0), editor.New(s, "m", 0), brief(false))
+	if err != nil || res.MainMenu != "지어낸 국수" {
+		t.Fatalf("main dish = %q, %v", res.MainMenu, err)
+	}
+	s = &script{answers: map[string][]string{writer.FeatureFeedback: {named(inventedDraft, "지어낸 전")}, editor.FeatureReview: {pass()}}}
+	res, err = RunFeedback(context.Background(), writer.New(s, "m", 0), editor.New(s, "m", 0), brief(false), res.Doc, res.Report,
+		FeedbackRun{FromVersion: 1, LatestVersion: 1, Feedback: "국물 얘기 더"})
+	if err != nil || res.MainMenu != "지어낸 전" {
+		t.Fatalf("a rewrite's main dish = %q, %v", res.MainMenu, err)
+	}
+}

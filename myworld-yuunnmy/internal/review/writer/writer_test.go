@@ -108,3 +108,16 @@ func TestStyleFixesMayRewriteTheWholeBlock(t *testing.T) {
 		}
 	}
 }
+
+/* The main dish is read from the answer; none, null or anything but a string is no dish, never a failure. */
+func TestTheMainDishIsReadFromTheAnswer(t *testing.T) {
+	for keys, want := range map[string]string{`,"mainMenu":" 지어낸  국수 "`: "지어낸 국수", ``: "", `,"mainMenu":null`: "", `,"mainMenu":["지어낸 국수"]`: ""} {
+		a, err := parse(`{"title":"t","blocks":[{"type":"text","html":"<p>가</p>"}]` + keys + `}`)
+		if err != nil || a.main != want {
+			t.Errorf("%q: main = %q, %v; want %q", keys, a.main, err, want)
+		}
+	}
+	if !strings.Contains(System(blocks.Concept{}, 0), MainMenuRule) || strings.Contains(VlogSystem(blocks.Concept{}, 0), "mainMenu") {
+		t.Fatal("only a store review's writer is asked for the main dish")
+	}
+}

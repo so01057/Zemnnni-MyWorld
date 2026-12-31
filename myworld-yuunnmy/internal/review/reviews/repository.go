@@ -590,6 +590,11 @@ func (r *Repository) DeletePhoto(ctx context.Context, reviewID, photoID, actor s
 		if gone == nil {
 			return ErrPhotoNotFound
 		}
+		/* The foreign key clears only cover_photo_id, and auto_cover_photo_id left alone would read as taken off by hand. */
+		if _, err := tx.Exec(ctx, `UPDATE yu_review_draft SET cover_photo_id = NULL, auto_cover_photo_id = NULL
+			WHERE review_id = $1 AND cover_photo_id = $2`, reviewID, photoID); err != nil {
+			return err
+		}
 		if _, err := tx.Exec(ctx, `DELETE FROM yu_review_photo WHERE review_id = $1 AND photo_id = $2`, reviewID, photoID); err != nil {
 			return err
 		}
@@ -706,10 +711,10 @@ func (r *Repository) SaveDraft(ctx context.Context, d Draft, actor string) (int,
 		}
 		at := now()
 		if _, err := tx.Exec(ctx, `INSERT INTO yu_review_draft (draft_id, review_id, version, title, blocks, editor_report, rounds,
-				style_guide_version, concept_id, status, tags, cover_photo_id, creator, create_dt, modifier, modify_dt)
-			VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, 'DRAFT', $12, $13, $10, $11, $10, $11)`,
+				style_guide_version, concept_id, status, tags, cover_photo_id, auto_cover_photo_id, creator, create_dt, modifier, modify_dt)
+			VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, 'DRAFT', $12, $13, $14, $10, $11, $10, $11)`,
 			ids.NewULID(), d.ReviewID, version, truncate(d.Title, blocks.MaxTitle), raw, report, d.Rounds, d.StyleGuideVersion,
-			d.ConceptID, actor, at, tags, d.CoverPhotoID); err != nil {
+			d.ConceptID, actor, at, tags, d.CoverPhotoID, d.AutoCoverPhotoID); err != nil {
 			return err
 		}
 		if r.notify {
@@ -729,13 +734,13 @@ func (r *Repository) SaveDraft(ctx context.Context, d Draft, actor string) (int,
 }
 
 const draftColumns = `review_id, version, status, title, rounds, style_guide_version, concept_id, create_dt, modify_dt,
-	editor_report->'usage'->'total', editor_report->'ownerFeedback', tags, cover_photo_id`
+	editor_report->'usage'->'total', editor_report->'ownerFeedback', tags, cover_photo_id, auto_cover_photo_id`
 
 func scanDraft(row pgx.Row, full bool) (Draft, error) {
 	var d Draft
 	var raw, report, total, feedback, tags []byte
 	dest := []any{&d.ReviewID, &d.Version, &d.Status, &d.Title, &d.Rounds, &d.StyleGuideVersion, &d.ConceptID, &d.CreatedAt, &d.ModifiedAt,
-		&total, &feedback, &tags, &d.CoverPhotoID}
+		&total, &feedback, &tags, &d.CoverPhotoID, &d.AutoCoverPhotoID}
 	if full {
 		dest = append(dest, &raw, &report)
 	}
@@ -830,8 +835,8 @@ func (r *Repository) UpdateDraft(ctx context.Context, d Draft, actor string) err
 			return err
 		}
 		_, err := tx.Exec(ctx, `UPDATE yu_review_draft SET title = $3, blocks = $4, editor_report = $5, tags = $8, cover_photo_id = $9,
-				modifier = $6, modify_dt = $7
-			WHERE review_id = $1 AND version = $2`, d.ReviewID, d.Version, d.Title, raw, report, actor, now(), tags, d.CoverPhotoID)
+				auto_cover_photo_id = $10, modifier = $6, modify_dt = $7
+			WHERE review_id = $1 AND version = $2`, d.ReviewID, d.Version, d.Title, raw, report, actor, now(), tags, d.CoverPhotoID, d.AutoCoverPhotoID)
 		return err
 	})
 }
@@ -901,7 +906,7 @@ func (r *Repository) DeleteDraft(ctx context.Context, reviewID string, version i
 		}
 		at := now()
 		if _, err := tx.Exec(ctx, `UPDATE yu_review_draft SET deleted_yn = 'Y', title = '', blocks = '[]'::jsonb, tags = '[]'::jsonb,
-				cover_photo_id = NULL,
+				cover_photo_id = NULL, auto_cover_photo_id = NULL,
 				editor_report = CASE WHEN editor_report->'ownerFeedback' IS NULL THEN '{}'::jsonb
 					ELSE jsonb_build_object('ownerFeedback', editor_report->'ownerFeedback') END,
 				modifier = $3, modify_dt = $4
