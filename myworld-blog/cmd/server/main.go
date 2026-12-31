@@ -42,11 +42,15 @@ func run() error {
 
 	app.Background(ctx, pool, cfg)
 
-	srv := &http.Server{Addr: ":" + cfg.Port, Handler: app.Router(pool, cfg), ReadHeaderTimeout: 10 * time.Second}
+	ln, err := platform.Listen(ctx, ":"+cfg.Port)
+	if err != nil {
+		return err
+	}
+	srv := &http.Server{Handler: platform.LimitBody(app.Router(pool, cfg)), ReadHeaderTimeout: 10 * time.Second}
 	errCh := make(chan error, 1)
 	go func() {
 		slog.Info("[main] listening", "port", cfg.Port)
-		errCh <- srv.ListenAndServe()
+		errCh <- srv.Serve(ln)
 	}()
 	select {
 	case err := <-errCh:

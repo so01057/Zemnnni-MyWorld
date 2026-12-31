@@ -13,6 +13,7 @@
 
 - 글 형식은 서버(`postadmin` 필드 검사)가 확인한다. 400 응답 `errors`에 칸별 이유가 온다.
 - PR #65(2026-12-14) 뒤로 글 추가·수정·발행은 재배포 없이 `/manage`에서 한다. blog 이미지 재배포는 서비스 코드나 마이그레이션이 바뀔 때만 한다.
+- 요청 본문을 받는 한도는 `internal/platform/serve.go`에 있다. 본문은 30초 안에 다 와야 하고, 본문을 끝까지 읽지 않고 답하면 답한 뒤 연결을 닫는다. 연결마다 받는 버퍼 크기도 여기서 정한다.
 - 글 이미지 업로드는 없다. 본문 이미지는 https 절대 주소만 보인다(파일 이미지 제공 `/api/v1/blog/assets`는 T-7b에서 걷어냈다). 업로드가 필요하면 새 과제로 연다.
 - 옛 파일 글(`blog/posts`)은 goose 데이터 마이그레이션 00005·00006으로 옮겼고 파일은 T-7b에서 지웠다. 00007은 초안 가져오기 기록(`bl_draft_import`, `bl_draft_import_status`, `bl_draft_import_cursor`)이다. 다음 blog 마이그레이션 번호는 00008이다.
 - 편집기·관리 화면 오류 안내는 앰버(`--color-warning` ← `--mw-color-warning`)와 ! 아이콘을 쓴다. `--color-danger`는 위험 동작과 글 본문 danger 콜아웃·배지에만 쓴다.
