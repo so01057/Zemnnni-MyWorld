@@ -2262,12 +2262,18 @@ const DEV_OPEN_CREATE = [tap('button:text-is("새 키 만들기")'), until(DEV_N
 const DEV_FILL = [...DEV_OPEN_CREATE, { fill: [DEV_NAME_INPUT, DEV_NAME] }, { fill: [DEV_PASSWORD_INPUT, DEV_TYPED] }];
 /* 비밀번호 칸에서 Enter를 꾹 누른다. 요청은 한 번이어야 한다 */
 const DEV_CREATE = [...DEV_FILL, { focus: DEV_PASSWORD_INPUT }, { hold: 'Enter' }];
-const DEV_CREATED = [...DEV_CREATE, until('html[data-key="shown"]'), until('[role="dialog"] h2:text-is("키를 만들었어요")')];
+const DEV_CREATED = [...DEV_CREATE, until('html[data-key="shown"]'), until('[role="dialog"] h2:has-text("키를 만들었어요")')];
 /* 실패한 뒤: 창과 이름은 남고 비밀번호 칸은 비었다 */
 const DEV_KEPT = [{ valueIs: [DEV_NAME_INPUT, DEV_NAME] }, { valueIs: [DEV_PASSWORD_INPUT, ''] }];
 const DEV_OPEN_REVOKE = [tap('button[aria-label="지어낸 서버 끊기"]'), until('[role="dialog"]')];
 const DEV_MISMATCH_TEXT = '비밀번호가 맞지 않아요.';
 const DEV_ONCE = '이 창을 닫으면 다시 볼 수 없어요.';
+/* "키 복사"의 설명이 만든 창의 제목과 경고를 가리키는지. 낭독기가 포커스와 함께 읽는다 */
+const DEV_COPY_DESCRIBED = [
+  until('button:text-is("키 복사")[aria-describedby*="-done-title"][aria-describedby*="-done-once"]'),
+  until('[id$="-done-title"]:text-is("키를 만들었어요")'),
+  until(`[id$="-done-once"]:has-text("${DEV_ONCE}")`),
+];
 const DEV_WIDTHS = [320, 390, 1280];
 const DEV_MAIN_OK = [{ fitsWidth: true }, { tall: { css: 'main button', min: 44, widths: DEV_WIDTHS } }];
 const DEV_DIALOG_OK = [{ fits: { css: '.dev-form', widths: DEV_WIDTHS } }, { tall: { css: '[role="dialog"] button', min: 44, widths: DEV_WIDTHS } }];
@@ -2362,7 +2368,7 @@ const APPS = {
       { name: 'developer-320', path: '/developer', only: 'mobile', width: 320, fulfill: devCenter(), actions: DEV_MAIN_OK },
       { name: 'developer-large', path: '/developer', fulfill: devCenter({ css: LARGE_TEXT }), actions: [{ fitsWidth: true }, { tall: { css: 'main button', min: 44, widths: DEV_WIDTHS } }] },
       { name: 'developer-320-large', path: '/developer', only: 'mobile', width: 320, fulfill: devCenter({ css: LARGE_TEXT }), actions: [{ fitsWidth: true }] },
-      { name: 'developer-list-error', path: '/developer', only: 'mobile', fulfill: devCenter({ list: devProblem(500, 'E2E500', '지어낸 오류') }), actions: [until('button:text-is("다시 시도")')], expectText: '키 목록을 불러오지 못했어요.' },
+      { name: 'developer-list-error', path: '/developer', only: 'mobile', fulfill: devCenter({ list: devProblem(500, 'E2E500', '지어낸 오류') }), actions: [until('button:text-is("다시 시도")'), tap('button:text-is("다시 시도")'), { focusedOn: '#dev-keys-title' }, until('button:text-is("다시 시도")')], expectText: '키 목록을 불러오지 못했어요.' },
       {
         name: 'developer-create', path: '/developer', fulfill: devCenter(), requestCount: DEV_CREATE_COUNT(0),
         actions: [...DEV_OPEN_CREATE, { focusedOn: DEV_NAME_INPUT }, until('[role="dialog"] input[type="checkbox"]:checked'), ...DEV_DIALOG_OK, { focus: DEV_NAME_INPUT }],
@@ -2381,7 +2387,7 @@ const APPS = {
       },
       {
         name: 'developer-created', path: '/developer', fulfill: devCenter(), requestCount: DEV_CREATE_COUNT(1),
-        actions: [...DEV_CREATED, { focusedOn: 'button:text-is("키 복사")' }, until('html:not([data-copied])'), { press: 'Escape' }, until('html[data-key="shown"]'), ...DEV_DIALOG_OK],
+        actions: [...DEV_CREATED, { focusedOn: 'button:text-is("키 복사")' }, ...DEV_COPY_DESCRIBED, until('html:not([data-copied])'), { press: 'Escape' }, until('html[data-key="shown"]'), ...DEV_DIALOG_OK],
         expectText: [DEV_ONCE, DEV_KEY, `X-Api-Key: ${DEV_KEY}`],
       },
       { name: 'developer-created-320-large', path: '/developer', only: 'mobile', width: 320, fulfill: devCenter({ css: LARGE_TEXT, copyFails: true }), actions: [{ focus: 'button:text-is("새 키 만들기")' }, { press: 'Enter' }, { wait: 300 }, ...DEV_CREATED.slice(DEV_OPEN_CREATE.length), { press: 'Enter' }, until('text=복사하지 못해 글을 골라 두었어요.'), ...DEV_DIALOG_OK], expectText: DEV_ONCE },

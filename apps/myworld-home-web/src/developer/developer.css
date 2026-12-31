@@ -12,7 +12,7 @@
 .dev-subtitle { margin-top: 16px; font-size: 1rem; font-weight: 700; }
 
 .dev-text { margin-top: 8px; color: var(--color-text-2); font-size: 0.95rem; line-height: 1.6; word-break: keep-all; overflow-wrap: anywhere; }
-.dev-hint { color: var(--color-text-3); font-size: 0.85rem; line-height: 1.5; }
+.dev-hint { color: var(--color-text-3); font-size: 0.85rem; line-height: 1.5; word-break: keep-all; overflow-wrap: anywhere; }
 .dev-state { padding: 24px 0; color: var(--color-text-3); }
 .dev-state .dev-btn { margin-top: 12px; }
 
@@ -68,7 +68,7 @@
 .dev-keys { display: grid; gap: 12px; margin-top: 8px; list-style: none; }
 .dev-key { padding: 16px; border: 1px solid var(--color-border); border-radius: var(--radius-md); background: var(--color-bg-surface); }
 .dev-key-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
-.dev-key-name { min-width: 0; font-size: 1rem; font-weight: 700; line-height: 1.5; overflow-wrap: anywhere; }
+.dev-key-name { min-width: 0; font-size: 1rem; font-weight: 700; line-height: 1.5; word-break: keep-all; overflow-wrap: anywhere; }
 .dev-key-facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(9rem, 100%), 1fr)); gap: 12px; margin-top: 12px; }
 .dev-key-facts dt { color: var(--color-text-3); font-size: 0.8rem; }
 .dev-key-facts dd { margin-top: 2px; font-size: 0.9rem; line-height: 1.5; word-break: keep-all; overflow-wrap: anywhere; }

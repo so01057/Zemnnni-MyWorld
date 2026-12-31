@@ -76,6 +76,12 @@ function ApiKeys({ api }) {
   /* 끊은 줄의 단추는 사라지므로 포커스를 절 제목으로 옮긴다 */
   useEffect(() => { if (revokedCount) titleRef.current.focus(); }, [revokedCount]);
 
+  /* 누른 "다시 시도"는 사라지므로 포커스를 절 제목으로 옮긴다 */
+  const retry = () => {
+    titleRef.current.focus();
+    load();
+  };
+
   const openCreate = () => {
     setLost(false);
     setRevokedCount(0);
@@ -101,7 +107,7 @@ function ApiKeys({ api }) {
       {failed && (
         <div role="alert" className="dev-state">
           <Warning>키 목록을 불러오지 못했어요.</Warning>
-          <button type="button" className="dev-btn" onClick={load}>다시 시도</button>
+          <button type="button" className="dev-btn" onClick={retry}>다시 시도</button>
         </div>
       )}
       {!data && !failed && <p className="dev-state">키를 불러오는 중…</p>}

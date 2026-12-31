@@ -7,7 +7,7 @@
 import React, { useRef, useState } from 'react';
 import { ignoreHeldEnter } from './apiKeys.js';
 
-export default function CopyBlock({ text, label, buttonRef }) {
+export default function CopyBlock({ text, label, buttonRef, describedBy }) {
   const [result, setResult] = useState('');
   const textRef = useRef(null);
 
@@ -27,7 +27,7 @@ export default function CopyBlock({ text, label, buttonRef }) {
     <div className="dev-copy">
       <pre className="dev-code"><code ref={textRef}>{text}</code></pre>
       <div className="dev-copy-row">
-        <button type="button" className="dev-btn" ref={buttonRef} onKeyDown={ignoreHeldEnter} onClick={copy}>{label}</button>
+        <button type="button" className="dev-btn" ref={buttonRef} aria-describedby={describedBy} onKeyDown={ignoreHeldEnter} onClick={copy}>{label}</button>
         <span className="dev-hint" role="status">{result}</span>
       </div>
     </div>

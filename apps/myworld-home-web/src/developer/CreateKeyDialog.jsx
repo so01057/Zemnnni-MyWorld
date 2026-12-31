@@ -74,12 +74,15 @@ export default function CreateKeyDialog({ api, scopes, onClose, onCreatedClose, 
   };
 
   if (created) {
+    /* 창이 그대로 남아 제목과 경고가 저절로 읽히지 않는다. 포커스를 받는 복사 단추의 설명으로 읽힌다. 원문은 넣지 않는다 */
+    const titleId = `${id}-done-title`;
+    const onceId = `${id}-done-once`;
     return (
-      <Dialog title="키를 만들었어요" actions={<button type="button" className="dev-btn" onClick={onCreatedClose}>닫기</button>}>
+      <Dialog title={<span id={titleId}>키를 만들었어요</span>} actions={<button type="button" className="dev-btn" onClick={onCreatedClose}>닫기</button>}>
         <div className="dev-form">
           <p className="dev-key-name">{created.name}</p>
-          <Warning>이 창을 닫으면 다시 볼 수 없어요.</Warning>
-          <CopyBlock text={created.key} label="키 복사" buttonRef={copyRef} />
+          <Warning id={onceId}>이 창을 닫으면 다시 볼 수 없어요.</Warning>
+          <CopyBlock text={created.key} label="키 복사" buttonRef={copyRef} describedBy={`${titleId} ${onceId}`} />
           <h3 className="dev-subtitle">알림 보내기 예시</h3>
           <CopyBlock text={sendExample(API_URL, created.key)} label="예시 복사" />
         </div>
