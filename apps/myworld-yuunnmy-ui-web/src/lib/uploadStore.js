@@ -96,7 +96,8 @@ export function createUploadStore({ preview = () => null, release = () => {} } =
           landed.set(id, photos?.at?.(-1)?.photoId ?? null);
           photos = await place(id, runner, photos, order);
           set(id, (s) => ({ queue: markDone(s.queue, item.key), uploaded: s.uploaded + 1 }));
-          runner.onUploaded?.(photos);
+          /* 올라가는 사이 화면이 바뀌었으면 지금 화면에 알린다. 시작한 화면은 이미 닫혔다 */
+          (runners.get(id) ?? runner).onUploaded?.(photos);
         } catch (e) {
           set(id, (s) => ({ queue: markFailed(s.queue, item.key, { code: e?.code ?? null, message: runner.describe?.(e) ?? null }) }));
         }

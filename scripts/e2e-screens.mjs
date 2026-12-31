@@ -1333,6 +1333,12 @@ const DRAFT_TITLE = (n) => `h1.page-title:has-text("${n}번째 초안")`;
 const OPEN_NAV = [{ click: '가상 국수집' }, { wait: 800 }];
 const MENUS_TITLE = '[id$="menus-label"]';
 const POINT_1 = 'input[aria-label="포인트 1번째 줄"]';
+const NAV_PHOTOS = (count) => ({ files: ['input[type="file"]', Array.from({ length: count }, (_, i) => ({ name: `nav-${i + 1}.png`, mimeType: 'image/png', buffer: solidPng([94, 53, 177]) }))] });
+/* 주소로 바로 여는 지어낸 리뷰 */
+const NAV_REVIEW = {
+  reviewId: '01JFAKENAVREVIEW0000000001', storeName: '가상 국수집', category: '맛집', status: 'DRAFTED', draftingYn: 'N', draftError: null, latestDraftVersion: 7,
+  menus: [{ name: '가상 국수', price: null }], points: ['지어낸 포인트'], conceptId: null, extraRequest: null, photos: [], createdAt: '2026-12-19T10:00:00+09:00',
+};
 /* 사진 한 장이 2.5초 걸려 올라간다. 올리는 것은 진짜 서버다 */
 const SLOW_PHOTO = {
   match: /\/reviews\/[^/]+\/photos$/, method: 'POST',
@@ -3383,14 +3389,26 @@ const APPS = {
       /* 휴대폰과 좁은 화면은 제목 아래에 붙는 한 줄. "초안 n개"를 눌러 고른다 */
       {
         name: 'nav-strip-drafts', seed: true, only: 'mobile', fulfill: NAV_FULFILL(7),
-        actions: [...OPEN_NAV, { css: '.strip-drafts' }, { css: '.strip-panel a:has-text("7번째 초안")', shown: true }, { press: 'Escape' }, { focusedOn: '.strip-drafts' }, { press: 'Enter' }, { wait: 200 }, { fitsWidth: true }],
+        actions: [...OPEN_NAV, { css: '.strip-drafts' }, { css: '.strip-panel a:has-text("7번째 초안")', shown: true }, { press: 'Escape' }, { focusedOn: '.strip-drafts' }, { css: '.review-strip:not(:has(.strip-panel))', shown: true },
+          { press: 'Enter' }, { wait: 200 }, { fitsWidth: true }, { lastClear: ['.strip-panel', '.action-bar'] }],
+      },
+      /* 낮은 화면에서도 펼친 목록의 마지막 줄까지 고정 바 위에 보이고 눌린다 */
+      ...[[390, 664], [320, 568], [844, 390]].map(([width, height]) => ({
+        name: `nav-strip-drafts-${width}x${height}`, seed: true, only: 'mobile', width, height, fulfill: NAV_FULFILL(7),
+        actions: [...OPEN_NAV, { css: '.strip-drafts' }, { lastClear: ['.strip-panel', '.action-bar'] }, { css: '.strip-panel .nav-more' }, { lastClear: ['.strip-panel', '.action-bar'] },
+          { css: '.strip-panel a:has-text("1번째 초안")' }, { wait: 800 }, { focusedOn: DRAFT_TITLE(1) }, { back: true }, { wait: 800 }, { css: '.strip-drafts' }],
+      })),
+      /* # 주소로 바로 열어도 붙은 메뉴 줄이 칸 제목을 가리지 않는다 */
+      {
+        name: 'nav-strip-hash', path: `/reviews/${NAV_REVIEW.reviewId}`, hash: '#concept', only: 'mobile', fulfill: [...NAV_FULFILL(7), { match: /\/reviews\/01JFAKENAVREVIEW0000000001$/, method: 'GET', data: NAV_REVIEW }],
+        actions: [{ focusedOn: '[id$="conceptId-label"]' }, { below: ['[id$="conceptId-label"]', '.review-strip'] }],
       },
       {
         name: 'nav-strip-moves', seed: true, only: 'mobile', expectText: '포스팅 컨셉', fulfill: NAV_FULFILL(7),
         actions: [...OPEN_NAV, { css: '.strip-drafts' }, { css: '.strip-panel a:has-text("5번째 초안")' }, { wait: 800 }, { focusedOn: DRAFT_TITLE(5) },
           { css: '.strip-link:has-text("컨셉")' }, { wait: 1000 }, { focusedOn: '[id$="conceptId-label"]' }, { css: '.strip-link[aria-current]:has-text("컨셉")', shown: true }],
       },
-      { name: 'nav-strip-320-large-text', seed: true, only: 'mobile', width: 320, fulfill: [...NAV_FULFILL(3), YUUNNMY_BIG_TEXT], actions: [...OPEN_NAV, { fitsWidth: true }, { css: '.strip-drafts' }, { fitsWidth: true }] },
+      { name: 'nav-strip-320-large-text', seed: true, only: 'mobile', width: 320, fulfill: [...NAV_FULFILL(3), YUUNNMY_BIG_TEXT], actions: [...OPEN_NAV, { fitsWidth: true }, { css: '.strip-drafts' }, { fitsWidth: true }, { lastClear: ['.strip-panel', '.action-bar'] }] },
       /* 만드는 중과 실패는 메뉴와 맨 위의 초안 칸에 글로 */
       { name: 'nav-drafting', seed: true, only: 'mobile', width: 1280, fulfill: NAV_FULFILL(1, { review: { draftingYn: 'Y' } }), actions: [...OPEN_NAV, { css: '.review-nav .nav-state:text-is("만드는 중")', shown: true }] },
       { name: 'nav-failed', seed: true, only: 'mobile', fulfill: NAV_FULFILL(0, { review: { draftError: '지어낸 실패 까닭' } }), actions: [...OPEN_NAV, { css: '.review-strip .nav-state:text-is("실패")', shown: true }] },
@@ -3399,11 +3417,17 @@ const APPS = {
         name: 'nav-unsaved', seed: true, only: 'mobile', width: 1280, fulfill: NAV_FULFILL(2),
         actions: [...OPEN_NAV, { fill: [POINT_1, '지어낸 고친 포인트'] }, { css: NAV_LINK('추가 요청') }, { wait: 300 }, NAV_HERE('추가 요청'), { css: NAV_LINK('2번째 초안') }, { wait: 500 }, { valueIs: [POINT_1, '지어낸 고친 포인트'] }],
       },
-      /* 올리는 중에 초안으로 옮겨도 사진은 끝까지 올라간다 */
+      /* 올리는 중에 초안으로 옮겨도 남은 사진까지 끝까지 올라간다 */
       {
         name: 'nav-uploading', seed: true, only: 'mobile', width: 1280, fulfill: [SLOW_PHOTO, ...NAV_FULFILL(2)],
-        actions: [...OPEN_NAV, { files: ['input[type="file"]', [{ name: 'nav.png', mimeType: 'image/png', buffer: solidPng([94, 53, 177]) }]] }, { css: NAV_LINK('2번째 초안') }, { wait: 300 },
-          { css: DRAFT_TITLE(2), shown: true }, { css: '.review-nav .nav-state:text-is("올리는 중")', shown: true }, { css: NAV_LINK('사진 3장'), shown: true }],
+        actions: [...OPEN_NAV, NAV_PHOTOS(3), { css: NAV_LINK('2번째 초안') }, { wait: 300 },
+          { css: DRAFT_TITLE(2), shown: true }, { css: '.review-nav .nav-state:text-is("올리는 중")', shown: true }, { css: NAV_LINK('사진 3장'), shown: true }, { css: NAV_LINK('사진 4장'), shown: true }, { css: NAV_LINK('사진 5장'), shown: true }],
+      },
+      /* 마지막 사진이 올라가는 중에 초안에서 돌아와도, 새로 고치지 않고 그 사진이 목록에 나온다 */
+      {
+        name: 'nav-uploading-back', seed: true, only: 'mobile', fulfill: [SLOW_PHOTO, ...NAV_FULFILL(1)],
+        actions: [...OPEN_NAV, NAV_PHOTOS(1), { css: '.strip-link:has-text("초안")' }, { css: DRAFT_TITLE(1), shown: true }, { css: '.strip-link:has-text("사진")' },
+          { css: '.strip-link:has-text("사진 3장")', shown: true }, { css: '.photo-grid > li:nth-child(3)', shown: true }],
       },
       { name: 'nav-vlog', seed: 'yuunnmy-vlog', only: 'mobile', width: 1280, expectText: '협찬 코드 (선택)', actions: [{ css: OPEN_VLOG }, { wait: 800 }, { css: NAV_LINK('협찬 코드') }, { wait: 500 }, { focusedOn: '[id$="sponsor-label"]' }, NAV_HERE('협찬 코드')] },
       { name: 'nav-new-review', only: 'mobile', width: 1280, noText: ['아직 없어요'], actions: [{ click: '새 리뷰' }, { wait: 500 }, { css: NAV_LINK('시킨 메뉴') }, { wait: 500 }, { focusedOn: MENUS_TITLE }] },
@@ -4740,7 +4764,7 @@ const VARIANTS = [
   { name: 'mobile-dark', viewport: { width: 390, height: 844 }, dark: true, mobile: true },
 ];
 
-/* 장면을 찍을 변형(width 가 있는 장면은 폰 변형의 폭만 바꾼다). login 장면은 훅 순서와 이동만 보므로 하나면 된다 */
+/* 장면을 찍을 변형(width, height 가 있는 장면은 폰 변형의 폭과 높이만 바꾼다). login 장면은 훅 순서와 이동만 보므로 하나면 된다 */
 const variantsOf = (scene) => VARIANTS.filter((v) => (scene.login ? v.name === 'desktop-light' : scene.only !== 'mobile' || v.mobile));
 
 /* 화면에서 바로 잴 수 있는 것: 가로 넘침, 24px 미만 터치 대상(WCAG 2.2 2.5.8) */
@@ -4819,6 +4843,23 @@ async function expectHeaderOpaque(page) {
   if (h.scrollY === 0) throw new Error('창이 내려가지 않았다: 스크롤한 상태를 볼 수 없다');
   if (Math.abs(h.top) > 1) throw new Error(`.app-header가 맨 위에 붙지 않았다: top ${Math.round(h.top)}`);
   if (h.alpha < 1) throw new Error(`.app-header 바탕이 비친다: ${h.bg}`);
+}
+
+/* list 안을 끝까지 내리면 마지막 링크나 단추가 화면 안에 통째로 있고, 아래 고정 바(bar)에 가리지 않아 눌리는지 본다 */
+async function expectLastClear(page, list, bar) {
+  const at = await page.locator(list).first().evaluate((el, barCss) => {
+    el.scrollTop = el.scrollHeight;
+    const last = [...el.querySelectorAll('a, button')].at(-1);
+    const r = last.getBoundingClientRect();
+    const isHit = (y) => last.contains(document.elementFromPoint(r.left + r.width / 2, y));
+    return { clear: r.bottom <= window.innerHeight && isHit(r.top + 3) && isHit(r.bottom - 3), bottom: Math.round(r.bottom), bar: Math.round(document.querySelector(barCss)?.getBoundingClientRect().top ?? NaN), height: window.innerHeight };
+  }, bar);
+  if (!at.clear) throw new Error(`${list} 의 마지막 줄이 가려졌다: 끝 ${at.bottom}, ${bar} 위쪽 ${at.bar}, 화면 ${at.height}`);
+}
+
+async function expectBelow(page, css, over) {
+  const [top, bottom] = await Promise.all([page.locator(css).first().evaluate((el) => el.getBoundingClientRect().top), page.locator(over).first().evaluate((el) => el.getBoundingClientRect().bottom)]);
+  if (top < bottom) throw new Error(`${css} 가 ${over} 에 ${Math.round(bottom - top)}px 가려졌다`);
 }
 
 async function expectFitsWidth(page) {
@@ -5099,6 +5140,8 @@ async function act(page, a, variant) {
   if (a.atBottom) return expectAtBottom(page, a.atBottom);
   if (a.headerOpaque) return expectHeaderOpaque(page);
   if (a.fitsWidth) return expectFitsWidth(page);
+  if (a.lastClear) return expectLastClear(page, a.lastClear[0], a.lastClear[1]);
+  if (a.below) return expectBelow(page, a.below[0], a.below[1]);
   if (a.clearOf) return expectClearOf(page, a.clearOf[0], a.clearOf[1]);
   if (a.tabClear) return expectTabClear(page, a.tabClear);
   if (a.scroll !== undefined) {
@@ -5297,7 +5340,7 @@ async function runApp(browser, job, outDir, onlyPath, summary) {
         continue;
       }
       const path = scene.path ?? '/';
-      const url = token && !scene.login ? `${base}${path}${path.includes('?') ? '&' : '?'}accessToken=${encodeURIComponent(token)}` : `${base}${path}`;
+      const url = token && !scene.login ? `${base}${path}${path.includes('?') ? '&' : '?'}accessToken=${encodeURIComponent(token)}${scene.hash ?? ''}` : `${base}${path}`;
       const mocked = !!(scene.mock || scene.mockAll || scene.fulfill);
       for (const v of variantsOf(scene)) {
         const tag = `${scene.name}/${v.name}`;
@@ -5320,7 +5363,7 @@ async function runApp(browser, job, outDir, onlyPath, summary) {
         let stop = false;
         try {
           context = await newGuardedContext(browser, {
-            viewport: scene.width && v.mobile ? { ...v.viewport, width: scene.width } : v.viewport, colorScheme: v.dark ? 'dark' : 'light',
+            viewport: v.mobile ? { width: scene.width ?? v.viewport.width, height: scene.height ?? v.viewport.height } : v.viewport, colorScheme: v.dark ? 'dark' : 'light',
             isMobile: !!v.mobile, hasTouch: !!v.mobile, deviceScaleFactor: v.mobile ? 2 : 1, locale: 'ko-KR', timezoneId: 'Asia/Seoul',
           }, prodRequests);
           /* plan index.html 이 동기로 읽는 카카오 SDK. CI에서 응답이 늦으면 첫 화면이 통째로 멈춘다. 앱은 window.Kakao 가 없으면 공유만 건너뛴다 */

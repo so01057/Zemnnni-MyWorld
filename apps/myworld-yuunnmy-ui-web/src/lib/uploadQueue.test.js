@@ -250,6 +250,25 @@ test('방금 올라간 사진은 화면의 사진 목록에 나타날 때까지 
   assert.equal(store.justLanded('r2'), false);
 });
 
+test('올라가는 사이 화면이 바뀌면 끝난 사진을 지금 화면에 알리고, 받을 화면이 없었으면 justLanded로 남는다', async () => {
+  const store = createUploadStore();
+  const told = [];
+  let land;
+  const page = (name) => ({ upload: () => new Promise((resolve) => { land = resolve; }), onUploaded: (photos) => told.push([name, photos.length]) });
+  store.start('r1', page('초안'));
+  store.add('r1', [file('a.jpg'), file('b.jpg')]);
+  store.stop('r1');
+  store.start('r1', page('리뷰'));
+  land([{ photoId: 'p1' }]);
+  await tick();
+  assert.deepEqual(told, [['리뷰', 1]]);
+  store.showed('r1', [{ photoId: 'p1' }]);
+  store.stop('r1');
+  land([{ photoId: 'p1' }, { photoId: 'p2' }]);
+  await tick();
+  assert.equal(store.justLanded('r1'), true);
+});
+
 test('새 리뷰의 줄은 만든 리뷰로 통째로 옮겨 가, 고른 사진이 한 번씩만 올라간다', async () => {
   const store = createUploadStore();
   store.add('new', [file('a.jpg'), file('b.jpg')]);

@@ -492,6 +492,8 @@ p.nav-title { padding: var(--space-sm) var(--space-sm) var(--space-xs) calc(var(
 .nav-link:focus-visible, .strip-link:focus-visible, .nav-more:focus-visible { outline-offset: -2px; }
 
 .review-strip-slot { position: sticky; top: var(--review-nav-top, 60px); z-index: 4; margin: 0 calc(-1 * var(--space-md)); }
+/* 펼친 동안은 아래 고정 바(5)보다 위 */
+.review-strip-slot:has(.strip-panel) { z-index: 6; }
 .review-strip { position: relative; background: var(--mw-color-bg-surface); border-block: 1px solid var(--mw-color-border); }
 .strip-row { display: flex; list-style: none; margin: 0; padding: 0 var(--space-sm); scrollbar-width: none; }
 .strip-row > li { flex: none; }
@@ -516,9 +518,7 @@ p.nav-title { padding: var(--space-sm) var(--space-sm) var(--space-xs) calc(var(
 .strip-panel {
   position: absolute;
   inset: 100% 0 auto;
-  max-height: 50vh;
-  max-height: 50dvh;
-  overflow-y: auto;
+  overflow-y: auto; /* 높이는 ReviewNav.jsx useRoomyPanel이 남은 자리만큼으로 정한다 */
   overscroll-behavior: contain;
   padding: var(--space-xs) var(--space-sm);
   background: var(--mw-color-bg-surface);

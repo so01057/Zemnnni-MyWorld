@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { EMPTY_STATE, WRONG_STATE, draftEntries, fieldEntries, foldEntries, isDraftsFirst, pickSection, runState } from './reviewNav.js';
+import { EMPTY_STATE, WRONG_STATE, draftEntries, fieldEntries, foldEntries, isDraftsFirst, panelHeight, pickSection, runState } from './reviewNav.js';
 import { formFromReview } from './review.js';
 import { POST_VLOG } from './vlog.js';
 
@@ -81,6 +81,13 @@ test('vlog의 입력 칸: 그 화면의 차례이고 메뉴는 비어도 된다.
   assert.deepEqual(keys(vlog(), { readOnly: true }), all.filter((key) => key !== 'menus' && key !== 'sponsor'));
   assert.deepEqual(keys(vlog(), { readOnly: true, hasSponsor: true }), all.filter((key) => key !== 'menus'));
   assert.deepEqual(statesOf(fieldEntries(vlog({ storeName: '' }), { photos: noPhotos, readOnly: true })), {});
+});
+
+test('펼친 초안 목록은 고정 바 위까지만 쓰고, 바가 높아 자리가 없으면 화면 끝까지 쓴다', () => {
+  assert.equal(panelHeight({ top: 107, viewport: 664, bar: 69 }), 488);
+  assert.equal(panelHeight({ top: 107.4, viewport: 664 }), 556);
+  assert.equal(panelHeight({ top: 190, viewport: 390, bar: 150 }), 200);
+  assert.equal(panelHeight({ top: 380, viewport: 390 }), 120);
 });
 
 test('지금 보는 칸: 고른 칸이 먼저, 아니면 줄을 지난 마지막 칸, 없으면 맨 위 칸', () => {

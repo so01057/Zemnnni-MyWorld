@@ -6,16 +6,16 @@
  *        넓은 화면(900px부터)은 왼쪽에 붙는 세로 메뉴, 좁은 화면은 화면이 제목 아래에 둔 NavSlot에 붙는 한 줄이다. 초안이 여럿이면 "초안"을 눌러 펼친다.
  *        입력 칸은 주소의 # 뒤(예: #menus)로 남아 새로 고침과 뒤로 가기에도 그 칸으로 간다(useSections).
  */
-import { createContext, useCallback, useContext, useEffect, useId, useMemo, useRef, useState } from 'react';
+import { createContext, useCallback, useContext, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { ScrollFade, useMediaQuery } from '@myworld/ui-common';
-import { foldEntries, pickSection } from '../lib/reviewNav.js';
+import { foldEntries, panelHeight, pickSection } from '../lib/reviewNav.js';
 import { draftPath, reviewPath } from '../lib/review.js';
 import { Link } from '../router.jsx';
 
 const WIDE = '(min-width: 900px)';
 const NAV_LABEL = '리뷰 메뉴';
-const NavContext = createContext({ narrow: false, publish: () => {}, setSpot: () => {}, setSlot: () => {}, pickedDraft: { current: false } });
+const NavContext = createContext({ narrow: false, placed: true, publish: () => {}, setSpot: () => {}, setSlot: () => {}, pickedDraft: { current: false } });
 
 /* 메뉴에 보일 것 { drafts(draftEntries), run(runState), fields(fieldEntries) }을 넘긴다. 아직 모르면 null이고 앞의 것이 남는다 */
 export function useReviewNav(nav) {
@@ -47,7 +47,7 @@ export function NavSlot() {
  * settled가 바뀌면(늦게 온 목록이 위쪽 칸의 높이를 바꿨으면) 포커스가 아직 그 제목에 있을 때만 다시 맞춘다
  */
 export function useSections({ location, ready, settled, keys, titleOf, onOpen }) {
-  const { setSpot } = useContext(NavContext);
+  const { setSpot, placed } = useContext(NavContext);
   const live = useRef({});
   live.current = { keys, titleOf, onOpen };
   const kept = useRef({ key: null, y: 0 });
@@ -64,19 +64,20 @@ export function useSections({ location, ready, settled, keys, titleOf, onOpen })
   const went = useRef(null); /* 마지막으로 옮겨 간 주소 */
   const spot = location.hash.slice(1);
   useEffect(() => {
-    const title = ready && spot ? live.current.titleOf(spot) : null;
+    const title = ready && placed && spot ? live.current.titleOf(spot) : null;
     if (!title || (went.current === location && document.activeElement !== title)) return undefined;
-    /* 위에 붙는 것들의 높이(scroll-padding)가 정해진 다음 그림에서 옮긴다 */
-    const frame = requestAnimationFrame(() => {
+    const go = () => {
       if (went.current !== location) live.current.onOpen?.(spot);
       went.current = location;
       title.focus({ preventScroll: true });
       title.closest('.card').scrollIntoView({ block: 'start' });
       kept.current = { key: spot, y: window.scrollY };
       look();
-    });
+    };
+    /* 위에 붙는 것들의 높이(scroll-padding)는 메뉴 줄이 놓인 첫 그림에서 정해진다(ResizeObserver는 rAF 뒤에 온다). 그다음 그림에서 옮긴다 */
+    let frame = requestAnimationFrame(() => { frame = requestAnimationFrame(go); });
     return () => cancelAnimationFrame(frame);
-  }, [location, spot, ready, settled, look]);
+  }, [location, spot, ready, placed, settled, look]);
 
   const keyList = keys.join();
   useEffect(() => {
@@ -144,8 +145,16 @@ function DraftLinks({ nav, reviewId, version, onPicked }) {
 
 function SideNav({ nav, reviewId, version, spot, onPicked }) {
   const id = useId();
+  const ref = useRef(null);
+  /* 길어서 메뉴 안에서 스크롤할 때 지금 줄이 가려져 있으면 메뉴만 민다 */
+  useEffect(() => {
+    const item = ref.current.querySelector('[aria-current]');
+    if (!item) return;
+    const [box, inner] = [ref.current.getBoundingClientRect(), item.getBoundingClientRect()];
+    if (inner.top < box.top || inner.bottom > box.bottom) ref.current.scrollTop += inner.top - box.top - (box.height - inner.height) / 2;
+  }, [spot, version]);
   return (
-    <nav className="review-nav" aria-label={NAV_LABEL}>
+    <nav className="review-nav" aria-label={NAV_LABEL} ref={ref}>
       {reviewId && (
         <div className="nav-group">
           <Link to={fieldPath(reviewId, 'drafts')} className="nav-link nav-title" aria-current={hereIf(spot === 'drafts')}>초안</Link>
@@ -194,10 +203,40 @@ function StripDrafts({ nav, reviewId, version, spot, open, setOpen, panelId, onP
   );
 }
 
+/*
+ * 펼친 목록의 마지막 줄까지 아래 고정 바 위에서 보이게 한다. 메뉴 줄이 아직 제목 아래에 있으면 머리 아래에 붙을 때까지 화면을 올리고,
+ * 목록 높이는 남은 자리만큼으로 한다. 바의 높이는 scroll-padding(lib/scrollPadding.js)에서 읽고, 화면이나 바가 바뀌면 다시 잰다
+ */
+function useRoomyPanel(ref, open) {
+  useLayoutEffect(() => {
+    if (!open) return undefined;
+    const strip = ref.current;
+    const root = document.documentElement;
+    const header = document.querySelector('.app-header');
+    const fit = () => {
+      const height = panelHeight({ top: strip.getBoundingClientRect().bottom, viewport: window.innerHeight, bar: parseFloat(root.style.scrollPaddingBottom) || 0 });
+      strip.querySelector('.strip-panel').style.maxHeight = `${height}px`;
+    };
+    const above = strip.getBoundingClientRect().top - (header?.getBoundingClientRect().bottom ?? 0);
+    if (above > 0) window.scrollBy({ top: above, behavior: 'instant' });
+    fit();
+    const watcher = new MutationObserver(fit);
+    watcher.observe(root, { attributes: true, attributeFilter: ['style'] });
+    window.addEventListener('resize', fit);
+    window.addEventListener('scroll', fit, { passive: true });
+    return () => {
+      watcher.disconnect();
+      window.removeEventListener('resize', fit);
+      window.removeEventListener('scroll', fit);
+    };
+  }, [ref, open]);
+}
+
 function StripNav({ nav, reviewId, version, spot, onPicked }) {
   const [open, setOpen] = useState(false);
   const panelId = useId();
   const ref = useRef(null);
+  useRoomyPanel(ref, open);
   /* 지금 칸이 옆으로 가려져 있으면 줄만 민다. 화면은 위아래로 움직이지 않는다 */
   useEffect(() => {
     const row = ref.current.querySelector('.strip-row');
@@ -265,7 +304,9 @@ export function ReviewWorkspace({ reviewId = null, version = null, children }) {
   const pickedDraft = useRef(false);
   const ref = useRef(null);
   useBelowHeader(ref);
-  const context = useMemo(() => ({ narrow, publish, setSpot, setSlot, pickedDraft }), [narrow]);
+  /* 메뉴가 화면에 놓였는가. 좁은 화면은 자리(NavSlot)와 보일 것이 모두 있어야 줄이 생긴다 */
+  const placed = !narrow || Boolean(nav && slot);
+  const context = useMemo(() => ({ narrow, placed, publish, setSpot, setSlot, pickedDraft }), [narrow, placed]);
   const props = { nav, reviewId, version, spot, onPicked: () => { pickedDraft.current = true; } };
   return (
     <NavContext.Provider value={context}>

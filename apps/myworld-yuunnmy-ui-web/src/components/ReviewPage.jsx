@@ -631,11 +631,14 @@ export function ReviewPage({ reviews: api, accessToken, reviewId, location }) {
   }, [concepts.list, review?.conceptId]);
 
   /* 만든 리뷰의 사진 줄을 한 장씩 보낸다. 먼저 저장할 글이 있으면 그 뒤에. 화면을 떠나면 다음 장부터 멈춘다 */
+  const sending = !isNew && Boolean(review?.reviewId) && !readOnly && !resave;
   useSendUploads(reviewId, {
-    on: !isNew && Boolean(review?.reviewId) && !readOnly && !resave, reviews,
+    on: sending, reviews,
     onUploaded: (photos) => (Array.isArray(photos) ? changePhotos({ photos }) : reloadPhotos()),
   });
   useEffect(() => { if (review?.photos) uploads.showed(reviewId, review.photos); }, [reviewId, review?.photos]);
+  /* 이 화면이 리뷰를 읽는 사이에 올라간 사진은 읽은 목록에 없고, 알려 줄 화면도 없었다. 다시 읽는다 */
+  useEffect(() => { if (sending && uploads.justLanded(reviewId)) reloadPhotos(); }, [sending, reviewId, reloadPhotos]);
 
   /* 생성이 끝나 버전이 늘면 목록을 다시 받는다 */
   const latest = review?.latestDraftVersion ?? 0;
@@ -652,7 +655,7 @@ export function ReviewPage({ reviews: api, accessToken, reviewId, location }) {
     const { dirtyNew: dirty, late: unsure, unsaved: left } = guardRef.current;
     if (!isNew) {
       if (parseRoute(to).id !== reviewId) return confirmDropUploads(reviewId);
-      return !left || window.confirm('저장하지 않은 내용이 있어요. 떠날까요?');
+      return !left || window.confirm('저장하지 않은 내용이 있어요. 떠나면 사라져요. 떠날까요?');
     }
     if (dirty) {
       if (!window.confirm(unsure ? '새 리뷰가 저장됐는지 아직 몰라요. 떠나면 고른 사진은 올리지 않아요. 떠날까요?' : '저장하지 않은 새 리뷰가 있어요. 떠날까요?')) return false;

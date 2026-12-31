@@ -39,6 +39,16 @@ export function foldEntries(entries, { open = false, current = null } = {}) {
   return { shown, hidden: entries.length - shown.length };
 }
 
+/*
+ * 한 줄 메뉴에서 펼친 초안 목록의 높이. 메뉴 줄 아래(top)부터 고정 바 위까지고, bar는 바가 차지한 높이(붙어 있지 않으면 0)다.
+ * 큰 글자로 바가 높아 두 줄쯤도 남지 않으면 바 위에 겹쳐 화면 끝까지 쓴다
+ */
+const PANEL_MIN = 120;
+export function panelHeight({ top, viewport, bar = 0 }) {
+  const clear = viewport - bar - top;
+  return Math.floor(clear >= PANEL_MIN ? clear : Math.max(viewport - top, PANEL_MIN));
+}
+
 /* 초안 칸이 입력보다 먼저 나오는가: 초안이 있거나, 만드는 중이거나, 만들지 못했다는 안내가 있을 때 */
 export const isDraftsFirst = (review, drafts) => Boolean(runState(review)) || (drafts ? drafts.length > 0 : Boolean(review?.latestDraftVersion));
 
