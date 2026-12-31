@@ -30,12 +30,14 @@ import (
 )
 
 // Review statuses. The owner's API writes the first three, the desktop app's report SAVED (it saved
-// the confirmed draft in the editor); PUBLISHED (the published post was collected) comes later.
+// the confirmed draft in the editor), SCHEDULED (Naver will publish it at ScheduledAt) or PUBLISHED.
+// The owner may mark a review PUBLISHED too, and a schedule whose time passed reads as it (publish.go).
 const (
 	StatusUploaded  = "UPLOADED"
 	StatusDrafted   = "DRAFTED"
 	StatusConfirmed = "CONFIRMED"
 	StatusSaved     = "SAVED"
+	StatusScheduled = "SCHEDULED"
 	StatusPublished = "PUBLISHED"
 )
 
@@ -149,9 +151,16 @@ type Review struct {
 	// LatestDraftAt is when the newest draft version was made (a generation or a rewrite finished),
 	// null with no draft. The owner's edit and the confirm never move it, and a failed run makes no version.
 	LatestDraftAt *time.Time `json:"latestDraftAt"`
-	CreatedAt     time.Time  `json:"createdAt"`
-	ModifiedAt    time.Time  `json:"modifiedAt"`
-	Photos        []Photo    `json:"photos,omitempty"`
+	// ScheduledAt is when Naver was told to publish; PublishedAt and PublishedBy (PublishedByApp and
+	// the others) are of a PUBLISHED review only. PublishUnknownYn is Y when an app was about to
+	// publish and never told what came of it, so the owner should look at the blog.
+	ScheduledAt      *time.Time `json:"scheduledAt"`
+	PublishedAt      *time.Time `json:"publishedAt"`
+	PublishedBy      *string    `json:"publishedBy"`
+	PublishUnknownYn string     `json:"publishUnknownYn"`
+	CreatedAt        time.Time  `json:"createdAt"`
+	ModifiedAt       time.Time  `json:"modifiedAt"`
+	Photos           []Photo    `json:"photos,omitempty"`
 }
 
 // Photo is one uploaded photo. FileName is the export name with the order in front (01_x.jpg):
@@ -265,6 +274,12 @@ type Store interface {
 	SaveAnalysis(ctx context.Context, reviewID, photoID string, a vision.Analysis) error
 	ClearAnalysis(ctx context.Context, reviewID string) error
 	SaveResult(ctx context.Context, r SaveResult, actor string) (string, error)
+	/* ClaimPublish takes the review for one publish and returns when; of many at once one gets it. */
+	ClaimPublish(ctx context.Context, reviewID, actor string) (time.Time, error)
+	MarkPublished(ctx context.Context, reviewID, actor string) error
+	UnmarkPublished(ctx context.Context, reviewID, actor string) error
+	/* PublishDue writes PUBLISHED to the reviews whose schedule has passed and returns how many. */
+	PublishDue(ctx context.Context) (int64, error)
 	ApprovedGuide(ctx context.Context) (*Guide, error)
 	ActiveConcept(ctx context.Context, conceptID string) (*blocks.Concept, error)
 	SponsorTemplateHTML(ctx context.Context, templateID string) (*string, error)
@@ -327,16 +342,18 @@ type DraftSettings struct {
 	PhotoAnalysisModel string
 }
 
-// NewService builds the service. base is the server's lifetime: a photo analysis in the background
-// stops with it, but a draft generation goes on until it is done or CancelDrafts (T-131). basePath
+// NewService builds the service. base is the server's lifetime: a photo analysis in the background and
+// the daily write of passed schedules (publishDaily) stop with it, but a draft generation goes on until it is done or CancelDrafts (T-131). basePath
 // is the API path photos are served under.
 func NewService(base context.Context, store Store, files objectstore.Store, thumbs Thumbnailer, gen Generator, basePath string,
 	draft DraftSettings, render func(int, post.Post) string) *Service {
 	drafts, cancelDrafts := context.WithCancel(context.WithoutCancel(base))
-	return &Service{store: store, files: files, thumbs: thumbs, llm: gen, basePath: strings.TrimRight(basePath, "/"), minChars: draft.MinChars,
+	s := &Service{store: store, files: files, thumbs: thumbs, llm: gen, basePath: strings.TrimRight(basePath, "/"), minChars: draft.MinChars,
 		writerTokens: draft.WriterMaxTokens, editorTokens: draft.EditorMaxTokens, vision: vision.New(gen, draft.PhotoAnalysisModel), base: base,
 		drafts: drafts, cancelDrafts: cancelDrafts, render: render,
 		retryWait: 200 * time.Millisecond}
+	go s.publishDaily()
+	return s
 }
 
 // Wait blocks until background generations end. Tests and shutdown use it.
@@ -616,7 +633,8 @@ func (s *Service) Create(ctx context.Context, a Actor, in Input) (out Review, ma
 			return out, false, err
 		}
 	}
-	r := Review{ReviewID: ids.NewULID(), OwnerUserID: a.ID, Status: StatusUploaded, PostType: blocks.PostReview, Places: []blocks.Place{}, DraftingYn: "N"}
+	r := Review{ReviewID: ids.NewULID(), OwnerUserID: a.ID, Status: StatusUploaded, PostType: blocks.PostReview, Places: []blocks.Place{}, DraftingYn: "N",
+		PublishUnknownYn: "N"}
 	if err := in.apply(&r, true); err != nil {
 		return Review{}, false, err
 	}

@@ -20,18 +20,24 @@ import (
 
 	"github.com/so01057/Zemnnni-MyWorld/myworld-yuunnmy/internal/objectstore"
 	"github.com/so01057/Zemnnni-MyWorld/myworld-yuunnmy/internal/review/blocks"
+	"github.com/so01057/Zemnnni-MyWorld/myworld-yuunnmy/internal/review/post"
 )
 
-// Results the desktop app reports after it tried to save a draft in the blog editor.
+// Results the desktop app reports after it tried to save, schedule or publish a draft in the blog
+// editor. Apps up to 0.1.15 know the first two only.
 const (
-	ResultSaved  = "SAVED"
-	ResultFailed = "FAILED"
+	ResultSaved     = "SAVED"
+	ResultFailed    = "FAILED"
+	ResultScheduled = "SCHEDULED"
+	ResultPublished = "PUBLISHED"
 )
 
 // Bounds of a save report.
 const (
 	MaxSaveError  = 500
 	MaxAppVersion = 30
+	/* maxScheduleAhead only keeps a nonsense time out; how far ahead a post may go is Naver's rule. */
+	maxScheduleAhead = 2 * 365 * 24 * time.Hour
 )
 
 // Errors of the desktop app's API, after REVIEW027 (REVIEW024 is the memo refusal).
@@ -42,11 +48,22 @@ var (
 		Detail: "확정한 초안 버전과 다릅니다. 내보내기를 다시 받아 주세요."}
 )
 
-/* exportable is the statuses whose confirmed draft the desktop app may fetch and report on. */
-func exportable(status string) bool { return status == StatusConfirmed || status == StatusSaved }
+/*
+exportable is nil for the statuses whose confirmed draft the desktop app may fetch and put on Naver.
+A scheduled or published one is refused, so the same post does not go out twice.
+*/
+func exportable(status string) error {
+	switch status {
+	case StatusConfirmed, StatusSaved:
+		return nil
+	case StatusScheduled, StatusPublished:
+		return ErrPublished
+	}
+	return ErrNotExportable
+}
 
 /* statuses are every review status, the only values the list filter takes. */
-var statuses = []string{StatusUploaded, StatusDrafted, StatusConfirmed, StatusSaved, StatusPublished}
+var statuses = []string{StatusUploaded, StatusDrafted, StatusConfirmed, StatusSaved, StatusScheduled, StatusPublished}
 
 /*
 ParseStatuses reads the list filter: comma-separated review statuses, spaces around them ignored,
@@ -145,8 +162,8 @@ type Export struct {
 }
 
 /*
-Export is a CONFIRMED or SAVED review's confirmed draft and its photos. Before that it answers
-REVIEW028. A photo uploaded before SHA-256 was kept gets it now, from the stored bytes, and keeps
+Export is a CONFIRMED or SAVED review's confirmed draft and its photos. Before that, and once it is
+scheduled or published, it answers REVIEW028. A photo uploaded before SHA-256 was kept gets it now, from the stored bytes, and keeps
 it: a confirmed review's photos never change.
 */
 func (s *Service) Export(ctx context.Context, a Actor, id string) (Export, error) {
@@ -154,8 +171,8 @@ func (s *Service) Export(ctx context.Context, a Actor, id string) (Export, error
 	if err != nil {
 		return Export{}, err
 	}
-	if !exportable(r.Status) {
-		return Export{}, ErrNotExportable
+	if err := exportable(r.Status); err != nil {
+		return Export{}, err
 	}
 	d, err := s.store.ConfirmedDraft(ctx, id)
 	if err != nil {
@@ -228,6 +245,8 @@ type SaveResultInput struct {
 	Result       string  `json:"result"`
 	Error        *string `json:"error"`
 	AppVersion   string  `json:"appVersion"`
+	/* ScheduledAt goes with SCHEDULED alone: when Naver will publish, RFC 3339 with its offset. */
+	ScheduledAt *string `json:"scheduledAt"`
 }
 
 // SaveResult is one report as it was kept, with the review's status after it.
@@ -240,6 +259,8 @@ type SaveResult struct {
 	AppVersion   string    `json:"appVersion"`
 	ReviewStatus string    `json:"reviewStatus"`
 	CreatedAt    time.Time `json:"createdAt"`
+	/* ScheduledAt is the time of a SCHEDULED report, nil for every other. */
+	ScheduledAt *time.Time `json:"scheduledAt"`
 }
 
 var appVersionPattern = regexp.MustCompile(`^[0-9A-Za-z][0-9A-Za-z.+_-]*$`)
@@ -279,14 +300,23 @@ func CleanSaveError(s string) string {
 	return strings.Join(strings.Fields(s), " ")
 }
 
-/* check validates a report: a draft version, SAVED or FAILED, a reason only on FAILED and bounded, an app version. */
-func (in SaveResultInput) check() (*string, error) {
+/*
+check validates a report: a draft version, one of the four results, a reason only on FAILED and
+bounded, an app version, and a time on SCHEDULED alone. The time may have passed: a report can come late.
+*/
+func (in SaveResultInput) check() (*string, *time.Time, error) {
 	fields := map[string]string{}
 	if in.DraftVersion < 1 {
 		fields["draftVersion"] = "확정한 초안 버전을 넣어 주세요."
 	}
-	if in.Result != ResultSaved && in.Result != ResultFailed {
-		fields["result"] = "SAVED 또는 FAILED를 넣어 주세요."
+	switch in.Result {
+	case ResultSaved, ResultFailed, ResultScheduled, ResultPublished:
+	default:
+		fields["result"] = "SAVED, FAILED, SCHEDULED, PUBLISHED 중 하나를 넣어 주세요."
+	}
+	at, msg := in.scheduleTime()
+	if msg != "" {
+		fields["scheduledAt"] = msg
 	}
 	var reason *string
 	if in.Error != nil {
@@ -295,8 +325,8 @@ func (in SaveResultInput) check() (*string, error) {
 		}
 	}
 	switch {
-	case in.Result == ResultSaved && reason != nil:
-		fields["error"] = "SAVED에는 error를 넣지 않습니다."
+	case in.Result != ResultFailed && reason != nil:
+		fields["error"] = "FAILED에만 error를 넣습니다."
 	case reason != nil && utf8.RuneCountInString(*reason) > MaxSaveError:
 		fields["error"] = fmt.Sprintf("%d자까지 넣을 수 있습니다.", MaxSaveError)
 	}
@@ -304,37 +334,55 @@ func (in SaveResultInput) check() (*string, error) {
 		fields["appVersion"] = fmt.Sprintf("영문·숫자·.+_-로 %d자까지 넣어 주세요.", MaxAppVersion)
 	}
 	if len(fields) > 0 {
-		return nil, badRequest(fields)
+		return nil, nil, badRequest(fields)
 	}
-	return reason, nil
+	return reason, at, nil
+}
+
+/* scheduleTime is the report's time to the second in Korea's zone, nil unless SCHEDULED, or what is wrong with it. */
+func (in SaveResultInput) scheduleTime() (*time.Time, string) {
+	if in.Result != ResultScheduled {
+		if in.ScheduledAt != nil {
+			return nil, "SCHEDULED에만 scheduledAt을 넣습니다."
+		}
+		return nil, ""
+	}
+	const bad = "예약 시각을 2027-01-02T09:00:00+09:00 모양으로 넣어 주세요."
+	if in.ScheduledAt == nil {
+		return nil, bad
+	}
+	t, err := time.Parse(time.RFC3339, *in.ScheduledAt)
+	if err != nil || t.After(now().Add(maxScheduleAhead)) {
+		return nil, bad
+	}
+	t = t.In(post.KST).Truncate(time.Second)
+	return &t, ""
 }
 
 /*
 ReportSave keeps the desktop app's report on a CONFIRMED or SAVED review. SAVED moves the review
-to SAVED (again is fine: the owner may save it once more); FAILED leaves the status as it is. The
+to SAVED (again is fine: the owner may save it once more), SCHEDULED and PUBLISHED to those; FAILED
+leaves the status as it is. On a review that is scheduled or published already only the same report
+once more is taken, and any other answers REVIEW028 (publication.report). The
 version must be the confirmed draft's, or REVIEW029, so a report about a draft the app fetched
 before cannot pass for this one. The store checks status and version again under the row lock.
 */
 func (s *Service) ReportSave(ctx context.Context, a Actor, id string, in SaveResultInput) (SaveResult, error) {
-	reason, err := in.check()
+	reason, scheduledAt, err := in.check()
 	if err != nil {
 		return SaveResult{}, err
 	}
-	r, err := s.own(ctx, a, id)
-	if err != nil {
+	if _, err := s.own(ctx, a, id); err != nil {
 		return SaveResult{}, err
-	}
-	if !exportable(r.Status) {
-		return SaveResult{}, ErrNotExportable
 	}
 	res := SaveResult{ResultID: ids.NewULID(), ReviewID: id, DraftVersion: in.DraftVersion, Result: in.Result, Error: reason,
-		AppVersion: in.AppVersion, CreatedAt: now()}
+		AppVersion: in.AppVersion, CreatedAt: now(), ScheduledAt: scheduledAt}
 	status, err := s.store.SaveResult(ctx, res, a.ID)
 	if err != nil {
 		return SaveResult{}, err
 	}
 	res.ReviewStatus = status
-	slog.InfoContext(ctx, "[Service] 임시저장 결과 받음", "reviewId", id, "draftVersion", in.DraftVersion, "result", in.Result,
+	slog.InfoContext(ctx, "[Service] 앱의 저장·발행 결과 받음", "reviewId", id, "draftVersion", in.DraftVersion, "result", in.Result,
 		"appVersion", in.AppVersion)
 	return res, nil
 }

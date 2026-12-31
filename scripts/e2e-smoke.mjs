@@ -489,9 +489,13 @@ await step('plan 날짜별 사진: 등록(첫 장 대표) → 목록 → 썸네�
  * 로컬 프로필은 게이트웨이 허용 사용자 검사를 끄므로 yuunnmy 정회원 검사가 403 COMMON109로 막는다.
  * 운영은 그 검사를 켜서 목록 밖 사용자를 게이트웨이가 먼저 막는다(지금 403 COMMON403, 목록 밖 404는 게이트웨이 변경 배포 뒤).
  * 이 스모크는 로컬 스택만 부르므로 로컬 기준 기대값을 둔다 */
-await step('yuunnmy: 정회원이 아닌 사용자의 리뷰 목록은 403', async () => {
+await step('yuunnmy: 정회원이 아닌 사용자의 리뷰 목록과 발행 잡기·표시·되돌리기는 403', async () => {
   const r = await call('GET', '/api/v1/yuunnmy/review/reviews');
   expect(r.status === 403 && r.json?.code === 'COMMON109', `status ${r.status} ${r.json?.code ?? ''}`);
+  for (const [method, path] of [['POST', 'publish-claims'], ['POST', 'published'], ['DELETE', 'published']]) {
+    const p = await call(method, `/api/v1/yuunnmy/review/reviews/none/${path}`);
+    expect(p.status === 403 && p.json?.code === 'COMMON109', `${method} ${path} status ${p.status} ${p.json?.code ?? ''}`);
+  }
   return r.json?.code ?? '';
 });
 

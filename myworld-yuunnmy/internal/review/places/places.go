@@ -44,7 +44,7 @@ const (
 // Errors of the search, after the desktop app's REVIEW029.
 var (
 	ErrNoKeys = &response.Error{Status: http.StatusServiceUnavailable, Code: "REVIEW030",
-		Detail: "가게 검색을 쓸 수 없습니다. 가게 정보는 직접 넣어 주세요."}
+		Detail: "가게 검색을 쓸 수 없습니다. 잠시 뒤 다시 찾아 주세요."}
 	ErrNaver = &response.Error{Status: http.StatusBadGateway, Code: "REVIEW031",
 		Detail: "가게 검색이 답하지 않았습니다. 잠시 뒤 다시 시도해 주세요."}
 	ErrTooMany = &response.Error{Status: http.StatusTooManyRequests, Code: "REVIEW032",
