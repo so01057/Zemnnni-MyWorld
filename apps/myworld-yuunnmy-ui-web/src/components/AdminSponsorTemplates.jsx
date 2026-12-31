@@ -45,7 +45,7 @@ export function TemplateEditor({ template, onCancel, onSaved, admin }) {
   const headRef = useRef(null);
 
   useEffect(() => { headRef.current?.focus(); }, []);
-  useEffect(() => setLeaveGuard(() => !dirty.current || window.confirm('고친 내용을 저장하지 않고 나갈까요?')), []);
+  useEffect(() => setLeaveGuard(() => (dirty.current ? { text: '고친 내용을 저장하지 않고 나갈까요?', why: '고친 내용이 사라져요.' } : null)), []);
 
   const change = (key, value) => { dirty.current = true; setForm((f) => ({ ...f, [key]: value })); };
   const described = (key) => (errors[key] ? `${fid(key)}-error` : `${fid(key)}-hint`);

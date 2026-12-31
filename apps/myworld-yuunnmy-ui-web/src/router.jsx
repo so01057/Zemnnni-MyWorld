@@ -25,12 +25,17 @@ export function setLeaveGuard(guard) {
 
 const leaveText = (asks) => (asks.length === 1 ? asks[0].text : ['떠나면 이렇게 돼요.', ...asks.map((ask) => `· ${ask.why}`), '떠날까요?'].join('\n'));
 
+/* to로 떠나면 물을 것들. 로그아웃처럼 앱을 떠날 때는 첫 화면으로 가는 것과 같다 */
+export const leaveAsks = (to = '/') => [...leaveGuards].reverse().flatMap((guard) => guard(pathOf(to))).filter(Boolean);
+
+/* 물을 것이 있으면 한 번 묻는다. 떠나도 되면 true. 딸린 leave는 정말 떠날 때 부르는 쪽이 한다 */
+export const confirmLeave = (asks) => !asks.length || window.confirm(leaveText(asks));
+
 /* 앱 안 이동(링크, 뒤로 가기)을 해도 되는가. "취소"면 아무것도 바꾸지 않는다 */
 function mayLeave(from, to) {
   if (pathOf(from) === pathOf(to)) return true;
-  const asks = [...leaveGuards].reverse().flatMap((guard) => guard(pathOf(to))).filter(Boolean);
-  if (!asks.length) return true;
-  if (!window.confirm(leaveText(asks))) return false;
+  const asks = leaveAsks(to);
+  if (!confirmLeave(asks)) return false;
   asks.forEach((ask) => ask.leave?.());
   return true;
 }

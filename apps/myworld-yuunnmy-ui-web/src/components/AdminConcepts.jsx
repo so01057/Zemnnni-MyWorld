@@ -25,7 +25,8 @@ const FIELDS = [
   { key: 'editorPrompt', label: '편집장 프롬프트 (선택)', hint: '편집장이 "말투 가이드·컨셉과 어긋남"을 볼 때 함께 봐요.', rows: 5 },
 ];
 
-function ConceptEditor({ concept, onCancel, onSaved, admin }) {
+/* 내보내는 것은 떠나기 확인을 보는 시험(adminLeaveGuard.test.js)용이다 */
+export function ConceptEditor({ concept, onCancel, onSaved, admin }) {
   const [form, setForm] = useState(() => (concept ? conceptForm(concept) : emptyConceptForm()));
   const [errors, setErrors] = useState({});
   const [saving, setSaving] = useState(false);
@@ -35,7 +36,7 @@ function ConceptEditor({ concept, onCancel, onSaved, admin }) {
   const headRef = useRef(null);
 
   useEffect(() => { headRef.current?.focus(); }, []);
-  useEffect(() => setLeaveGuard(() => !dirty.current || window.confirm('고친 내용을 저장하지 않고 나갈까요?')), []);
+  useEffect(() => setLeaveGuard(() => (dirty.current ? { text: '고친 내용을 저장하지 않고 나갈까요?', why: '고친 내용이 사라져요.' } : null)), []);
 
   const change = (key, value) => { dirty.current = true; setForm((f) => ({ ...f, [key]: value })); };
 

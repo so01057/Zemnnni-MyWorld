@@ -1073,6 +1073,42 @@ const FAKE_DRAFT_REVISED = {
 };
 const feedbackState = new WeakMap(); /* page → { polls } */
 const pageOf = (route) => route.request().frame().page();
+/*
+ * 고치던 중 로그인이 끊긴다(T-40ee): 화면마다 첫 저장(match, method)은 401이고 바로 이은 silent도 401이다. 그 뒤의 silent는
+ * 'same'이면 같은 사용자로, 'other'면 한 번은 지어낸 다른 사용자로 로그인되고(새로 연 화면은 처음 사용자라 진짜 API를 쓴다), 'silence'면 답이 없다
+ */
+const LOGIN_ENDS = (match, method, back = 'same') => {
+  const first = new WeakMap(); /* page → 처음 토큰 */
+  const other = `h.${Buffer.from(JSON.stringify({ sub: 'e2e-fake-other' })).toString('base64url')}.s`;
+  const refuse = (route) => route.fulfill({ status: 401, contentType: 'application/problem+json', body: JSON.stringify({ status: 401, code: 'COMMON401', detail: '로그인이 필요합니다.' }) });
+  return [
+    {
+      match, method,
+      respond: (route) => {
+        if (first.has(pageOf(route))) return route.fallback();
+        first.set(pageOf(route), route.request().headers().authorization.replace('Bearer ', ''));
+        return refuse(route);
+      },
+    },
+    {
+      match: /\/api\/v1\/auth\/silent$/, method: 'POST',
+      respond: async (route, calls) => {
+        if (calls === 1) return refuse(route);
+        if (back === 'silence') return undefined;
+        const data = back === 'other' && calls === 2 ? { accessToken: other } : await api('POST', '/api/v1/auth/login', loginOf.get(first.get(pageOf(route))));
+        return route.fulfill({ json: { success: true, data } });
+      },
+    },
+  ];
+};
+const LOGIN_ENDED = '[role="dialog"]:has-text("로그인이 끝났어요")';
+const KEPT_REQUEST = '지어낸 고친 부탁';
+const EDIT_UNTIL_ENDED = [
+  { click: '가상 국수집' }, { wait: 800 }, { fill: ['textarea[id$="extraRequest"]', KEPT_REQUEST] }, { focus: '.action-bar .btn-secondary' }, { press: 'Enter' },
+  { focus: `${LOGIN_ENDED} button:text-is("새 창에서 로그인")` }, { valueIs: ['textarea[id$="extraRequest"]', KEPT_REQUEST] },
+];
+const SAY_LOGGED_IN = { css: `${LOGIN_ENDED} button:text-is("로그인했어요")` };
+const REVIEW_PATCH = [/\/reviews\/[^/]+$/, 'PATCH'];
 const unwrap = (json) => (json && typeof json === 'object' && 'data' in json ? json.data : json);
 const reviewJson = async (route) => {
   const res = await route.fetch();
@@ -3208,6 +3244,32 @@ const APPS = {
     scenes: [
       { name: 'silent-login', login: 'silent' },
       { name: 'login-none', login: 'none' },
+      /* 고치던 중 로그인이 끊기면 화면을 그대로 두고 창을 띄운다. 돌아오면 초점이 누르던 단추로 가고, 저장은 사람이 다시 누른다(T-40ee) */
+      { name: 'login-ended', seed: true, expectText: ['로그인이 끝났어요', '새 창에서 로그인', '저장하지 않고 로그인 화면으로'], fulfill: LOGIN_ENDS(...REVIEW_PATCH), actions: EDIT_UNTIL_ENDED },
+      /* 두 번째 저장은 지어낸 저장소가 받는다(뒤에 둔 것이 먼저 받고 넘긴다). 진짜로 저장하면 같은 시드를 쓰는 다음 장면에 고친 것이 남는다 */
+      {
+        name: 'login-ended-back', seed: true, only: 'mobile', expectText: '저장했어요.', noText: ['로그인이 끝났어요'], fulfill: [...fakeSavedReview(), ...LOGIN_ENDS(...REVIEW_PATCH)], requestCount: { method: 'PATCH', match: REVIEW_PATCH[0], count: 2 },
+        actions: [...EDIT_UNTIL_ENDED, SAY_LOGGED_IN, { wait: 1200 }, { css: '[role="alert"]:has-text("다시 로그인했어요. 저장을 눌러 주세요.")', shown: true },
+          { focusedOn: '.action-bar .btn-secondary' }, { valueIs: ['textarea[id$="extraRequest"]', KEPT_REQUEST] }, { press: 'Enter' }, { wait: 800 }],
+      },
+      {
+        name: 'login-ended-no-answer', seed: true, only: 'mobile', expectText: '연결이 늦어지고 있어요', fulfill: LOGIN_ENDS(...REVIEW_PATCH, 'silence'),
+        actions: [...EDIT_UNTIL_ENDED, SAY_LOGGED_IN, { wait: 4500 }, { press: 'Escape' }, { valueIs: ['textarea[id$="extraRequest"]', KEPT_REQUEST] }],
+      },
+      {
+        name: 'login-ended-other-user', seed: true, only: 'mobile', expectText: '다른 계정으로 로그인되어 화면을 새로 열었어요.', noText: ['로그인이 끝났어요', KEPT_REQUEST], fulfill: LOGIN_ENDS(...REVIEW_PATCH, 'other'),
+        actions: [...EDIT_UNTIL_ENDED, SAY_LOGGED_IN, { wait: 2500 }],
+      },
+      {
+        name: 'login-ended-draft', seed: true, only: 'mobile', expectText: '로그인이 끝났어요', fulfill: [...draftFulfill(FAKE_DRAFT), ...LOGIN_ENDS(/\/reviews\/[^/]+\/drafts\/1$/, 'PUT')],
+        actions: [{ click: '가상 국수집' }, { wait: 800 }, { click: '1번째 초안' }, { wait: 800 }, { click: '고치기' }, { wait: 300 }, { fill: ['.editor input.input', '지어낸 고친 제목'] },
+          { css: '.editor button[type="submit"]' }, { focus: `${LOGIN_ENDED} button:text-is("새 창에서 로그인")` }, { valueIs: ['.editor input.input', '지어낸 고친 제목'] }],
+      },
+      /* 로그아웃도 떠나기 확인을 거친다. 창을 받는 곳이 없으면 Playwright가 "취소"한다 */
+      {
+        name: 'logout-canceled', seed: true, only: 'mobile', noText: ['로그아웃하는 중'], requestCount: { method: 'POST', match: /\/api\/v1\/auth\/logout$/, count: 0 },
+        actions: [{ click: '가상 국수집' }, { wait: 800 }, { fill: ['textarea[id$="extraRequest"]', KEPT_REQUEST] }, { css: '.header-more-btn' }, { wait: 300 }, { click: '로그아웃' }, { wait: 500 }, { valueIs: ['textarea[id$="extraRequest"]', KEPT_REQUEST] }],
+      },
       { name: 'list-empty' },
       /* 같은 가게 리뷰가 둘이면 만든 순서로 "1번째 리뷰·2번째 리뷰", 줄마다 만든 때·컨셉과 지우기(만드는 중이면 막힘) */
       { name: 'list-same-store', expectText: '2번째 리뷰', fulfill: SAME_STORE_FULFILL },
