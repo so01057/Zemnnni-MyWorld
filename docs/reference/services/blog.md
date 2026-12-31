@@ -5,6 +5,7 @@
 ## 범위
 
 - 서비스: `myworld-blog/` (Go, 마이그레이션은 `myworld-blog/migrations/`)
+- 작업 보고·릴리즈 노트를 저장할 수 있는 계정: `REPORT_USER_IDS`(쉼표로 나눈 ID 목록). 운영은 `k8s/24-blog-backend.yaml`이 시크릿 `myworld-invest-owner-secret`의 `INVEST_OWNER_USER_ID`에서 읽는다(optional, 이 시크릿은 gateway의 invest 주인 검사도 쓴다). 없거나 비면 blog는 뜨고 아무도 저장하지 못한다.
 - 글·카테고리·시리즈 원본은 DB(`bl_post`, `bl_category`, `bl_series`), 관리 화면 `/manage`와 관리자 API `/api/v1/blog/admin/*`
 - 화면: `apps/myworld-blog-ui-web/`
 - 테이블: `bl_`

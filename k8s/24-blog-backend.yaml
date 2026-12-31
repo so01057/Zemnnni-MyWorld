@@ -82,6 +82,14 @@ spec:
                   name: myworld-blog-secret
                   key: IP_HASH_SECRET
                   optional: true
+            # 작업 보고와 릴리즈 노트를 저장할 수 있는 계정 ID 목록(쉼표 구분). 새 시크릿 없이 invest 주인 시크릿을 같이 읽는다
+            # (이 시크릿은 gateway의 invest 주인 검사와 blog의 보고 저장이 쓴다). 시크릿이 없거나 값이 비면 blog는 뜨고 아무도 저장하지 못한다
+            - name: REPORT_USER_IDS
+              valueFrom:
+                secretKeyRef:
+                  name: myworld-invest-owner-secret
+                  key: INVEST_OWNER_USER_ID
+                  optional: true
           securityContext:
             allowPrivilegeEscalation: false
             readOnlyRootFilesystem: true
