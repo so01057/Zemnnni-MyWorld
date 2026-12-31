@@ -3246,8 +3246,9 @@ const APPS = {
       { name: 'login-none', login: 'none' },
       /* 고치던 중 로그인이 끊기면 화면을 그대로 두고 창을 띄운다. 돌아오면 초점이 누르던 단추로 가고, 저장은 사람이 다시 누른다(T-40ee) */
       { name: 'login-ended', seed: true, expectText: ['로그인이 끝났어요', '새 창에서 로그인', '저장하지 않고 로그인 화면으로'], fulfill: LOGIN_ENDS(...REVIEW_PATCH), actions: EDIT_UNTIL_ENDED },
+      /* 두 번째 저장은 지어낸 저장소가 받는다(뒤에 둔 것이 먼저 받고 넘긴다). 진짜로 저장하면 같은 시드를 쓰는 다음 장면에 고친 것이 남는다 */
       {
-        name: 'login-ended-back', seed: true, only: 'mobile', expectText: '저장했어요.', noText: ['로그인이 끝났어요'], fulfill: LOGIN_ENDS(...REVIEW_PATCH), requestCount: { method: 'PATCH', match: REVIEW_PATCH[0], count: 2 },
+        name: 'login-ended-back', seed: true, only: 'mobile', expectText: '저장했어요.', noText: ['로그인이 끝났어요'], fulfill: [...fakeSavedReview(), ...LOGIN_ENDS(...REVIEW_PATCH)], requestCount: { method: 'PATCH', match: REVIEW_PATCH[0], count: 2 },
         actions: [...EDIT_UNTIL_ENDED, SAY_LOGGED_IN, { wait: 1200 }, { css: '[role="alert"]:has-text("다시 로그인했어요. 저장을 눌러 주세요.")', shown: true },
           { focusedOn: '.action-bar .btn-secondary' }, { valueIs: ['textarea[id$="extraRequest"]', KEPT_REQUEST] }, { press: 'Enter' }, { wait: 800 }],
       },
