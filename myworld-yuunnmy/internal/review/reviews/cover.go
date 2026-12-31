@@ -11,19 +11,53 @@ import (
 	"github.com/so01057/Zemnnni-MyWorld/myworld-yuunnmy/internal/review/vision"
 )
 
-// Who decided a draft's cover (Draft.CoverBy).
+// Who decided a draft's cover (coverPick.by).
 const (
 	CoverAuto  = "AUTO"
 	CoverOwner = "OWNER"
 )
 
-/* coverPick is a draft's cover photo and who decided it, as the draft keeps them. */
+/*
+coverPick is a draft's cover photo and the one kept beside it, Auto: the photo the server picked, or
+the one the owner took off. Who decided the cover is read by comparing the two (by), never stored,
+so a cover changed by a server that knows only PhotoID still reads as the owner's.
+*/
 type coverPick struct {
 	PhotoID *string
-	By      *string
+	Auto    *string
 }
 
-func (c coverPick) by(who string) bool { return c.By != nil && *c.By == who }
+/*
+by is who decided the cover: CoverAuto when it is the photo in Auto, CoverOwner when it is any other
+or was taken off (no cover, but Auto is there), and nil when nobody did.
+*/
+func (c coverPick) by() *string {
+	switch {
+	case c.PhotoID == nil && c.Auto == nil:
+		return nil
+	case c.PhotoID != nil && c.Auto != nil && *c.PhotoID == *c.Auto:
+		return new(CoverAuto)
+	}
+	return new(CoverOwner)
+}
+
+/* auto reports whether the cover is the server's pick. */
+func (c coverPick) auto() bool {
+	by := c.by()
+	return by != nil && *by == CoverAuto
+}
+
+/* cover is the draft's cover as it is stored. */
+func (d Draft) cover() coverPick { return coverPick{PhotoID: d.CoverPhotoID, Auto: d.AutoCoverPhotoID} }
+
+/* MarshalJSON adds coverBy, who decided the cover (coverPick.by), to the draft's own fields. */
+func (d Draft) MarshalJSON() ([]byte, error) {
+	type fields Draft
+	return json.Marshal(struct {
+		fields
+		CoverBy *string `json:"coverBy"`
+	}{fields(d), d.cover().by()})
+}
 
 /*
 ownerTags reads the tags of a PUT (T-40da): no key keeps the draft's (nil, false), so an older
@@ -104,18 +138,20 @@ func coverIn(cover *string, photos []Photo, doc []blocks.Block) bool {
 
 /*
 editedCover is the cover after an owner's edit whose blocks are doc. picked is what the edit sent
-(set is false when it sent none), already checked by coverIn. A value other than the kept one is the
-owner's. A cover the edit took out of the blocks, with no other photo picked, is nobody's: a screen
-sends null then too, and that is not the owner taking the cover off. Nothing is picked here.
+(set is false when it sent none), already checked by coverIn. A photo other than the kept one is the
+owner's, also when it is one the server picked before. Taking the cover off keeps Auto, or puts the
+photo taken off there when it is empty. A cover the edit took out of the blocks, with no other photo
+picked, is nobody's: a screen sends null then too, and that is not the owner taking the cover off.
+Nothing is picked here.
 */
 func editedCover(was coverPick, picked *string, set bool, photos []Photo, doc []blocks.Block) coverPick {
 	switch {
 	case set && picked != nil && (was.PhotoID == nil || *was.PhotoID != *picked):
-		return coverPick{PhotoID: picked, By: new(CoverOwner)}
+		return coverPick{PhotoID: picked}
 	case !coverIn(was.PhotoID, photos, doc):
 		return coverPick{}
 	case set && picked == nil && was.PhotoID != nil:
-		return coverPick{By: new(CoverOwner)}
+		return coverPick{Auto: cmp.Or(was.Auto, was.PhotoID)}
 	}
 	return was
 }
@@ -127,11 +163,11 @@ they took it off. The server's own pick stays while doc uses it and it still sho
 Anything else is picked again (mainCover), except in a vlog, which gets none by itself.
 */
 func nextCover(was coverPick, vlog bool, mainMenu string, menus []blocks.Menu, photos []Photo, doc []blocks.Block) coverPick {
-	if was.PhotoID == nil && was.by(CoverOwner) {
+	if was.PhotoID == nil && was.Auto != nil {
 		return was
 	}
 	if was.PhotoID != nil && coverIn(was.PhotoID, photos, doc) &&
-		(was.by(CoverOwner) || was.by(CoverAuto) && showsDish(*was.PhotoID, menus, photos)) {
+		(!was.auto() || showsDish(*was.PhotoID, menus, photos)) {
 		return was
 	}
 	if vlog {
@@ -141,7 +177,7 @@ func nextCover(was coverPick, vlog bool, mainMenu string, menus []blocks.Menu, p
 	if id == nil {
 		return coverPick{}
 	}
-	return coverPick{PhotoID: id, By: new(CoverAuto)}
+	return coverPick{PhotoID: id, Auto: id}
 }
 
 /* showsDish reports whether the photo is a food photo of one of menus. */

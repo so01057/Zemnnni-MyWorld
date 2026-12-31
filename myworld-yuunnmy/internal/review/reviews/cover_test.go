@@ -78,6 +78,8 @@ func TestMainCover(t *testing.T) {
 		{"more photos count only in the draft", "", same,
 			[]Photo{food("n1", noodle, 1), food("d1", dimsum, 5), food("d2", dimsum, 5)}, placed("d1", "n1"), "n1"},
 		{"same price, as many photos: the list's order", "", same, one, placed("d1", "n1"), "n1"},
+		{"a price with a size behind it counts", "", []blocks.Menu{{Name: noodle, Price: str("9,000원")}, {Name: dimsum, Price: str("15,000 (소)")}},
+			one, placed("n1", "d1"), "d1"},
 		{"no prices: the one with more photos", "", bare,
 			[]Photo{food("n1", noodle, 5), food("d1", dimsum, 1), food("d2", dimsum, 1)}, placed("n1", "d1", "d2"), "d1"},
 		{"no prices, as many photos: the list's order", "", bare, one, placed("d1", "n1"), "n1"},
@@ -92,6 +94,10 @@ func TestMainCover(t *testing.T) {
 			[]Photo{owned(food("n1", noodle, 5), str(dimsum), nil), owned(food("d1", dimsum, 2), str(noodle), nil)}, placed("n1", "d1"), "d1"},
 		{"the owner's kind wins over the analysis", noodle, priced,
 			[]Photo{owned(food("n1", noodle, 5), nil, str(vision.KindInterior)), food("n2", noodle, 1)}, placed("n1", "n2"), "n2"},
+		{"the owner's kind is no food, the owner's dish stays", noodle, priced,
+			[]Photo{owned(food("n1", noodle, 5), str(noodle), str(vision.KindInterior)), food("d1", dimsum, 1)}, placed("n1", "d1"), "d1"},
+		{"the owner's kind is no food and it is the only photo", noodle, priced,
+			[]Photo{owned(food("n1", noodle, 5), str(noodle), str(vision.KindOther))}, placed("n1"), ""},
 		{"the owner said it is no dish", noodle, priced,
 			[]Photo{owned(food("n1", noodle, 5), str(blocks.NoMenu), nil), food("d1", dimsum, 1)}, placed("n1", "d1"), "d1"},
 		{"no analysis but the owner's dish", noodle, priced,
@@ -112,22 +118,40 @@ func TestMainCover(t *testing.T) {
 	}
 }
 
-/* pick is a coverPick, an empty id or by for null. */
-func pick(id, by string) coverPick {
+/* pick is a coverPick, an empty id for null. */
+func pick(id, auto string) coverPick {
 	var c coverPick
 	if id != "" {
 		c.PhotoID = &id
 	}
-	if by != "" {
-		c.By = &by
+	if auto != "" {
+		c.Auto = &auto
 	}
 	return c
 }
 
 func checkPick(t *testing.T, name string, got, want coverPick) {
 	t.Helper()
-	if deref(got.PhotoID) != deref(want.PhotoID) || deref(got.By) != deref(want.By) {
-		t.Errorf("%s: cover = %q by %q, want %q by %q", name, deref(got.PhotoID), deref(got.By), deref(want.PhotoID), deref(want.By))
+	if deref(got.PhotoID) != deref(want.PhotoID) || deref(got.Auto) != deref(want.Auto) {
+		t.Errorf("%s: cover = %q beside %q, want %q beside %q", name, deref(got.PhotoID), deref(got.Auto), deref(want.PhotoID), deref(want.Auto))
+	}
+}
+
+func TestWhoDecidedTheCover(t *testing.T) {
+	for _, c := range []struct {
+		name string
+		c    coverPick
+		want string
+	}{
+		{"nobody", pick("", ""), ""},
+		{"the server's photo", pick("n1", "n1"), CoverAuto},
+		{"another than the server's", pick("d1", "n1"), CoverOwner},
+		{"nothing beside it", pick("n1", ""), CoverOwner},
+		{"taken off", pick("", "n1"), CoverOwner},
+	} {
+		if got := c.c.by(); deref(got) != deref(pick(c.want, "").PhotoID) || c.c.auto() != (c.want == CoverAuto) {
+			t.Errorf("%s: by %q (auto %v), want %q", c.name, deref(got), c.c.auto(), c.want)
+		}
 	}
 }
 
@@ -141,22 +165,24 @@ func TestNextCover(t *testing.T) {
 		doc  []blocks.Block
 		want coverPick
 	}{
-		{"a first draft", pick("", ""), false, placed("out", "d1", "n1"), pick("n1", CoverAuto)},
+		{"a first draft", pick("", ""), false, placed("out", "d1", "n1"), pick("n1", "n1")},
 		{"a first draft without a dish", pick("", ""), false, placed("out"), pick("", "")},
-		{"the owner's photo stays", pick("out", CoverOwner), false, placed("out", "n1"), pick("out", CoverOwner)},
-		{"the owner's photo left the text", pick("out", CoverOwner), false, placed("d1", "n1"), pick("n1", CoverAuto)},
-		{"the owner's photo left, no dish", pick("n1", CoverOwner), false, placed("out"), pick("", "")},
-		{"the owner took it off", pick("", CoverOwner), false, placed("n1"), pick("", CoverOwner)},
-		{"the server's photo stays", pick("d1", CoverAuto), false, placed("n1", "d1"), pick("d1", CoverAuto)},
-		{"the server's photo left the text", pick("n1", CoverAuto), false, placed("out", "d1"), pick("d1", CoverAuto)},
-		{"the server's photo is no dish now", pick("out", CoverAuto), false, placed("out", "d1"), pick("d1", CoverAuto)},
-		{"the server's dish is not ordered now", pick("x1", CoverAuto), false, placed("x1", "d1"), pick("d1", CoverAuto)},
-		{"the server's photo left, no dish", pick("n1", CoverAuto), false, placed("out"), pick("", "")},
-		{"an old draft without a cover", pick("", ""), false, placed("n1"), pick("n1", CoverAuto)},
+		{"the owner's photo stays", pick("out", ""), false, placed("out", "n1"), pick("out", "")},
+		{"the owner's photo over the server's stays", pick("out", "n1"), false, placed("out", "n1"), pick("out", "n1")},
+		{"the owner's photo left the text", pick("out", ""), false, placed("d1", "n1"), pick("n1", "n1")},
+		{"the owner's photo left, no dish", pick("n1", ""), false, placed("out"), pick("", "")},
+		{"the owner's over the server's left, no dish", pick("n1", "d1"), false, placed("out"), pick("", "")},
+		{"the owner took it off", pick("", "n1"), false, placed("n1"), pick("", "n1")},
+		{"taken off, and that photo is gone", pick("", "deleted"), false, placed("n1"), pick("", "deleted")},
+		{"the server's photo stays", pick("d1", "d1"), false, placed("n1", "d1"), pick("d1", "d1")},
+		{"the server's photo left the text", pick("n1", "n1"), false, placed("out", "d1"), pick("d1", "d1")},
+		{"the server's photo is no dish now", pick("out", "out"), false, placed("out", "d1"), pick("d1", "d1")},
+		{"the server's dish is not ordered now", pick("x1", "x1"), false, placed("x1", "d1"), pick("d1", "d1")},
+		{"the server's photo left, no dish", pick("n1", "n1"), false, placed("out"), pick("", "")},
 		{"a vlog", pick("", ""), true, placed("n1"), pick("", "")},
-		{"a vlog keeps the owner's", pick("d1", CoverOwner), true, placed("n1", "d1"), pick("d1", CoverOwner)},
-		{"a vlog's owner photo left the text", pick("d1", CoverOwner), true, placed("n1"), pick("", "")},
-		{"a vlog's owner took it off", pick("", CoverOwner), true, placed("n1"), pick("", CoverOwner)},
+		{"a vlog keeps the owner's", pick("d1", ""), true, placed("n1", "d1"), pick("d1", "")},
+		{"a vlog's owner photo left the text", pick("d1", ""), true, placed("n1"), pick("", "")},
+		{"a vlog's owner took it off", pick("", "d1"), true, placed("n1"), pick("", "d1")},
 	} {
 		checkPick(t, c.name, nextCover(c.was, c.vlog, "", menus, photos, c.doc), c.want)
 	}
@@ -173,19 +199,26 @@ func TestEditedCover(t *testing.T) {
 		doc  []blocks.Block
 		want coverPick
 	}{
-		{"no key keeps the server's", pick("n1", CoverAuto), "", false, both, pick("n1", CoverAuto)},
-		{"no key keeps the owner's", pick("n1", CoverOwner), "", false, both, pick("n1", CoverOwner)},
-		{"no key keeps it taken off", pick("", CoverOwner), "", false, both, pick("", CoverOwner)},
-		{"the same photo keeps the server's", pick("n1", CoverAuto), "n1", true, both, pick("n1", CoverAuto)},
+		{"no key keeps the server's", pick("n1", "n1"), "", false, both, pick("n1", "n1")},
+		{"no key keeps the owner's", pick("n1", ""), "", false, both, pick("n1", "")},
+		{"no key keeps it taken off", pick("", "n1"), "", false, both, pick("", "n1")},
+		{"no key keeps it taken off without that photo", pick("", "n1"), "", false, onlyD, pick("", "n1")},
+		{"the same photo keeps the server's", pick("n1", "n1"), "n1", true, both, pick("n1", "n1")},
+		{"the same photo keeps the owner's", pick("n1", ""), "n1", true, both, pick("n1", "")},
 		{"null over none stays nobody's", pick("", ""), "", true, both, pick("", "")},
-		{"null over taken off stays", pick("", CoverOwner), "", true, both, pick("", CoverOwner)},
-		{"another photo is the owner's", pick("n1", CoverAuto), "d1", true, both, pick("d1", CoverOwner)},
-		{"a photo over none is the owner's", pick("", ""), "d1", true, both, pick("d1", CoverOwner)},
-		{"null takes it off", pick("n1", CoverAuto), "", true, both, pick("", CoverOwner)},
-		{"the edit drops it, no key", pick("n1", CoverOwner), "", false, onlyD, pick("", "")},
-		{"the edit drops it, null", pick("n1", CoverAuto), "", true, onlyD, pick("", "")},
-		{"the edit drops the owner's, null", pick("n1", CoverOwner), "", true, onlyD, pick("", "")},
-		{"the edit drops it and picks another", pick("n1", CoverAuto), "d1", true, onlyD, pick("d1", CoverOwner)},
+		{"null over taken off stays", pick("", "n1"), "", true, both, pick("", "n1")},
+		{"another photo is the owner's", pick("n1", "n1"), "d1", true, both, pick("d1", "")},
+		{"a photo over none is the owner's", pick("", ""), "d1", true, both, pick("d1", "")},
+		{"the server's photo after taking it off is the owner's", pick("", "n1"), "n1", true, both, pick("n1", "")},
+		{"the server's photo after another is the owner's", pick("d1", ""), "n1", true, both, pick("n1", "")},
+		{"the server's photo after an older server's change is the owner's", pick("d1", "n1"), "n1", true, both, pick("n1", "")},
+		{"null takes the server's off", pick("n1", "n1"), "", true, both, pick("", "n1")},
+		{"null takes the owner's off", pick("d1", ""), "", true, both, pick("", "d1")},
+		{"null takes the owner's off, the server's stays beside", pick("d1", "n1"), "", true, both, pick("", "n1")},
+		{"the edit drops it, no key", pick("n1", ""), "", false, onlyD, pick("", "")},
+		{"the edit drops it, null", pick("n1", "n1"), "", true, onlyD, pick("", "")},
+		{"the edit drops the owner's, null", pick("n1", ""), "", true, onlyD, pick("", "")},
+		{"the edit drops it and picks another", pick("n1", "n1"), "d1", true, onlyD, pick("d1", "")},
 	} {
 		checkPick(t, c.name, editedCover(c.was, pick(c.sent, "").PhotoID, c.set, photos, c.doc), c.want)
 	}
@@ -227,7 +260,17 @@ func TestTheMainDishBecomesTheCover(t *testing.T) {
 	}
 	want := func(step string, d Draft, id, by string) {
 		t.Helper()
-		checkPick(t, step, coverPick{PhotoID: d.CoverPhotoID, By: d.CoverBy}, pick(id, by))
+		var view struct {
+			CoverPhotoID, CoverBy *string
+		}
+		wanted := pick(id, by)
+		raw, err := json.Marshal(d)
+		if err == nil {
+			err = json.Unmarshal(raw, &view)
+		}
+		if err != nil || deref(view.CoverPhotoID) != deref(wanted.PhotoID) || deref(view.CoverBy) != deref(wanted.Auto) || !strings.Contains(string(raw), `"coverBy":`) {
+			t.Errorf("%s: cover = %q by %q, %v; want %q by %q", step, deref(view.CoverPhotoID), deref(view.CoverBy), err, id, by)
+		}
 	}
 	last := 1
 	revise := func(from int, draft string) Draft {
@@ -248,9 +291,6 @@ func TestTheMainDishBecomesTheCover(t *testing.T) {
 	e.gen.draft = bothPhotos(`,"mainMenu":"` + dimsum + `"`)
 	v1 := draftOnce(t, e, r.ReviewID)
 	want("the named dish", v1, second, CoverAuto)
-	if raw, _ := json.Marshal(v1); !strings.Contains(string(raw), `"coverBy":"AUTO"`) {
-		t.Fatalf("the view says who: %s", raw)
-	}
 	if !strings.Contains(e.gen.first(writer.FeatureWrite).System, writer.MainMenuRule) {
 		t.Fatal("the writer is asked for the main dish")
 	}
@@ -267,6 +307,7 @@ func TestTheMainDishBecomesTheCover(t *testing.T) {
 	want("the same photo sent", put(`"`+second+`"`), second, CoverAuto)
 	want("taken off", put(`null`), "", CoverOwner)
 	want("a version leaves it off", revise(2, bothPhotos("")), "", CoverOwner)
+	want("the server's photo picked by hand", put(`"`+second+`"`), second, CoverOwner)
 	want("another photo", put(`"`+first+`"`), first, CoverOwner)
 	want("a version keeps the owner's", revise(2, bothPhotos(`,"mainMenu":"`+dimsum+`"`)), first, CoverOwner)
 
@@ -278,6 +319,8 @@ func TestTheMainDishBecomesTheCover(t *testing.T) {
 		t.Fatal(err)
 	}
 	want("the photo was deleted", gone, "", "")
+	want("nobody's cover is picked again", revise(2, `{"title":"지어낸 후기","blocks":[{"type":"image","file":"01_noodle.png"},`+
+		`{"type":"text","html":"<p>지어낸 만두가 나왔어요</p>"}]}`), second, CoverAuto)
 
 	covers := 0
 	for _, line := range strings.Split(logs.String(), "\n") {

@@ -283,10 +283,10 @@ func (m *memStore) DeletePhoto(_ context.Context, id, photoID, _ string) (*Photo
 				rest[k].SortOrder = k + 1
 			}
 			m.photos[id] = rest
-			/* The repository clears the cover and who decided it with the photo. */
+			/* The repository clears the cover and the photo kept beside it. */
 			for k, d := range m.drafts[id] {
 				if d.CoverPhotoID != nil && *d.CoverPhotoID == photoID {
-					m.drafts[id][k].CoverPhotoID, m.drafts[id][k].CoverBy = nil, nil
+					m.drafts[id][k].CoverPhotoID, m.drafts[id][k].AutoCoverPhotoID = nil, nil
 				}
 			}
 			return &p, nil

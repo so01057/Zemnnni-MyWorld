@@ -115,20 +115,50 @@ func prices(text string) []won {
 }
 
 /*
-Won is the dish's price in won, with or without 원 ("12,000원", "12000", "1.2만"), the highest when it
-has several, and 0 when it has none or it is no amount ("시가").
+Won is the dish's price in won, with or without 원 ("12,000원", "12000", "1.2만", "15,000 (소)"), the
+highest when it has several, and 0 when it has none or it is no amount ("시가", "시가 (2인)").
 */
 func (m Menu) Won() int64 {
 	if m.Price == nil {
 		return 0
 	}
-	found := prices(*m.Price)
-	if len(found) == 0 {
-		found = prices(strings.TrimSpace(*m.Price) + "원")
-	}
 	var top int64
-	for _, p := range found {
+	for _, p := range prices(strings.TrimSpace(*m.Price) + "원") {
 		top = max(top, p.Value)
+	}
+	return max(top, bareWon(*m.Price))
+}
+
+/* bare is an amount without 원, its 만, 천 and plain parts; every part is optional, so it can be empty. */
+var bare = regexp.MustCompile(`^(?:(\d[\d,]*(?:\.\d+)?)만\s*)?(?:(\d[\d,]*(?:\.\d+)?)천\s*)?(\d[\d,]*(?:\.\d+)?)?`)
+
+/* notWon is what right after a number makes it a count or a weight ("2인", "300g"), or the next amount's 만 or 천. */
+var notWon = regexp.MustCompile(`(?i)^(?:인|명|개|잔|병|판|접시|조각|피스|pcs|p|kg|g|ml|l|cc|cm|만|천)`)
+
+/* bareWon is the highest amount in a menu price, read without needing 원, 0 when there is none. */
+func bareWon(text string) int64 {
+	var top int64
+	for text != "" {
+		at := bare.FindStringSubmatchIndex(text)
+		part := func(i int) float64 {
+			if at[2*i] < 0 {
+				return 0
+			}
+			return amount(text[at[2*i]:at[2*i+1]])
+		}
+		v, plain, end := part(1)*10000+part(2)*1000, part(3), at[1]
+		if at[6] >= 0 && notWon.MatchString(text[end:]) {
+			plain = 0
+			/* After a 만 or 천 part, read on from the number: it may start the next amount. */
+			if at[6] > 0 {
+				end = at[6]
+			}
+		}
+		top = max(top, int64(math.Round(v+plain)))
+		if end == 0 {
+			_, end = utf8.DecodeRuneInString(text)
+		}
+		text = text[end:]
 	}
 	return top
 }

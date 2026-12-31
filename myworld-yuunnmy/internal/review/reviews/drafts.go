@@ -366,11 +366,11 @@ func (s *Service) saveDraft(ctx context.Context, guide Guide, concept *blocks.Co
 	if err != nil {
 		return 0, err
 	}
-	cover := nextCover(coverPick{PhotoID: base.CoverPhotoID, By: base.CoverBy}, b.Vlog(), res.MainMenu, b.Menus, photos, res.Doc.Blocks)
-	slog.InfoContext(ctx, "[Service] 초안 대표사진", "reviewId", id, "auto", cover.by(CoverAuto))
+	cover := nextCover(base.cover(), b.Vlog(), res.MainMenu, b.Menus, photos, res.Doc.Blocks)
+	slog.InfoContext(ctx, "[Service] 초안 대표사진", "reviewId", id, "auto", cover.auto())
 	return s.store.SaveDraft(saveCtx, Draft{ReviewID: id, Status: DraftDraft, Title: res.Doc.Title, Blocks: res.Doc.Blocks,
 		Report: &res.Report, Rounds: res.Report.Rounds, StyleGuideVersion: guide.Version, ConceptID: &concept.ID, Tags: res.Tags,
-		CoverPhotoID: cover.PhotoID, CoverBy: cover.By}, generatorActor)
+		CoverPhotoID: cover.PhotoID, AutoCoverPhotoID: cover.Auto}, generatorActor)
 }
 
 /*
@@ -604,8 +604,8 @@ func (s *Service) UpdateDraft(ctx context.Context, a Actor, id string, version i
 	if setTags {
 		d.Tags = tags
 	}
-	next := editedCover(coverPick{PhotoID: d.CoverPhotoID, By: d.CoverBy}, cover, setCover, photos, doc.Blocks)
-	d.CoverPhotoID, d.CoverBy = next.PhotoID, next.By
+	next := editedCover(d.cover(), cover, setCover, photos, doc.Blocks)
+	d.CoverPhotoID, d.AutoCoverPhotoID = next.PhotoID, next.Auto
 	d.Title, d.Blocks, d.Report = doc.Title, doc.Blocks, &rep
 	if err := s.store.UpdateDraft(ctx, *d, a.ID); err != nil {
 		return Draft{}, err
