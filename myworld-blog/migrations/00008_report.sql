@@ -2,6 +2,9 @@
 -- They live apart from bl_post on purpose: no query over the public posts (list, search, series,
 -- comments) can ever return one. Every read and write is by user_id.
 --
+-- bl_report_usage counts what each user saved in the current minute and Korean day, one row a
+-- user. It stands apart from bl_report so that deleting a report gives no count back.
+--
 -- bl_notify_outbox is the notification outbox of the contract, column for column
 -- (docs/reference/notification-events.md): saving a new report writes one row in the same
 -- transaction, notifyevent.Relay sends it to the Redis stream and deletes it.
@@ -29,6 +32,20 @@ CREATE TABLE bl_report (
 
 CREATE INDEX idx_bl_report_user_id ON bl_report (user_id, report_date DESC, report_id DESC);
 
+CREATE TABLE bl_report_usage (
+    user_id      VARCHAR(50)  NOT NULL,
+    use_date     DATE         NOT NULL,
+    create_count INTEGER      NOT NULL,
+    notify_count INTEGER      NOT NULL,
+    window_dt    TIMESTAMP(6) NOT NULL,
+    save_count   INTEGER      NOT NULL,
+    creator      VARCHAR(50),
+    create_dt    TIMESTAMP(6) NOT NULL,
+    modifier     VARCHAR(50),
+    modify_dt    TIMESTAMP(6),
+    CONSTRAINT pk_bl_report_usage PRIMARY KEY (user_id)
+);
+
 CREATE TABLE bl_notify_outbox (
     event_id    VARCHAR(26)   NOT NULL,
     version     VARCHAR(10)   NOT NULL,
@@ -50,4 +67,5 @@ CREATE TABLE bl_notify_outbox (
 
 -- +goose Down
 DROP TABLE bl_notify_outbox;
+DROP TABLE bl_report_usage;
 DROP TABLE bl_report;

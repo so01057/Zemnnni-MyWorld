@@ -109,7 +109,8 @@ func NewService(repo *Repository, now func() time.Time) *Service {
 
 // Save stores one report of userID and reports whether it is new. Only a new one is notified.
 func (s *Service) Save(ctx context.Context, userID string, in Input) (*Saved, bool, error) {
-	x, err := check(in, s.now())
+	now := s.now()
+	x, err := check(in, now)
 	if err != nil {
 		return nil, false, err
 	}
@@ -117,7 +118,7 @@ func (s *Service) Save(ctx context.Context, userID string, in Input) (*Saved, bo
 	if notifies(in) {
 		event = newEvent(userID, x)
 	}
-	created, err := s.repo.Save(ctx, userID, x, event, keepOf[x.Kind])
+	created, err := s.repo.Save(ctx, userID, x, event, keepOf[x.Kind], now)
 	if err != nil {
 		return nil, false, err
 	}
@@ -267,8 +268,7 @@ func check(in Input, now time.Time) (row, error) {
 
 // checkDate says why date is out of range, or nothing. Today is the date in Korea.
 func checkDate(in Input, date, now time.Time) string {
-	y, m, d := now.In(kst).Date()
-	today := time.Date(y, m, d, 0, 0, 0, 0, time.UTC)
+	today := koreanDay(now)
 	oldest, why := today.AddDate(0, 0, -recentDays), "오늘부터 7일 전까지여야 한다"
 	if in.Kind == KindRelease && !notifies(in) {
 		oldest, why = today.AddDate(-1, 0, 0), "오늘부터 1년 전까지여야 한다"

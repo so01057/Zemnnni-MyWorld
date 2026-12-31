@@ -3,8 +3,12 @@ package report
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
 	"io"
 	"net/http"
+	"os"
+	"strconv"
+	"time"
 	"unicode/utf8"
 
 	"github.com/go-chi/chi/v5"
@@ -14,10 +18,11 @@ import (
 
 // Handler is the HTTP layer for reports.
 type Handler struct {
-	svc *Service
+	svc   *Service
+	slots *slots
 }
 
-func NewHandler(svc *Service) *Handler { return &Handler{svc: svc} }
+func NewHandler(svc *Service) *Handler { return &Handler{svc: svc, slots: newSlots()} }
 
 // Routes mounts /reports under the blog base path. It needs a signed-in user and no role: a
 // request with a personal API key carries none, and ADMIN opens nobody else's reports.
@@ -43,13 +48,12 @@ func noStore(next http.Handler) http.Handler {
 func userID(r *http.Request) string { return authheader.From(r.Context()).ID }
 
 func (h *Handler) save(w http.ResponseWriter, r *http.Request) {
-	in, err := readInput(w, r)
-	if err != nil {
-		response.Fail(w, r, err)
-		return
-	}
-	out, created, err := h.svc.Save(r.Context(), userID(r), in)
+	out, created, err := h.receive(w, r)
+	var over *overLimit
 	switch {
+	case errors.As(err, &over):
+		w.Header().Set("Retry-After", retryAfter(over.wait))
+		response.Fail(w, r, over.answer)
 	case err != nil:
 		response.Fail(w, r, err)
 	case created:
@@ -57,6 +61,32 @@ func (h *Handler) save(w http.ResponseWriter, r *http.Request) {
 	default:
 		response.OK(w, out)
 	}
+}
+
+// receive reads and stores one report while it holds a slot. Without a free slot it leaves the
+// body unread. The slot is free again before the answer goes out, so saves sent one after
+// another never wait for each other.
+func (h *Handler) receive(w http.ResponseWriter, r *http.Request) (*Saved, bool, error) {
+	user := userID(r)
+	if !h.slots.enter(user) {
+		/* Without this net/http waits for some of the body before it sends the answer. */
+		w.Header().Set("Connection", "close")
+		return nil, false, &overLimit{answer: errBusy, wait: busyRetry}
+	}
+	defer h.slots.leave(user)
+	/* net/http clears it once the body is read to its end, and before the next request. */
+	setReadDeadline(w, r, time.Now().Add(h.slots.readLimit))
+	in, err := readInput(w, r)
+	if err != nil {
+		return nil, false, err
+	}
+	return h.svc.Save(r.Context(), user, in)
+}
+
+// retryAfter is wait in whole seconds, rounded up: a client that waits this long is not refused
+// again for the same window.
+func retryAfter(wait time.Duration) string {
+	return strconv.FormatInt(int64((wait+time.Second-1)/time.Second), 10)
 }
 
 func (h *Handler) list(w http.ResponseWriter, r *http.Request) {
@@ -94,6 +124,9 @@ const maxRequest = 6*maxBody + 16<<10
 func readInput(w http.ResponseWriter, r *http.Request) (Input, error) {
 	var in Input
 	raw, err := io.ReadAll(http.MaxBytesReader(w, r.Body, maxRequest))
+	if errors.Is(err, os.ErrDeadlineExceeded) {
+		return in, errReadTimeout
+	}
 	if err != nil {
 		return in, response.ErrInvalidRequest
 	}

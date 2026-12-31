@@ -19,8 +19,8 @@ const (
 )
 
 // ConsumeWithdrawals reads user-withdrawn events with the blog's own consumer group and
-// calls remove for each user, which must be safe to run twice. It retries quietly until ctx
-// ends, like the Java consumer.
+// calls remove for each user, which must be safe to run twice. A user it fails for is tried again
+// next round and does not hold up the others. It goes on until ctx ends, like the Java consumer.
 func ConsumeWithdrawals(ctx context.Context, rdb *redis.Client, remove func(ctx context.Context, userID string) error, every time.Duration) {
 	slog.Info("[ConsumeWithdrawals] 탈퇴 이벤트 소비 시작", "group", withdrawalGroup, "every", every.String())
 	groupReady := false
@@ -66,7 +66,9 @@ func readOnce(ctx context.Context, rdb *redis.Client, remove func(ctx context.Co
 				userID, _ := m.Values[withdrawalField].(string)
 				if userID != "" {
 					if err := remove(ctx, userID); err != nil {
-						return err
+						/* Left unacknowledged: the "0" read picks it up next round. The others go on. */
+						slog.Error("[ConsumeWithdrawals] 탈퇴 회원 데이터 정리 실패, 다음 주기에 다시 시도", "userId", userID, "error", err.Error())
+						continue
 					}
 				}
 				if err := rdb.XAck(ctx, withdrawalStream, withdrawalGroup, m.ID).Err(); err != nil {

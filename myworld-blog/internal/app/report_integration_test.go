@@ -46,6 +46,12 @@ key does; "<id> ADMIN" adds one. Every answer must forbid caching.
 */
 func (a reportAPI) call(method, path, user string, body any) (int, string) {
 	a.t.Helper()
+	status, text, _ := a.do(method, path, user, body)
+	return status, text
+}
+
+func (a reportAPI) do(method, path, user string, body any) (int, string, http.Header) {
+	a.t.Helper()
 	var rd io.Reader
 	if body != nil {
 		b, err := json.Marshal(body)
@@ -77,7 +83,7 @@ func (a reportAPI) call(method, path, user string, body any) (int, string) {
 	if got := resp.Header.Get("Cache-Control"); got != "private, no-store" {
 		a.t.Fatalf("%s %s: Cache-Control = %q", method, path, got)
 	}
-	return resp.StatusCode, string(b)
+	return resp.StatusCode, string(b), resp.Header
 }
 
 func (a reportAPI) want(status int, method, path, user string, body any) string {
@@ -132,9 +138,12 @@ func plus(m map[string]any, key string, value any) map[string]any {
 	return out
 }
 
-/* koreaDay is a date before today in Korea. One day of margin on both sides keeps a test that runs over midnight right. */
+/* The day the tests count from. Read once, so a run over midnight in Korea does not mix two days. */
+var testsBegan = time.Now()
+
+/* koreaDay is a date before that day in Korea. One day of margin on both sides keeps a run over midnight right. */
 func koreaDay(daysAgo int) string {
-	return time.Now().In(time.FixedZone("KST", 9*60*60)).AddDate(0, 0, -daysAgo).Format("2006-01-02")
+	return testsBegan.In(time.FixedZone("KST", 9*60*60)).AddDate(0, 0, -daysAgo).Format("2006-01-02")
 }
 
 func reportDatabase(t *testing.T, name string) (context.Context, *pgxpool.Pool) {
@@ -355,6 +364,10 @@ func reportPaging(t *testing.T, api reportAPI) {
 	if page.keys() != strings.Join(order[:3], ",") || !page.HasNext || page.NextBefore == nil {
 		t.Fatalf("first page = %+v", page)
 	}
+	if next := api.list("?limit=3&before="+*page.NextBefore, user); next.keys() != strings.Join(order[3:], ",") || next.HasNext {
+		t.Fatalf("second page, nothing deleted = %+v", next)
+	}
+	/* The cursor of a report that is gone still works. */
 	api.want(200, "DELETE", "/release/"+order[2], user, nil)
 	rest := api.list("?limit=3&before="+*page.NextBefore, user)
 	if rest.keys() != strings.Join(order[3:], ",") || rest.HasNext {
@@ -369,7 +382,7 @@ func reportPaging(t *testing.T, api reportAPI) {
 	if got := api.list("?limit=1000", user); len(got.Items) != 4 {
 		t.Fatalf("limit above the most = %+v", got)
 	}
-	for _, query := range []string{"?kind=weekly", "?service=mail", "?limit=0", "?limit=x", "?before=x"} {
+	for _, query := range []string{"?kind=weekly", "?service=mail", "?limit=0", "?limit=-1", "?limit=x", "?before=x"} {
 		api.want(400, "GET", query, user, nil)
 	}
 }
@@ -381,7 +394,7 @@ func TestIntegrationReportsAtOnce(t *testing.T) {
 	defer srv.Close()
 	api := reportAPI{t, srv.URL}
 	day := koreaDay(1)
-	const senders = 8
+	const senders = report.MaxUserSaves
 	status := make([]int, senders)
 	start := make(chan struct{})
 	var wg sync.WaitGroup
@@ -456,6 +469,18 @@ func TestIntegrationReportsKeepLimit(t *testing.T) {
 	if n := count(t, ctx, pool, size, "wholerelease", "release"); n != 2000 || left("wholerelease", "old-1") != 0 || left("wholerelease", "note") != 1 {
 		t.Fatalf("release kept %d", n)
 	}
+
+	/* Full of newer ones: the new one is the oldest and goes at once, so nothing is notified. */
+	mustExec(t, ctx, pool, fill, "newerdaily", "daily", 400)
+	mustExec(t, ctx, pool, `UPDATE bl_report SET report_date = '2100-01-01' WHERE user_id = 'newerdaily'`)
+	api.want(201, "POST", "", "newerdaily", dailyBody(koreaDay(1)))
+	if n := count(t, ctx, pool, size, "newerdaily", "daily"); n != 400 || left("newerdaily", koreaDay(1)) != 0 {
+		t.Fatalf("newer daily kept %d", n)
+	}
+	const sent = `SELECT count(*) FROM bl_notify_outbox WHERE user_id = $1`
+	if gone, kept := count(t, ctx, pool, sent, "newerdaily"), count(t, ctx, pool, sent, "wholerelease"); gone != 0 || kept != 1 {
+		t.Fatalf("notifications: %d of the one that is gone, %d of the one that stayed", gone, kept)
+	}
 }
 
 /* A save that fails at commit leaves neither the report nor its notification. */
@@ -469,7 +494,7 @@ func TestIntegrationReportsRollBack(t *testing.T) {
 	if text := api.want(500, "POST", "", reportOwner, dailyBody(koreaDay(1))); strings.Contains(text, "made-up") {
 		t.Fatalf("500 = %s", text)
 	}
-	if n := count(t, ctx, pool, `SELECT (SELECT count(*) FROM bl_report) + (SELECT count(*) FROM bl_notify_outbox)`); n != 0 {
+	if n := count(t, ctx, pool, `SELECT (SELECT count(*) FROM bl_report) + (SELECT count(*) FROM bl_notify_outbox) + (SELECT count(*) FROM bl_report_usage)`); n != 0 {
 		t.Fatalf("rows left = %d", n)
 	}
 	mustExec(t, ctx, pool, `DROP TRIGGER it_refuse ON bl_report`)
@@ -493,14 +518,20 @@ func TestIntegrationReportsWithdrawal(t *testing.T) {
 	}
 	remove := removeUser(comment.NewService(comment.NewRepository(pool), setting.NewService(setting.NewRepository(pool)), ""),
 		report.NewService(report.NewRepository(pool), time.Now))
+	/* A cleanup that fails says so: the event is then not acknowledged. */
+	mustExec(t, ctx, pool, `ALTER TABLE bl_report RENAME TO bl_report_away`)
+	if err := remove(ctx, reportOwner); err == nil {
+		t.Fatal("a failed cleanup must return its error")
+	}
+	mustExec(t, ctx, pool, `ALTER TABLE bl_report_away RENAME TO bl_report`)
 	for range 2 {
 		if err := remove(ctx, reportOwner); err != nil {
 			t.Fatal(err)
 		}
 	}
 	const rows = `SELECT (SELECT count(*) FROM bl_report WHERE user_id = $1) + (SELECT count(*) FROM bl_notify_outbox WHERE user_id = $1)
-		+ (SELECT count(*) FROM bl_comment WHERE author_user_id = $1)`
-	if gone, kept := count(t, ctx, pool, rows, reportOwner), count(t, ctx, pool, rows, reportOther); gone != 0 || kept != 5 {
+		+ (SELECT count(*) FROM bl_comment WHERE author_user_id = $1) + (SELECT count(*) FROM bl_report_usage WHERE user_id = $1)`
+	if gone, kept := count(t, ctx, pool, rows, reportOwner), count(t, ctx, pool, rows, reportOther); gone != 0 || kept != 6 {
 		t.Fatalf("withdrawn user has %d rows, the other %d", gone, kept)
 	}
 	api.want(404, "GET", "/release/note", reportOwner, nil)
@@ -536,7 +567,7 @@ func TestIntegrationReportsMigrationRoundTrip(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	const tables = `SELECT count(*) FROM information_schema.tables WHERE table_name IN ('bl_report', 'bl_notify_outbox')`
+	const tables = `SELECT count(*) FROM information_schema.tables WHERE table_name IN ('bl_report', 'bl_report_usage', 'bl_notify_outbox')`
 	posts := count(t, ctx, pool, `SELECT count(*) FROM bl_post`)
 	mustExec(t, ctx, pool, `INSERT INTO bl_report (report_id, user_id, kind, report_key, report_date, title, body_md, create_dt)
 		VALUES ('01ITREPORT0000000000000000', 'u', 'daily', '2027-01-01', '2027-01-01', 'x', 'x', now())`)
@@ -549,7 +580,7 @@ func TestIntegrationReportsMigrationRoundTrip(t *testing.T) {
 	if _, err := p.UpTo(ctx, 8); err != nil {
 		t.Fatal(err)
 	}
-	if n, after := count(t, ctx, pool, tables), count(t, ctx, pool, `SELECT count(*) FROM bl_post`); n != 2 || after != posts {
+	if n, after := count(t, ctx, pool, tables), count(t, ctx, pool, `SELECT count(*) FROM bl_post`); n != 3 || after != posts {
 		t.Fatalf("after up again: tables = %d, posts = %d of %d", n, after, posts)
 	}
 }
