@@ -111,7 +111,8 @@ sweep_stale() {
     case "$pid" in
       '' | *[!0-9]*) continue ;;
     esac
-    if kill -0 "$pid" 2>/dev/null; then
+    # 신호를 보낼 수 없다는 답을 죽었다로 읽지 않도록 /proc 으로 본다.
+    if [ -d "/proc/$pid" ]; then
       say "주의: 다른 실행(pid $pid)의 임시 설정 폴더가 있다. 그 실행이 끝났는데도 남아 있으면 forget-alias 로 지운다." >&2
     else
       rm -rf "$dir"

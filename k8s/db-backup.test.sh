@@ -24,7 +24,7 @@ if [ -z "${DB_BACKUP_TEST_BASE:-}" ]; then
   # 가짜 pg_dump: FAKE_<DB 이름> 이 하는 일을 정한다. 접속 값이 환경 변수로만 왔는지도 본다.
   cat > "$BASE/bin/pg_dump" <<'FAKE'
 #!/bin/bash
-db=${!#}
+db=${!#}; db=${db#dbname=}; db=${db%% *}
 printf '%s\n' "$*" >> "$FAKE_LOG"
 [ "${PGPASSWORD:-}" = "pw-$db" ] || { echo 'connection to server at "10.0.0.9" failed: authentication failed' >&2; exit 1; }
 mode="FAKE_$db"
@@ -32,6 +32,15 @@ case "${!mode:-ok}" in
   denied) printf 'PARTIAL'; echo 'pg_dump: error: permission denied for table secret_table' >&2; exit 1 ;;
   garbage) printf 'not a dump' ;;
   empty) printf 'DUMP\n' ;;
+  # 저를 띄운 셸을 죽인다. 끝났다는 표시가 영영 오지 않는다.
+  orphan) kill -9 $PPID ;;
+  # 풀어 줄 때까지(늦어도 2분) 멈춰 있다가 온전한 덤프를 낸다.
+  hang)
+    echo $$ > "$FAKE_LOG.pid-$db"
+    printf 'DUMP\n1; 0 1 TABLE DATA public t owner\n'
+    for ((i = 0; i < 240; i++)); do [ -e "$FAKE_LOG.release" ] && break; sleep 0.5; done
+    printf 'rows of %s\n' "$db"
+    : > "$FAKE_LOG.late-$db" ;;
   *) printf 'DUMP\n1; 0 1 TABLE DATA public t owner\nrows of %s\n' "$db" ;;
 esac
 FAKE
@@ -43,6 +52,10 @@ if [ "$1" = --list ]; then grep 'TABLE DATA'; exit 0; fi
 cat > /dev/null
 FAKE
   printf '#!/bin/bash\nexit "${FAKE_READY:-0}"\n' > "$BASE/bin/pg_isready"
+  # 신호가 듣지 않는 곳을 흉내 낸다: 시간이 지나도 끊지 못하는 timeout. bash 의 kill 은 시험이 함수로 덮는다(no_signals).
+  mkdir "$BASE/nosignal"
+  printf '#!/bin/bash\nwhile [[ $1 == -* ]]; do shift; done\nshift\n"$@"\n' > "$BASE/nosignal/timeout"
+  chmod +x "$BASE/nosignal/timeout"
   # 가짜 ssh: configmap 을 물으면 $FAKE_CONFIG 를, 공개키 이름을 물으면 $FAKE_KEY_FOUND 를 답하고, apply 는 받은 글을 적는다.
   cat > "$BASE/bin/ssh" <<'FAKE'
 #!/bin/bash
@@ -88,6 +101,9 @@ export BACKUP_ROOT="$D/disk" BACKUP_STAGE_DIR="$D/stage" BACKUP_PUBLIC_KEY="$BAS
 export BACKUP_SERVICES="auth plan" BACKUP_NOW=$T0
 export AUTH_DB_URL='jdbc:postgresql://10.0.0.9:15432/db_auth' AUTH_DB_USERNAME=u1 AUTH_DB_PASSWORD=pw-db_auth
 export PLAN_DB_URL='postgres://10.0.0.9:15432/db_plan?sslmode=disable' PLAN_DB_USERNAME=u2 PLAN_DB_PASSWORD=pw-db_plan
+# 멈춤 시험의 상한. 멈추지 않은 서비스는 이 안에 끝나야 한다. Git Bash 는 프로세스를 띄우는 데 오래 걸린다.
+LIMIT=6
+[ -z "${MSYSTEM:-}" ] || LIMIT=40
 BAD=0
 ok() { if eval "$2"; then echo "  ✓ $NAME: $1"; else echo "  ✗ $NAME: $1"; BAD=1; fi; }
 run() { bash "$SCRIPT" "$@" > "$D/log" 2>&1; RC=$?; }
@@ -126,6 +142,8 @@ t_dump_and_store() {
   ok "dump 가 0 으로 끝난다" '[ $RC = 0 ]'
   ok "잠긴 파일에 내용이 보이지 않는다" '! grep -qa "rows of" "$D"/stage/*'
   ok "비밀번호가 인자에 없다" '[ -s "$D/calls" ] && ! grep -q "pw-" "$D/calls"'
+  ok "끊긴 접속을 알아채는 값을 함께 건다" '[ "$(grep -c "keepalives=1 .*tcp_user_timeout=[1-9]" "$D/calls")" = 2 ]'
+  ok "임시 이름이 남지 않는다" '[ -z "$(ls "$D"/stage/*.partial 2>/dev/null)" ]'
   ok "로그에 주소·계정·DB 이름이 없다" '! grep -qE "10\.0|u1|db_auth|pw-" "$D/log"'
   ok "임시 폴더를 비웠다" '[ -z "$(ls -A "$D/tmp")" ]'
   run store
@@ -153,6 +171,70 @@ t_one_service_fails() {
   ok "나머지 서비스는 백업된다" '[ "$(count plan)" = 1 ]'
   ok "실패한 서비스의 옛것을 지우지 않는다" '[ "$(count auth)" = "$before" ]'
   ok "성공 기록이 없다" '[ ! -e "$D/disk/db-daily/state/last-success" ] && [ -s "$D/disk/db-daily/state/last-failure" ]'
+}
+
+# 신호를 보내는 도구가 모두 아무 일도 하지 않게 한다. kill 이 불렸는지는 $D/kills 에 남는다.
+no_signals() {
+  export PATH="$BASE/nosignal:$PATH" FAKE_KILLS="$D/kills"
+  kill() { echo "$*" >> "$FAKE_KILLS"; return 1; }
+  # 남은 것이 쓰고 있어 임시 폴더를 다 지우지 못한 것처럼 답한다.
+  rm() { command rm "$@"; [ "$1" != -rf ]; }
+  export -f kill rm
+}
+# $1 초까지 조건 $2 를 기다린다.
+until_true() { local end=$((SECONDS + $1)); until eval "$2"; do [ $SECONDS -lt $end ] || return 1; sleep 0.2; done; }
+
+t_hang_one() {
+  export BACKUP_SERVICES="auth blog plan" DUMP_TIMEOUT=$LIMIT
+  export BLOG_DB_URL='postgres://10.0.0.9:15432/db_blog' BLOG_DB_USERNAME=u3 BLOG_DB_PASSWORD=pw-db_blog
+  no_signals
+  SECONDS=0
+  # 파이프로 받는다: 남은 프로세스가 출력을 붙잡고 있으면 여기서 멈춘다.
+  FAKE_db_blog=hang bash "$SCRIPT" dump 2>&1 | cat > "$D/log"; RC=${PIPESTATUS[0]}
+  took=$SECONDS
+  ok "멈춘 것이 남아 있어도 dump 가 한도 안에 0 으로 끝난다" '[ $RC = 0 ] && [ $took -lt $((LIMIT * 3)) ] && [ -d "/proc/$(cat "$D/calls.pid-db_blog")" ] && [ ! -e "$D/calls.late-db_blog" ]'
+  ok "끊어 보기는 했다" '[ -s "$D/kills" ]'
+  ok "그 서비스만 시간 초과다" '[ "$(cat "$D/stage/blog.result")" = "failed 뜨기: 시간 초과" ] && [ "$(grep -c "✗" "$D/log")" = 1 ] && grep -q "✗ blog 실패 (뜨기: 시간 초과)" "$D/log" && grep -q "^ok" "$D/stage/auth.result" && grep -q "^ok" "$D/stage/plan.result"'
+  : > "$D/calls.release"
+  ok "멈췄던 덤프가 뒤늦게 끝난다(견줄 값)" 'until_true 30 "[ -e \"$D/calls.late-db_blog\" ]"'
+  sleep 2
+  ok "늦게 끝난 덤프는 store 가 보는 이름을 갖지 않는다" '[ ! -e "$D/stage/blog.dump.gpg" ] && [ "$(cat "$D/stage/blog.result")" = "failed 뜨기: 시간 초과" ]'
+  run store
+  ok "나머지는 두고 실패로 끝난다" '[ $RC = 1 ] && [ "$(count auth)" = 1 ] && [ "$(count plan)" = 1 ] && [ "$(count blog)" = 0 ] && grep -q "blog: 뜨기: 시간 초과" "$D/log" && [ ! -e "$D/disk/db-daily/state/last-success" ]'
+}
+
+t_hang_all() {
+  export DUMP_TIMEOUT=3 FAKE_db_auth=hang FAKE_db_plan=hang
+  no_signals
+  SECONDS=0
+  run dump
+  took=$SECONDS
+  : > "$D/calls.release"
+  ok "모두 멈춰도 한도의 합 안에 끝난다" '[ $RC = 0 ] && [ $took -lt 60 ] && [ "$(grep -c "시간 초과" "$D/log")" = 2 ]'
+  run store
+  ok "아무것도 두지 않고 실패로 끝난다" '[ $RC = 1 ] && [ "$(count auth)" = 0 ] && [ "$(count plan)" = 0 ]'
+}
+
+t_hang_killed() {
+  export BACKUP_SERVICES=auth DUMP_TIMEOUT=$LIMIT
+  FAKE_db_auth=hang run dump
+  ok "신호가 들으면 멈춘 덤프를 끊는다" '[ $RC = 0 ] && grep -q "시간 초과" "$D/log" && [ -s "$D/calls.pid-db_auth" ] && until_true 10 "[ ! -d /proc/$(cat "$D/calls.pid-db_auth") ]"'
+}
+
+t_dies_midway() {
+  export BACKUP_SERVICES=auth
+  SECONDS=0
+  DUMP_TIMEOUT=60 FAKE_db_auth=orphan run dump
+  took=$SECONDS
+  ok "표시 없이 죽으면 상한까지 기다리지 않고 실패로 적는다" '[ $RC = 0 ] && [ $took -lt 55 ] && grep -q "도중에 죽었다" "$D/stage/auth.result" && [ ! -e "$D/stage/auth.dump.gpg" ]'
+}
+
+t_time_budget() {
+  num() { sed -n "s/^$1=\"\${$1:-\([0-9]*\)}\"\$/\1/p" "$SCRIPT"; }
+  services=$(sed -n 's/^SERVICES="${BACKUP_SERVICES:-\(.*\)}"$/\1/p' "$SCRIPT" | wc -w)
+  deadline=$(tr -d '\r' < "$HERE/36-db-backup.yaml" | sed -n 's/^ *activeDeadlineSeconds: *//p')
+  total=$((services * $(num DUMP_TIMEOUT) + $(num DB_WAIT_SECONDS)))
+  ok "모두 멈춰도($total 초) Job 의 한도($deadline 초)까지 10분이 남는다" '[ "$services" -gt 0 ] && [ "$total" -gt 0 ] && [ $((total + 600)) -le "$deadline" ]'
 }
 
 t_bad_dumps() {
