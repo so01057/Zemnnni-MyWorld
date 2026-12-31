@@ -28,7 +28,7 @@ const (
 // Errors of the address search. Its limit is the store search's (ErrTooMany).
 var (
 	ErrNoMapKeys = &response.Error{Status: http.StatusServiceUnavailable, Code: "REVIEW048",
-		Detail: "주소 검색을 쓸 수 없습니다. 주소는 직접 넣어 주세요."}
+		Detail: "주소 검색을 쓸 수 없습니다. 잠시 뒤 다시 찾아 주세요."}
 	ErrNaverMap = &response.Error{Status: http.StatusBadGateway, Code: "REVIEW049",
 		Detail: "주소 검색이 답하지 않았습니다. 잠시 뒤 다시 시도해 주세요."}
 )

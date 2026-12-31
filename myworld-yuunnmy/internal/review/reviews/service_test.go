@@ -49,6 +49,10 @@ type memStore struct {
 	templateNames map[string]string
 	/* keys maps an owner and a request key (keyOf) to the review made with it. */
 	keys map[string]string
+	/* claims are each review's publish claims; the rest of its publication is in the review. */
+	claims map[string][]publishClaim
+	/* dueAt is when each daily write came. */
+	dueAt []time.Time
 }
 
 func deletedKey(id string, v int) string { return fmt.Sprintf("%s/%d", id, v) }
@@ -68,7 +72,8 @@ func newMemStore() *memStore {
 	c := &blocks.Concept{ID: "concept-v2", Name: "지어낸컨셉", WriterPrompt: "지어낸 작가 지시", EditorPrompt: "지어낸 편집장 지시"}
 	return &memStore{reviews: map[string]*Review{}, photos: map[string][]Photo{}, drafts: map[string][]Draft{},
 		concepts: map[string]*blocks.Concept{"concept-v1": c, "concept-v2": c}, live: map[string]bool{"concept-v2": true}, first: c,
-		deleted: map[string]bool{}, templates: map[string]string{}, templateNames: map[string]string{}, keys: map[string]string{}}
+		deleted: map[string]bool{}, templates: map[string]string{}, templateNames: map[string]string{}, keys: map[string]string{},
+		claims: map[string][]publishClaim{}}
 }
 
 func (m *memStore) SponsorTemplateHTML(_ context.Context, id string) (*string, error) {
@@ -132,13 +137,14 @@ func (m *memStore) Reviews(_ context.Context, owner string, statuses []string) (
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	var out []Review
-	for _, r := range m.reviews {
+	for id := range m.reviews {
+		r := m.settled(id)
 		in := len(statuses) == 0
 		for _, s := range statuses {
 			in = in || s == r.Status
 		}
 		if in && (owner == "" || r.OwnerUserID == owner) {
-			out = append(out, *r)
+			out = append(out, r)
 		}
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].ReviewID > out[j].ReviewID })
@@ -148,11 +154,10 @@ func (m *memStore) Reviews(_ context.Context, owner string, statuses []string) (
 func (m *memStore) Review(_ context.Context, id string) (*Review, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	r, ok := m.reviews[id]
-	if !ok {
+	if m.reviews[id] == nil {
 		return nil, nil
 	}
-	c := *r
+	c := m.settled(id)
 	c.PhotoCount = len(m.photos[id])
 	c.SponsorTemplateName, c.LatestDraft, c.LatestDraftAt = nil, nil, nil
 	if c.SponsorTemplateID != nil {
@@ -412,9 +417,10 @@ func (m *memStore) ClearAnalysis(_ context.Context, id string) error {
 func (m *memStore) SaveResult(_ context.Context, x SaveResult, _ string) (string, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	r := m.reviews[x.ReviewID]
-	if !exportable(r.Status) {
-		return "", ErrNotExportable
+	at := now()
+	p, err := m.publication(x.ReviewID).report(x.ClaimID, x.Result, x.ScheduledAt, at)
+	if err != nil {
+		return "", err
 	}
 	version := 0
 	for _, d := range m.drafts[x.ReviewID] {
@@ -426,10 +432,8 @@ func (m *memStore) SaveResult(_ context.Context, x SaveResult, _ string) (string
 		return "", ErrDraftVersion
 	}
 	m.results = append(m.results, x)
-	if x.Result == ResultSaved {
-		r.Status = StatusSaved
-	}
-	return r.Status, nil
+	m.keep(x.ReviewID, p)
+	return p.at(at).status, nil
 }
 
 func (m *memStore) ApprovedGuide(context.Context) (*Guide, error) { return m.guide, nil }

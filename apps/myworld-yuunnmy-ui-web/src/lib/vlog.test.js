@@ -443,6 +443,15 @@ test('불러오기는 같은 장소의 칸을 그대로 쓰고, 검색어만 적
   assert.deepEqual([next.places[1].key, next.places[2].key], [form.places[0].key, looking.key]);
 });
 
+test('불러오기는 이름을 고치던 칸을 저장된 장소의 새 칸으로 바꾼다. 적던 이름이 남지 않는다', () => {
+  const saved = vlogSaved(three.slice(0, 1));
+  const form = formFromReview(saved);
+  const [slot] = form.places;
+  const { places } = loadSavedPlaces(saved, { ...form, places: [{ ...slot, naming: { name: '다른 이름', place: three[0] } }] });
+  assert.deepEqual(places.map((it) => [it.place.name, it.naming ?? null]), [[three[0].name, null]]);
+  assert.notEqual(places[0].key, slot.key);
+});
+
 test('화면 0~3곳과 저장된 0~3곳의 모든 짝: 다시 읽은 저장은 안내 없이 다른 탭의 장소를 지우거나 되살리지 않는다', async () => {
   const counts = [0, 1, 2, 3];
   let pairs = 0;

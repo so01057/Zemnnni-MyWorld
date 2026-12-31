@@ -54,7 +54,7 @@ test('작은 단추와 출처 링크도 누를 곳이 44px이다', () => {
   assert.match(rules.find((r) => r.selector === '.web-source').body, /min-height: var\(--tap\)/);
 });
 
-test('두 단 배치에서도 입력, 사진, 초안의 순서가 그대로다', () => {
+test('초안은 있으면 맨 위, 없으면 끝이고 두 단 배치에서도 입력과 사진의 순서가 그대로다', () => {
   assert.doesNotMatch(css, /(^|[\s;{])order:/);
   const jsx = read('./components/ReviewPage.jsx');
   const inOrder = (text, parts) => {
@@ -64,9 +64,9 @@ test('두 단 배치에서도 입력, 사진, 초안의 순서가 그대로다',
   };
   const [head, body] = jsx.split('{vlog ? (\n');
   const [vlog, review] = body.split(') : (\n');
-  inOrder(head, ['photoCard = (\n    <PhotoManager', 'draftCard = !isNew && (\n    <DraftSection']);
-  inOrder(vlog, ['<TopicCard', '<PlaceList', '{photoCard}', '{pointsCard}', '{conceptCard}', '{menusEditor}', '{extraCard}', '<SponsorField', '</form>', '{draftCard}']);
-  inOrder(review, ['<StoreCard', '{menusEditor}', '{pointsCard}', '{conceptCard}', '{extraCard}', '</form>', 'review-side', '{photoCard}', '{draftCard}', 'className="action-bar"']);
+  inOrder(head, ['photoCard = (\n    <PhotoManager', 'draftCard = !isNew && (\n    <DraftSection', '<NavSlot />', '{draftsFirst && draftCard}']);
+  inOrder(vlog, ['<TopicCard', '<PlaceList', '{photoCard}', '{pointsCard}', '{conceptCard}', '{menusEditor}', '{extraCard}', '<SponsorField', '</form>', '{!draftsFirst && draftCard}']);
+  inOrder(review, ['<StoreCard', '{menusEditor}', '{pointsCard}', '{conceptCard}', '{extraCard}', '</form>', 'review-side', '{photoCard}', '{!draftsFirst && draftCard}', 'className="action-bar"']);
 });
 
 test('글자를 키워 자리가 모자란 고르기 묶음은 다음 줄로 넘긴다', () => {

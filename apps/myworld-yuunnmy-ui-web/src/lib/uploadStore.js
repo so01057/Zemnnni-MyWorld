@@ -96,7 +96,8 @@ export function createUploadStore({ preview = () => null, release = () => {} } =
           landed.set(id, photos?.at?.(-1)?.photoId ?? null);
           photos = await place(id, runner, photos, order);
           set(id, (s) => ({ queue: markDone(s.queue, item.key), uploaded: s.uploaded + 1 }));
-          runner.onUploaded?.(photos);
+          /* 올라가는 사이 화면이 바뀌었으면 지금 화면에 알린다. 시작한 화면은 이미 닫혔다 */
+          (runners.get(id) ?? runner).onUploaded?.(photos);
         } catch (e) {
           set(id, (s) => ({ queue: markFailed(s.queue, item.key, { code: e?.code ?? null, message: runner.describe?.(e) ?? null }) }));
         }
@@ -184,6 +185,20 @@ export function createUploadStore({ preview = () => null, release = () => {} } =
       states.delete(from);
       if (state !== EMPTY) states.set(to, { ...state, queue: [...get(to).queue, ...state.queue] });
       emit();
+    },
+    /*
+     * 받아들여지면 예약한 초안이 필요 없어지는 요청(확정, 의견)을 보낸다. 성공하면 예약을 지우고 실패하면 둔다. 사진 올리기는 그대로다.
+     * 답을 기다리는 동안은 deciding이라 화면이 예약한 초안을 시작하지 않는다
+     */
+    async dropDraftAfter(id, request) {
+      set(id, () => ({ deciding: true }));
+      try {
+        const result = await request();
+        set(id, () => ({ autoDraft: false }));
+        return result;
+      } finally {
+        set(id, () => ({ deciding: false }));
+      }
     },
     /* 올리기가 끝나면 초안을 만들지. 화면이 다시 그려져도 남도록 여기 둔다 */
     setAutoDraft(id, autoDraft) {

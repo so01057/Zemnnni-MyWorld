@@ -8,12 +8,13 @@ function screen() {
   const boxed = (height) => ({ height, inside: new Set(), getBoundingClientRect() { return { height: this.height }; }, contains(el) { return this.inside.has(el); } });
   const bar = boxed(60.4);
   const header = boxed(56);
+  const strip = boxed(45);
   const listeners = new Map();
   const doc = {
     body: {},
     activeElement: null,
     documentElement: { style: { scrollPaddingTop: '', scrollPaddingBottom: '' } },
-    querySelector: () => header,
+    querySelector: (selector) => (selector === '.app-header' ? header : null),
     addEventListener: (name, fn) => listeners.set(name, fn),
     removeEventListener: (name) => listeners.delete(name),
   };
@@ -23,7 +24,7 @@ function screen() {
     observe(el) { seen.watched.push(el); }
     disconnect() { seen.watched = []; }
   }
-  return { bar, header, doc, listeners, seen, Observer };
+  return { bar, header, strip, doc, listeners, seen, Observer };
 }
 
 test('scroll-padding은 머리와 고정 바의 높이를 따라가고, 바가 없어지면 치운다', () => {
@@ -71,6 +72,19 @@ test('고정 바가 없는 화면(초안)에서는 머리만 본다', () => {
   assert.equal(moved, 1);
   release();
   assert.equal(style.scrollPaddingTop, '');
+});
+
+test('좁은 화면의 한 줄 메뉴는 머리와 함께 위 자리로 세고, 그 안의 링크는 두고 본다', () => {
+  const { bar, header, strip, doc, listeners, seen, Observer } = screen();
+  doc.querySelector = (selector) => ({ '.app-header': header, '.review-strip-slot': strip })[selector] ?? null;
+  keepFocusClear(bar, { doc, Observer, styleOf });
+  assert.equal(doc.documentElement.style.scrollPaddingTop, '109px');
+  assert.deepEqual(seen.watched, [bar, header, strip]);
+  let moved = 0;
+  doc.activeElement = { scrollIntoView: () => { moved += 1; } };
+  strip.inside.add(doc.activeElement);
+  listeners.get('keyup')({ key: 'Tab' });
+  assert.equal(moved, 0);
 });
 
 test('반쯤 가린 글 칸을 누르면 통째로 보이게 내린다. 글 칸이 아니면 두고 본다', () => {

@@ -29,6 +29,7 @@ import { LogoutButton } from './components/LogoutButton.jsx';
 import { NotFoundPage } from './components/NotFoundPage.jsx';
 import { Notice } from './components/Notice.jsx';
 import { ReviewList } from './components/ReviewList.jsx';
+import { ReviewWorkspace } from './components/ReviewNav.jsx';
 import { ReviewPage } from './components/ReviewPage.jsx';
 import { DraftPage } from './components/DraftPage.jsx';
 
@@ -94,7 +95,8 @@ export function App() {
   const { accessToken, checking, isLoggedIn, loginStalled, loginUnverified, retryLogin, api, logout, expire } = useAuthSession(GATEWAY_URL);
   const { mode, setMode } = useThemePreference({ accessToken, api });
   const membership = useMembership(api, accessToken);
-  const { path } = useLocation();
+  const location = useLocation();
+  const { path } = location;
   const route = parseRoute(path);
   const reviews = useMemo(() => reviewApi(api), [api]);
   const access = useMemo(() => accessApi(api), [api]);
@@ -126,7 +128,7 @@ export function App() {
   }, [revealed]);
 
   if (checking || !isLoggedIn) {
-    const goLogin = () => redirectToLogin(AUTH_UI_URL, window.location.origin + window.location.pathname + window.location.search);
+    const goLogin = () => redirectToLogin(AUTH_UI_URL, window.location.origin + window.location.pathname + window.location.search + window.location.hash);
     return <LoginRequired checking={checking} stalled={loginStalled} unverified={loginUnverified} onRetry={retryLogin} onLogin={goLogin} />;
   }
 
@@ -173,11 +175,16 @@ export function App() {
   } else if (route.name === 'autopost') {
     body = <AutopostPage desktop={desktop} accessToken={accessToken} />;
   } else if (route.name === 'new') {
-    body = <ReviewPage key="new" {...ctx} />;
+    body = <ReviewWorkspace key="new"><ReviewPage location={location} {...ctx} /></ReviewWorkspace>;
   } else if (route.name === 'review') {
-    body = <ReviewPage key={route.id} reviewId={route.id} {...ctx} />;
+    body = <ReviewWorkspace key={route.id} reviewId={route.id}><ReviewPage reviewId={route.id} location={location} {...ctx} /></ReviewWorkspace>;
   } else if (route.name === 'draft') {
-    body = <DraftPage key={`${route.id}/${route.version}`} reviewId={route.id} version={route.version} {...ctx} />;
+    /* 리뷰 화면과 같은 key라 둘 사이를 옮겨도 메뉴는 그대로 남는다 */
+    body = (
+      <ReviewWorkspace key={route.id} reviewId={route.id} version={route.version}>
+        <DraftPage key={route.version} reviewId={route.id} version={route.version} {...ctx} />
+      </ReviewWorkspace>
+    );
   } else {
     body = <ReviewList {...ctx} />;
   }

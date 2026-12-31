@@ -250,6 +250,25 @@ test('방금 올라간 사진은 화면의 사진 목록에 나타날 때까지 
   assert.equal(store.justLanded('r2'), false);
 });
 
+test('올라가는 사이 화면이 바뀌면 끝난 사진을 지금 화면에 알리고, 받을 화면이 없었으면 justLanded로 남는다', async () => {
+  const store = createUploadStore();
+  const told = [];
+  let land;
+  const page = (name) => ({ upload: () => new Promise((resolve) => { land = resolve; }), onUploaded: (photos) => told.push([name, photos.length]) });
+  store.start('r1', page('초안'));
+  store.add('r1', [file('a.jpg'), file('b.jpg')]);
+  store.stop('r1');
+  store.start('r1', page('리뷰'));
+  land([{ photoId: 'p1' }]);
+  await tick();
+  assert.deepEqual(told, [['리뷰', 1]]);
+  store.showed('r1', [{ photoId: 'p1' }]);
+  store.stop('r1');
+  land([{ photoId: 'p1' }, { photoId: 'p2' }]);
+  await tick();
+  assert.equal(store.justLanded('r1'), true);
+});
+
 test('새 리뷰의 줄은 만든 리뷰로 통째로 옮겨 가, 고른 사진이 한 번씩만 올라간다', async () => {
   const store = createUploadStore();
   store.add('new', [file('a.jpg'), file('b.jpg')]);
@@ -263,4 +282,25 @@ test('새 리뷰의 줄은 만든 리뷰로 통째로 옮겨 가, 고른 사진�
   store.start('r1', runner);
   await new Promise((resolve) => { setTimeout(resolve, 20); });
   assert.deepEqual([sent, store.get('new').queue.length, store.get('r1').queue.length], [['a.jpg', 'b.jpg'], 0, 0]);
+});
+
+test('줄: 확정·의견이 받아들여지면 예약한 초안을 지우고, 실패하면 둔다. 답을 기다리는 동안은 deciding이다', async () => {
+  const store = createUploadStore();
+  store.setAutoDraft('R3', true);
+  const during = [];
+  await assert.rejects(store.dropDraftAfter('R3', async () => { during.push(store.get('R3').deciding); throw new Error('지어낸 실패'); }));
+  assert.equal(store.get('R3').autoDraft, true);
+  assert.ok(!store.get('R3').deciding);
+  assert.equal(await store.dropDraftAfter('R3', async () => { during.push(store.get('R3').deciding); return 'ok'; }), 'ok');
+  assert.equal(store.get('R3').autoDraft, false);
+  assert.deepEqual(during, [true, true]);
+});
+
+test('줄: 예약을 지워도 올리던 사진은 그대로 남는다', async () => {
+  const store = createUploadStore();
+  store.add('R4', [file('a.jpg'), file('b.jpg')], 0);
+  store.setAutoDraft('R4', true);
+  await store.dropDraftAfter('R4', async () => null);
+  assert.equal(store.summary('R4').waiting, 2);
+  assert.equal(store.get('R4').autoDraft, false);
 });

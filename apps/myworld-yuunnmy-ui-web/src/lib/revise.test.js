@@ -4,11 +4,12 @@ import { FEEDBACK_MAX, feedbackBlockReason, feedbackBody, feedbackError, feedbac
 
 const open = { reviewConfirmed: false, draftStatus: 'DRAFT', drafting: false, dirty: false };
 
-test('막는 이유: 확정 리뷰 → DRAFT 아님 → 생성 중 → 저장 안 한 고침 순서', () => {
+test('막는 이유: 확정 리뷰 → DRAFT 아님 → 생성 중 → 사진 올리는 중 → 저장 안 한 고침 순서', () => {
   assert.equal(feedbackBlockReason(open), null);
   assert.match(feedbackBlockReason({ ...open, reviewConfirmed: true, drafting: true, dirty: true }), /확정한 리뷰/);
   assert.match(feedbackBlockReason({ ...open, draftStatus: 'CONFIRMED', drafting: true }), /확정한 초안/);
-  assert.match(feedbackBlockReason({ ...open, drafting: true, dirty: true }), /만드는 중/);
+  assert.match(feedbackBlockReason({ ...open, drafting: true, uploading: true, dirty: true }), /만드는 중/);
+  assert.match(feedbackBlockReason({ ...open, uploading: true, dirty: true }), /사진을 올리는 중/);
   assert.equal(feedbackBlockReason({ ...open, dirty: true }), '고친 내용을 먼저 저장해 주세요.');
 });
 

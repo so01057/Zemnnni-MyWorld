@@ -67,6 +67,9 @@ func (h *Handler) Routes(r chi.Router) {
 		r.Post("/{id}/drafts/{version}/revise", h.reviseDraft)
 		r.Get("/{id}/export", h.export)
 		r.Post("/{id}/save-results", h.saveResult)
+		r.Post("/{id}/publish-claims", h.claimPublish)
+		r.Post("/{id}/published", h.markPublished)
+		r.Delete("/{id}/published", h.unmarkPublished)
 	})
 }
 
@@ -471,4 +474,22 @@ func (h *Handler) saveResult(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	reply(w, r)(h.svc.ReportSave(r.Context(), actor(r), chi.URLParam(r, "id"), in))
+}
+
+func (h *Handler) claimPublish(w http.ResponseWriter, r *http.Request) {
+	out, err := h.svc.ClaimPublish(r.Context(), actor(r), chi.URLParam(r, "id"))
+	if err != nil {
+		response.Fail(w, r, err)
+		return
+	}
+	response.Created(w, out)
+}
+
+/* markPublished and unmarkPublished answer with the review after it. */
+func (h *Handler) markPublished(w http.ResponseWriter, r *http.Request) {
+	reply(w, r)(h.svc.MarkPublished(r.Context(), actor(r), chi.URLParam(r, "id")))
+}
+
+func (h *Handler) unmarkPublished(w http.ResponseWriter, r *http.Request) {
+	reply(w, r)(h.svc.UnmarkPublished(r.Context(), actor(r), chi.URLParam(r, "id")))
 }

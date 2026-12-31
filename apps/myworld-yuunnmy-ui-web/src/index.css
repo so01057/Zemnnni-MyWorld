@@ -23,6 +23,7 @@
   --tap: 44px;
   --content-width: 760px;
   --content-width-wide: 1120px;
+  --review-nav-width: min(13rem, 24vw);
   --font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
   --blog-font: 'Apple SD Gothic Neo', 'Malgun Gothic', system-ui, sans-serif;
 }
@@ -460,10 +461,95 @@ a { color: var(--mw-color-primary-text); }
 .action-bar-buttons { display: flex; gap: var(--space-sm); }
 .action-bar-buttons .action-main { flex: 1; min-width: 0; }
 
-/* 넓은 화면(900px 이상)의 리뷰 입력: 왼쪽 입력, 오른쪽 사진과 초안. 순서는 폰과 같다(DOM 순서를 바꾸지 않는다) */
+/*
+ * 리뷰와 초안 화면의 메뉴(T-40dr, components/ReviewNav.jsx). 넓은 화면(900px 이상)은 왼쪽 칸에 붙고, 좁은 화면은 제목 아래 한 줄이 머리 아래에 붙는다.
+ * --review-nav-top은 공통 머리의 높이다
+ */
+.nav-list { list-style: none; margin: 0; padding: 0; }
+.nav-link {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 var(--space-sm);
+  min-height: var(--tap);
+  padding: var(--space-xs) var(--space-sm);
+  border-left: 3px solid transparent;
+  border-radius: var(--radius-sm);
+  color: var(--mw-color-text-primary);
+  text-decoration: none;
+  overflow-wrap: anywhere;
+}
+.nav-link:hover { background: var(--mw-color-bg-raised); }
+.nav-link[aria-current] { border-left-color: var(--mw-color-primary-text); background: var(--mw-color-bg-raised); font-weight: 700; }
+.nav-title { margin: 0; font-size: 0.9rem; font-weight: 700; color: var(--mw-color-text-secondary); }
+p.nav-title { padding: var(--space-sm) var(--space-sm) var(--space-xs) calc(var(--space-sm) + 3px); }
+.nav-state { color: var(--mw-color-text-muted); font-size: 0.82rem; font-weight: 600; word-break: keep-all; }
+.nav-state-warn { color: var(--mw-color-warning); }
+.nav-state-done { color: var(--mw-color-primary-text); }
+.nav-note { flex-basis: 100%; color: var(--mw-color-text-secondary); font-size: 0.82rem; font-weight: 400; line-height: 1.4; }
+.nav-empty { margin: 0; padding: 0 var(--space-sm) var(--space-sm) calc(var(--space-sm) + 3px); color: var(--mw-color-text-muted); font-size: 0.9rem; }
+.nav-more { justify-content: flex-start; text-align: left; }
+.nav-link:focus-visible, .strip-link:focus-visible, .nav-more:focus-visible { outline-offset: -2px; }
+
+.review-strip-slot { position: sticky; top: var(--review-nav-top, 60px); z-index: 4; margin: 0 calc(-1 * var(--space-md)); }
+/* 펼친 동안은 아래 고정 바(5)보다 위 */
+.review-strip-slot:has(.strip-panel) { z-index: 6; }
+.review-strip { position: relative; background: var(--mw-color-bg-surface); border-block: 1px solid var(--mw-color-border); }
+.strip-row { display: flex; list-style: none; margin: 0; padding: 0 var(--space-sm); scrollbar-width: none; }
+.strip-row > li { flex: none; }
+.strip-link {
+  display: flex;
+  align-items: center;
+  gap: var(--space-xs);
+  min-height: var(--tap);
+  padding: var(--space-xs) var(--space-sm);
+  border: 0;
+  border-bottom: 3px solid transparent;
+  background: transparent;
+  color: var(--mw-color-text-primary);
+  font: inherit;
+  text-decoration: none;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.strip-link[aria-current] { border-bottom-color: var(--mw-color-primary-text); font-weight: 700; }
+.strip-drafts::after { content: '▾'; color: var(--mw-color-text-muted); }
+.strip-drafts[aria-expanded="true"]::after { content: '▴'; }
+.strip-panel {
+  position: absolute;
+  inset: 100% 0 auto;
+  overflow-y: auto; /* 높이는 ReviewNav.jsx useRoomyPanel이 남은 자리만큼으로 정한다 */
+  overscroll-behavior: contain;
+  padding: var(--space-xs) var(--space-sm);
+  background: var(--mw-color-bg-surface);
+  border-bottom: 1px solid var(--mw-color-border-strong);
+}
+@media (max-width: 520px) { .review-strip-slot { margin: 0 calc(-1 * var(--space-sm)); } }
+
+/*
+ * 넓은 화면(900px 이상)의 리뷰 입력. 왼쪽에 메뉴가 있어 900px에서는 본문이 한 단이고, 두 단(왼쪽 입력, 오른쪽 사진과 초안)은 단마다 420px쯤 남는 1120px부터다.
+ * 순서는 폰과 같다(DOM 순서를 바꾸지 않는다). 메뉴 자리가 옮겨 가지 않게 초안 화면도 같은 폭을 쓰고 본문만 좁힌다
+ */
 .review-side { min-width: 0; }
+.version-pick { display: contents; }
 @media (min-width: 900px) {
-  .app-main:has(> .review-page) { max-width: var(--content-width-wide); }
+  .app-main:has(> .review-area) { max-width: calc(var(--content-width-wide) + var(--review-nav-width) + var(--space-md)); }
+  .review-area { display: grid; grid-template-columns: var(--review-nav-width) minmax(0, 1fr); gap: var(--space-md); align-items: start; }
+  .review-body { grid-column: 2; }
+  .review-body > .stack:not(.review-page) { max-width: var(--content-width); }
+  .review-nav {
+    grid-area: 1 / 1;
+    position: sticky;
+    top: calc(var(--review-nav-top, 60px) + var(--space-md));
+    max-height: calc(100vh - var(--review-nav-top, 60px) - 2 * var(--space-md));
+    max-height: calc(100dvh - var(--review-nav-top, 60px) - 2 * var(--space-md));
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
+  .nav-group + .nav-group { margin-top: var(--space-sm); padding-top: var(--space-xs); border-top: 1px solid var(--mw-color-border); }
+  .version-pick, .version-line { display: none; }
+}
+@media (min-width: 1120px) {
   .review-page { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; }
   .review-page > .card, .review-page > .action-bar { grid-column: 1 / -1; }
   /* vlog: 왼쪽 위 주제와 간 곳, 오른쪽 사진, 왼쪽 아래 나머지. 읽는 순서는 폰과 같다 */
@@ -471,6 +557,8 @@ a { color: var(--mw-color-primary-text); }
   .vlog-form > .review-side { grid-area: 1 / 2 / span 2; }
   .vlog-form > .stack:last-child { grid-area: 2 / 1; }
   .review-page .concept-grid { grid-template-columns: minmax(0, 1fr); }
+}
+@media (min-width: 900px) {
   .review-page .action-bar { margin-inline: 0; }
   /*
    * 지우기는 "← 내 리뷰"와 같은 줄의 오른쪽 칸. 이유가 길면 그 칸 안에서 줄을 넘겨 겹치지 않는다.
@@ -842,7 +930,7 @@ a { color: var(--mw-color-primary-text); }
 .blog-set-open .blog-image { margin-top: 0; }
 .block-edit .blog-image-set { max-width: 360px; margin: 0; }
 
-/* 버전 고르기: select는 한 줄 말줄임, 고른 버전의 전체 글은 아래 줄에(폰에서도 비용이 잘리지 않게, #254) */
+/* 버전 고르기(메뉴가 한 줄인 좁은 화면에만): select는 한 줄 말줄임, 고른 버전의 전체 글은 아래 줄에(폰에서도 비용이 잘리지 않게, #254) */
 .version-select { text-overflow: ellipsis; white-space: nowrap; overflow: hidden; flex: 1 1 200px; min-width: 0; }
 .version-line { margin: var(--space-xs) 0 0; overflow-wrap: anywhere; }
 .usage-box > summary { overflow-wrap: anywhere; }
