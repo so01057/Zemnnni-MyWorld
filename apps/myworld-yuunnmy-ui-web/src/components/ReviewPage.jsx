@@ -24,6 +24,8 @@
  *        사진을 기다리는 초안도 저장하지 않은 글이 있으면 시작하지 않고 그렇게 알린다(T-128i). 이 안내는 다시 저장을 시작하거나 남은 글을 되돌릴 때까지 보인다.
  *        다른 곳에서도 바뀐 칸과 겹치면 맨 위 카드에 한 줄로 알리고, 그 안내를 아직 보이지 않았으면 저장을 한 번 멈춘다.
  *        초안은 사진에서 바꾼 것의 저장이 모두 끝난 뒤에 시작한다(T-128j, lib/photoSaves.js). 실패했거나 10초가 지나면 시작하지 않고 알린다.
+ *        초안 칸은 초안이 있거나 만드는 중이거나 실패했으면 제목 바로 아래, 아니면 맨 아래다(T-40dr). 왼쪽 메뉴(ReviewNav.jsx)로 초안과 칸을 오가고,
+ *        저장하지 않은 내용이 있으면 이 리뷰의 초안으로 갈 때 묻는다. 그때 올리는 중인 사진은 초안 화면이 이어서 보낸다(useSendUploads.js).
  *        초안 요청보다 먼저 나간 읽기의 답은 버리고 다시 읽는다(lib/review.js createReviewLoader). 늦게 온 옛 답이 "만드는 중"을 풀지 않게 한다.
  */
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
@@ -31,7 +33,7 @@ import { flushSync } from 'react-dom';
 import { ProgressBar, SegmentedControl } from '@myworld/ui-common';
 import { DRAFT_STATUS_LABELS, errorText, statusLabel } from '../lib/messages.js';
 import {
-  LIMITS, PLACES_LOADED_TEXT, SLOW_DRAFT_TEXT, checkTurn, extraRequestLength, createReviewLoader, draftPath, firstErrorField, formFromReview, formWhenSame, isLocked, isTouched, isTypeTaken, lockedNotice, parkedForms, placesNote, resolveConceptId, reviewPath, settleErrors, validateForm,
+  LIMITS, PLACES_LOADED_TEXT, SLOW_DRAFT_TEXT, checkTurn, extraRequestLength, createReviewLoader, draftPath, firstErrorField, formFromReview, formWhenSame, isLocked, isTouched, isTypeTaken, lockedNotice, parkedForms, parseRoute, placesNote, resolveConceptId, reviewPath, settleErrors, validateForm,
 } from '../lib/review.js';
 import { bodyToSend, clashText, loadClash, lostSave, mergeAnswer, seeClash, sentFields, shownClash, takeCreated, unsavedFields } from '../lib/merge.js';
 import { DRAFT_HELD_TEXT, photoSaves } from '../lib/photoSaves.js';
@@ -39,6 +41,7 @@ import {
   SLOW_TEXT, UNREAD_TEXT, WRITE_WAITING_TEXT, createReviewMaker, draftBlockText, saveBlockText, isSaved, isStartUnsure, refusedStart, sendWrite, settleWrite, startResult, tellWhenSlow, unsureSave, withDeadlines,
 } from '../lib/draftStart.js';
 import { createPhotoGate, createReadGate, withoutPhotos } from '../lib/readGate.js';
+import { draftEntries, fieldEntries, isDraftsFirst, runState } from '../lib/reviewNav.js';
 import { summary } from '../lib/uploadQueue.js';
 import { keepFocusClear } from '../lib/scrollPadding.js';
 import { uploads } from '../lib/uploadStore.js';
@@ -55,11 +58,13 @@ import { PhotoManager } from './PhotoManager.jsx';
 import { PlaceList } from './PlaceList.jsx';
 import { PlacePicker } from './PlacePicker.jsx';
 import { PointsEditor } from './PointsEditor.jsx';
+import { NavSlot, useIsNavNarrow, useReviewNav, useSections } from './ReviewNav.jsx';
 import { usageTotalLine } from '../lib/usage.js';
 import {
   SPONSOR_CODE_HINT, SPONSOR_CODE_LABEL, SPONSOR_CODE_LIMIT, SPONSOR_NONE, SPONSOR_PASTE, applySponsorChoice, codeLength, showsSponsorChoice, sponsorChoice, sponsorCodeSummaryText, sponsorOptions,
 } from '../lib/sponsors.js';
 import { useDraftPolling } from './useDraftPolling.js';
+import { confirmDropUploads, useSendUploads, useUnloadWarning } from './useSendUploads.js';
 import { useUploads } from './useUploads.js';
 import { DAY_WHAT, NEXT_PLACE_TEXT, POST_TYPES, UNPICKED_QUERY_TEXT, afterHeadRemoved, editHead, hasUnpickedQuery, headSlot, isVlog, postTypeLabel, switchPostType } from '../lib/vlog.js';
 import { cleanMenus } from '../lib/menus.js';
@@ -411,7 +416,13 @@ const LEFT_UNSAVED = '고친 내용을 저장하지 못해 초안을 만들지 �
 const NO_PHOTO_TEXT = errorText({ code: 'REVIEW021' }, 'draft');
 const MENUS_CLEARED_TEXT = '목록에서 빠진 메뉴를 고른 사진은 "AI가 판단"으로 돌아갔어요.';
 
-export function ReviewPage({ reviews: api, accessToken, reviewId }) {
+/* 메뉴의 칸(lib/reviewNav.js의 key)마다 제목 요소의 id. fid를 붙이지 않는 것은 화면에 하나뿐인 id다 */
+const SECTION_TITLES = {
+  store: 'store-title', topic: 'storeName-title', places: 'places-label', menus: 'menus-label', points: 'points-label', concept: 'conceptId-label', extra: 'extraRequest-title', sponsor: 'sponsor-label',
+};
+const PAGE_TITLES = { drafts: 'drafts-title', photos: 'photos-title' };
+
+export function ReviewPage({ reviews: api, accessToken, reviewId, location }) {
   const reviews = useMemo(() => withDeadlines(api), [api]);
   const isNew = !reviewId;
   const queueId = reviewId ?? NEW_QUEUE;
@@ -520,7 +531,9 @@ export function ReviewPage({ reviews: api, accessToken, reviewId }) {
   const draftDeleting = useMemo(() => ({ ...reviews, deleteDraft: (...args) => gate.read(() => reviews.deleteDraft(...args)) }), [gate, reviews]);
   /* 키보드 포커스가 위 머리와 아래 고정 바에 가려지지 않게 한다(읽기 전용 화면에는 바가 없다) */
   const [actionBar, setActionBar] = useState(null);
-  useEffect(() => keepFocusClear(actionBar), [actionBar]);
+  const narrow = useIsNavNarrow();
+  const shown = isNew || Boolean(review);
+  useEffect(() => keepFocusClear(actionBar), [actionBar, narrow, shown]);
   const base = useId();
   const fid = (name) => `${base}-${name}`;
   /* 끝나도 화면을 옮기지 않는다. 초안 칸에 "초안 보기"를 보인다 */
@@ -618,17 +631,14 @@ export function ReviewPage({ reviews: api, accessToken, reviewId }) {
   }, [concepts.list, review?.conceptId]);
 
   /* 만든 리뷰의 사진 줄을 한 장씩 보낸다. 먼저 저장할 글이 있으면 그 뒤에. 화면을 떠나면 다음 장부터 멈춘다 */
-  useEffect(() => {
-    if (isNew || !review?.reviewId || readOnly || resave) return undefined;
-    uploads.start(reviewId, {
-      upload: (file) => reviews.uploadPhoto(reviewId, file),
-      reorder: (photoIds) => reviews.reorderPhotos(reviewId, photoIds),
-      onUploaded: (photos) => (Array.isArray(photos) ? changePhotos({ photos }) : reloadPhotos()),
-      describe: (e) => errorText(e, 'photo'),
-    });
-    return () => uploads.stop(reviewId);
-  }, [isNew, review?.reviewId, readOnly, resave, reviewId, reviews, changePhotos, reloadPhotos]);
+  const sending = !isNew && Boolean(review?.reviewId) && !readOnly && !resave;
+  useSendUploads(reviewId, {
+    on: sending, reviews,
+    onUploaded: (photos) => (Array.isArray(photos) ? changePhotos({ photos }) : reloadPhotos()),
+  });
   useEffect(() => { if (review?.photos) uploads.showed(reviewId, review.photos); }, [reviewId, review?.photos]);
+  /* 이 화면이 리뷰를 읽는 사이에 올라간 사진은 읽은 목록에 없고, 알려 줄 화면도 없었다. 다시 읽는다 */
+  useEffect(() => { if (sending && uploads.justLanded(reviewId)) reloadPhotos(); }, [sending, reviewId, reloadPhotos]);
 
   /* 생성이 끝나 버전이 늘면 목록을 다시 받는다 */
   const latest = review?.latestDraftVersion ?? 0;
@@ -637,16 +647,15 @@ export function ReviewPage({ reviews: api, accessToken, reviewId }) {
     if ((drafts?.[0]?.version ?? 0) < latest) reviews.drafts(reviewId).then((d) => setDrafts(d ?? [])).catch(() => {});
   }, [latest]);
 
-  /* 떠나기 확인: 사진을 올리는 중, 또는 새 리뷰에 적거나 고른 것이 있으면 */
+  /* 떠나기 확인: 사진을 올리는 중, 또는 새 리뷰에 적거나 고른 것이 있으면. 이 리뷰의 초안으로 갈 때는 올리기가 이어지므로 저장하지 않은 내용만 본다 */
   const dirtyNew = isNew && (isTouched(form) || upload.queue.length > 0);
   const guardRef = useRef({});
-  guardRef.current = { active: sum.active && !isNew, dirtyNew, late };
-  useEffect(() => setLeaveGuard(() => {
-    const { active, dirtyNew: dirty, late: unsure } = guardRef.current;
-    if (active) {
-      if (!window.confirm('사진을 올리는 중이에요. 떠나면 아직 올리지 않은 사진은 올리지 않아요. 떠날까요?')) return false;
-      uploads.dropWaiting(queueId);
-      return true;
+  guardRef.current = { dirtyNew, late, unsaved };
+  useEffect(() => setLeaveGuard((to) => {
+    const { dirtyNew: dirty, late: unsure, unsaved: left } = guardRef.current;
+    if (!isNew) {
+      if (parseRoute(to).id !== reviewId) return confirmDropUploads(reviewId);
+      return !left || window.confirm('저장하지 않은 내용이 있어요. 떠나면 사라져요. 떠날까요?');
     }
     if (dirty) {
       if (!window.confirm(unsure ? '새 리뷰가 저장됐는지 아직 몰라요. 떠나면 고른 사진은 올리지 않아요. 떠날까요?' : '저장하지 않은 새 리뷰가 있어요. 떠날까요?')) return false;
@@ -655,13 +664,22 @@ export function ReviewPage({ reviews: api, accessToken, reviewId }) {
       return true;
     }
     return true;
-  }), [queueId]);
-  useEffect(() => {
-    if (!(sum.active && !isNew) && !dirtyNew) return undefined;
-    const onBeforeUnload = (e) => { e.preventDefault(); e.returnValue = ''; };
-    window.addEventListener('beforeunload', onBeforeUnload);
-    return () => window.removeEventListener('beforeunload', onBeforeUnload);
-  }, [sum.active, isNew, dirtyNew]);
+  }), [isNew, reviewId]);
+  useUnloadWarning((sum.active && !isNew) || dirtyNew);
+
+  /* 메뉴에 보일 초안과 칸 */
+  const hasSponsor = sponsorChoice(form) !== SPONSOR_NONE;
+  const fields = fieldEntries(form, {
+    photos: { count: (review?.photos?.length ?? 0) + (isNew ? sum.total : 0), active: sum.active && !isNew, failed: sum.failed },
+    errors, concepts: concepts.list, readOnly, hasSponsor,
+  });
+  useReviewNav(shown ? { drafts: isNew ? null : draftEntries(drafts), run: runState(review), fields } : null);
+  useSections({
+    location, ready: shown, settled: Boolean((concepts.list || concepts.error) && (sponsorTemplates.list || sponsorTemplates.error)),
+    keys: [...(isNew ? [] : ['drafts']), ...fields.map((f) => f.key)],
+    titleOf: (key) => document.getElementById(PAGE_TITLES[key] ?? fid(SECTION_TITLES[key])),
+    onOpen: (key) => { if (vlog && (key === 'menus' || key === 'sponsor')) setFolds((o) => ({ ...o, [key]: true })); },
+  });
 
   /* 화면을 떠났으면 초안의 결과를 더 알아보지 않는다. 돌아온 화면이 스스로 읽는다 */
   const mounted = useRef(false);
@@ -1129,7 +1147,7 @@ export function ReviewPage({ reviews: api, accessToken, reviewId }) {
                   onDelete={(d) => { setDraftDeleted(''); setDeletingDraft(d); }} deletedText={draftDeleted} />
   );
   const menuCount = cleanMenus(form.menus).length;
-  const hasSponsor = sponsorChoice(form) !== SPONSOR_NONE;
+  const draftsFirst = isDraftsFirst(review, drafts);
   const formProps = { ref: formRef, onSubmit: (e) => e.preventDefault(), noValidate: true, 'aria-label': '리뷰 입력' };
 
   return (
@@ -1158,6 +1176,8 @@ export function ReviewPage({ reviews: api, accessToken, reviewId }) {
         )}
         {!isNew && <ClashNotice id={fid('clash')} text={clashText(clashed, form)} onLoad={loadSaved} />}
       </section>
+      <NavSlot />
+      {draftsFirst && draftCard}
       {vlog ? (
         <>
           <form {...formProps} className="vlog-form">
@@ -1198,7 +1218,7 @@ export function ReviewPage({ reviews: api, accessToken, reviewId }) {
               )}
             </div>
           </form>
-          {draftCard}
+          {!draftsFirst && draftCard}
         </>
       ) : (
         <>
@@ -1214,7 +1234,7 @@ export function ReviewPage({ reviews: api, accessToken, reviewId }) {
           </form>
           <div className="stack review-side">
             {photoCard}
-            {draftCard}
+            {!draftsFirst && draftCard}
           </div>
         </>
       )}

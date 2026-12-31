@@ -18,12 +18,14 @@ const LINE_MAX = 30;
  *   reviewConfirmed  리뷰를 확정했다
  *   draftStatus      이 버전의 상태(DRAFT가 아니면 막는다)
  *   drafting         초안 생성·의견 반영이 돌고 있다(draftingYn = Y)
+ *   uploading        이 리뷰의 사진을 올리는 중이다(만들기 시작하면 남은 장이 거절된다)
  *   dirty            고치기에 저장하지 않은 사람 고침이 있다
  */
-export function feedbackBlockReason({ reviewConfirmed, draftStatus, drafting, dirty }) {
+export function feedbackBlockReason({ reviewConfirmed, draftStatus, drafting, uploading = false, dirty }) {
   if (reviewConfirmed) return '확정한 리뷰라 의견대로 다시 쓸 수 없어요.';
   if (draftStatus !== 'DRAFT') return '확정한 초안이라 의견대로 다시 쓸 수 없어요.';
   if (drafting) return '초안을 만드는 중이에요. 끝난 뒤 의견을 보낼 수 있어요.';
+  if (uploading) return '사진을 올리는 중이에요. 다 올린 뒤 의견을 보낼 수 있어요.';
   if (dirty) return '고친 내용을 먼저 저장해 주세요.';
   return null;
 }

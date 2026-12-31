@@ -522,7 +522,7 @@ export function PhotoManager({ reviews, accessToken, review, queueId, setReview,
     <section className="card" ref={gridSection} aria-labelledby="photos-title" aria-busy={busy || sum.uploading > 0}>
       {progress && <ProgressBar label={progress} />}
       <div className="section-head">
-        <h2 className="section-title" id="photos-title">사진</h2>
+        <h2 className="section-title" id="photos-title" tabIndex={-1}>사진</h2>
         <span className="muted small" aria-live="polite">{count}/{PHOTO_MAX_COUNT}장</span>
       </div>
       {!readOnly && (
