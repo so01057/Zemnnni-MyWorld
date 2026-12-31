@@ -1,9 +1,9 @@
 # ==========================================================================
-# [myworld] 블로그 API 의 주소마다 동시 요청 한도 (api.zemnnni.com/api/v1/blog/...)
+# [myworld] 블로그 API 의 주소마다 동시 요청 한도 (api.zemnnni.com/api/v1/blog, /blog/health)
 # 넘으면 Traefik 이 429 로 답하고, 앞 요청이 끝나면 다시 받는다. 주소는 연결한 상대의 주소로 센다.
 #
 # 경로 끝의 / 를 지우지 않는다. Traefik 의 Prefix 는 글자 앞부분만 견줘, 지우면 /api/v1/blog-x 도 맞는다.
-# / 없이 끝나는 /api/v1/blog 는 Exact 로 따로 적는다.
+# / 없이 끝나는 /api/v1/blog 와 /blog/health(끝의 / 가 있는 것도)는 Exact 로 따로 적는다. 한도는 path 마다 따로 센다.
 # 더 긴 경로 규칙이 우선이라 다른 API 는 전처럼 myworld-ingress-prod 의 / 규칙으로 간다.
 # 인증서는 myworld-ingress-prod 가 받은 tls-api-zemnnni 를 그대로 쓴다. cert-manager 주석을 넣지 않는다.
 #
@@ -49,6 +49,20 @@ spec:
                 port:
                   number: 8080
           - path: /api/v1/blog
+            pathType: Exact
+            backend:
+              service:
+                name: myworld-gateway-service
+                port:
+                  number: 8080
+          - path: /blog/health
+            pathType: Exact
+            backend:
+              service:
+                name: myworld-gateway-service
+                port:
+                  number: 8080
+          - path: /blog/health/
             pathType: Exact
             backend:
               service:
