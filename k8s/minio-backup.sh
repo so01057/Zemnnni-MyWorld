@@ -232,7 +232,8 @@ start_work() {
     case "$pid" in
       '' | *[!0-9]*) continue ;;
     esac
-    kill -0 "$pid" 2>/dev/null || rm -rf "$dir"
+    # 신호를 보낼 수 없다는 답을 죽었다로 읽지 않도록 /proc 으로 본다.
+    [ -d "/proc/$pid" ] || rm -rf "$dir"
   done
   WORK="$TMP_ROOT/minio-backup-$$"
   trap cleanup EXIT

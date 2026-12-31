@@ -25,6 +25,10 @@
 #   - 잠그지 않은 덤프는 파일로 만들지 않는다. pg_dump 의 출력이 파이프로 gpg 에 들어가고, 같은 흐름을 pg_restore 가
 #     읽어 본다(목차 --list 와 처음부터 끝까지). 어느 하나라도 실패하면 그 서비스는 실패다.
 #   - pg_dump 가 읽지 못하는 표나 시퀀스가 있으면 pg_dump 가 실패하고, 그 서비스는 실패로 센다. 표가 하나도 없어도 실패다.
+#   - 신호를 듣지 않는 외부 프로그램을 끝없이 기다리지 않는다. 서비스 하나를 뜨고 잠그고 읽어 보는 일은 모두 뒤에서 돌고,
+#     본 흐름은 끝났다는 표시를 정한 시간까지만 기다린다. 넘기면 "시간 초과"로 적고 다음 서비스로 간다. 뒤의 것은 임시 이름
+#     (<서비스>.partial)으로만 쓰고, 제시간에 끝난 것만 본 흐름이 이름을 바꾼다. 늦게 끝난 것은 store 에 넘어가지 않는다.
+#     남은 프로세스는 컨테이너가 끝날 때 함께 사라진다.
 #   - 비밀번호는 환경 변수로만 넘긴다. 로그에는 서비스 이름, 크기, 걸린 시간, 성공 여부와 실패한 단계만 있다.
 #   - 표식 파일이 없으면 디스크에 아무것도 쓰지 않는다. 심볼릭 링크는 따라가지 않는다.
 #   - 남기는 것: 서비스마다 최근 KEEP_DAYS 일치와, 최근 KEEP_MONTHS 달의 달마다 첫 파일.
@@ -57,7 +61,9 @@ STAGE="${BACKUP_STAGE_DIR:-/staging}"
 PUBLIC_KEY="${BACKUP_PUBLIC_KEY:-/key/backup.pub.asc}"
 # 새 파드에 NetworkPolicy 가 듣기까지 몇 초 걸릴 수 있어, 시작하고 이만큼은 DB 가 답할 때까지 기다린다.
 DB_WAIT_SECONDS="${DB_WAIT_SECONDS:-60}"
-# 서비스 하나를 뜨는 시간의 상한. 일곱 개를 더해도 Job 의 activeDeadlineSeconds(4200) 안이다.
+# 서비스 하나를 기다리는 시간의 상한. DB 가 답하기를 기다리는 시간의 남은 몫만 여기에 더해진다.
+# 모두 멈춰도 7 x 480 + 60 = 3420초라 Job 의 activeDeadlineSeconds(4200)까지 780초가 남고, 그 안에 파드가 뜨고 store 가 돈다.
+# 실패한 Job 을 한 번 더 할 때 4200초를 넘기면 거기서 끊긴다. 첫 실행이 둔 것은 그대로다.
 DUMP_TIMEOUT="${DUMP_TIMEOUT:-480}"
 NOW=""
 WORK=""
@@ -81,7 +87,8 @@ need_tools() {
 
 cleanup() {
   trap '' INT TERM HUP PIPE
-  if [ -n "$WORK" ]; then rm -rf "$WORK"; fi
+  # 남은 덤프가 쓰고 있어 다 지우지 못해도 종료 코드를 바꾸지 않는다. dump 가 실패로 끝나면 store 가 돌지 못한다.
+  if [ -n "$WORK" ]; then rm -rf "$WORK" 2>/dev/null || true; fi
 }
 
 sha_of() {
@@ -127,20 +134,19 @@ check_key() {
 
 # pg_dump 의 오류 글은 로그에 옮기지 않고(주소, 계정, 표 이름이 들어 있다) 갈래만 말한다.
 dump_reason() {
-  if [ "$1" = 124 ]; then say "시간 초과"
-  elif grep -qiE 'permission denied|row-level security' "$2"; then say "읽을 권한이 없는 것이 있다"
-  elif grep -qi 'server version mismatch' "$2"; then say "pg_dump 가 서버보다 낮은 버전"
-  elif grep -qiE 'connection to server|could not connect|authentication failed|could not translate' "$2"; then say "접속 실패"
+  if grep -qiE 'permission denied|row-level security' "$1"; then say "읽을 권한이 없는 것이 있다"
+  elif grep -qi 'server version mismatch' "$1"; then say "pg_dump 가 서버보다 낮은 버전"
+  elif grep -qiE 'connection to server|could not connect|authentication failed|could not translate' "$1"; then say "접속 실패"
   else say "그 밖"
   fi
 }
 
-# 서비스 하나를 떠서 잠근다. D_LINE 에 "ok <바이트> <sha256>" 또는 "failed <까닭>" 을 담는다.
+# 서비스 $1 을 떠서 $3 에 잠근다. $2 는 이 서비스의 임시 폴더다. 뒤에서 돈다(dump_with_limit).
+# D_LINE 에 "ok <바이트> <sha256>" 또는 "failed <까닭>" 을 담는다.
 dump_one() {
-  local svc=$1 up=${1^^} url user password tables list_pid full_pid list_rc full_rc
+  local w=$2 out=$3 up=${1^^} url user password tables list_pid full_pid list_rc full_rc
   local -a rc
   local v_url="${up}_DB_URL" v_user="${up}_DB_USERNAME" v_password="${up}_DB_PASSWORD"
-  local w="$WORK/$svc" out="$STAGE/$svc.dump.gpg"
   url=${!v_url:-} user=${!v_user:-} password=${!v_password:-}
   D_LINE="failed 접속 정보가 없다(ConfigMap 이나 Secret)"
   if [ -z "$url" ] || [ -z "$user" ] || [ -z "$password" ]; then return 0; fi
@@ -152,41 +158,69 @@ dump_one() {
   done
 
   D_LINE="failed 임시 폴더에 쓰지 못했다"
-  mkdir "$w" || return 0
   mkfifo "$w/list.pipe" "$w/full.pipe" || return 0
   pg_restore --list < "$w/list.pipe" > "$w/list" 2>/dev/null &
   list_pid=$!
   pg_restore -f /dev/null < "$w/full.pipe" >/dev/null 2>&1 &
   full_pid=$!
-  set +e
+  # 끊긴 접속은 keepalives 와 tcp_user_timeout 으로 1분쯤 안에 알아챈다. 이 둘은 환경 변수로 줄 수 없어 접속 글에 적는다.
   PGPASSWORD="$password" PGSSLMODE="$U_SSLMODE" PGCONNECT_TIMEOUT=10 PGAPPNAME=myworld-db-backup \
-    timeout "$DUMP_TIMEOUT" pg_dump -Fc --no-password --lock-wait-timeout=60000 \
-    -h "$U_HOST" -p "$U_PORT" -U "$user" -d "$U_DB" 2> "$w/err" \
+    pg_dump -Fc --no-password --lock-wait-timeout=60000 \
+    -h "$U_HOST" -p "$U_PORT" -U "$user" \
+    -d "dbname=$U_DB keepalives=1 keepalives_idle=30 keepalives_interval=10 keepalives_count=3 tcp_user_timeout=60000" 2> "$w/err" \
     | tee -p "$w/list.pipe" "$w/full.pipe" \
     | gpg --batch --no-autostart --trust-model always --recipient-file "$PUBLIC_KEY" \
       --cipher-algo AES256 --compress-algo none --output - --encrypt > "$out" 2>/dev/null
   rc=("${PIPESTATUS[@]}")
   wait "$list_pid"; list_rc=$?
   wait "$full_pid"; full_rc=$?
-  set -e
   tables=$(grep -c ' TABLE DATA ' "$w/list" || true)
-  if [ "${rc[0]}" != 0 ]; then D_LINE="failed 뜨기: $(dump_reason "${rc[0]}" "$w/err")"
+  if [ "${rc[0]}" != 0 ]; then D_LINE="failed 뜨기: $(dump_reason "$w/err")"
   elif [ "${rc[2]}" != 0 ] || [ ! -s "$out" ]; then D_LINE="failed 잠그기"
   elif [ "${rc[1]}" != 0 ] || [ "$list_rc" != 0 ] || [ "$full_rc" != 0 ]; then D_LINE="failed 읽어 보기: pg_restore 가 덤프를 읽지 못했다"
   elif [ "$tables" = 0 ]; then D_LINE="failed 읽어 보기: 덤프에 표가 하나도 없다"
   else D_LINE="ok $(stat -c %s -- "$out") $(sha_of "$out")"
   fi
-  rm -rf "$w"
-  # 실패한 서비스의 잠긴 조각도 store 에 넘기지 않는다.
-  if [[ $D_LINE != ok* ]]; then rm -f "$out"; fi
+}
+
+# dump_one 을 뒤에서 돌리고 끝났다는 표시($w/done)를 상한까지만 기다린다. wait 는 쓰지 않는다: 끊기지 않는 프로그램을 함께 기다리게 된다.
+dump_with_limit() {
+  local svc=$1 w="$WORK/$1" part="$STAGE/$1.partial" pid limit=$((SECONDS + DUMP_TIMEOUT))
+  if [ "$SECONDS" -lt "$DB_WAIT_SECONDS" ]; then limit=$((limit + DB_WAIT_SECONDS - SECONDS)); fi
+  D_LINE="failed 임시 폴더에 쓰지 못했다"
+  mkdir "$w" || return 0
+  # set -m 이라야 뒤의 것이 제 프로세스 묶음을 가져 한꺼번에 끊어 볼 수 있다. 출력을 물려주지 않아 남아도 로그를 붙잡지 않는다.
+  set -m
+  (
+    set +e
+    dump_one "$svc" "$w" "$part"
+    say "$D_LINE" > "$w/done.tmp" && mv "$w/done.tmp" "$w/done"
+  ) < /dev/null > /dev/null 2>&1 &
+  pid=$!
+  disown "$pid"
+  set +m
+  D_LINE=""
+  while [ -z "$D_LINE" ]; do
+    if [ "$SECONDS" -ge "$limit" ]; then
+      D_LINE="failed 뜨기: 시간 초과"
+      # 끊어 볼 뿐이다. 듣지 않아도 다음으로 간다.
+      kill -KILL -- "-$pid" 2>/dev/null || true
+    elif [ -e "$w/done" ]; then IFS= read -r D_LINE < "$w/done" || true
+    elif [ ! -d "/proc/$pid" ] && [ ! -e "$w/done" ]; then D_LINE="failed 뜨기: 도중에 죽었다"
+    else sleep 0.2
+    fi
+  done
+  if [[ $D_LINE == ok* ]] && ! mv -f "$part" "$STAGE/$svc.dump.gpg"; then D_LINE="failed 임시 폴더에 쓰지 못했다"; fi
+  # 폴더가 없어지면 아직 시작하지 못한 뒤의 단계도 나아가지 못한다.
+  rm -rf "$w" "$part" 2>/dev/null || true
 }
 
 cmd_dump() {
   local svc started status size rest
-  need_tools pg_dump pg_restore pg_isready gpg timeout tee mkfifo mktemp stat sha256sum grep
+  need_tools pg_dump pg_restore pg_isready gpg tee mkfifo mktemp stat sha256sum grep
   umask 022
   [ -d "$STAGE" ] || die "임시 폴더가 없다."
-  rm -f "$STAGE"/*.dump.gpg "$STAGE"/*.result "$STAGE/key.fpr"
+  rm -f "$STAGE"/*.dump.gpg "$STAGE"/*.partial "$STAGE"/*.result "$STAGE/key.fpr"
   WORK=$(mktemp -d "${TMPDIR:-/tmp}/db-backup.XXXXXX") || die "임시 폴더를 만들지 못했다."
   trap cleanup EXIT
   trap 'exit 1' INT TERM HUP
@@ -198,7 +232,7 @@ cmd_dump() {
   say "== DB 덤프 (키 지문 $KEY_FPR)"
   for svc in $SERVICES; do
     started=$SECONDS
-    dump_one "$svc"
+    dump_with_limit "$svc"
     say "$D_LINE" > "$STAGE/$svc.result"
     read -r status size rest <<< "$D_LINE"
     if [ "$status" = ok ]; then

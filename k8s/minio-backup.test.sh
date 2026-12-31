@@ -170,7 +170,7 @@ run_at() {
   FAKE_S3="$ENV/s3" MC_BIN="$BASE/bin/mc" BACKUP_ROOT="$ROOT" BACKUP_STAGE_DIR="$ENV/stage" TMPDIR="$ENV/tmp" \
     BACKUP_NOW=$((T0 + day * DAY + ${SHIFT_SECONDS:-0})) BACKUP_ACCESS_KEY="fake-access" BACKUP_SECRET_KEY="fake-secret-value" \
     MINIO_ROOT_USER="fake-root" MINIO_ROOT_PASSWORD="fake-root-secret" \
-    bash "$SCRIPT" "$@" > "$ENV/out" 2>&1
+    env ${NO_SIGNAL:+"BASH_FUNC_kill%%=() { return 1; }"} bash "$SCRIPT" "$@" > "$ENV/out" 2>&1
   CODE=$?
 }
 
@@ -831,6 +831,19 @@ run_at 2 restore nosuch
 check_not is "$CODE" 0
 run_at 2 restore ../photos
 check_not is "$CODE" 0
+
+# -------------------------------------------------------------------------
+fresh "신호를 보낼 수 없어도 살아 있는 실행의 임시 폴더는 두고 죽은 실행의 것만 지운다" sweep
+sh -c 'exit 0' & dead=$!
+wait "$dead"
+mkdir "$ENV/tmp/minio-backup-$$" "$ENV/tmp/minio-backup-$dead"
+bucket photos; put photos a/one.txt hello
+NO_SIGNAL=y
+run_at 0 run
+NO_SIGNAL=""
+check is "$CODE" 0
+check exists "$ENV/tmp/minio-backup-$$"
+check_not exists "$ENV/tmp/minio-backup-$dead"
 
 # -------------------------------------------------------------------------
 fresh "명령이 틀리면 아무것도 하지 않는다" usage

@@ -157,7 +157,7 @@ fresh() {
 # 출력: 표준 출력은 $ENV/out(키 두 줄이 나오는 곳), 표준 오류는 $ENV/err. 종료 코드는 CODE.
 run() {
   FAKE_S3="$S3" MC_BIN="$BASE/bin/mc" TMPDIR="$ENV/tmp" MINIO_ROOT_USER="fake-root" MINIO_ROOT_PASSWORD="fake-root-secret" \
-    sh "$SCRIPT" "$@" > "$ENV/out" 2> "$ENV/err"
+    env ${NO_SIGNAL:+"BASH_FUNC_kill%%=() { return 1; }"} "${NO_SIGNAL:-sh}" "$SCRIPT" "$@" > "$ENV/out" 2> "$ENV/err"
   CODE=$?
 }
 
@@ -326,6 +326,19 @@ check has_text "정책 myworld-backup-read 가 없거나 기대와 다르다" "$
 printf '%s' '{"Version":"2012-10-17","Statement":[{"Effect":"Allow","Action":["s3:ListBucket","s3:GetObject","s3:GetBucketLocation","s3:ListAllMyBuckets"],"Resource":["arn:aws:s3:::*"]},{"Effect":"Deny","Action":["admin:UpdateServiceAccount","admin:CreateUser","admin:RemoveServiceAccount","admin:CreateServiceAccount","admin:ListServiceAccounts"]}]}' > "$S3/policy.json"
 run backup-key-status
 check is "$CODE" 0
+
+# -------------------------------------------------------------------------
+fresh "신호를 보낼 수 없어도 살아 있는 실행의 임시 폴더는 두고 죽은 실행의 것만 지운다" sweep
+sh -c 'exit 0' & dead=$!
+wait "$dead"
+mkdir "$ENV/tmp/mc-buckets-$$" "$ENV/tmp/mc-buckets-$dead"
+NO_SIGNAL=bash
+run backup-key
+NO_SIGNAL=""
+check has_text "주의: 다른 실행(pid $$)" "$ENV/err"
+check is "$CODE" 0
+check exists "$ENV/tmp/mc-buckets-$$"
+check_not exists "$ENV/tmp/mc-buckets-$dead"
 
 if [ "$FAILED" = 0 ]; then
   printf '✓ minio-buckets 백업 키 시험 %s 개 통과\n' "$PASSED"
